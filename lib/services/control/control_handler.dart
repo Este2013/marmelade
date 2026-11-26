@@ -77,6 +77,9 @@ Handler buildControlHandler(
   router.post('$apiPrefix/player/repeat', api.repeat);
   router.post('$apiPrefix/player/shuffle', api.shuffle);
   router.post('$apiPrefix/player/<command>', api.command);
+  router.post('$apiPrefix/queue/remove', api.queueRemove);
+  router.post('$apiPrefix/queue/move', api.queueMove);
+  router.post('$apiPrefix/queue/clear', api.queueClear);
   router.get('$apiPrefix/operations', api.operations);
   router.post('$apiPrefix/changes', api.submitChange);
   router.get('$apiPrefix/changes', api.changes);
@@ -178,6 +181,7 @@ class _Api {
           Capabilities.libraryRead,
           Capabilities.playerControl,
           Capabilities.events,
+          Capabilities.queueEdit,
           if (backend.operations.isNotEmpty) Capabilities.edits,
         ],
         policy: {for (final tier in PolicyTier.values) tier: gate.policy(tier)},
@@ -378,6 +382,30 @@ class _Api {
     final on = (await _body(request))['on'];
     if (on is! bool) throw const ControlError.badRequest('on must be true or false');
     await backend.setShuffle(on);
+    return _afterwards();
+  }
+
+  Future<Response> queueRemove(Request request) async {
+    _mayControl();
+    final index = (await _body(request))['index'];
+    if (index is! int) throw const ControlError.badRequest('index must be a whole number');
+    await backend.queueRemove(index);
+    return _afterwards();
+  }
+
+  Future<Response> queueMove(Request request) async {
+    _mayControl();
+    final body = await _body(request);
+    final from = body['from'];
+    final to = body['to'];
+    if (from is! int || to is! int) throw const ControlError.badRequest('from and to must be whole numbers');
+    await backend.queueMove(from, to);
+    return _afterwards();
+  }
+
+  Future<Response> queueClear(Request request) async {
+    _mayControl();
+    await backend.queueClear();
     return _afterwards();
   }
 

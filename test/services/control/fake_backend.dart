@@ -109,6 +109,12 @@ class FakeBackend implements ControlBackend {
   Future<void> setRepeat(String mode) async => _unused();
   @override
   Future<void> setShuffle(bool on) async => _unused();
+  @override
+  Future<void> queueRemove(int index) async => _unused();
+  @override
+  Future<void> queueMove(int from, int to) async => _unused();
+  @override
+  Future<void> queueClear() async => _unused();
   final changeController = StreamController<ChangeDto>.broadcast(sync: true);
 
   @override

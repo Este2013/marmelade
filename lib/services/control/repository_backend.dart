@@ -761,6 +761,35 @@ class RepositoryControlBackend implements ControlBackend {
     }
   }
 
+  QueueEntry _entryAt(int index, String name) {
+    final queue = _snapshot.queue;
+    if (index < 0 || index >= queue.length) {
+      throw ControlError.badRequest(queue.isEmpty
+          ? 'The queue is empty.'
+          : '$name must be from 0 to ${queue.length - 1}.');
+    }
+    return queue[index];
+  }
+
+  @override
+  Future<void> queueRemove(int index) =>
+      _player.removeFromQueue(_entryAt(index, 'index').itemId);
+
+  @override
+  Future<void> queueMove(int from, int to) async {
+    final moving = _entryAt(from, 'from');
+    _entryAt(to, 'to');
+    if (from == to) return;
+    // The player places an entry before another one; work out which entry
+    // ends up after it at its new place.
+    final rest = [for (final e in _snapshot.queue) if (e.itemId != moving.itemId) e];
+    final before = to < rest.length ? rest[to].itemId : null;
+    await _player.moveInQueue(moving.itemId, beforeItemId: before);
+  }
+
+  @override
+  Future<void> queueClear() => _player.clearQueue();
+
   @override
   Future<void> play(List<Ref> items,
       {required PlayMode mode, int start = 0}) async {

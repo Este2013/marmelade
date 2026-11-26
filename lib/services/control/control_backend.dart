@@ -79,6 +79,11 @@ abstract interface class ControlBackend {
   Future<void> setRepeat(String mode);
   Future<void> setShuffle(bool on);
 
+  /// Queue editing, by position (0 is the first entry). Revision 1.
+  Future<void> queueRemove(int index);
+  Future<void> queueMove(int from, int to);
+  Future<void> queueClear();
+
   /// Plays [items] -- tracks, or things that stand for a list of them -- the
   /// way [mode] says. [start] indexes the combined list of tracks.
   Future<void> play(List<Ref> items, {required PlayMode mode, int start = 0});

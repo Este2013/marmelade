@@ -703,4 +703,36 @@ void main() {
     final (missing, _) = await call('/v1/tracks/999/lyrics');
     expect(missing, 404);
   });
+
+  test('the queue: remove, move and clear by position, behind the playback policy', () async {
+    final ids = [for (final t in ['A', 'B', 'C', 'D']) await track(t)];
+    await call('/v1/player/play', method: 'POST', body: {'items': [for (final i in ids) 'track:$i']});
+    Future<List<String>> queue() async => [
+          for (final e in asMap((await call('/v1/queue')).$2)['items']! as List) (e as Map)['track'] as String,
+        ];
+
+    final (moved, _) = await call('/v1/queue/move', method: 'POST', body: {'from': 3, 'to': 1});
+    expect(moved, 200);
+    expect(await queue(), ['track:${ids[0]}', 'track:${ids[3]}', 'track:${ids[1]}', 'track:${ids[2]}']);
+
+    await call('/v1/queue/move', method: 'POST', body: {'from': 0, 'to': 3});
+    expect(await queue(), ['track:${ids[3]}', 'track:${ids[1]}', 'track:${ids[2]}', 'track:${ids[0]}']);
+
+    final (removed, after) = await call('/v1/queue/remove', method: 'POST', body: {'index': 1});
+    expect(removed, 200);
+    expect(asMap(after)['queueLength'], 3);
+
+    final (bad, _) = await call('/v1/queue/remove', method: 'POST', body: {'index': 9});
+    expect(bad, 400);
+
+    policy[PolicyTier.playback] = TierPolicy.off;
+    final (denied, _) = await call('/v1/queue/clear', method: 'POST');
+    expect(denied, 403);
+    policy[PolicyTier.playback] = TierPolicy.apply;
+
+    final (cleared, empty) = await call('/v1/queue/clear', method: 'POST');
+    expect(cleared, 200);
+    expect(asMap(empty)['queueLength'], 0);
+    expect(asMap(empty)['status'], 'idle');
+  });
 }
