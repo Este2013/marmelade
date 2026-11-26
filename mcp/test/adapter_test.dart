@@ -256,11 +256,11 @@ void main() {
           ).toJson(),
         };
 
-    void offerEdits() {
+    void offerEdits([List<String> more = const []]) {
       capabilities = [Capabilities.libraryRead, Capabilities.playerControl, Capabilities.edits, Capabilities.queueEdit];
       answers['/v1/operations'] = (200, {
         'operations': [
-          for (final name in ['playlist.create', 'playlist.addItems', 'playlist.rename', 'favourite.set'])
+          for (final name in ['playlist.create', 'playlist.addItems', 'playlist.rename', 'favourite.set', ...more])
             OperationInfo(
               name: name,
               tier: PolicyTier.collections,
@@ -364,6 +364,84 @@ void main() {
       final result = await call('edit_playlist', {'playlist': 'playlist:3'});
       expect(result.isError, isTrue);
       expect(requests.where((r) => r.uri.path == '/v1/changes'), isEmpty);
+    });
+
+    const milestone3 = [
+      'picture.set', 'copyright.create', 'album.setCopyright', 'artist.merge', 'album.merge',
+      'playlist.delete', 'tag.delete', 'copyright.delete',
+    ];
+
+    test('the merge, delete, franchise and picture tools come with the operations behind them', () async {
+      offerEdits();
+      await startApp();
+      var names = (await listed()).map((t) => t['name']).toSet();
+      expect(names, isNot(anyOf(contains('merge_artists'), contains('delete_items'), contains('set_picture'))));
+
+      offerEdits(milestone3);
+      final tools = await listed();
+      names = tools.map((t) => t['name']).toSet();
+      expect(names, containsAll(['set_picture', 'create_copyright', 'merge_artists', 'merge_albums', 'delete_items']));
+      Map hints(String name) => tools.firstWhere((t) => t['name'] == name)['annotations'] as Map;
+      expect(hints('set_picture')['openWorldHint'], isTrue, reason: 'it fetches from the web');
+      expect(hints('merge_artists')['openWorldHint'], isFalse);
+    });
+
+    test('delete_items sends each kind to its own operation, and says it waits', () async {
+      offerEdits(milestone3);
+      answers['/v1/changes'] = (202, change('pending', [
+        {'op': 'playlist.delete', 'description': 'Delete the playlist "Clair Obscur"'},
+        {'op': 'tag.delete', 'description': 'Delete the tag "Clair Obscur"'},
+      ]));
+      await startApp();
+      final result = await call('delete_items', {'items': ['playlist:3', 'tag:5', 'copyright:2']});
+      expect(jsonDecode(bodies.last)['ops'], [
+        {'op': 'playlist.delete', 'playlist': 'playlist:3'},
+        {'op': 'tag.delete', 'tag': 'tag:5'},
+        {'op': 'copyright.delete', 'copyright': 'copyright:2'},
+      ]);
+      expect(result.text, contains("Waiting for the user's approval"));
+    });
+
+    test('create_copyright files albums under what it made, through \$0', () async {
+      offerEdits(milestone3);
+      answers['/v1/changes'] = (200, change('applied', [
+        {'op': 'copyright.create', 'description': 'Created the franchise "Clair Obscur"', 'created': 'copyright:9'},
+      ]));
+      await startApp();
+      await call('create_copyright', {'name': 'Clair Obscur', 'albums': ['album:1', 'album:2']});
+      expect(jsonDecode(bodies.last)['ops'], [
+        {'op': 'copyright.create', 'name': 'Clair Obscur'},
+        {'op': 'album.setCopyright', 'album': 'album:1', 'copyright': r'$0'},
+        {'op': 'album.setCopyright', 'album': 'album:2', 'copyright': r'$0'},
+      ]);
+    });
+
+    test('merge_artists and set_picture send what they were given', () async {
+      offerEdits(milestone3);
+      answers['/v1/changes'] = (202, change('pending', [
+        {'op': 'artist.merge', 'description': 'Merge "Sweet Arms" into "sweet ARMS"'},
+      ]));
+      await startApp();
+      await call('merge_artists', {'keep': 'artist:1', 'merge': ['artist:2']});
+      expect(jsonDecode(bodies.last)['ops'], [
+        {'op': 'artist.merge', 'keep': 'artist:1', 'merge': ['artist:2']},
+      ]);
+      final wrong = await call('merge_artists', {'keep': 'album:1', 'merge': ['artist:2']});
+      expect(wrong.isError, isTrue, reason: 'caught before sending');
+
+      await call('set_picture', {
+        'target': 'artist:1',
+        'url': ' https://kotonohouse.bandcamp.com ',
+        'crop': {'x': 0, 'y': 10, 'size': 500},
+      });
+      expect(jsonDecode(bodies.last)['ops'], [
+        {
+          'op': 'picture.set',
+          'target': 'artist:1',
+          'url': 'https://kotonohouse.bandcamp.com',
+          'crop': {'x': 0, 'y': 10, 'size': 500},
+        },
+      ]);
     });
 
     test('edit_queue goes to the queue routes', () async {

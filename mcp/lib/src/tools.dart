@@ -39,6 +39,7 @@ class Tool {
     required this.run,
     this.readOnly = true,
     this.idempotent = true,
+    this.openWorld = false,
     this.requiredOps = const [],
     this.describeWith,
   });
@@ -53,6 +54,9 @@ class Tool {
   final String capability;
   final bool readOnly;
   final bool idempotent;
+
+  /// Reaches beyond this computer's library: fetching a picture from the web.
+  final bool openWorld;
 
   /// The `/v1/operations` it sends. Hidden when the running app lacks any of
   /// them -- an older marmelade, say.
@@ -77,8 +81,9 @@ class Tool {
           // Every edit an app makes can be undone from the app.
           'destructiveHint': false,
           'idempotentHint': idempotent,
-          // Only ever this computer's own music library.
-          'openWorldHint': false,
+          // This computer's own music library -- and, for a picture, the
+          // address it is fetched from.
+          'openWorldHint': openWorld,
         },
       };
 }

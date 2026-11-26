@@ -579,6 +579,143 @@ final editTools = <Tool>[
     },
   ),
   Tool(
+    name: 'set_picture',
+    title: 'Set a picture from the web',
+    description:
+        'Sets the picture of an artist, album, track, playlist or franchise from '
+        'a web address: an image, or a page whose own picture to use (an '
+        'artist\'s Bandcamp, Wikipedia or official site). Pictures are square: '
+        'give "crop" to choose the square to keep, in the picture\'s own pixels; '
+        'without it, a picture that is not square is kept whole with black bands. '
+        'The user may have to approve it, and can undo it.',
+    capability: Capabilities.edits,
+    requiredOps: const ['picture.set'],
+    readOnly: false,
+    idempotent: false,
+    openWorld: true,
+    inputSchema: _object({
+      'target': {
+        'type': 'string',
+        'pattern': r'^(artist|album|track|playlist|copyright):[0-9]+$',
+      },
+      'url': {'type': 'string', 'minLength': 1, 'maxLength': 4000, 'description': 'http or https.'},
+      'crop': _object({
+        'x': {'type': 'integer', 'minimum': 0},
+        'y': {'type': 'integer', 'minimum': 0},
+        'size': {'type': 'integer', 'minimum': 1},
+      }, required: ['x', 'y', 'size']),
+      ..._summaryProperty,
+    }, required: ['target', 'url']),
+    run: (api, args) async {
+      final target = _ref(args, 'target', {RefKind.artist, RefKind.album, RefKind.track, RefKind.playlist, RefKind.copyright});
+      final url = args['url'];
+      if (url is! String || url.trim().isEmpty) throw const ToolInputError('url must be a web address.');
+      return _submit(api, [
+        {'op': 'picture.set', 'target': '$target', 'url': url.trim(), 'crop': ?args['crop']},
+      ], args);
+    },
+  ),
+  Tool(
+    name: 'create_copyright',
+    title: 'Create a franchise',
+    description:
+        'Makes a franchise (a "copyright": a game, an anime, a series) and '
+        'optionally files albums, tracks and characters under it, as one change. '
+        'If a franchise of that name exists, that one is used.',
+    capability: Capabilities.edits,
+    requiredOps: const ['copyright.create', 'album.setCopyright'],
+    readOnly: false,
+    idempotent: false,
+    inputSchema: _object({
+      'name': {'type': 'string', 'minLength': 1, 'maxLength': 300},
+      'description': {'type': 'string', 'maxLength': 20000},
+      'albums': _refsSchema({RefKind.album}, 'Albums to file under it.'),
+      'tracks': _refsSchema({RefKind.track}, 'Tracks to file under it.'),
+      'characters': _refsSchema({RefKind.artist}, 'Character artists to file under it.'),
+      ..._summaryProperty,
+    }, required: ['name']),
+    run: (api, args) async {
+      List<String> list(String name, RefKind kind) => args[name] == null ? const [] : _refList(args, name, {kind});
+      return _submit(api, [
+        {'op': 'copyright.create', 'name': args['name'], 'description': ?args['description']},
+        for (final a in list('albums', RefKind.album)) {'op': 'album.setCopyright', 'album': a, 'copyright': r'$0'},
+        for (final t in list('tracks', RefKind.track)) {'op': 'track.setCopyright', 'track': t, 'copyright': r'$0'},
+        for (final c in list('characters', RefKind.artist)) {'op': 'character.setCopyright', 'character': c, 'copyright': r'$0'},
+      ], args);
+    },
+  ),
+  Tool(
+    name: 'merge_artists',
+    title: 'Merge duplicate artists',
+    description:
+        'Folds duplicates into one artist: their credits, albums, other names, '
+        'links, tags, groups and voices move to "keep", and their names are kept '
+        'as other names. Always waits for the user\'s approval in marmelade, and '
+        'can be undone exactly. Check with get_artist that they really are the '
+        'same artist first.',
+    capability: Capabilities.edits,
+    requiredOps: const ['artist.merge'],
+    readOnly: false,
+    idempotent: false,
+    inputSchema: _object({
+      'keep': _refSchema(RefKind.artist),
+      'merge': _refsSchema({RefKind.artist}, 'The duplicates to fold into it.'),
+      ..._summaryProperty,
+    }, required: ['keep', 'merge']),
+    run: (api, args) async => _submit(api, [
+      {'op': 'artist.merge', 'keep': '${_ref(args, 'keep', {RefKind.artist})}', 'merge': _refList(args, 'merge', {RefKind.artist})},
+    ], args),
+  ),
+  Tool(
+    name: 'merge_albums',
+    title: 'Merge duplicate albums',
+    description:
+        'Folds duplicate albums into one: their tracks move to "keep", their '
+        'titles are kept as other names, and what "keep" lacks is filled in from '
+        'them. Always waits for the user\'s approval in marmelade, and can be '
+        'undone exactly.',
+    capability: Capabilities.edits,
+    requiredOps: const ['album.merge'],
+    readOnly: false,
+    idempotent: false,
+    inputSchema: _object({
+      'keep': _refSchema(RefKind.album),
+      'merge': _refsSchema({RefKind.album}, 'The duplicates to fold into it.'),
+      ..._summaryProperty,
+    }, required: ['keep', 'merge']),
+    run: (api, args) async => _submit(api, [
+      {'op': 'album.merge', 'keep': '${_ref(args, 'keep', {RefKind.album})}', 'merge': _refList(args, 'merge', {RefKind.album})},
+    ], args),
+  ),
+  Tool(
+    name: 'delete_items',
+    title: 'Delete playlists, tags or franchises',
+    description:
+        'Deletes playlists (with the playlists inside them), tags (taken off '
+        'everything) and franchises (what was filed under one stays, unfiled). '
+        'Always waits for the user\'s approval in marmelade, and can be undone '
+        'exactly. Artists, albums and tracks cannot be deleted this way.',
+    capability: Capabilities.edits,
+    requiredOps: const ['playlist.delete', 'tag.delete', 'copyright.delete'],
+    readOnly: false,
+    idempotent: false,
+    inputSchema: _object({
+      'items': _refsSchema({RefKind.playlist, RefKind.tag, RefKind.copyright}, 'What to delete.'),
+      ..._summaryProperty,
+    }, required: ['items']),
+    run: (api, args) async {
+      final items = _refList(args, 'items', {RefKind.playlist, RefKind.tag, RefKind.copyright});
+      return _submit(api, [
+        for (final item in items)
+          switch (Ref.parse(item).kind) {
+            RefKind.playlist => {'op': 'playlist.delete', 'playlist': item},
+            RefKind.tag => {'op': 'tag.delete', 'tag': item},
+            _ => {'op': 'copyright.delete', 'copyright': item},
+          },
+      ], args);
+    },
+  ),
+  Tool(
     name: 'apply_changes',
     title: 'Apply several changes',
     description: 'Sends several operations as one change, reviewed and undone together.',
