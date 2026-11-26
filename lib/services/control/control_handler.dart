@@ -137,6 +137,10 @@ Middleware _errors(void Function(Object, StackTrace)? onError) =>
     (inner) => (request) async {
           try {
             return await inner(request);
+          } on HijackException {
+            // The WebSocket upgrade taking the connection over: not an error,
+            // and shelf's server needs to see it.
+            rethrow;
           } on ControlError catch (e) {
             return _error(e);
           } on FormatException catch (e) {
