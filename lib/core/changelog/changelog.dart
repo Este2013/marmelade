@@ -327,11 +327,21 @@ const changelog = <ReleaseNotes>[
         "desktop app can search the library, look up an artist, album or "
         "song, see what is playing, and play, pause, skip or queue music. It "
         "is off until you switch it on, only programs on this PC can connect, "
-        "and only with the token the page shows. The page has the snippet to "
-        "paste into each app, lists the apps connected now, and lets you turn "
-        "playback control off while still letting them read. Apps cannot "
-        "change anything in the library yet. Close them before updating "
-        "marmelade, or Windows will not let the connector be replaced.",
+        "and only with the token the page shows. Each app has a button that "
+        "connects it for you -- or the snippet to paste -- and the page lists "
+        "the apps connected now. Close them before updating marmelade, or "
+        "Windows will not let the connector be replaced.",
+      ),
+      Change.added(
+        "Apps connected this way can also make and fill playlists, tag things, "
+        "favourite them, add other names, links, notes and lyrics, rename "
+        "artists, albums and songs, and fix credits. What each kind of change "
+        "may do is up to you, under What apps may do: off, ask me, or apply. "
+        "Asked, a change waits in Activity -- a message says so, and Settings "
+        "shows how many wait -- until you approve or reject it. Everything an "
+        "app did is listed there with Undo, and undoing a rename puts the other "
+        "names back exactly as they were. If you have changed the same thing "
+        "since, it asks before undoing over it.",
       ),
       Change.changed(
         "In the search dialog, Find and the search's title share the first "
