@@ -57,6 +57,14 @@ abstract interface class ControlBackend {
   Future<TrackDto?> track(int id);
   Future<CopyrightDto?> copyright(int id);
 
+  /// Every playlist, folders included, in the sidebar's order.
+  Future<List<PlaylistSummaryDto>> playlists();
+  Future<PlaylistDto?> playlist(int id, {required int offset, required int limit});
+
+  /// Every tag.
+  Future<List<TagSummaryDto>> tags();
+  Future<TagDto?> tag(int id, {required int offset, required int limit});
+
   Future<PlayerDto> player();
   Future<PageDto<QueueEntryDto>> queue(
       {required int offset, required int limit});

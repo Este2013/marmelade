@@ -624,3 +624,95 @@ enum PlayMode {
     return null;
   }
 }
+
+/// A playlist as a list shows it. Revision 1.
+final class PlaylistSummaryDto {
+  const PlaylistSummaryDto({
+    required this.ref,
+    required this.name,
+    required this.kind,
+    required this.trackCount,
+    this.parent,
+    this.description,
+    this.childCount = 0,
+    this.isPinned = false,
+  });
+
+  final Ref ref;
+  final String name;
+
+  /// `manual` (hand-made: takes tracks from apps), `smart` (a query),
+  /// `hybrid`, or `folder` (holds playlists).
+  final String kind;
+  final int trackCount;
+
+  /// The folder it is in.
+  final Ref? parent;
+  final UntrustedText? description;
+  final int childCount;
+  final bool isPinned;
+
+  Map<String, Object?> toJson() => _compact({
+        'ref': ref.toJson(),
+        'name': name,
+        'kind': kind,
+        'trackCount': trackCount,
+        'parent': parent?.toJson(),
+        'description': description?.toJson(),
+        'childCount': childCount,
+        'isPinned': isPinned,
+      });
+}
+
+/// One playlist with a page of its tracks, in its own order. Revision 1.
+final class PlaylistDto {
+  const PlaylistDto({required this.summary, required this.tracks, this.children = const []});
+
+  final PlaylistSummaryDto summary;
+  final PageDto<TrackDto> tracks;
+
+  /// For a folder: the playlists in it.
+  final List<NamedRef> children;
+
+  Map<String, Object?> toJson() => {
+        ...summary.toJson(),
+        'children': [for (final c in children) c.toJson()],
+        'tracks': tracks.toJson((t) => t.toJson()),
+      };
+}
+
+/// A tag as a list shows it. Revision 1.
+final class TagSummaryDto {
+  const TagSummaryDto({required this.ref, required this.name, required this.trackCount, this.category});
+
+  final Ref ref;
+  final String name;
+
+  /// Tracks carrying it, directly or through their album or a playlist.
+  final int trackCount;
+  final String? category;
+
+  Map<String, Object?> toJson() => _compact({
+        'ref': ref.toJson(),
+        'name': name,
+        'category': category,
+        'trackCount': trackCount,
+      });
+}
+
+/// One tag and what carries it. Revision 1.
+final class TagDto {
+  const TagDto({required this.summary, required this.artists, required this.albums, required this.tracks});
+
+  final TagSummaryDto summary;
+  final List<NamedRef> artists;
+  final List<NamedRef> albums;
+  final PageDto<TrackDto> tracks;
+
+  Map<String, Object?> toJson() => {
+        ...summary.toJson(),
+        'artists': [for (final a in artists) a.toJson()],
+        'albums': [for (final a in albums) a.toJson()],
+        'tracks': tracks.toJson((t) => t.toJson()),
+      };
+}

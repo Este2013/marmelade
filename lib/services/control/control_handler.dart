@@ -64,6 +64,10 @@ Handler buildControlHandler(
   router.get('$apiPrefix/albums/<id|[0-9]+>', api.album);
   router.get('$apiPrefix/tracks/<id|[0-9]+>', api.track);
   router.get('$apiPrefix/copyrights/<id|[0-9]+>', api.copyright);
+  router.get('$apiPrefix/playlists', api.playlists);
+  router.get('$apiPrefix/playlists/<id|[0-9]+>', api.playlist);
+  router.get('$apiPrefix/tags', api.tags);
+  router.get('$apiPrefix/tags/<id|[0-9]+>', api.tag);
   router.get('$apiPrefix/player', api.player);
   router.get('$apiPrefix/queue', api.queue);
   router.post('$apiPrefix/player/play', api.play);
@@ -231,6 +235,24 @@ class _Api {
 
   Future<Response> copyright(Request request, String id) async => _found(
       await backend.copyright(int.parse(id)), 'copyright:$id', (c) => c.toJson());
+
+  Future<Response> playlists(Request request) async => _json({
+        'playlists': [for (final p in await backend.playlists()) p.toJson()],
+      });
+
+  Future<Response> playlist(Request request, String id) async {
+    final (offset, limit) = _paging(request);
+    return _found(await backend.playlist(int.parse(id), offset: offset, limit: limit), 'playlist:$id', (p) => p.toJson());
+  }
+
+  Future<Response> tags(Request request) async => _json({
+        'tags': [for (final t in await backend.tags()) t.toJson()],
+      });
+
+  Future<Response> tag(Request request, String id) async {
+    final (offset, limit) = _paging(request);
+    return _found(await backend.tag(int.parse(id), offset: offset, limit: limit), 'tag:$id', (t) => t.toJson());
+  }
 
   Future<Response> player(Request request) async =>
       _json((await backend.player()).toJson());

@@ -86,6 +86,14 @@ class FakeBackend implements ControlBackend {
   @override
   Future<CopyrightDto?> copyright(int id) async => _unused();
   @override
+  Future<List<PlaylistSummaryDto>> playlists() async => _unused();
+  @override
+  Future<PlaylistDto?> playlist(int id, {required int offset, required int limit}) async => _unused();
+  @override
+  Future<List<TagSummaryDto>> tags() async => _unused();
+  @override
+  Future<TagDto?> tag(int id, {required int offset, required int limit}) async => _unused();
+  @override
   Future<PageDto<QueueEntryDto>> queue(
           {required int offset, required int limit}) async =>
       _unused();

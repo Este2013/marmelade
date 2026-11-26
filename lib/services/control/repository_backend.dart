@@ -539,6 +539,81 @@ class RepositoryControlBackend implements ControlBackend {
     );
   }
 
+  // -------------------------------------------------------- playlists, tags
+
+  static PlaylistSummaryDto _playlistSummary(PlaylistCard p) => PlaylistSummaryDto(
+        ref: Ref.playlist(p.id),
+        name: p.name,
+        kind: p.kind,
+        trackCount: p.trackCount,
+        parent: p.parentId == null ? null : Ref.playlist(p.parentId!),
+        description: p.description == null || p.description!.trim().isEmpty
+            ? null
+            : UntrustedText(p.description!),
+        childCount: p.childCount,
+        isPinned: p.isPinned,
+      );
+
+  @override
+  Future<List<PlaylistSummaryDto>> playlists() async => [
+        for (final p in await _container.read(playlistRepositoryProvider).watchPlaylists().first)
+          _playlistSummary(p),
+      ];
+
+  @override
+  Future<PlaylistDto?> playlist(int id, {required int offset, required int limit}) async {
+    final repository = _container.read(playlistRepositoryProvider);
+    final all = await repository.watchPlaylists().first;
+    final card = all.where((p) => p.id == id).firstOrNull;
+    if (card == null) return null;
+    final ids = await _trackIdsOf(Ref.playlist(id)) ?? const <int>[];
+    return PlaylistDto(
+      summary: _playlistSummary(card),
+      children: [
+        for (final p in all)
+          if (p.parentId == id) NamedRef(Ref.playlist(p.id), p.name),
+      ],
+      tracks: await _trackPage(ids, offset, limit),
+    );
+  }
+
+  /// A page of [ids] hydrated as tracks: only the page is read in full.
+  Future<PageDto<TrackDto>> _trackPage(List<int> ids, int offset, int limit) async {
+    final start = offset.clamp(0, ids.length);
+    final end = (offset + limit).clamp(0, ids.length);
+    final rows = await _container.read(libraryRepositoryProvider).tracksByIds(ids.sublist(start, end));
+    return PageDto(items: [for (final r in rows) _trackDto(r)], offset: offset, limit: limit, total: ids.length);
+  }
+
+  @override
+  Future<List<TagSummaryDto>> tags() async => [
+        for (final t in await _container.read(tagRepositoryProvider).watchTags().first)
+          TagSummaryDto(ref: Ref.tag(t.id), name: t.name, trackCount: t.trackCount, category: t.categoryName),
+      ];
+
+  @override
+  Future<TagDto?> tag(int id, {required int offset, required int limit}) async {
+    final tags = _container.read(tagRepositoryProvider);
+    final library = _container.read(libraryRepositoryProvider);
+    final card = (await tags.watchTags(ids: [id]).first).firstOrNull;
+    if (card == null) return null;
+    final artistIds = await tags.watchArtistIdsWithTag(id).first;
+    final albumIds = await tags.watchAlbumIdsWithTag(id).first;
+    final trackIds = await tags.watchTrackIdsWithTag(id).first;
+    return TagDto(
+      summary: TagSummaryDto(ref: Ref.tag(id), name: card.name, trackCount: card.trackCount, category: card.categoryName),
+      artists: [
+        for (final a in await library.watchArtists(ids: artistIds, withTracksOnly: false).first)
+          NamedRef(Ref.artist(a.id), a.name),
+      ],
+      albums: [
+        for (final a in await library.watchAlbums(ids: albumIds, includeSingles: true).first)
+          NamedRef(Ref.album(a.id), a.title),
+      ],
+      tracks: await _trackPage(trackIds, offset, limit),
+    );
+  }
+
   // ----------------------------------------------------------------- player
 
   @override

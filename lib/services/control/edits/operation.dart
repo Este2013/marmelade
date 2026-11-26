@@ -42,6 +42,20 @@ class EditContext {
   final created = <int, Ref>{};
 
   MarmeladeDatabase get db => _container.read(databaseProvider);
+
+  /// Lets drift drop the stream results it is still holding, so the next
+  /// read sees the writes just made.
+  ///
+  /// The repositories read through `watch(...).first`, and drift keeps a
+  /// stream's last result for one timer tick after its listener goes, so a
+  /// quick second read can reuse it. Inside a change's transaction the writes
+  /// of a nested repository transaction do not invalidate that copy, so a read
+  /// straight after a write -- the rows `playlist.addItems` just added, the
+  /// name an earlier operation set -- would get the old answer. Waiting one
+  /// tick lets the copy go and the next read run for real, inside the same
+  /// transaction. Called before every operation, and inside one between a
+  /// write and a read that has to see it.
+  Future<void> settle() => Future<void>.delayed(Duration.zero);
   EditRepository get edits => _container.read(editRepositoryProvider);
   LibraryRepository get library => _container.read(libraryRepositoryProvider);
   PlaylistRepository get playlists => _container.read(playlistRepositoryProvider);
@@ -236,6 +250,24 @@ class Args {
   static String _show(Object? value) =>
       value == null ? 'nothing' : '"$value"';
 }
+
+/// The name of what [ref] points at, for a review sentence: a track's title,
+/// an artist's name. Throws [OperationError] when there is no such thing, so
+/// it doubles as the existence check.
+Future<String> nameOf(EditContext c, Ref ref) async {
+  final String? name = switch (ref.kind) {
+    RefKind.track => (await c.library.tracksByIds([ref.id])).firstOrNull?.title,
+    RefKind.album => (await c.library.album(ref.id))?.title,
+    RefKind.artist => (await c.library.watchArtists(ids: [ref.id], withTracksOnly: false).first).firstOrNull?.name,
+    RefKind.playlist => (await c.playlists.watchPlaylist(ref.id).first)?.name,
+    RefKind.tag => (await c.tags.watchTags(ids: [ref.id]).first).firstOrNull?.name,
+    RefKind.copyright => (await c.copyrights.watchCopyright(ref.id).first)?.name,
+  };
+  return name ?? (throw OperationError('There is no $ref.'));
+}
+
+/// "3 tracks", "1 album".
+String counted(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
 
 /// The property schema of a ref argument, for the catalogue.
 Map<String, Object?> refProperty(Set<RefKind> kinds, String what) => {

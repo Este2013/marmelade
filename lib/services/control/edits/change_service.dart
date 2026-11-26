@@ -287,6 +287,7 @@ class ChangeService {
             throw _Stop((index: i, op: name, message: 'There is no operation called "$name".'));
           }
           try {
+            await context.settle();
             final args = Args({for (final e in raw.entries) if (e.key != 'op') e.key: e.value}, context.created);
             final prepared = await operation.prepare(context, args);
             final result = prepared.isNoop
@@ -299,7 +300,7 @@ class ChangeService {
                       noop: true,
                     ),
                   )
-                : await prepared.apply(context);
+                : await context.settle().then((_) => prepared.apply(context));
             final created = result.detail.created;
             if (created != null) context.created[i] = created;
             applied.add(result);
