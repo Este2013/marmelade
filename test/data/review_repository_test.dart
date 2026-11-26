@@ -179,6 +179,47 @@ void main() {
       expect(await repository.watchPending().first, isEmpty);
     });
 
+    test('the songs are found by the parts afterwards, not by the string they '
+        'were parked under', () async {
+      // Spelled with an ampersand because the index joins several names with a
+      // comma: "Koiflower,Bangler" would read the same before and after.
+      final tracks = <int>[];
+      for (final title in ['One', 'Two']) {
+        final seeded =
+            await seedTrack(title: title, creditedAs: 'Koiflower & Bangler');
+        tracks.add(seeded.trackId);
+        await park(
+          trackId: seeded.trackId,
+          rawCredit: 'Koiflower & Bangler',
+          parts: ['Koiflower', 'Bangler'],
+        );
+      }
+      final untouched =
+          await seedTrack(title: 'Other', creditedAs: 'Somebody Else');
+      await SearchIndexer(db).rebuildAll();
+
+      Future<String> textOf(int trackId) async => (await db.customSelect(
+            'SELECT secondary FROM $ftsTokenTable '
+            'WHERE entity_type = ?1 AND entity_id = ?2',
+            variables: [Variable(SearchEntity.track.key), Variable('$trackId')],
+          ).getSingle())
+              .read<String>('secondary');
+
+      expect(await textOf(tracks.first), contains('&'),
+          reason: 'before: named by the string it was parked under');
+
+      final group = (await repository.watchPending().first).single;
+      await repository.applySplit(group, group.parts);
+
+      for (final trackId in tracks) {
+        final text = await textOf(trackId);
+        expect(text, isNot(contains('&')));
+        expect(text, contains('Koiflower'));
+        expect(text, contains('Bangler'));
+      }
+      expect(await textOf(untouched.trackId), 'Somebody Else');
+    });
+
     test('the composite artist row does not linger', () async {
       // A leftover "Koiflower,Bangler" with no tracks is exactly the mess the
       // review exists to clear up.

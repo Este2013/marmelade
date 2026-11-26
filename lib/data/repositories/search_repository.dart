@@ -4,6 +4,7 @@ import '../../core/logging/app_log.dart';
 import '../../domain/models/library_views.dart';
 import '../../domain/search/smart_query.dart';
 import '../db/database.dart';
+import 'copyright_repository.dart';
 import 'library_repository.dart';
 import 'playlist_repository.dart';
 import 'tag_repository.dart';
@@ -35,6 +36,7 @@ class SearchRepository {
     required this.library,
     required this.tags,
     required this.playlists,
+    required this.copyrights,
     this.resolveAdvanced,
   });
 
@@ -42,6 +44,7 @@ class SearchRepository {
   final LibraryRepository library;
   final TagRepository tags;
   final PlaylistRepository playlists;
+  final CopyrightRepository copyrights;
 
   /// Resolves the smart-playlist query language against tracks, for a search
   /// written that way -- `artist:Camellia tag=live`.
@@ -62,10 +65,13 @@ class SearchRepository {
   /// Which kind wins a tie, and why: you searched a name, and a name most
   /// often means the artist, then the release, then something you assembled
   /// yourself. A track shares its title with its album often enough that
-  /// leading with the album is the better guess.
+  /// leading with the album is the better guess. A franchise is a thing of the
+  /// release's kind -- a title that stands for a body of work -- so it comes
+  /// right after the album.
   static const _kindPreference = [
     SearchEntity.artist,
     SearchEntity.album,
+    SearchEntity.copyright,
     SearchEntity.playlist,
     SearchEntity.tag,
     SearchEntity.track,
@@ -233,6 +239,7 @@ class SearchRepository {
       _tracks(ids[SearchEntity.track]),
       _tags(ids[SearchEntity.tag]),
       _playlists(ids[SearchEntity.playlist]),
+      _copyrights(ids[SearchEntity.copyright]),
     ]);
 
     // An index row whose catalog row is gone would make a total lie, so the
@@ -250,6 +257,7 @@ class SearchRepository {
     total(SearchEntity.track, (hydrated[2] as List).length);
     total(SearchEntity.tag, (hydrated[3] as List).length);
     total(SearchEntity.playlist, (hydrated[4] as List).length);
+    total(SearchEntity.copyright, (hydrated[5] as List).length);
 
     final artists = (hydrated[0] as List<ArtistCard>)
         .sortedForSearch(SearchEntity.artist, tier, (a) => a.trackCount,
@@ -276,6 +284,11 @@ class SearchRepository {
             (p) => p.name, (p) => p.id)
         .take(perKind)
         .toList();
+    final foundCopyrights = (hydrated[5] as List<CopyrightCard>)
+        .sortedForSearch(SearchEntity.copyright, tier, (c) => c.trackCount,
+            (c) => c.name, (c) => c.id)
+        .take(perKind)
+        .toList();
 
     // The single best answer, so the view can lead with it instead of making
     // someone scan five headings for the obvious one.
@@ -293,6 +306,13 @@ class SearchRepository {
           albums.first.id,
           tier(SearchEntity.album, albums.first.id),
           albums.first.trackCount
+        ),
+      if (foundCopyrights.isNotEmpty)
+        (
+          SearchEntity.copyright,
+          foundCopyrights.first.id,
+          tier(SearchEntity.copyright, foundCopyrights.first.id),
+          foundCopyrights.first.trackCount
         ),
       if (foundPlaylists.isNotEmpty)
         (
@@ -332,6 +352,7 @@ class SearchRepository {
       tracks: tracks,
       tags: foundTags,
       playlists: foundPlaylists,
+      copyrights: foundCopyrights,
       totals: totals,
       truncated: truncated,
       best: leaders.isEmpty
@@ -528,6 +549,11 @@ class SearchRepository {
     return all.where((p) => wanted.contains(p.id)).toList();
   }
 
+  Future<List<CopyrightCard>> _copyrights(List<int>? ids) async {
+    if (ids == null || ids.isEmpty) return const [];
+    return copyrights.watchCopyrights(ids: ids).first;
+  }
+
   /// Wraps a term as an FTS5 prefix phrase.
   static String _phrase(String term) =>
       '"${term.replaceAll('"', '""')}"*';
@@ -614,6 +640,7 @@ class SearchResults {
     required this.totals,
     required this.truncated,
     required this.best,
+    this.copyrights = const [],
   });
 
   const SearchResults.empty(this.query)
@@ -622,6 +649,7 @@ class SearchResults {
         tracks = const [],
         tags = const [],
         playlists = const [],
+        copyrights = const [],
         totals = const {},
         truncated = false,
         best = null;
@@ -632,6 +660,7 @@ class SearchResults {
   final List<TrackRow> tracks;
   final List<TagCard> tags;
   final List<PlaylistCard> playlists;
+  final List<CopyrightCard> copyrights;
 
   /// How many of each kind matched, before the per-kind cut. What lets the
   /// view offer "43 more" instead of pretending six was all of it.
@@ -648,7 +677,8 @@ class SearchResults {
       albums.isEmpty &&
       tracks.isEmpty &&
       tags.isEmpty &&
-      playlists.isEmpty;
+      playlists.isEmpty &&
+      copyrights.isEmpty;
 
   int get matchCount => totals.values.fold(0, (sum, n) => sum + n);
 

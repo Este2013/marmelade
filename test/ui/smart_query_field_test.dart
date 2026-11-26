@@ -104,6 +104,22 @@ void main() {
 
       expect(find.widgetWithText(ActionChip, 'artist:'), findsOneWidget);
       expect(find.widgetWithText(ActionChip, 'tag:'), findsOneWidget);
+      // The franchise fields sit with the other ones that name something.
+      expect(find.widgetWithText(ActionChip, 'copyright:'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'character:'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'voiced:'), findsOneWidget);
+
+      // The strip is long enough that its last fields are off the end of any
+      // one screen, and it only builds what is on it: scroll to them rather
+      // than widening the surface every time a field is added.
+      await tester.scrollUntilVisible(
+        find.widgetWithText(ActionChip, 'added:'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
       expect(find.widgetWithText(ActionChip, 'added:'), findsOneWidget);
     });
 

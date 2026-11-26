@@ -33,6 +33,7 @@ class NowPlayingView extends ConsumerWidget {
     this.topInset = 0,
     this.onOpenArtist,
     this.onOpenAlbum,
+    this.onEditTrack,
   });
 
   /// Space to leave clear at the top for the window's caption strip.
@@ -43,6 +44,10 @@ class NowPlayingView extends ConsumerWidget {
 
   final void Function(int artistId)? onOpenArtist;
   final void Function(int albumId)? onOpenAlbum;
+
+  /// Opens a queued track in the editor. Offered on the queue's right-click
+  /// menu only when given, like every other list of tracks.
+  final void Function(int trackId)? onEditTrack;
 
   /// Below this width the artwork and the side pane are shown one at a time.
   ///
@@ -78,7 +83,9 @@ class NowPlayingView extends ConsumerWidget {
           // minimum window leaves none of them readable, and the toggles keep
           // meaning the same thing at every width because of it.
           final sideVisible = queueVisible || lyricsVisible;
-          final side = lyricsVisible ? const LyricsPane() : const _QueuePane();
+          final side = lyricsVisible
+              ? const LyricsPane()
+              : _QueuePane(onEditTrack: onEditTrack);
 
           return Column(
             children: [
@@ -308,7 +315,12 @@ class _Credits extends ConsumerWidget {
         for (var i = 0; i < unique.length; i++) ...[
           if (i > 0) dot,
           _Link(
-            text: unique[i].creditedAs ?? unique[i].name,
+            // The artist's name, as everywhere else -- the player bar beneath,
+            // the queue, every list. Not the credit's own spelling: that is the
+            // tag's text as it was read ("五河琴里 CV:竹達彩奈"), which a rename
+            // does not touch, so the page went on showing a name the artist no
+            // longer has. The track editor still shows the spelling, as "(as ...)".
+            text: unique[i].name,
             style: style,
             onTap: onOpenArtist == null
                 ? null
@@ -453,7 +465,10 @@ class _SideCard extends StatelessWidget {
 
 /// The queue: reorderable, removable, and playable from any point.
 class _QueuePane extends ConsumerStatefulWidget {
-  const _QueuePane();
+  const _QueuePane({this.onEditTrack});
+
+  /// See [NowPlayingView.onEditTrack].
+  final void Function(int trackId)? onEditTrack;
 
   /// Height of one row, fixed so the opening scroll offset is exact.
   ///
@@ -746,6 +761,16 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                               controller.removeFromQueue(entry.itemId),
                         ),
                         const MenuAction.separator(),
+                        // Where trackContextMenu puts it, ahead of the file:
+                        // the queue's menu is the same menu, minus what a
+                        // queue has no use for.
+                        if (widget.onEditTrack != null)
+                          MenuAction(
+                            label: 'Edit track',
+                            icon: Icons.edit_outlined,
+                            onSelected: () =>
+                                widget.onEditTrack!(entry.trackId),
+                          ),
                         MenuAction(
                           label: 'Open in Explorer',
                           icon: Icons.folder_open_outlined,

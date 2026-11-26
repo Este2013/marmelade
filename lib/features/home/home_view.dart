@@ -12,6 +12,7 @@ import 'home_actions.dart';
 import 'drag_scroll.dart';
 import 'home_drag.dart';
 import 'home_section.dart';
+import 'search_overlay.dart';
 
 /// The home page: whatever the user decided should be here.
 ///
@@ -21,11 +22,31 @@ import 'home_section.dart';
 /// put where. That is the whole point of it, and it is why there is an
 /// arranging mode rather than a settings page: the arrangement is the content.
 class HomeView extends ConsumerWidget {
-  const HomeView({super.key, required this.onOpenAlbum, required this.onOpenArtist, required this.onOpenPlaylist, this.onOpenSettings});
+  const HomeView({
+    super.key,
+    required this.onOpenAlbum,
+    required this.onOpenArtist,
+    required this.onOpenCopyright,
+    required this.onOpenPlaylist,
+    this.onEditAlbum,
+    this.onEditArtist,
+    this.onEditCopyright,
+    this.onEditTrack,
+    this.onOpenSettings,
+  });
 
   final void Function(int albumId) onOpenAlbum;
   final void Function(int artistId) onOpenArtist;
+  final void Function(int copyrightId) onOpenCopyright;
   final void Function(int playlistId) onOpenPlaylist;
+
+  /// The editors, for the right-click menu's Edit. Optional, and a missing one
+  /// means that kind of tile is not offered an Edit rather than offered one
+  /// that does nothing.
+  final void Function(int albumId)? onEditAlbum;
+  final void Function(int artistId)? onEditArtist;
+  final void Function(int copyrightId)? onEditCopyright;
+  final void Function(int trackId)? onEditTrack;
 
   /// Offered on the empty state, where adding music is the actual next step.
   final VoidCallback? onOpenSettings;
@@ -34,13 +55,7 @@ class HomeView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sections = ref.watch(homeProvider);
 
-    final actions = HomeActions(
-      openAlbum: onOpenAlbum,
-      openArtist: onOpenArtist,
-      openPlaylist: onOpenPlaylist,
-      play: (item) => _play(ref, item),
-      openCollection: (from, collection) => showHomeCollection(from, collection, _actionsFor(ref)),
-    );
+    final actions = _actionsFor(ref);
 
     return sections.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -55,9 +70,15 @@ class HomeView extends ConsumerWidget {
   HomeActions _actionsFor(WidgetRef ref) => HomeActions(
     openAlbum: onOpenAlbum,
     openArtist: onOpenArtist,
+    openCopyright: onOpenCopyright,
     openPlaylist: onOpenPlaylist,
+    editAlbum: onEditAlbum,
+    editArtist: onEditArtist,
+    editCopyright: onEditCopyright,
+    editTrack: onEditTrack,
     play: (item) => _play(ref, item),
     openCollection: (from, collection) => showHomeCollection(from, collection, _actionsFor(ref)),
+    openSearch: (from, search) => showHomeSearch(from, search, _actionsFor(ref)),
   );
 
   Future<void> _play(WidgetRef ref, HomeItemView item) async {
@@ -73,6 +94,7 @@ class HomeView extends ConsumerWidget {
   static QueueSource _sourceFor(HomeItemKind kind) => switch (kind) {
     HomeItemKind.album => QueueSource.album,
     HomeItemKind.artist => QueueSource.artist,
+    HomeItemKind.copyright => QueueSource.copyright,
     HomeItemKind.playlist => QueueSource.playlist,
     HomeItemKind.query => QueueSource.search,
     HomeItemKind.track || HomeItemKind.collection => QueueSource.user,
@@ -205,6 +227,10 @@ class _PageState extends ConsumerState<_Page> {
         queryType: chosen.queryType,
         querySort: chosen.querySort,
         queryInverted: chosen.queryInverted,
+        queryGroup: chosen.queryGroup,
+        queryExcludeDuplicates: chosen.queryExcludeDuplicates,
+        // Always a tile at the top of a section, which the repository sees to.
+        queryAsTile: chosen.queryAsTile,
       );
     }
   }
@@ -224,9 +250,9 @@ class _PageState extends ConsumerState<_Page> {
                 Builder(
                   builder: (rowContext) => ListTile(
                     dense: true,
-                    title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text(item.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: item.displaySubtitle == null ? null : Text(item.displaySubtitle!),
-                    trailing: IconButton(tooltip: 'Play ${item.title}', icon: const Icon(Icons.play_arrow), onPressed: () => widget.actions.play(item)),
+                    trailing: IconButton(tooltip: 'Play ${item.displayTitle}', icon: const Icon(Icons.play_arrow), onPressed: () => widget.actions.play(item)),
                     onTap: () {
                       Navigator.of(context).pop();
                       widget.actions.open(rowContext, item);
@@ -279,6 +305,7 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
   final controller = TextEditingController();
   var layout = HomeLayout.grid;
   var source = HomeSectionSource.curated;
+  var limit = HomeSectionView.defaultLimit;
 
   final made = await showDialog<bool>(
     context: context,
@@ -308,16 +335,41 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
                 onSelectionChanged: (set) => setState(() => layout = set.first),
               ),
               const SizedBox(height: 16),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: source == HomeSectionSource.recentlyPlayed,
-                onChanged: (on) => setState(() => source = on ? HomeSectionSource.recentlyPlayed : HomeSectionSource.curated),
-                title: const Text('Fill it from recent listening'),
-                subtitle: const Text(
-                  'Keeps itself up to date instead of holding what you put '
-                  'in it.',
-                ),
+              // Where its contents come from. A choice rather than a switch
+              // now that "recent listening" has company: each computed source
+              // is one entry, and a switch cannot say which of four.
+              DropdownMenu<HomeSectionSource>(
+                initialSelection: source,
+                label: const Text('Contents'),
+                expandedInsets: EdgeInsets.zero,
+                requestFocusOnTap: false,
+                onSelected: (chosen) => setState(() => source = chosen ?? HomeSectionSource.curated),
+                dropdownMenuEntries: [
+                  for (final one in HomeSectionSource.values) DropdownMenuEntry(value: one, label: one.label),
+                ],
               ),
+              const SizedBox(height: 8),
+              Text(
+                source.isCurated ? 'Holds what you put in it.' : 'Keeps itself up to date instead of holding what you put in it.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+              // How many a computed section shows. Not for a hand-made one,
+              // which shows exactly what was put in it -- and not hidden
+              // behind a default, because a favourites list cut off at its
+              // first twenty names would look like the feature was broken.
+              if (!source.isCurated) ...[
+                const SizedBox(height: 16),
+                DropdownMenu<int>(
+                  initialSelection: limit,
+                  label: const Text('Show up to'),
+                  expandedInsets: EdgeInsets.zero,
+                  requestFocusOnTap: false,
+                  onSelected: (chosen) => setState(() => limit = chosen ?? limit),
+                  dropdownMenuEntries: [
+                    for (final count in HomeSectionView.limitChoices) DropdownMenuEntry(value: count, label: '$count items'),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -333,13 +385,13 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
   final repository = ref.read(homeRepositoryProvider);
   final name = controller.text.trim();
   final first = (await repository.watchHome().first).firstOrNull;
-  await repository.addSectionAt(title: name.isEmpty ? 'New section' : name, layout: layout, beforeId: first?.id);
-  if (source == HomeSectionSource.recentlyPlayed) {
+  final id = await repository.addSectionAt(title: name.isEmpty ? 'New section' : name, layout: layout, beforeId: first?.id);
+  if (!source.isCurated) {
     // addSectionAt has no source of its own: a computed section is rare
     // enough that threading it through would be a parameter nothing else
     // ever passes.
-    final made = (await repository.watchHome().first).first;
-    await repository.setSectionSource(made.id, source);
+    await repository.setSectionSource(id, source);
+    await repository.setSectionLimit(id, limit);
   }
   ref.read(homeScrollToTopProvider.notifier).request();
 }

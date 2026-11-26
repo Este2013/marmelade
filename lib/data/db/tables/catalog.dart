@@ -12,6 +12,7 @@ import 'library.dart';
 /// self-relation (see [ArtistMemberships]).
 @TableIndex(name: 'idx_artists_name_key', columns: {#nameKey})
 @TableIndex(name: 'idx_artists_kind', columns: {#kind})
+@TableIndex(name: 'idx_artists_copyright', columns: {#copyrightId})
 class Artists extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -37,6 +38,15 @@ class Artists extends Table {
   IntColumn get imageId => integer()
       .nullable()
       .references(Images, #id, onDelete: KeyAction.setNull)();
+
+  /// The franchise a fictional character belongs to.
+  ///
+  /// Only meaningful for an artist of kind [ArtistKind.character], and only read
+  /// as such. It stays on the row when the kind is changed away and back, so
+  /// flipping a setting does not quietly forget a link that took effort to make.
+  IntColumn get copyrightId => integer()
+      .nullable()
+      .references(Copyrights, #id, onDelete: KeyAction.setNull)();
 
   /// When true, the credit splitter must never break this name apart, even
   /// though it contains what looks like a separator. This is what keeps
@@ -144,6 +154,7 @@ class ArtistMemberships extends Table {
 /// A release: album, EP, single, compilation, soundtrack.
 @TableIndex(name: 'idx_albums_name_key', columns: {#nameKey})
 @TableIndex(name: 'idx_albums_album_artist', columns: {#albumArtistId})
+@TableIndex(name: 'idx_albums_copyright', columns: {#copyrightId})
 class Albums extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -179,6 +190,12 @@ class Albums extends Table {
   IntColumn get imageId => integer()
       .nullable()
       .references(Images, #id, onDelete: KeyAction.setNull)();
+
+  /// The franchise this release belongs to -- an anime's soundtrack, a game's
+  /// arrangement album. Its songs belong to it too unless they say otherwise.
+  IntColumn get copyrightId => integer()
+      .nullable()
+      .references(Copyrights, #id, onDelete: KeyAction.setNull)();
 
   /// Directory the album was discovered in. A hint for re-matching and for
   /// finding sidecar artwork, not an authority.
@@ -218,6 +235,7 @@ class AlbumAliases extends Table {
 
 /// A song: the logical work, independent of which files hold it.
 @TableIndex(name: 'idx_tracks_album', columns: {#albumId})
+@TableIndex(name: 'idx_tracks_copyright', columns: {#copyrightId})
 @TableIndex(name: 'idx_tracks_name_key', columns: {#nameKey})
 @TableIndex(name: 'idx_tracks_last_played', columns: {#lastPlayedAt})
 class Tracks extends Table {
@@ -264,6 +282,13 @@ class Tracks extends Table {
   IntColumn get imageId => integer()
       .nullable()
       .references(Images, #id, onDelete: KeyAction.setNull)();
+
+  /// The franchise this song belongs to, when it is not the one its album
+  /// belongs to -- or when it has no album. See `v_track_copyrights` for how a
+  /// song's franchises are worked out from this, its album and its characters.
+  IntColumn get copyrightId => integer()
+      .nullable()
+      .references(Copyrights, #id, onDelete: KeyAction.setNull)();
 
   /// Which file to play when several hold this track. Null means "decide by
   /// the quality preference in settings".
@@ -363,5 +388,87 @@ class AlbumCredits extends Table {
   @override
   List<Set<Column>> get uniqueKeys => [
         {albumId, artistId, role},
+      ];
+}
+
+/// A franchise or work that music belongs to: an anime, a game, a series.
+///
+/// The thing that character songs and soundtracks have in common, which a tag
+/// can only gesture at. A copyright has a picture and a name of its own, owns
+/// fictional characters ([Artists.copyrightId], kind [ArtistKind.character]),
+/// and gathers albums and songs -- directly, through an album, or through a
+/// character credited on them (see `v_track_copyrights`).
+///
+/// Nothing here is read out of files, so there is no scan to second-guess it and
+/// no verified flag: a copyright exists because somebody made one.
+class Copyrights extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  TextColumn get name => text()();
+
+  /// [name] normalised for matching. Unique: two franchises with the same name
+  /// are the same franchise as far as every lookup is concerned, and a picker
+  /// that offered both would be offering a coin toss.
+  TextColumn get nameKey => text().unique()();
+
+  /// Markdown notes, as on an artist or an album.
+  TextColumn get description => text().nullable()();
+
+  IntColumn get imageId => integer()
+      .nullable()
+      .references(Images, #id, onDelete: KeyAction.setNull)();
+
+  DateTimeColumn get createdAt =>
+      dateTime().clientDefault(() => DateTime.now().toUtc())();
+  DateTimeColumn get updatedAt =>
+      dateTime().clientDefault(() => DateTime.now().toUtc())();
+}
+
+/// An additional searchable name for a copyright: the title in its original
+/// script, a romanisation, the abbreviation everybody uses.
+@TableIndex(name: 'idx_copyright_aliases_key', columns: {#aliasKey})
+class CopyrightAliases extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get copyrightId =>
+      integer().references(Copyrights, #id, onDelete: KeyAction.cascade)();
+  TextColumn get alias => text()();
+  TextColumn get aliasKey => text()();
+  TextColumn get kind =>
+      textEnum<AliasKind>().withDefault(const Constant('alias'))();
+  TextColumn get locale => text().nullable()();
+  TextColumn get source =>
+      textEnum<DataSource>().withDefault(const Constant('user'))();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {copyrightId, aliasKey},
+      ];
+}
+
+/// Who performs a fictional character: the real artists behind it.
+///
+/// A character is an artist ([ArtistKind.character]) and so is the person who
+/// voices them, which is what lets "Madoka Kaname" and "Aoi Yuki" each have a
+/// page, a picture and credits of their own. This is the link between the two.
+/// Many to many, because a character is voiced by different people in different
+/// versions and one voice actor plays a good many characters.
+@TableIndex(name: 'idx_character_voices_actor', columns: {#actorId})
+class CharacterVoices extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  @ReferenceName('voicesOfThisCharacter')
+  IntColumn get characterId =>
+      integer().references(Artists, #id, onDelete: KeyAction.cascade)();
+
+  @ReferenceName('charactersThisArtistVoices')
+  IntColumn get actorId =>
+      integer().references(Artists, #id, onDelete: KeyAction.cascade)();
+
+  /// Which of a character's voices is listed first.
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {characterId, actorId},
       ];
 }

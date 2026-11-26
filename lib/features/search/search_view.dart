@@ -34,6 +34,7 @@ class SearchView extends ConsumerWidget {
     this.onOpenAlbum,
     this.onOpenTag,
     this.onOpenPlaylist,
+    this.onOpenCopyright,
     this.onEditTrack,
     this.onSeeMore,
   });
@@ -45,6 +46,7 @@ class SearchView extends ConsumerWidget {
   final void Function(int albumId)? onOpenAlbum;
   final void Function(int tagId)? onOpenTag;
   final void Function(int playlistId)? onOpenPlaylist;
+  final void Function(int copyrightId)? onOpenCopyright;
   final void Function(int trackId)? onEditTrack;
 
   /// Opens the full list for a section that had more matches than it showed
@@ -80,6 +82,7 @@ class SearchView extends ConsumerWidget {
             onOpenAlbum: onOpenAlbum,
             onOpenTag: onOpenTag,
             onOpenPlaylist: onOpenPlaylist,
+            onOpenCopyright: onOpenCopyright,
             onEditTrack: onEditTrack,
             onSeeMore: onSeeMore,
           ),
@@ -462,6 +465,7 @@ class _Results extends ConsumerWidget {
     this.onOpenAlbum,
     this.onOpenTag,
     this.onOpenPlaylist,
+    this.onOpenCopyright,
     this.onEditTrack,
     this.onSeeMore,
   });
@@ -472,6 +476,7 @@ class _Results extends ConsumerWidget {
   final void Function(int albumId)? onOpenAlbum;
   final void Function(int tagId)? onOpenTag;
   final void Function(int playlistId)? onOpenPlaylist;
+  final void Function(int copyrightId)? onOpenCopyright;
   final void Function(int trackId)? onEditTrack;
   final void Function(SearchEntity kind)? onSeeMore;
 
@@ -481,9 +486,9 @@ class _Results extends ConsumerWidget {
       return const EmptyState(
         icon: Icons.search,
         title: 'Search the library',
-        message: 'Any name it holds: an artist, a song, an album, a tag or a '
-            'playlist. Part of a word is enough, another script is fine, and a '
-            'song shows up under every artist credited on it.',
+        message: 'Any name it holds: an artist, a song, an album, a tag, a '
+            'copyright or a playlist. Part of a word is enough, another script '
+            'is fine, and a song shows up under every artist credited on it.',
       );
     }
 
@@ -491,7 +496,8 @@ class _Results extends ConsumerWidget {
       return EmptyState(
         icon: Icons.search_off,
         title: 'Nothing matched',
-        message: 'No artist, song, album, tag or playlist matches "$query".',
+        message: 'No artist, song, album, tag, copyright or playlist matches '
+            '"$query".',
       );
     }
 
@@ -504,6 +510,7 @@ class _Results extends ConsumerWidget {
           onOpenAlbum: onOpenAlbum,
           onOpenTag: onOpenTag,
           onOpenPlaylist: onOpenPlaylist,
+          onOpenCopyright: onOpenCopyright,
         ),
       if (results.artists.isNotEmpty)
         _Section(
@@ -517,7 +524,9 @@ class _Results extends ConsumerWidget {
               _ResultRow(
                 imagePath: artist.imagePath,
                 fallbackSeed: artist.name,
-                fallbackIcon: Icons.person_outline,
+                fallbackIcon: artist.isCharacter
+                    ? Icons.theater_comedy_outlined
+                    : Icons.person_outline,
                 rounded: true,
                 title: artist.name,
                 subtitle: [
@@ -537,6 +546,44 @@ class _Results extends ConsumerWidget {
                         tracks,
                         source: QueueSource.artist,
                         sourceRefId: artist.id,
+                      );
+                },
+              ),
+          ],
+        ),
+      if (results.copyrights.isNotEmpty)
+        _Section(
+          title: 'Copyrights',
+          hidden: results.hidden(
+            SearchEntity.copyright,
+            results.copyrights.length,
+          ),
+          onSeeMore: onSeeMore == null
+              ? null
+              : () => onSeeMore!(SearchEntity.copyright),
+          children: [
+            for (final copyright in results.copyrights)
+              _ResultRow(
+                imagePath: copyright.imagePath,
+                fallbackSeed: copyright.name,
+                fallbackIcon: Icons.copyright,
+                title: copyright.name,
+                subtitle: [
+                  if (copyright.characterCount > 0)
+                    pluralize(copyright.characterCount, 'character'),
+                  pluralize(copyright.trackCount, 'track'),
+                ].join(' · '),
+                onTap: onOpenCopyright == null
+                    ? null
+                    : () => onOpenCopyright!(copyright.id),
+                onPlay: () async {
+                  final tracks =
+                      await BulkActions(ref).tracksOfCopyright(copyright.id);
+                  if (tracks.isEmpty) return;
+                  await ref.read(playerProvider.notifier).playAll(
+                        tracks,
+                        source: QueueSource.copyright,
+                        sourceRefId: copyright.id,
                       );
                 },
               ),
@@ -662,6 +709,7 @@ class _TopResult extends ConsumerWidget {
     this.onOpenAlbum,
     this.onOpenTag,
     this.onOpenPlaylist,
+    this.onOpenCopyright,
   });
 
   final ({SearchEntity entity, int id}) best;
@@ -670,6 +718,7 @@ class _TopResult extends ConsumerWidget {
   final void Function(int albumId)? onOpenAlbum;
   final void Function(int tagId)? onOpenTag;
   final void Function(int playlistId)? onOpenPlaylist;
+  final void Function(int copyrightId)? onOpenCopyright;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -684,6 +733,7 @@ class _TopResult extends ConsumerWidget {
       SearchEntity.track => results.tracks.length,
       SearchEntity.tag => results.tags.length,
       SearchEntity.playlist => results.playlists.length,
+      SearchEntity.copyright => results.copyrights.length,
     };
     if (shown <= 1 && results.matchCount <= 1) return const SizedBox.shrink();
 
@@ -738,6 +788,20 @@ class _TopResult extends ConsumerWidget {
             null,
             Icons.label_outline,
             onOpenTag == null ? null : () => onOpenTag!(tag.id),
+            null,
+          );
+        }(),
+      SearchEntity.copyright => () {
+          final copyright =
+              results.copyrights.firstWhere((c) => c.id == best.id);
+          return (
+            copyright.name,
+            'Copyright · ${pluralize(copyright.trackCount, 'track')}',
+            copyright.imagePath,
+            Icons.copyright,
+            onOpenCopyright == null
+                ? null
+                : () => onOpenCopyright!(copyright.id),
             null,
           );
         }(),

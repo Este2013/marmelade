@@ -182,7 +182,9 @@ void main() {
 
   group('saveArtist', () {
     test('moves the matching key with the name', () async {
-      // Without this the artist stops matching its own files on the next scan.
+      // The key is what a name is matched against, so it follows the name; the
+      // name it leaves is kept as another one (see artist_matching_test.dart),
+      // because the files still say it.
       final id = await artist('LukHassh');
       await repository.saveArtist(id, name: 'LukHash');
 
@@ -239,6 +241,178 @@ void main() {
 
       await repository.removeArtistAlias(added.id);
       expect((await repository.watchArtist(id).first)!.aliases, isEmpty);
+    });
+
+    group('rewritten in place', () {
+      Future<List<AliasRow>> aliasesOf(int id) async =>
+          (await repository.watchArtist(id).first)!.aliases;
+
+      test('what it says and what kind it is both change, and it is the same '
+          'row', () async {
+        final id = await artist('PinocchioP');
+        await repository.addArtistAlias(id, 'Pino');
+        final before = (await aliasesOf(id)).single;
+
+        await repository.updateArtistAlias(
+          before.id,
+          alias: 'ピノキオピー',
+          kind: AliasKind.nativeScript,
+        );
+
+        final after = (await aliasesOf(id)).single;
+        expect(after.id, before.id, reason: 'edited, not removed and re-added');
+        expect(after.alias, 'ピノキオピー');
+        expect(after.kind, AliasKind.nativeScript);
+      });
+
+      test('the key it is found by follows what it says', () async {
+        final id = await artist('REOL');
+        await repository.addArtistAlias(id, 'Reol');
+        final alias = (await aliasesOf(id)).single;
+
+        await repository.updateArtistAlias(
+          alias.id,
+          alias: 'Ｒｅｏｌ  Ｓｏｌｏ',
+          kind: AliasKind.alias,
+        );
+
+        final key = await db
+            .customSelect(
+              'SELECT alias_key FROM artist_aliases WHERE id = ?1',
+              variables: [Variable(alias.id)],
+            )
+            .getSingle();
+        expect(key.read<String>('alias_key'), normalizeKey('Ｒｅｏｌ  Ｓｏｌｏ'));
+        expect(key.read<String>('alias_key'), isNot(normalizeKey('Reol')));
+      });
+
+      test('is trimmed, as an added one is', () async {
+        final id = await artist('REOL');
+        await repository.addArtistAlias(id, 'Reol');
+        final alias = (await aliasesOf(id)).single;
+
+        await repository.updateArtistAlias(alias.id,
+            alias: '   れをる \n', kind: AliasKind.alias);
+
+        expect((await aliasesOf(id)).single.alias, 'れをる');
+      });
+
+      test('nothing with nothing in it is written', () async {
+        final id = await artist('REOL');
+        await repository.addArtistAlias(id, 'Reol');
+        final alias = (await aliasesOf(id)).single;
+
+        await repository.updateArtistAlias(alias.id,
+            alias: '   ', kind: AliasKind.abbreviation);
+
+        final still = (await aliasesOf(id)).single;
+        expect(still.alias, 'Reol');
+        expect(still.kind, AliasKind.alias, reason: 'not even the kind');
+      });
+
+      test('changing only the kind is allowed', () async {
+        final id = await artist('PinocchioP');
+        await repository.addArtistAlias(id, 'Pinokiopii');
+        final alias = (await aliasesOf(id)).single;
+
+        await repository.updateArtistAlias(alias.id,
+            alias: 'Pinokiopii', kind: AliasKind.romanization);
+
+        final after = (await aliasesOf(id)).single;
+        expect(after.alias, 'Pinokiopii');
+        expect(after.kind, AliasKind.romanization);
+      });
+
+      test('a name the artist already has under another row leaves one row, '
+          'the one that was edited', () async {
+        // "pinokiopii" typed over "ぴのきおぴー" while it is already there.
+        final id = await artist('PinocchioP');
+        await repository.addArtistAlias(id, 'ぴのきおぴー',
+            kind: AliasKind.nativeScript);
+        await repository.addArtistAlias(id, 'pinokiopii',
+            kind: AliasKind.abbreviation);
+        final native =
+            (await aliasesOf(id)).firstWhere((a) => a.alias == 'ぴのきおぴー');
+
+        await repository.updateArtistAlias(
+          native.id,
+          alias: 'Pinokiopii',
+          kind: AliasKind.romanization,
+        );
+
+        final left = await aliasesOf(id);
+        expect(left, hasLength(1));
+        expect(left.single.id, native.id);
+        expect(left.single.alias, 'Pinokiopii');
+        expect(left.single.kind, AliasKind.romanization,
+            reason: 'what was chosen for it, not what the other row was');
+      });
+
+      test('another artist\'s name for itself is not touched', () async {
+        final one = await artist('One');
+        final two = await artist('Two');
+        await repository.addArtistAlias(one, 'Shared');
+        await repository.addArtistAlias(two, 'Other');
+        final other = (await aliasesOf(two)).single;
+
+        await repository.updateArtistAlias(other.id,
+            alias: 'shared', kind: AliasKind.alias);
+
+        expect((await aliasesOf(one)).single.alias, 'Shared');
+        expect((await aliasesOf(two)).single.alias, 'shared');
+      });
+
+      test('a row that is gone is not an error, and writes nothing', () async {
+        final id = await artist('REOL');
+        await repository.addArtistAlias(id, 'Reol');
+
+        await repository.updateArtistAlias(9999,
+            alias: 'Whoever', kind: AliasKind.alias);
+
+        expect((await aliasesOf(id)).map((a) => a.alias), ['Reol']);
+      });
+
+      test('is the artist\'s own, so a rescan keeps it', () async {
+        final id = await artist('REOL');
+        // Read out of a file, not typed by a person.
+        await db.into(db.artistAliases).insert(ArtistAliasesCompanion.insert(
+              artistId: id,
+              alias: 'れをる',
+              aliasKey: normalizeKey('れをる'),
+              source: const Value(DataSource.inferredFromSplit),
+            ));
+        final alias = (await aliasesOf(id)).single;
+
+        await repository.updateArtistAlias(alias.id,
+            alias: 'れをる', kind: AliasKind.nativeScript);
+
+        final row = await db
+            .customSelect(
+              'SELECT source FROM artist_aliases WHERE id = ?1',
+              variables: [Variable(alias.id)],
+            )
+            .getSingle();
+        expect(row.read<String>('source'), DataSource.user.name);
+      });
+
+      test('is searched under the new spelling, and not the old', () async {
+        final id = await artist('PinocchioP');
+        await repository.addArtistAlias(id, 'Pino');
+        final alias = (await aliasesOf(id)).single;
+
+        await repository.updateArtistAlias(alias.id,
+            alias: 'Kikiou', kind: AliasKind.alias);
+
+        // What the word index holds against the artist is what a search reads.
+        final row = await db.customSelect(
+          'SELECT aliases FROM $ftsTokenTable '
+          'WHERE entity_type = ?1 AND entity_id = ?2',
+          variables: [Variable(SearchEntity.artist.key), Variable('$id')],
+        ).getSingle();
+        final indexed = row.read<String>('aliases').toLowerCase();
+        expect(indexed, contains('kikiou'));
+        expect(indexed, isNot(contains('pino')));
+      });
     });
   });
 

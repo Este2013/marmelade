@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/home_repository.dart';
+import 'package:marmelade/data/repositories/lyrics_repository.dart';
 import 'package:marmelade/data/repositories/settings_repository.dart';
 import 'package:marmelade/data/transfer/library_exporter.dart';
 import 'package:marmelade/data/transfer/library_importer.dart';
@@ -481,6 +482,96 @@ void main() {
         await home.creditsOf('Feel Right'),
         {'Camellia|mainArtist|かめりあ'},
       );
+    });
+  });
+
+  group('lyrics', () {
+    /// A track both machines have, with lyrics in several languages on the
+    /// first. Returns the work machine's id and the home machine's.
+    Future<({int work, int home})> trackWithLyrics() async {
+      final homeTrack = await home.track('Idol');
+      await home.file(homeTrack, quickKey: 'qk-idol');
+      final workTrack = await work.track('Idol');
+      await work.file(workTrack, quickKey: 'qk-idol');
+
+      final lyrics = LyricsRepository(work.db);
+      await lyrics.save(workTrack, content: '星の歌');
+      for (final language in ['en', 'fr', 'ja']) {
+        await lyrics.save(workTrack, language: language, content: language);
+      }
+      return (work: workTrack, home: homeTrack);
+    }
+
+    Future<List<String?>> order(_Machine machine, int trackId) async => [
+          for (final e
+              in (await LyricsRepository(machine.db).watch(trackId).first).all)
+            e.language,
+        ];
+
+    test('the order translations were put in arrives with them', () async {
+      final ids = await trackWithLyrics();
+      await LyricsRepository(work.db)
+          .setTranslationOrder(ids.work, ['ja', 'en', 'fr']);
+
+      await home.importFrom(work);
+
+      expect(await order(home, ids.home), [null, 'ja', 'en', 'fr']);
+    });
+
+    test('and survives being written out and read back', () async {
+      final ids = await trackWithLyrics();
+      await LyricsRepository(work.db)
+          .setTranslationOrder(ids.work, ['ja', 'en', 'fr']);
+
+      final bundle = TransferBundle.fromJson(
+        jsonDecode(jsonEncode((await work.export()).toJson()))
+            as Map<String, Object?>,
+      );
+      await home.import(bundle);
+
+      expect(await order(home, ids.home), [null, 'ja', 'en', 'fr']);
+    });
+
+    test('translations nobody arranged carry no position at all', () async {
+      // Null stays null, so the other machine falls back to language order
+      // the way every translation did before there was a choice.
+      await trackWithLyrics();
+
+      final lyrics = (await work.export()).tracks.single.lyrics;
+      expect(lyrics, hasLength(4));
+      expect(lyrics.every((l) => l.position == null), isTrue);
+      expect(
+        lyrics.every((l) => !l.toJson().containsKey('position')),
+        isTrue,
+        reason: 'not written as an explicit null either',
+      );
+    });
+
+    test('a bundle from before translations could be arranged leaves an '
+        'arrangement made here alone', () async {
+      // The older bundle says nothing about order. Reading that as "no
+      // order" would undo what was done on this machine the first time it
+      // took anything from the other one.
+      final ids = await trackWithLyrics();
+      await LyricsRepository(home.db).save(ids.home, language: 'en', content: 'x');
+      await LyricsRepository(home.db).save(ids.home, language: 'fr', content: 'x');
+      await LyricsRepository(home.db).setTranslationOrder(ids.home, ['fr', 'en']);
+
+      await home.importFrom(
+        work,
+        options: const TransferImportOptions(
+          conflicts: TransferConflictPolicy.preferTheirs,
+        ),
+      );
+
+      expect(
+        (await LyricsRepository(home.db).watch(ids.home).first)
+            .forLanguage('en')!
+            .raw,
+        'en',
+        reason: 'their words won, as asked',
+      );
+      expect(await order(home, ids.home), [null, 'fr', 'en', 'ja']);
     });
   });
 
@@ -1243,6 +1334,159 @@ void main() {
       expect(search.queryInverted, isTrue);
     });
 
+    test('a search carries how it gathers its answers and what it leaves out',
+        () async {
+      await work.db.delete(work.db.homeSections).go();
+      final repository = HomeRepository(work.db);
+      final sectionId = await repository.addSection(title: 'Songs');
+      await repository.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        label: 'Grouped',
+        query: 'tag:hardcore',
+        queryType: HomeQueryType.track,
+        queryGroup: HomeQueryGroup.album,
+        queryExcludeDuplicates: true,
+      );
+      await clearHome(home);
+
+      await home.import(await work.export());
+
+      final page = await HomeRepository(home.db).watchHome().first;
+      final search = page.single.items.single;
+      expect(search.queryGroup, HomeQueryGroup.album);
+      expect(search.queryExcludeDuplicates, isTrue);
+    });
+
+    test('a bundle from before either existed arrives ungrouped, leaving '
+        'nothing out', () async {
+      // An older copy of the app writes neither key. Absent has to read as
+      // "off" -- the only thing those searches ever did -- and not as an error
+      // or as whatever the other machine's last search had set.
+      await work.db.delete(work.db.homeSections).go();
+      final repository = HomeRepository(work.db);
+      final sectionId = await repository.addSection(title: 'Songs');
+      await repository.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        query: 'tag:hardcore',
+        queryType: HomeQueryType.track,
+        queryGroup: HomeQueryGroup.album,
+        queryExcludeDuplicates: true,
+      );
+      await clearHome(home);
+
+      final json = (await work.export()).toJson();
+      for (final section in (json['home']! as List).cast<Map<String, Object?>>()) {
+        for (final item in (section['items']! as List).cast<Map<String, Object?>>()) {
+          item.remove('queryGroup');
+          item.remove('queryExcludeDuplicates');
+        }
+      }
+      await home.import(TransferBundle.fromJson(json));
+
+      final page = await HomeRepository(home.db).watchHome().first;
+      final search = page.single.items.single;
+      expect(search.queryGroup, HomeQueryGroup.none);
+      expect(search.queryExcludeDuplicates, isFalse);
+    });
+
+    test('a search in a collection arrives as the tile or the block it was',
+        () async {
+      await work.db.delete(work.db.homeSections).go();
+      final repository = HomeRepository(work.db);
+      final sectionId = await repository.addSection(title: 'Songs');
+      final box = await repository.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'Box',
+      );
+      for (final (label, asTile) in [('Block', false), ('Tile', true)]) {
+        await repository.addItem(
+          sectionId: sectionId,
+          parentId: box,
+          kind: HomeItemKind.query,
+          label: label,
+          query: 'tag:hardcore',
+          queryAsTile: asTile,
+        );
+      }
+      await clearHome(home);
+
+      await home.import(await work.export());
+
+      final page = await HomeRepository(home.db).watchHome().first;
+      final inside = {
+        for (final one in page.single.items.single.children)
+          one.label: one.queryAsTile,
+      };
+      expect(inside, {'Block': false, 'Tile': true});
+    });
+
+    test('a bundle from before searches could be tiles still brings the ones '
+        'on the page in as tiles', () async {
+      // An older copy of the app writes no such key. Inside a collection that
+      // reads as "a block", which is all there was; at the top of a section it
+      // has to read as a tile, or the search would arrive as something the
+      // page has no way to show.
+      await work.db.delete(work.db.homeSections).go();
+      final repository = HomeRepository(work.db);
+      final sectionId = await repository.addSection(title: 'Songs');
+      await repository.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        label: 'Top',
+        query: 'tag:hardcore',
+      );
+      final box = await repository.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'Box',
+      );
+      await repository.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        label: 'Inside',
+        query: 'tag:hardcore',
+      );
+      await clearHome(home);
+
+      final json = (await work.export()).toJson();
+      for (final section in (json['home']! as List).cast<Map<String, Object?>>()) {
+        for (final item in (section['items']! as List).cast<Map<String, Object?>>()) {
+          item.remove('queryAsTile');
+        }
+      }
+      await home.import(TransferBundle.fromJson(json));
+
+      final page = await HomeRepository(home.db).watchHome().first;
+      final top = page.single.items.firstWhere((one) => one.label == 'Top');
+      final box2 = page.single.items.firstWhere((one) => one.label == 'Box');
+      expect(top.queryAsTile, isTrue);
+      expect(box2.children.single.queryAsTile, isFalse);
+    });
+
+    test('a section filled from favourites arrives still filled from them, '
+        'at the same length', () async {
+      await work.db.delete(work.db.homeSections).go();
+      final repository = HomeRepository(work.db);
+      final sectionId = await repository.addSection(title: 'Loved');
+      await repository.setSectionSource(
+        sectionId,
+        HomeSectionSource.favouriteAlbums,
+      );
+      await repository.setSectionLimit(sectionId, 50);
+      await clearHome(home);
+
+      await home.import(await work.export());
+
+      final page = await HomeRepository(home.db).watchHome().first;
+      expect(page.single.title, 'Loved');
+      expect(page.single.source, HomeSectionSource.favouriteAlbums);
+      expect(page.single.itemLimit, 50);
+    });
+
     test('a tile points at the importing machine’s own row, not the id '
         'it had over there', () async {
       // The id an album has on one machine means nothing on the other, which
@@ -1299,6 +1543,77 @@ void main() {
           HomeItemKind.query,
         ]),
       );
+    });
+
+    /// A franchise on [machine], by name.
+    Future<int> franchise(_Machine machine, String name) =>
+        machine.db.into(machine.db.copyrights).insert(
+              CopyrightsCompanion.insert(
+                name: name,
+                nameKey: name.toLowerCase(),
+              ),
+            );
+
+    /// A section called 'Pinned' on [machine] holding one tile for [copyrightId].
+    Future<void> pinFranchise(_Machine machine, int copyrightId) async {
+      await machine.db.delete(machine.db.homeSections).go();
+      final repository = HomeRepository(machine.db);
+      final sectionId = await repository.addSection(title: 'Pinned');
+      await repository.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.copyright,
+        refId: copyrightId,
+      );
+    }
+
+    test('a franchise tile points at the importing machine’s own franchise',
+        () async {
+      // Pinned over there under one id, and known here under another: the tile
+      // has to follow the franchise, which is matched by its name.
+      await pinFranchise(work, await franchise(work, 'Madoka'));
+      await clearHome(home);
+      for (var i = 0; i < 4; i++) {
+        await franchise(home, 'Filler $i');
+      }
+      final localId = await franchise(home, 'Madoka');
+
+      await home.import(await work.export());
+
+      final page = await HomeRepository(home.db).watchHome().first;
+      final tile = page.single.items.single;
+      expect(tile.kind, HomeItemKind.copyright);
+      expect(tile.refId, localId);
+      expect(tile.title, 'Madoka');
+    });
+
+    test('a franchise this machine did not have comes in with its tile',
+        () async {
+      await pinFranchise(work, await franchise(work, 'Madoka'));
+      await clearHome(home);
+
+      await home.import(await work.export());
+
+      final page = await HomeRepository(home.db).watchHome().first;
+      expect(page.single.items.single.title, 'Madoka');
+    });
+
+    test('a franchise tile the bundle cannot account for is dropped, not '
+        'dangling', () async {
+      // Nothing in the file says what franchise number 999 is, so there is
+      // nothing for the tile to open.
+      await pinFranchise(work, await franchise(work, 'Madoka'));
+      await clearHome(home);
+
+      final json = (await work.export()).toJson();
+      for (final section in (json['home']! as List).cast<Map<String, Object?>>()) {
+        for (final item in (section['items']! as List).cast<Map<String, Object?>>()) {
+          item['refId'] = 999;
+        }
+      }
+      await home.import(TransferBundle.fromJson(json));
+
+      final page = await HomeRepository(home.db).watchHome().first;
+      expect(page.single.items, isEmpty);
     });
 
     test('left out when the exporter was told to leave it out', () async {
@@ -1419,7 +1734,642 @@ void main() {
     });
   });
 
+  group('franchises and characters', () {
+    Future<int> copyright(
+      _Machine m,
+      String name, {
+      String? description,
+      List<String> aliases = const [],
+    }) async {
+      final id = await m.db.into(m.db.copyrights).insert(
+            CopyrightsCompanion.insert(
+              name: name,
+              nameKey: name.toLowerCase(),
+              description: Value(description),
+            ),
+          );
+      for (final alias in aliases) {
+        await m.db.into(m.db.copyrightAliases).insert(
+              CopyrightAliasesCompanion.insert(
+                copyrightId: id,
+                alias: alias,
+                aliasKey: alias.toLowerCase(),
+              ),
+            );
+      }
+      return id;
+    }
 
+    Future<int> character(
+      _Machine m,
+      String name, {
+      int? inCopyright,
+      List<int> voices = const [],
+    }) async {
+      final id = await m.db.into(m.db.artists).insert(ArtistsCompanion.insert(
+            name: name,
+            nameKey: name.toLowerCase(),
+            kind: const Value(ArtistKind.character),
+            copyrightId: Value(inCopyright),
+          ));
+      var order = 0;
+      for (final voice in voices) {
+        await m.db.into(m.db.characterVoices).insert(
+              CharacterVoicesCompanion.insert(
+                characterId: id,
+                actorId: voice,
+                sortOrder: Value(order++),
+              ),
+            );
+      }
+      return id;
+    }
+
+    /// Franchise name -> its other titles, in the order they were added.
+    Future<Map<String, List<String>>> franchisesOn(_Machine m) async {
+      final found = <String, List<String>>{};
+      for (final row in await (m.db.select(m.db.copyrights)
+            ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+          .get()) {
+        found[row.name] = [
+          for (final alias in await (m.db.select(m.db.copyrightAliases)
+                ..where((a) => a.copyrightId.equals(row.id))
+                ..orderBy([(a) => OrderingTerm.asc(a.id)]))
+              .get())
+            alias.alias,
+        ];
+      }
+      return found;
+    }
+
+    /// The name of the franchise a row points at, or null.
+    Future<String?> franchiseOfArtist(_Machine m, String name) async {
+      final row = await (m.db.select(m.db.artists)
+            ..where((a) => a.name.equals(name)))
+          .getSingle();
+      if (row.copyrightId == null) return null;
+      return (await (m.db.select(m.db.copyrights)
+                ..where((c) => c.id.equals(row.copyrightId!)))
+              .getSingle())
+          .name;
+    }
+
+    Future<String?> franchiseOfAlbum(_Machine m, String title) async {
+      final row = await (m.db.select(m.db.albums)
+            ..where((a) => a.title.equals(title)))
+          .getSingle();
+      if (row.copyrightId == null) return null;
+      return (await (m.db.select(m.db.copyrights)
+                ..where((c) => c.id.equals(row.copyrightId!)))
+              .getSingle())
+          .name;
+    }
+
+    Future<String?> franchiseOfTrack(_Machine m, String title) async {
+      final row = await (m.db.select(m.db.tracks)
+            ..where((t) => t.title.equals(title)))
+          .getSingle();
+      if (row.copyrightId == null) return null;
+      return (await (m.db.select(m.db.copyrights)
+                ..where((c) => c.id.equals(row.copyrightId!)))
+              .getSingle())
+          .name;
+    }
+
+    /// Who plays [character] on [m], in the order they are listed.
+    Future<List<String>> voicesOf(_Machine m, String character) async {
+      final rows = await m.db.customSelect(
+        'SELECT v.name AS name FROM character_voices cv '
+        'JOIN artists c ON c.id = cv.character_id '
+        'JOIN artists v ON v.id = cv.actor_id '
+        'WHERE c.name = ?1 ORDER BY cv.sort_order, cv.id',
+        variables: [Variable(character)],
+      ).get();
+      return [for (final row in rows) row.read<String>('name')];
+    }
+
+    Future<ArtistKind> kindOf(_Machine m, String name) async => (await (m.db
+                .select(m.db.artists)
+              ..where((a) => a.name.equals(name)))
+            .getSingle())
+        .kind;
+
+    /// The same music on both machines, with the franchise filed on one of them:
+    /// a soundtrack by an actor, a character credited on it, and a song of its
+    /// own, all matched by their files.
+    Future<void> arrange() async {
+      final madoka = await copyright(
+        work,
+        'Puella Magi Madoka Magica',
+        description: 'An anime.',
+        aliases: ['Mahou Shoujo Madoka Magica', 'まどか☆マギカ'],
+      );
+      final aoi = await work.artist('Aoi Yuki');
+      final other = await work.artist('Another Voice');
+      final kaname = await character(
+        work,
+        'Madoka Kaname',
+        inCopyright: madoka,
+        voices: [other, aoi],
+      );
+
+      final soundtrack = await work.album('Soundtrack');
+      await work.db.update(work.db.albums).write(
+            AlbumsCompanion(copyrightId: Value(madoka)),
+          );
+      final theme = await work.track('Credens justitiam', albumId: soundtrack);
+      await work.file(theme, quickKey: 'qk-theme');
+      await work.credit(theme, kaname);
+      final own = await work.track('Own Filing');
+      await work.file(own, quickKey: 'qk-own');
+      await (work.db.update(work.db.tracks)..where((t) => t.id.equals(own)))
+          .write(TracksCompanion(copyrightId: Value(madoka)));
+
+      // The same music, with nothing filed, on the other machine.
+      await home.artist('Aoi Yuki');
+      final homeSoundtrack = await home.album('Soundtrack');
+      await home.file(
+        await home.track('Credens justitiam', albumId: homeSoundtrack),
+        quickKey: 'qk-theme',
+      );
+      await home.file(await home.track('Own Filing'), quickKey: 'qk-own');
+    }
+
+    group('exporting', () {
+      test('carries a franchise with its other titles and notes', () async {
+        await arrange();
+
+        final bundle = await work.export();
+
+        final franchise = bundle.copyrights.single;
+        expect(franchise.name, 'Puella Magi Madoka Magica');
+        expect(franchise.nameKey, 'puella magi madoka magica');
+        expect(franchise.description, 'An anime.');
+        expect(franchise.aliases.map((a) => a.alias),
+            ['Mahou Shoujo Madoka Magica', 'まどか☆マギカ']);
+        expect(bundle.counts['copyrights'], 1);
+      });
+
+      test('carries what is in it, from the side that is in it', () async {
+        await arrange();
+
+        final bundle = await work.export();
+        final franchise = bundle.copyrights.single.id;
+
+        final kaname =
+            bundle.artists.singleWhere((a) => a.name == 'Madoka Kaname');
+        expect(kaname.kind, 'character');
+        expect(kaname.copyrightId, franchise);
+        expect(bundle.albums.single.copyrightId, franchise);
+        expect(
+          bundle.tracks.singleWhere((t) => t.title == 'Own Filing').copyrightId,
+          franchise,
+        );
+        // Not filed: the song that follows its album says nothing itself.
+        expect(
+          bundle.tracks
+              .singleWhere((t) => t.title == 'Credens justitiam')
+              .copyrightId,
+          isNull,
+        );
+      });
+
+      test('carries who plays a character, in the order they are listed',
+          () async {
+        await arrange();
+
+        final bundle = await work.export();
+
+        final names = {for (final a in bundle.artists) a.id: a.name};
+        final kaname =
+            bundle.artists.singleWhere((a) => a.name == 'Madoka Kaname');
+        expect([for (final id in kaname.voices) names[id]],
+            ['Another Voice', 'Aoi Yuki']);
+        // Said on the character's side only.
+        expect(
+          bundle.artists.where((a) => a.name != 'Madoka Kaname').every(
+                (a) => a.voices.isEmpty,
+              ),
+          isTrue,
+        );
+      });
+
+      test('says nothing of franchises when there are none', () async {
+        await work.artist('Camellia');
+
+        final bundle = await work.export();
+
+        expect(bundle.copyrights, isEmpty);
+        final json = bundle.toJson();
+        expect((json['artists']! as List).single, isNot(contains('voices')));
+        expect((json['artists']! as List).single,
+            isNot(contains('copyrightId')));
+      });
+
+      test('carries a franchise\'s picture with the others', () async {
+        final franchise = await copyright(work, 'Madoka');
+        final imageId = await work.db.into(work.db.images).insert(
+              ImagesCompanion.insert(
+                sha256: 'cafe01',
+                storedPath: 'ca/cafe01.jpg',
+                mimeType: 'image/jpeg',
+                byteSize: 10,
+                kind: ImageKind.userProvided,
+              ),
+            );
+        await (work.db.update(work.db.copyrights)
+              ..where((c) => c.id.equals(franchise)))
+            .write(CopyrightsCompanion(imageId: Value(imageId)));
+
+        final bundle = await work.export();
+
+        expect(bundle.copyrights.single.imageId, imageId);
+        expect([for (final i in bundle.images) i.sha256], ['cafe01']);
+      });
+    });
+
+    group('the bundle format', () {
+      test('survives a round trip through JSON', () async {
+        await arrange();
+        final bundle = await work.export();
+
+        final back = TransferBundle.decode(bundle.encode());
+
+        expect(back.copyrights.single.name, 'Puella Magi Madoka Magica');
+        expect(back.copyrights.single.aliases.map((a) => a.alias),
+            ['Mahou Shoujo Madoka Magica', 'まどか☆マギカ']);
+        final kaname =
+            back.artists.singleWhere((a) => a.name == 'Madoka Kaname');
+        expect(kaname.copyrightId, back.copyrights.single.id);
+        expect(kaname.voices, hasLength(2));
+        expect(back.albums.single.copyrightId, back.copyrights.single.id);
+      });
+
+      test('a bundle from before there were franchises reads as having none',
+          () {
+        final older = TransferBundle.decode(jsonEncode({
+          'kind': 'marmelade-library',
+          'schema': 1,
+          'origin': {'machineId': 'old', 'machineName': 'Old PC'},
+          'exportedAt': '2026-01-01T00:00:00Z',
+          'artists': [
+            {'id': 1, 'name': 'Camellia', 'nameKey': 'camellia'},
+          ],
+        }));
+
+        expect(older.copyrights, isEmpty);
+        expect(older.artists.single.copyrightId, isNull);
+        expect(older.artists.single.voices, isEmpty);
+      });
+    });
+
+    group('importing into an empty library', () {
+      test('brings the franchise, its other titles and its notes', () async {
+        await arrange();
+
+        final report = await home.importFrom(work);
+
+        expect(await franchisesOn(home), {
+          'Puella Magi Madoka Magica': [
+            'Mahou Shoujo Madoka Magica',
+            'まどか☆マギカ',
+          ],
+        });
+        expect(
+          (await home.db.select(home.db.copyrights).getSingle()).description,
+          'An anime.',
+        );
+        expect(report.copyrightsCreated, 1);
+      });
+
+      test('puts a character back in its franchise, still a character, with '
+          'who plays it in the order they were listed', () async {
+        await arrange();
+
+        final report = await home.importFrom(work);
+
+        expect(await kindOf(home, 'Madoka Kaname'), ArtistKind.character);
+        expect(await franchiseOfArtist(home, 'Madoka Kaname'),
+            'Puella Magi Madoka Magica');
+        expect(await voicesOf(home, 'Madoka Kaname'),
+            ['Another Voice', 'Aoi Yuki']);
+        expect(report.voicesAdded, 2);
+      });
+
+      test('files the albums and songs that were filed, and only those',
+          () async {
+        await arrange();
+
+        await home.importFrom(work);
+
+        expect(await franchiseOfAlbum(home, 'Soundtrack'),
+            'Puella Magi Madoka Magica');
+        expect(await franchiseOfTrack(home, 'Own Filing'),
+            'Puella Magi Madoka Magica');
+        expect(await franchiseOfTrack(home, 'Credens justitiam'), isNull);
+      });
+
+      test('creates an album that is not here, already in its franchise',
+          () async {
+        final madoka = await copyright(work, 'Madoka');
+        final lonely = await work.album('Lonely Album');
+        await (work.db.update(work.db.albums)
+              ..where((a) => a.id.equals(lonely)))
+            .write(AlbumsCompanion(copyrightId: Value(madoka)));
+
+        await home.importFrom(work);
+
+        expect(await franchiseOfAlbum(home, 'Lonely Album'), 'Madoka');
+      });
+
+      test('uses the artist already here as the voice, not a second one',
+          () async {
+        await arrange();
+
+        await home.importFrom(work);
+
+        final aoi = await (home.db.select(home.db.artists)
+              ..where((a) => a.name.equals('Aoi Yuki')))
+            .get();
+        expect(aoi, hasLength(1));
+      });
+    });
+
+    group('importing onto what is here', () {
+      test('is one franchise, not two, when both machines have it', () async {
+        await arrange();
+        await copyright(home, 'Puella Magi Madoka Magica',
+            aliases: ['Madoka']);
+
+        final report = await home.importFrom(work);
+
+        expect(await franchisesOn(home), {
+          'Puella Magi Madoka Magica': [
+            'Madoka',
+            'Mahou Shoujo Madoka Magica',
+            'まどか☆マギカ',
+          ],
+        });
+        expect(report.copyrightsCreated, 0);
+      });
+
+      test('fills a blank note, and leaves one that is written', () async {
+        await arrange();
+        final here = await copyright(home, 'Puella Magi Madoka Magica');
+
+        final first = await home.importFrom(work);
+        expect(
+          (await (home.db.select(home.db.copyrights)
+                    ..where((c) => c.id.equals(here)))
+                  .getSingle())
+              .description,
+          'An anime.',
+        );
+        expect(first.copyrightsUpdated, 1);
+
+        await (home.db.update(home.db.copyrights)
+              ..where((c) => c.id.equals(here)))
+            .write(const CopyrightsCompanion(description: Value('My notes.')));
+        final second = await home.importFrom(work);
+
+        expect(
+          (await (home.db.select(home.db.copyrights)
+                    ..where((c) => c.id.equals(here)))
+                  .getSingle())
+              .description,
+          'My notes.',
+        );
+        expect(second.conflictsKept, greaterThan(0),
+            reason: 'a disagreement is counted, not silent');
+      });
+
+      test('takes the bundle\'s notes when asked to prefer them', () async {
+        await arrange();
+        final here = await copyright(home, 'Puella Magi Madoka Magica',
+            description: 'My notes.');
+
+        await home.import(
+          await work.export(),
+          options: const TransferImportOptions(
+            conflicts: TransferConflictPolicy.preferTheirs,
+          ),
+        );
+
+        expect(
+          (await (home.db.select(home.db.copyrights)
+                    ..where((c) => c.id.equals(here)))
+                  .getSingle())
+              .description,
+          'An anime.',
+        );
+      });
+
+      test('knows a franchise by a name it kept, when it was renamed here',
+          () async {
+        // The same franchise: it was called "Madoka" on the work machine and has
+        // been renamed on this one, which kept the old name as another title.
+        final workOne = await copyright(work, 'Madoka');
+        await character(work, 'Madoka Kaname', inCopyright: workOne);
+        await copyright(home, 'Puella Magi Madoka Magica', aliases: ['Madoka']);
+
+        final report = await home.importFrom(work);
+
+        expect((await franchisesOn(home)).keys, ['Puella Magi Madoka Magica']);
+        expect(report.copyrightsCreated, 0);
+        expect(await franchiseOfArtist(home, 'Madoka Kaname'),
+            'Puella Magi Madoka Magica');
+      });
+
+      test('does not take a title that is the franchise\'s own name as another '
+          'title of it', () async {
+        await copyright(work, 'Madoka', aliases: ['MADOKA!', 'Mahou']);
+        await copyright(home, 'Madoka');
+
+        await home.importFrom(work);
+
+        // "MADOKA!" is the name, as far as every lookup is concerned.
+        expect(await franchisesOn(home), {'Madoka': ['Mahou']});
+      });
+
+      test('adds a voice and never takes one away, after the ones already '
+          'listed', () async {
+        final workFranchise = await copyright(work, 'Madoka');
+        final workAoi = await work.artist('Aoi Yuki');
+        await character(work, 'Madoka Kaname',
+            inCopyright: workFranchise, voices: [workAoi]);
+
+        final homeFranchise = await copyright(home, 'Madoka');
+        final homeSomeone = await home.artist('Somebody Else');
+        final homeSecond = await home.artist('Second Voice');
+        await character(home, 'Madoka Kaname',
+            inCopyright: homeFranchise, voices: [homeSomeone, homeSecond]);
+
+        final report = await home.importFrom(work);
+
+        expect(await voicesOf(home, 'Madoka Kaname'),
+            ['Somebody Else', 'Second Voice', 'Aoi Yuki']);
+        expect(report.voicesAdded, 1);
+      });
+
+      test('counts a voice, and a franchise on an artist, as a change, so what '
+          'is built from them is rebuilt', () async {
+        // The search index is rebuilt after an import only when something
+        // changed, and a franchise's text is built from these.
+        final workFranchise = await copyright(work, 'Madoka');
+        final workAoi = await work.artist('Aoi Yuki');
+        await character(work, 'Madoka Kaname',
+            inCopyright: workFranchise, voices: [workAoi]);
+        final homeFranchise = await copyright(home, 'Madoka');
+        await home.artist('Aoi Yuki');
+        await character(home, 'Madoka Kaname');
+        final homeFate = await copyright(home, 'Fate');
+        expect(homeFate, isNot(homeFranchise));
+
+        final report = await home.importFrom(work);
+
+        expect(report.voicesAdded, 1);
+        expect(report.artistsUpdated, 1, reason: 'the franchise was filled in');
+        expect(report.changedNothing, isFalse);
+      });
+
+      test('a voice alone is a change', () async {
+        final workFranchise = await copyright(work, 'Madoka');
+        final workAoi = await work.artist('Aoi Yuki');
+        await character(work, 'Madoka Kaname',
+            inCopyright: workFranchise, voices: [workAoi]);
+        final homeFranchise = await copyright(home, 'Madoka');
+        await home.artist('Aoi Yuki');
+        await character(home, 'Madoka Kaname', inCopyright: homeFranchise);
+
+        final report = await home.importFrom(work);
+
+        expect(report.voicesAdded, 1);
+        expect(report.copyrightsCreated, 0);
+        expect(report.artistsUpdated, 0);
+        expect(report.changedNothing, isFalse,
+            reason: 'it is the only thing that changed');
+      });
+
+      test('keeps the franchise a character is already in, and says so',
+          () async {
+        final workFranchise = await copyright(work, 'Madoka');
+        await character(work, 'Madoka Kaname', inCopyright: workFranchise);
+        final homeFate = await copyright(home, 'Fate');
+        await character(home, 'Madoka Kaname', inCopyright: homeFate);
+
+        final report = await home.importFrom(work);
+
+        expect(await franchiseOfArtist(home, 'Madoka Kaname'), 'Fate');
+        expect(report.conflictsKept, greaterThan(0));
+        // Both franchises are here now: the bundle's is brought across too.
+        expect((await franchisesOn(home)).keys, containsAll(['Fate', 'Madoka']));
+      });
+
+      test('files a character that was in no franchise here', () async {
+        final workFranchise = await copyright(work, 'Madoka');
+        await character(work, 'Madoka Kaname', inCopyright: workFranchise);
+        await character(home, 'Madoka Kaname');
+
+        await home.importFrom(work);
+
+        expect(await franchiseOfArtist(home, 'Madoka Kaname'), 'Madoka');
+      });
+
+      test('says a person is a character only where this machine had not '
+          'decided', () async {
+        final workFranchise = await copyright(work, 'Madoka');
+        await character(work, 'Madoka Kaname', inCopyright: workFranchise);
+        // Here it was left undecided -- the kind a scan gives -- and there it
+        // was a character.
+        await home.artist('Madoka Kaname');
+
+        await home.importFrom(work);
+
+        expect(await kindOf(home, 'Madoka Kaname'), ArtistKind.character);
+      });
+
+      test('importing it again changes nothing', () async {
+        await arrange();
+        await home.importFrom(work);
+
+        final again = await home.importFrom(work);
+
+        expect(again.copyrightsCreated, 0);
+        expect(again.copyrightsUpdated, 0);
+        expect(again.voicesAdded, 0);
+        expect(again.aliasesAdded, 0);
+        expect(again.changedNothing, isTrue);
+        expect(await voicesOf(home, 'Madoka Kaname'),
+            ['Another Voice', 'Aoi Yuki']);
+        expect((await franchisesOn(home)).length, 1);
+      });
+    });
+
+    group('previewing', () {
+      test('says what it would bring, and brings nothing', () async {
+        await arrange();
+
+        final report = await home.import(await work.export(), preview: true);
+
+        expect(report.copyrightsCreated, 1);
+        expect(report.voicesAdded, 2);
+        expect(await franchisesOn(home), isEmpty);
+        expect(await voicesOf(home, 'Madoka Kaname'), isEmpty);
+      });
+
+      test('names what it found in the summary', () async {
+        await arrange();
+
+        final report = await home.import(await work.export(), preview: true);
+
+        expect(report.summarize(), contains('1 copyrights added'));
+        expect(report.summarize(), contains('2 voices added'));
+      });
+    });
+
+    group('a bundle that points at what it did not carry', () {
+      test('leaves a reference to a franchise it lacks as nothing',
+          () async {
+        final bundle = TransferBundle(
+          origin: const TransferOrigin(machineId: 'x', machineName: 'X'),
+          exportedAt: DateTime.utc(2026),
+          artists: const [
+            TransferArtist(
+              id: 1,
+              name: 'Madoka Kaname',
+              nameKey: 'madoka kaname',
+              kind: 'character',
+              copyrightId: 99,
+              voices: [98, 1],
+            ),
+          ],
+        );
+
+        final report = await home.import(bundle);
+
+        expect(await franchiseOfArtist(home, 'Madoka Kaname'), isNull);
+        // Nobody to play them, and nobody is their own voice.
+        expect(await voicesOf(home, 'Madoka Kaname'), isEmpty);
+        expect(report.voicesAdded, 0);
+      });
+
+      test('ignores a franchise with nothing in its name to be found by',
+          () async {
+        final bundle = TransferBundle(
+          origin: const TransferOrigin(machineId: 'x', machineName: 'X'),
+          exportedAt: DateTime.utc(2026),
+          copyrights: const [
+            TransferCopyright(id: 1, name: '???', nameKey: ''),
+          ],
+        );
+
+        final report = await home.import(bundle);
+
+        expect(await franchisesOn(home), isEmpty);
+        expect(report.copyrightsCreated, 0);
+      });
+    });
+  });
 }
 
 /// One computer's library, with the fixtures and read-backs a transfer test

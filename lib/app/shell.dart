@@ -12,9 +12,12 @@ import '../features/home/home_view.dart';
 import '../features/library/albums_view.dart';
 import '../features/library/artist_detail_view.dart';
 import '../features/library/artists_view.dart';
+import '../features/library/copyright_detail_view.dart';
+import '../features/library/copyrights_view.dart';
 import '../features/library/credit_review_view.dart';
 import '../features/edit/album_editor_view.dart';
 import '../features/edit/artist_editor_view.dart';
+import '../features/edit/copyright_editor_view.dart';
 import '../features/edit/editor_save_state.dart';
 import '../features/edit/track_editor_view.dart';
 import '../features/library/songs_view.dart';
@@ -26,7 +29,7 @@ import '../features/tags/tags_view.dart';
 import '../features/player/player_bar.dart';
 import '../features/search/search_view.dart';
 import '../features/settings/changelog_dialog.dart';
-import '../features/settings/missing_files_section.dart';
+import '../features/settings/handle_warnings_section.dart' show describeWarnings;
 import '../features/settings/settings_view.dart';
 import '../core/debug/screenshotter.dart';
 import '../core/logging/app_log.dart';
@@ -51,6 +54,7 @@ enum LibrarySection {
   albums('Albums', Icons.album_outlined, Icons.album),
   songs('Songs', Icons.music_note_outlined, Icons.music_note),
   artists('Artists', Icons.people_outline, Icons.people),
+  copyrights('Copyrights', Icons.copyright_outlined, Icons.copyright),
   tags('Tags', Icons.label_outline, Icons.label),
   playlists('Playlists', Icons.playlist_play_outlined, Icons.playlist_play),
   settings('Settings', Icons.settings_outlined, Icons.settings);
@@ -70,7 +74,7 @@ enum LibrarySection {
   /// the rail *is* its destination. A logo that goes home is a convention old
   /// enough to need no label, and spending a seventh labelled slot on it
   /// would crowd the rail to say something the mark above it already says.
-  static const railDestinations = [search, albums, songs, artists, tags, playlists];
+  static const railDestinations = [search, albums, songs, artists, copyrights, tags, playlists];
 }
 
 /// The application frame: navigation rail, content, and the player strip.
@@ -191,6 +195,8 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
               ref.read(songFilterProvider.notifier).set(listFilter);
             case LibrarySection.artists:
               ref.read(artistFilterProvider.notifier).set(listFilter);
+            case LibrarySection.copyrights:
+              ref.read(copyrightFilterProvider.notifier).set(listFilter);
             default:
               AppLog.instance.warn('MARMELADE_FILTER does not apply to this section', fields: {'section': target.name});
           }
@@ -212,6 +218,9 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     // First launch after an update: say what changed, once. Answered from the
     // built-in changelog, so it needs no network and cannot be late.
     WidgetsBinding.instance.addPostFrameCallback((_) => _showWhatIsNew());
+
+    // And whether the library has anything in it worth a look.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkLibrary());
 
     if (Platform.environment['MARMELADE_NOW_PLAYING'] == '1') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -357,12 +366,6 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     target ? _shade.forward() : _shade.reverse();
   }
 
-  /// Put away for this run only. The settings card stays until the files come
-  /// back or are removed, which is what "until it is resolved" means -- a
-  /// warning that can be dismissed forever is one nobody ever acts on, and one
-  /// that cannot be dismissed at all is one people learn to ignore.
-  var _missingDismissed = false;
-
   void _select(LibrarySection section) {
     // Navigating anywhere closes the shade: it covers the very content being
     // navigated to, so leaving it up would look like nothing happened.
@@ -419,14 +422,20 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   }
 
   void _openAlbum(int albumId) => _push(
-    AlbumDetailView(albumId: albumId, onOpenArtist: _openArtist, onOpenTag: _openTag, onEditAlbum: _editAlbum, onEditTrack: _editTrack, topInset: WindowChrome.height),
+    AlbumDetailView(albumId: albumId, onOpenArtist: _openArtist, onOpenTag: _openTag, onOpenCopyright: _openCopyright, onEditAlbum: _editAlbum, onEditTrack: _editTrack, topInset: WindowChrome.height),
     chrome: (_) => AlbumDetailChrome(albumId: albumId, onBack: _pop, onEdit: () => _editAlbum(albumId)),
     bleed: true,
   );
 
   void _openArtist(int artistId) => _push(
-    ArtistDetailView(artistId: artistId, onOpenAlbum: _openAlbum, onOpenArtist: _openArtist, onEditArtist: _editArtist, onEditTrack: _editTrack, onOpenTag: _openTag, topInset: WindowChrome.height),
+    ArtistDetailView(artistId: artistId, onOpenAlbum: _openAlbum, onOpenArtist: _openArtist, onEditArtist: _editArtist, onEditTrack: _editTrack, onOpenTag: _openTag, onOpenCopyright: _openCopyright, topInset: WindowChrome.height),
     chrome: (_) => ArtistDetailChrome(artistId: artistId, onBack: _pop, onEdit: () => _editArtist(artistId)),
+    bleed: true,
+  );
+
+  void _openCopyright(int copyrightId) => _push(
+    CopyrightDetailView(copyrightId: copyrightId, onBack: _pop, onOpenArtist: _openArtist, onOpenAlbum: _openAlbum, onEditCopyright: _editCopyright, onEditTrack: _editTrack, topInset: WindowChrome.height),
+    chrome: (_) => CopyrightDetailChrome(copyrightId: copyrightId, onBack: _pop, onEdit: () => _editCopyright(copyrightId)),
     bleed: true,
   );
 
@@ -445,6 +454,13 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     _openAlbum(albumId);
   }
 
+  /// The queue's "Edit track": the editor is a page like the others, so the
+  /// shade has to come down for it to be seen.
+  void _editTrackFromShade(int trackId) {
+    _toggleShade(open: false);
+    _editTrack(trackId);
+  }
+
   void _openTag(int tagId) => _push(
     TagDetailView(tagId: tagId, onBack: _pop, onOpenArtist: _openArtist, onOpenAlbum: _openAlbum, onEditTrack: _editTrack),
     chrome: (_) => TagDetailChrome(tagId: tagId, onBack: _pop),
@@ -458,8 +474,16 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   void _editArtist(int artistId) {
     final saveState = EditorSaveState();
     _push(
-      ArtistEditorView(artistId: artistId, onBack: _pop, onOpenArtist: _openArtist, saveState: saveState),
+      ArtistEditorView(artistId: artistId, onBack: _pop, onOpenArtist: _openArtist, onOpenCopyright: _openCopyright, saveState: saveState),
       chrome: (_) => ArtistEditorChrome(artistId: artistId, onBack: _pop, saveState: saveState),
+    );
+  }
+
+  void _editCopyright(int copyrightId) {
+    final saveState = EditorSaveState();
+    _push(
+      CopyrightEditorView(copyrightId: copyrightId, onBack: _pop, onOpenArtist: _openArtist, saveState: saveState),
+      chrome: (_) => CopyrightEditorChrome(copyrightId: copyrightId, onBack: _pop, saveState: saveState),
     );
   }
 
@@ -486,6 +510,45 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   }
 
   /// Shows the release notes once, after the version has changed.
+  /// Looks the library over once, as the app opens, and says so if something is
+  /// wrong with it: albums with nothing in them, songs whose files are gone.
+  ///
+  /// A bar that can be closed rather than a banner that takes up the top of every
+  /// page: none of this stops anything from working, and a song that will not play
+  /// is discovered by trying to play it, which is the worst moment to find out.
+  /// It goes away by itself after a while, so it never stands in front of the
+  /// next thing the app has to say; "Review" goes straight to where it can be
+  /// dealt with.
+  ///
+  /// Made once, here -- not watched. What is wrong can change while the app is
+  /// open, but the page it sends you to is live, and one that is already
+  /// answering would be a second voice saying the same thing.
+  Future<void> _checkLibrary() async {
+    // Screenshots would otherwise all be taken through this bar.
+    if (Platform.environment['MARMELADE_SHOT'] != null) return;
+
+    final warnings = await ref.read(startupWarningsProvider.future);
+    if (!warnings.any || !mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(describeWarnings(warnings)),
+        showCloseIcon: true,
+        // Explicit, because an action alone makes a snack bar stay until it is
+        // dismissed -- and while one is up every other message waits behind it.
+        persist: false,
+        duration: const Duration(seconds: 15),
+        action: SnackBarAction(label: 'Review', onPressed: _openLibraryWarnings),
+      ),
+    );
+  }
+
+  /// Opens settings on the Library tab, where the warnings are handled.
+  void _openLibraryWarnings() {
+    ref.read(settingsTabRequestProvider.notifier).set(SettingsTab.library);
+    _select(LibrarySection.settings);
+  }
+
   Future<void> _showWhatIsNew() async {
     // Debug affordance: show it regardless of whether the version changed,
     // which is the only way to look at it without bumping the version.
@@ -537,6 +600,9 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
       case SearchEntity.artist:
         ref.read(artistFilterProvider.notifier).set(query);
         _select(LibrarySection.artists);
+      case SearchEntity.copyright:
+        ref.read(copyrightFilterProvider.notifier).set(query);
+        _select(LibrarySection.copyrights);
       case SearchEntity.tag:
         _select(LibrarySection.tags);
       case SearchEntity.playlist:
@@ -576,6 +642,11 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
       final (status, message) = next;
       if (status == PlaybackStatus.error && message != null) {
         const shownFor = Duration(seconds: 8);
+        // Ahead of whatever else is up or waiting -- the warning from startup,
+        // say -- not behind it: a song that would not play is what the person
+        // is looking at right now, and snack bars are shown one at a time, in
+        // the order they were asked for.
+        ScaffoldMessenger.of(context).clearSnackBars();
         final controller = ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             duration: shownFor,
@@ -624,19 +695,6 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
                               // this is only about keeping ordinary content
                               // from scrolling underneath the window buttons.
                               if (!_contentBleeds) const SizedBox(height: WindowChrome.height),
-                              // Only when something is actually missing, and
-                              // not on the settings page, which says the same
-                              // thing at more length.
-                              if (!_missingDismissed &&
-                                  _section != LibrarySection.settings)
-                                _MissingBanner(
-                                  onReview: () {
-                                    setState(() => _missingDismissed = true);
-                                    _select(LibrarySection.settings);
-                                  },
-                                  onDismiss: () =>
-                                      setState(() => _missingDismissed = true),
-                                ),
                               Expanded(child: _sections()),
                             ],
                           ),
@@ -921,7 +979,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
                 child: SizedBox(
                   height: constraints.maxHeight,
                   width: constraints.maxWidth,
-                  child: NowPlayingView(topInset: WindowChrome.height, onOpenArtist: _openArtistFromShade, onOpenAlbum: _openAlbumFromShade),
+                  child: NowPlayingView(topInset: WindowChrome.height, onOpenArtist: _openArtistFromShade, onOpenAlbum: _openAlbumFromShade, onEditTrack: _editTrackFromShade),
                 ),
               ),
             ),
@@ -932,11 +990,12 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   }
 
   Widget _rootFor(LibrarySection section) => switch (section) {
-    LibrarySection.home => HomeView(onOpenAlbum: _openAlbum, onOpenArtist: _openArtist, onOpenPlaylist: _openPlaylist, onOpenSettings: _openSettingsToAddAFolder),
-    LibrarySection.search => SearchView(onClear: _clearSearch, onOpenArtist: _openArtist, onOpenAlbum: _openAlbum, onOpenTag: _openTag, onOpenPlaylist: _openPlaylist, onEditTrack: _editTrack, onSeeMore: _seeMoreFromSearch),
+    LibrarySection.home => HomeView(onOpenAlbum: _openAlbum, onOpenArtist: _openArtist, onOpenCopyright: _openCopyright, onOpenPlaylist: _openPlaylist, onEditAlbum: _editAlbum, onEditArtist: _editArtist, onEditCopyright: _editCopyright, onEditTrack: _editTrack, onOpenSettings: _openSettingsToAddAFolder),
+    LibrarySection.search => SearchView(onClear: _clearSearch, onOpenArtist: _openArtist, onOpenAlbum: _openAlbum, onOpenTag: _openTag, onOpenPlaylist: _openPlaylist, onOpenCopyright: _openCopyright, onEditTrack: _editTrack, onSeeMore: _seeMoreFromSearch),
     LibrarySection.albums => AlbumsView(onOpenAlbum: _openAlbum, onOpenTrack: (trackId) => ref.read(playerProvider.notifier).playTrack(trackId), onOpenSettings: _openSettingsToAddAFolder),
     LibrarySection.songs => SongsView(onOpenArtist: _openArtist, onOpenAlbum: _openAlbum, onEditTrack: _editTrack, onOpenSettings: _openSettingsToAddAFolder),
     LibrarySection.artists => ArtistsView(onOpenArtist: _openArtist, onOpenReview: _openCreditReview),
+    LibrarySection.copyrights => CopyrightsView(onOpenCopyright: _openCopyright, onEditCopyright: _editCopyright),
     LibrarySection.tags => TagsView(onOpenTag: _openTag),
     LibrarySection.playlists => PlaylistsView(onOpenPlaylist: _openPlaylist),
     LibrarySection.settings => const SettingsView(),
@@ -956,6 +1015,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     LibrarySection.albums => const AlbumsToolbar(),
     LibrarySection.songs => const SongsToolbar(),
     LibrarySection.artists => const ArtistsToolbar(),
+    LibrarySection.copyrights => CopyrightsToolbar(onCreated: _openCopyright),
     LibrarySection.tags => const TagsToolbar(),
     LibrarySection.playlists => const PlaylistsToolbar(),
     // A static title, not its own toolbar widget: nothing here reads from a
@@ -1183,55 +1243,6 @@ class _RailFootButton extends StatelessWidget {
           height: 32,
           decoration: ShapeDecoration(shape: const StadiumBorder(), color: selected ? scheme.secondaryContainer : Colors.transparent),
           child: Center(child: Icon(selected ? section.selectedIcon : section.icon, size: 20, color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant)),
-        ),
-      ),
-    );
-  }
-}
-
-
-/// The strip that appears when the library has lost track of files.
-///
-/// Shown on launch rather than only in settings: a song that will not play is
-/// discovered by trying to play it, which is the worst moment to find out, and
-/// the usual cause -- a drive that is not plugged in -- is one the person can
-/// fix in seconds if only they are told.
-class _MissingBanner extends ConsumerWidget {
-  const _MissingBanner({required this.onReview, required this.onDismiss});
-
-  final VoidCallback onReview;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref.watch(missingSummaryProvider).value;
-    if (summary == null || !summary.any) return const SizedBox.shrink();
-
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        child: Row(
-          children: [
-            Icon(Icons.link_off, size: 18, color: scheme.onErrorContainer),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                describeMissing(summary),
-                style: TextStyle(color: scheme.onErrorContainer),
-              ),
-            ),
-            TextButton(
-              onPressed: onReview,
-              child: const Text('What to do'),
-            ),
-            IconButton(
-              onPressed: onDismiss,
-              tooltip: 'Not now',
-              icon: const Icon(Icons.close, size: 18),
-            ),
-          ],
         ),
       ),
     );

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../../core/logging/app_log.dart';
+import '../../core/net/amazon_music.dart';
 import '../../core/net/web_url.dart';
 
 /// Finds the picture a page shows for itself.
@@ -32,6 +33,9 @@ import '../../core/net/web_url.dart';
 ///
 /// A favicon is deliberately *not* a fallback: a 16-pixel site mark is not a
 /// portrait of anybody, and setting one would look like the feature worked.
+/// For the same reason a platform's touch icon is not one either: on a personal
+/// site it is often the artist's own mark, but on Amazon Music it is Amazon's --
+/// see [_findImageUrl].
 class LinkArtworkService {
   LinkArtworkService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -107,9 +111,7 @@ class LinkArtworkService {
       }
 
       final declared = found.image;
-      if (declared == null) {
-        return LinkArtworkMissing('${page.host} does not offer a picture.');
-      }
+      if (declared == null) return LinkArtworkMissing(_noPicture(page));
 
       // Relative is legal in these tags and common in the wild.
       final image = page.resolve(declared);
@@ -182,8 +184,24 @@ class LinkArtworkService {
 
     final html = String.fromCharCodes(body);
     final metas = _metaTags(html);
-    return (image: _findImageUrl(metas, html), type: metas['og:type']?.toLowerCase());
+    return (
+      image: _findImageUrl(metas, html, touchIcon: !isAmazonMusic(page)),
+      type: metas['og:type']?.toLowerCase(),
+    );
   }
+
+  /// What to tell somebody when a page declared no picture at all.
+  ///
+  /// Amazon Music gets its own sentence because it is the one place where
+  /// "does not offer a picture" would be misleading: its artist pages are an
+  /// empty shell to anything that does not run the page's own JavaScript, which
+  /// is what loads the picture afterwards. So the picture exists, is on the page
+  /// the person is looking at, and cannot be had from here. What they can do
+  /// about it is the useful part.
+  static String _noPicture(Uri page) => isAmazonMusic(page)
+      ? "Amazon Music doesn't give this app a page's picture. Save it from "
+          'the page in a browser, then choose Browse for a file.'
+      : '${page.host} does not offer a picture.';
 
   /// Whether a page says it is a record rather than the person who made it.
   ///
@@ -240,7 +258,18 @@ class LinkArtworkService {
   }
 
   /// The image a page declares for itself, in the order worth trusting.
-  static String? _findImageUrl(Map<String, String> metas, String html) {
+  ///
+  /// [touchIcon] says whether an Apple touch icon may stand in when there are
+  /// no social-preview tags. It is a sound fallback for a personal site and the
+  /// wrong one for a platform, where it is the *platform's* logo: Amazon
+  /// Music's artist pages declare nothing else, and with the fallback on, the
+  /// picker would set the Amazon smile as an artist's portrait -- a picture
+  /// that is not wrong enough to notice until it is on every album.
+  static String? _findImageUrl(
+    Map<String, String> metas,
+    String html, {
+    bool touchIcon = true,
+  }) {
     for (final key in const [
       'og:image:secure_url',
       'og:image:url',
@@ -251,6 +280,8 @@ class LinkArtworkService {
       final found = metas[key];
       if (found != null) return _unescape(found);
     }
+
+    if (!touchIcon) return null;
 
     // An Apple touch icon is a real, reasonably large picture chosen by the
     // site, unlike a favicon.

@@ -1,5 +1,24 @@
 import 'package:flutter/material.dart';
 
+/// The name every home panel's route carries, which is how they are told apart
+/// from any other dialog sitting on the same navigator.
+const homeOverlayRouteName = 'home-overlay';
+
+/// Closes every home panel that is open, however many are stacked.
+///
+/// For leaving the panels altogether rather than stepping back out of one:
+/// an editor is a page, and a page opened while a panel is still up lands
+/// underneath it where nobody can see it -- the same reason the now-playing
+/// shade comes down before the track editor opens.
+///
+/// Stops at the first route that is not a home panel, so a confirmation
+/// dialog on top of them, or the page beneath, is left exactly as it was.
+void closeHomeOverlays(BuildContext context) {
+  Navigator.of(context, rootNavigator: true).popUntil(
+    (route) => route.settings.name != homeOverlayRouteName,
+  );
+}
+
 /// Opens a panel that grows out of the thing that was clicked.
 ///
 /// Shared by every panel the home page puts on top of itself -- a collection
@@ -27,6 +46,7 @@ Future<T?> showHomeOverlay<T>(
 
   return showGeneralDialog<T>(
     context: from,
+    routeSettings: const RouteSettings(name: homeOverlayRouteName),
     barrierDismissible: true,
     barrierLabel: label,
     barrierColor: Colors.black.withValues(alpha: 0.55),

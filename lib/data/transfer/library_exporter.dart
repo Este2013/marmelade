@@ -61,6 +61,7 @@ class LibraryExporter {
     final artists = await _artists();
 
     report(1, 7, 'albums');
+    final copyrights = await _copyrights();
     final albums = await _albums();
 
     report(2, 7, 'tags');
@@ -83,6 +84,7 @@ class LibraryExporter {
         for (final t in tracks) ?t.imageId,
         for (final t in tags) ?t.imageId,
         for (final pl in playlists) ?pl.imageId,
+        for (final c in copyrights) ?c.imageId,
         // A collection's own picture, and anything pinned to one of its
         // quarters. These are often referenced nowhere else in the library,
         // so leaving them out of this set is how a hand-chosen picture
@@ -110,6 +112,7 @@ class LibraryExporter {
       tagCategories: categories,
       tags: tags,
       playlists: playlists,
+      copyrights: copyrights,
       images: images,
       splitRules: rules,
       separators: separators,
@@ -135,7 +138,8 @@ class LibraryExporter {
     final items = await db
         .customSelect(
           'SELECT id, section_id, parent_id, position, kind, ref_id, label, '
-          'query, query_type, query_sort, query_inverted, image_id, '
+          'query, query_type, query_sort, query_inverted, query_group, '
+          'query_exclude_duplicates, query_as_tile, image_id, '
           'artwork_mode, artwork_count, quadrant_images, collapsed '
           'FROM home_items ORDER BY position, id',
           readsFrom: {db.homeItems},
@@ -157,6 +161,10 @@ class LibraryExporter {
               queryType: row.read<String>('query_type'),
               querySort: row.read<String>('query_sort'),
               queryInverted: row.read<bool>('query_inverted'),
+              queryGroup: row.read<String>('query_group'),
+              queryExcludeDuplicates:
+                  row.read<bool>('query_exclude_duplicates'),
+              queryAsTile: row.read<bool>('query_as_tile'),
               imageId: row.read<int?>('image_id'),
               artworkMode: row.read<String>('artwork_mode'),
               artworkCount: row.read<int>('artwork_count'),
@@ -319,13 +327,25 @@ class LibraryExporter {
         sortOrder: row.read<int>('sort_order'),
       ),
     );
+    // Who plays each character, in the order they are listed.
+    final voices = _groupBy(
+      await db
+          .customSelect(
+            'SELECT character_id, actor_id FROM character_voices '
+            'ORDER BY character_id, sort_order, id',
+            readsFrom: {db.characterVoices},
+          )
+          .get(),
+      (row) => row.read<int>('character_id'),
+      (row) => row.read<int>('actor_id'),
+    );
     final tagLinks = await _tagLinks('artist_tags', 'artist_id');
 
     final rows = await db
         .customSelect(
           'SELECT id, name, name_key, sort_name, kind, disambiguation, '
-          'description, image_id, never_split, is_verified, is_favorite, '
-          'updated_at FROM artists ORDER BY id',
+          'description, image_id, copyright_id, never_split, is_verified, '
+          'is_favorite, updated_at FROM artists ORDER BY id',
           readsFrom: {db.artists},
         )
         .get();
@@ -344,11 +364,38 @@ class LibraryExporter {
           isVerified: row.read<int>('is_verified') == 1,
           isFavorite: row.read<int>('is_favorite') == 1,
           imageId: row.readNullable<int>('image_id'),
+          copyrightId: row.readNullable<int>('copyright_id'),
           updatedAt: row.readNullable<DateTime>('updated_at'),
           aliases: aliases[row.read<int>('id')] ?? const [],
           links: links[row.read<int>('id')] ?? const [],
           members: members[row.read<int>('id')] ?? const [],
+          voices: voices[row.read<int>('id')] ?? const [],
           tagIds: tagLinks[row.read<int>('id')] ?? const [],
+        ),
+    ];
+  }
+
+  /// The franchises, with the other titles each goes by.
+  Future<List<TransferCopyright>> _copyrights() async {
+    final aliases = await _aliasesBy('copyright_aliases', 'copyright_id');
+    final rows = await db
+        .customSelect(
+          'SELECT id, name, name_key, description, image_id, updated_at '
+          'FROM copyrights ORDER BY id',
+          readsFrom: {db.copyrights},
+        )
+        .get();
+
+    return [
+      for (final row in rows)
+        TransferCopyright(
+          id: row.read<int>('id'),
+          name: row.read<String>('name'),
+          nameKey: row.read<String>('name_key'),
+          description: row.readNullable<String>('description'),
+          imageId: row.readNullable<int>('image_id'),
+          updatedAt: row.readNullable<DateTime>('updated_at'),
+          aliases: aliases[row.read<int>('id')] ?? const [],
         ),
     ];
   }
@@ -379,7 +426,7 @@ class LibraryExporter {
           'SELECT id, title, name_key, sort_title, kind, release_year, '
           'release_month, release_day, album_artist_id, is_various_artists, '
           'total_tracks, total_discs, description, label, catalog_number, '
-          'is_verified, is_favorite, image_id, updated_at '
+          'is_verified, is_favorite, image_id, copyright_id, updated_at '
           'FROM albums ORDER BY id',
           readsFrom: {db.albums},
         )
@@ -406,6 +453,7 @@ class LibraryExporter {
           isVerified: row.read<int>('is_verified') == 1,
           isFavorite: row.read<int>('is_favorite') == 1,
           imageId: row.readNullable<int>('image_id'),
+          copyrightId: row.readNullable<int>('copyright_id'),
           updatedAt: row.readNullable<DateTime>('updated_at'),
           aliases: aliases[row.read<int>('id')] ?? const [],
           credits: credits[row.read<int>('id')] ?? const [],
@@ -467,7 +515,7 @@ class LibraryExporter {
       await db
           .customSelect(
             'SELECT track_id, format, content, is_synced, language, offset_ms, '
-            "source, updated_at FROM lyrics "
+            "position, source, updated_at FROM lyrics "
             "WHERE content IS NOT NULL AND content <> '' ORDER BY track_id, id",
             readsFrom: {db.lyrics},
           )
@@ -481,6 +529,7 @@ class LibraryExporter {
         offsetMs: row.read<int>('offset_ms'),
         source: row.read<String>('source'),
         updatedAt: row.readNullable<DateTime>('updated_at'),
+        position: row.readNullable<int>('position'),
       ),
     );
 
@@ -489,7 +538,8 @@ class LibraryExporter {
           'SELECT id, title, name_key, sort_title, album_id, disc_no, '
           'track_no, duration_ms, release_year, bpm, initial_key, comment, '
           'notes, rating, is_favorite, play_count, skip_count, last_played_at, '
-          'is_verified, added_at, updated_at, image_id FROM tracks ORDER BY id',
+          'is_verified, added_at, updated_at, image_id, copyright_id '
+          'FROM tracks ORDER BY id',
           readsFrom: {db.tracks},
         )
         .get();
@@ -519,6 +569,7 @@ class LibraryExporter {
           addedAt: row.readNullable<DateTime>('added_at'),
           updatedAt: row.readNullable<DateTime>('updated_at'),
           imageId: row.readNullable<int>('image_id'),
+          copyrightId: row.readNullable<int>('copyright_id'),
           files: files[row.read<int>('id')] ?? const [],
           credits: credits[row.read<int>('id')] ?? const [],
           aliases: aliases[row.read<int>('id')] ?? const [],

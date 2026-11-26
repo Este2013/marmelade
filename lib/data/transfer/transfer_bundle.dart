@@ -315,6 +315,7 @@ class TransferLyrics {
     this.offsetMs = 0,
     this.source = 'user',
     this.updatedAt,
+    this.position,
   });
 
   final String content;
@@ -325,6 +326,11 @@ class TransferLyrics {
   final String source;
   final DateTime? updatedAt;
 
+  /// Where this translation sits among its track's, when somebody arranged
+  /// them. Null for everything nobody has: the other machine then orders
+  /// them by language, as every one did before there was a choice.
+  final int? position;
+
   factory TransferLyrics.fromJson(Map<String, Object?> json) => TransferLyrics(
         content: _str(json['content']),
         format: _str(json['format'], 'markdown'),
@@ -333,6 +339,7 @@ class TransferLyrics {
         offsetMs: _int(json['offsetMs']),
         source: _str(json['source'], 'user'),
         updatedAt: _time(json['updatedAt']),
+        position: _intOrNull(json['position']),
       );
 
   Map<String, Object?> toJson() => _prune({
@@ -343,6 +350,7 @@ class TransferLyrics {
         if (offsetMs != 0) 'offsetMs': offsetMs,
         'source': source,
         'updatedAt': _iso(updatedAt),
+        'position': position,
       });
 }
 
@@ -418,10 +426,12 @@ class TransferArtist extends TransferEntity {
     this.isVerified = false,
     this.isFavorite = false,
     this.imageId,
+    this.copyrightId,
     this.updatedAt,
     this.aliases = const [],
     this.links = const [],
     this.members = const [],
+    this.voices = const [],
     this.tagIds = const [],
   });
 
@@ -443,11 +453,18 @@ class TransferArtist extends TransferEntity {
 
   /// Bundle-local image id.
   final int? imageId;
+
+  /// Bundle-local copyright id: for a character, the franchise it is from.
+  final int? copyrightId;
   final DateTime? updatedAt;
 
   final List<TransferAlias> aliases;
   final List<TransferLink> links;
   final List<TransferMembership> members;
+
+  /// For a character: the bundle-local ids of the artists who play it, in the
+  /// order they are listed.
+  final List<int> voices;
   final List<int> tagIds;
 
   factory TransferArtist.fromJson(Map<String, Object?> json) => TransferArtist(
@@ -462,10 +479,12 @@ class TransferArtist extends TransferEntity {
         isVerified: _bool(json['isVerified']),
         isFavorite: _bool(json['isFavorite']),
         imageId: _intOrNull(json['imageId']),
+        copyrightId: _intOrNull(json['copyrightId']),
         updatedAt: _time(json['updatedAt']),
         aliases: _list(json['aliases'], TransferAlias.fromJson),
         links: _list(json['links'], TransferLink.fromJson),
         members: _list(json['members'], TransferMembership.fromJson),
+        voices: _ints(json['voices']),
         tagIds: _ints(json['tagIds']),
       );
 
@@ -481,10 +500,12 @@ class TransferArtist extends TransferEntity {
         if (isVerified) 'isVerified': isVerified,
         if (isFavorite) 'isFavorite': isFavorite,
         'imageId': imageId,
+        'copyrightId': copyrightId,
         'updatedAt': _iso(updatedAt),
         'aliases': [for (final a in aliases) a.toJson()],
         'links': [for (final l in links) l.toJson()],
         'members': [for (final m in members) m.toJson()],
+        'voices': voices,
         'tagIds': tagIds,
       });
 }
@@ -510,6 +531,7 @@ class TransferAlbum extends TransferEntity {
     this.isVerified = false,
     this.isFavorite = false,
     this.imageId,
+    this.copyrightId,
     this.updatedAt,
     this.aliases = const [],
     this.credits = const [],
@@ -535,6 +557,9 @@ class TransferAlbum extends TransferEntity {
   final bool isVerified;
   final bool isFavorite;
   final int? imageId;
+
+  /// Bundle-local copyright id: the franchise the album was filed under.
+  final int? copyrightId;
   final DateTime? updatedAt;
 
   final List<TransferAlias> aliases;
@@ -560,6 +585,7 @@ class TransferAlbum extends TransferEntity {
         isVerified: _bool(json['isVerified']),
         isFavorite: _bool(json['isFavorite']),
         imageId: _intOrNull(json['imageId']),
+        copyrightId: _intOrNull(json['copyrightId']),
         updatedAt: _time(json['updatedAt']),
         aliases: _list(json['aliases'], TransferAlias.fromJson),
         credits: _list(json['credits'], TransferCredit.fromJson),
@@ -585,6 +611,7 @@ class TransferAlbum extends TransferEntity {
         if (isVerified) 'isVerified': isVerified,
         if (isFavorite) 'isFavorite': isFavorite,
         'imageId': imageId,
+        'copyrightId': copyrightId,
         'updatedAt': _iso(updatedAt),
         'aliases': [for (final a in aliases) a.toJson()],
         'credits': [for (final c in credits) c.toJson()],
@@ -617,6 +644,7 @@ class TransferTrack extends TransferEntity {
     this.addedAt,
     this.updatedAt,
     this.imageId,
+    this.copyrightId,
     this.files = const [],
     this.credits = const [],
     this.aliases = const [],
@@ -649,6 +677,10 @@ class TransferTrack extends TransferEntity {
   final DateTime? addedAt;
   final DateTime? updatedAt;
   final int? imageId;
+
+  /// Bundle-local copyright id: the franchise this song was filed under itself,
+  /// apart from its album's.
+  final int? copyrightId;
 
   /// Every file that holds this track, so a match can be found by any of
   /// them. A track exported from a machine with both a FLAC and an MP3 lands
@@ -683,6 +715,7 @@ class TransferTrack extends TransferEntity {
         addedAt: _time(json['addedAt']),
         updatedAt: _time(json['updatedAt']),
         imageId: _intOrNull(json['imageId']),
+        copyrightId: _intOrNull(json['copyrightId']),
         files: _list(json['files'], TransferFileIdentity.fromJson),
         credits: _list(json['credits'], TransferCredit.fromJson),
         aliases: _list(json['aliases'], TransferAlias.fromJson),
@@ -713,11 +746,63 @@ class TransferTrack extends TransferEntity {
         'addedAt': _iso(addedAt),
         'updatedAt': _iso(updatedAt),
         'imageId': imageId,
+        'copyrightId': copyrightId,
         'files': [for (final f in files) f.toJson()],
         'credits': [for (final c in credits) c.toJson()],
         'aliases': [for (final a in aliases) a.toJson()],
         'tagIds': tagIds,
         'lyrics': [for (final l in lyrics) l.toJson()],
+      });
+}
+
+/// A franchise -- an anime, a game, a series -- with its picture and the other
+/// titles it goes by.
+///
+/// Identified by [nameKey], like a tag is. What belongs to it travels on the
+/// other side of the link: an artist, an album or a track says which copyright
+/// it is in, so a bundle carries the franchise once however many things are in
+/// it.
+class TransferCopyright extends TransferEntity {
+  const TransferCopyright({
+    required super.id,
+    required this.name,
+    required this.nameKey,
+    this.description,
+    this.imageId,
+    this.updatedAt,
+    this.aliases = const [],
+  });
+
+  final String name;
+
+  /// Normalised [name]; the portable identity.
+  final String nameKey;
+  final String? description;
+
+  /// Bundle-local image id.
+  final int? imageId;
+  final DateTime? updatedAt;
+  final List<TransferAlias> aliases;
+
+  factory TransferCopyright.fromJson(Map<String, Object?> json) =>
+      TransferCopyright(
+        id: _int(json['id'], -1),
+        name: _str(json['name']),
+        nameKey: _str(json['nameKey']),
+        description: _strOrNull(json['description']),
+        imageId: _intOrNull(json['imageId']),
+        updatedAt: _time(json['updatedAt']),
+        aliases: _list(json['aliases'], TransferAlias.fromJson),
+      );
+
+  Map<String, Object?> toJson() => _prune({
+        'id': id,
+        'name': name,
+        'nameKey': nameKey,
+        'description': description,
+        'imageId': imageId,
+        'updatedAt': _iso(updatedAt),
+        'aliases': [for (final a in aliases) a.toJson()],
       });
 }
 
@@ -1182,6 +1267,9 @@ class TransferHomeItem {
     this.queryType = 'album',
     this.querySort = 'matched',
     this.queryInverted = false,
+    this.queryGroup = 'none',
+    this.queryExcludeDuplicates = false,
+    this.queryAsTile = false,
     this.imageId,
     this.artworkMode = 'quadrant',
     this.artworkCount = 4,
@@ -1204,6 +1292,21 @@ class TransferHomeItem {
   /// had.
   final bool queryInverted;
 
+  /// What the search gathers its answers under. Absent from a bundle written
+  /// before searches could group, which reads as `none` -- one run, as they
+  /// always were.
+  final String queryGroup;
+
+  /// Whether the search leaves out what already sits beside it. Absent from
+  /// an older bundle, which reads as false for the same reason.
+  final bool queryExcludeDuplicates;
+
+  /// Whether the search is a tile that opens into its results rather than a
+  /// block listing them in place. Absent from an older bundle, which reads as
+  /// false: a block inside a collection, which is all they had. (One at the top
+  /// of a section is a tile whatever this says -- the importer sees to that.)
+  final bool queryAsTile;
+
   final int? imageId;
   final String artworkMode;
   final int artworkCount;
@@ -1225,6 +1328,9 @@ class TransferHomeItem {
         queryType: _str(json['queryType'], 'album'),
         querySort: _str(json['querySort'], 'matched'),
         queryInverted: _bool(json['queryInverted']),
+        queryGroup: _str(json['queryGroup'], 'none'),
+        queryExcludeDuplicates: _bool(json['queryExcludeDuplicates']),
+        queryAsTile: _bool(json['queryAsTile']),
         imageId: json['imageId'] is int ? json['imageId']! as int : null,
         artworkMode: _str(json['artworkMode'], 'quadrant'),
         artworkCount: _int(json['artworkCount'], 4),
@@ -1248,6 +1354,9 @@ class TransferHomeItem {
         'queryType': queryType,
         'querySort': querySort,
         'queryInverted': queryInverted,
+        'queryGroup': queryGroup,
+        'queryExcludeDuplicates': queryExcludeDuplicates,
+        'queryAsTile': queryAsTile,
         if (imageId != null) 'imageId': imageId,
         'artworkMode': artworkMode,
         'artworkCount': artworkCount,
@@ -1268,6 +1377,7 @@ class TransferBundle {
     this.tagCategories = const [],
     this.tags = const [],
     this.playlists = const [],
+    this.copyrights = const [],
     this.images = const [],
     this.splitRules = const [],
     this.separators = const [],
@@ -1284,6 +1394,10 @@ class TransferBundle {
   final List<TransferTagCategory> tagCategories;
   final List<TransferTag> tags;
   final List<TransferPlaylist> playlists;
+
+  /// The franchises, which artists, albums and tracks point at. Absent from a
+  /// bundle written before there were any, which reads as none.
+  final List<TransferCopyright> copyrights;
   final List<TransferImage> images;
   final List<TransferSplitRule> splitRules;
   final List<TransferSeparator> separators;
@@ -1324,6 +1438,7 @@ class TransferBundle {
       tagCategories: _list(json['tagCategories'], TransferTagCategory.fromJson),
       tags: _list(json['tags'], TransferTag.fromJson),
       playlists: _list(json['playlists'], TransferPlaylist.fromJson),
+      copyrights: _list(json['copyrights'], TransferCopyright.fromJson),
       images: _list(json['images'], TransferImage.fromJson),
       splitRules: _list(json['splitRules'], TransferSplitRule.fromJson),
       separators: _list(json['separators'], TransferSeparator.fromJson),
@@ -1358,6 +1473,7 @@ class TransferBundle {
         'tagCategories': [for (final c in tagCategories) c.toJson()],
         'tags': [for (final t in tags) t.toJson()],
         'playlists': [for (final p in playlists) p.toJson()],
+        'copyrights': [for (final c in copyrights) c.toJson()],
         'images': [for (final i in images) i.toJson()],
         'splitRules': [for (final r in splitRules) r.toJson()],
         'separators': [for (final s in separators) s.toJson()],
@@ -1372,6 +1488,7 @@ class TransferBundle {
         'tracks': tracks.length,
         'tags': tags.length,
         'playlists': playlists.length,
+        'copyrights': copyrights.length,
         'images': images.length,
         'splitRules': splitRules.length,
       };

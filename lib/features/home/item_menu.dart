@@ -1,0 +1,115 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
+import '../../data/db/enums.dart';
+import '../../domain/models/home_views.dart';
+import '../../widgets/selection.dart';
+import 'collection_picture.dart';
+import 'edit_search.dart';
+import 'home_actions.dart';
+
+/// The right-click menu on one tile or row, wherever it is shown.
+///
+/// Shared by the page's grid and list, by the tiles inside a collection's
+/// panel and by what a search found there. They stand for exactly the same
+/// things, and a menu that differed between them would be a difference with no
+/// meaning behind it -- which is what two near-identical copies of it had
+/// started to become.
+///
+/// What is on offer depends on what the tile is:
+///
+///  * **Play** -- always.
+///  * **Edit** -- everything except a collection, which is arranged from its
+///    own panel rather than edited. See [HomeActions.canEdit].
+///  * **Change picture** -- a collection or a search has one to decide, since
+///    neither has a cover of its own to inherit; everything else shows whatever
+///    the library already has for it, and overriding that here would be editing
+///    the album from the wrong place. Not a group a search made up, which has
+///    no row to keep a picture in.
+///  * **Show as a section / a tile** -- a search in a collection, to turn it
+///    between listing what it finds where it stands and opening into it.
+///    [inCollection] says whether that is a choice: at the top of a section a
+///    search is always a tile, there being nowhere there to list one.
+///  * **Turn into a search tile** -- a collection holding nothing but one
+///    search, which the search's own tile now does without the wrapping.
+///  * **Remove from home** -- only something a person put there. A tile in a
+///    computed section, or one a search found, is not a row anybody placed and
+///    has nothing to remove; it goes when its section or its rule does.
+List<MenuAction> homeItemMenu(
+  BuildContext context,
+  WidgetRef ref,
+  HomeActions actions,
+  HomeItemView item, {
+  bool inCollection = false,
+}) =>
+    [
+      MenuAction(
+        label: 'Play',
+        icon: Icons.play_arrow,
+        onSelected: () => actions.play(item),
+      ),
+      if (actions.canEdit(item))
+        MenuAction(
+          label: _editLabel(item.kind),
+          icon: Icons.edit_outlined,
+          // A search is edited in the dialog it was written in; everything
+          // else goes to whichever editor the shell handed down.
+          onSelected: () => item.kind == HomeItemKind.query
+              ? editHomeSearch(context, ref, item)
+              : actions.edit(item),
+        ),
+      if ((item.isCollection || item.isSearch) && !item.isComputed) ...[
+        const MenuAction.separator(),
+        MenuAction(
+          label: 'Change picture',
+          icon: Icons.image_outlined,
+          onSelected: () => pickCollectionPicture(context, ref, item),
+        ),
+        if (item.isSearch && inCollection)
+          MenuAction(
+            label: item.queryAsTile ? 'Show as a section' : 'Show as a tile',
+            icon: item.queryAsTile
+                ? Icons.view_agenda_outlined
+                : Icons.grid_view_outlined,
+            onSelected: () => ref
+                .read(homeRepositoryProvider)
+                .setQueryAsTile(item.id, !item.queryAsTile),
+          ),
+        // A collection made only to give one search somewhere to open into: the
+        // search is a tile that opens into what it finds, so the collection
+        // around it has nothing left to do. Offered only for exactly that.
+        if (item.isCollection &&
+            item.children.length == 1 &&
+            item.children.single.isSearch)
+          MenuAction(
+            label: 'Turn into a search tile',
+            icon: Icons.manage_search,
+            onSelected: () =>
+                ref.read(homeRepositoryProvider).unwrapSearch(item.id),
+          ),
+      ],
+      if (!item.isComputed) ...[
+        const MenuAction.separator(),
+        MenuAction(
+          label: 'Remove from home',
+          icon: Icons.close,
+          isDestructive: true,
+          onSelected: () =>
+              ref.read(homeRepositoryProvider).removeItem(item.id),
+        ),
+      ],
+    ];
+
+/// What the menu entry says, matching the wording the rest of the app uses:
+/// "Edit track" in every list of songs, "Edit the search" on a search's own
+/// block.
+String _editLabel(HomeItemKind kind) => switch (kind) {
+      HomeItemKind.album => 'Edit album',
+      HomeItemKind.artist => 'Edit artist',
+      HomeItemKind.copyright => 'Edit copyright',
+      HomeItemKind.track => 'Edit track',
+      HomeItemKind.playlist => 'Edit playlist',
+      HomeItemKind.query => 'Edit the search',
+      HomeItemKind.collection => 'Edit',
+    };

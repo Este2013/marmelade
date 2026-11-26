@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/repositories/edit_repository.dart';
 import '../../widgets/artwork.dart';
+import 'crop_picture.dart';
 import 'edit_widgets.dart';
 import 'picture_section.dart';
 
@@ -33,14 +34,29 @@ class _TrackArtworkChainSectionState extends ConsumerState<TrackArtworkChainSect
   var _busy = false;
 
   Future<void> _pickTrackPicture() async {
+    // Held from the moment the file dialog is asked for: the Windows file dialog
+    // is modal to the whole app, and a second click while it is open asks for a
+    // second one.
     if (_busy) return;
-    final file = await pickImageFile();
-    if (file == null) return;
 
+    // Read before anything is waited for: the section can be taken down while a
+    // file is being picked or a crop is being chosen, and a ref is no use then.
+    final repository = ref.read(editRepositoryProvider);
+    final pickFile = ref.read(imageFilePickerProvider);
+    final chooser = ref.read(squareChooserProvider);
     setState(() => _busy = true);
     try {
-      final ok = await ref.read(editRepositoryProvider).setTrackPicture(widget.trackId, file);
-      if (!ok && mounted) {
+      final file = await pickFile();
+      if (file == null || !mounted) return;
+
+      // A picture that is not square is asked about: which part of it to keep.
+      final choice = await chooser(context, file);
+      final ok = switch (choice) {
+        NoPicture() => null,
+        WholePicture() => await repository.setTrackPicture(widget.trackId, file),
+        CroppedPicture(:final png) => await repository.setTrackPictureFromBytes(widget.trackId, png, source: cutSource(file.path)),
+      };
+      if (ok == false && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That file could not be read as an image.')));
       }
     } finally {

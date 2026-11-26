@@ -42,6 +42,11 @@ class CatalogWriter {
   /// [candidateIds] comes from the resolver: exactly one means the artist is
   /// already known, several means the name is ambiguous and the first is used
   /// while the ambiguity is recorded for review.
+  ///
+  /// With no candidates the name is looked up here: as an artist's name, and
+  /// failing that as one of their other names -- see [_artistOnceCalled]. The
+  /// resolver does the same through its vocabulary, so a credit written as one
+  /// string and a credit a file lists separately reach the same artist.
   Future<Upserted> upsertArtist(
     String name, {
     List<int> candidateIds = const [],
@@ -56,10 +61,7 @@ class CatalogWriter {
     }
 
     final key = normalizeKey(name);
-    final existing = await (db.select(db.artists)
-          ..where((t) => t.nameKey.equals(key))
-          ..limit(1))
-        .getSingleOrNull();
+    final existing = await _artistCalled(key) ?? await _artistOnceCalled(key);
     if (existing != null) {
       aliasesAdded += await _addAliases(existing.id, aliases);
       return (id: existing.id, created: false);
@@ -76,6 +78,40 @@ class CatalogWriter {
         );
     aliasesAdded += await _addAliases(id, aliases);
     return (id: id, created: true);
+  }
+
+  /// The artist who is called [key], if there is one.
+  Future<Artist?> _artistCalled(String key) => (db.select(db.artists)
+        ..where((t) => t.nameKey.equals(key))
+        ..limit(1))
+      .getSingleOrNull();
+
+  /// The artist who has another name matching [key].
+  ///
+  /// This is what lets a rename hold. A file carries the name its artist had
+  /// when it was tagged, and renaming the artist in the library rewrites nothing
+  /// in the file. Looked for only by their current name, the artist was a
+  /// stranger to their own files: the next time one of them was read, a new
+  /// artist was made under the old name, the credits were moved to them, and the
+  /// renamed one was left with nothing -- and so, found by it, was their album.
+  ///
+  /// Renaming an artist keeps their old name among their other names, merging
+  /// two artists keeps the one that went, and a name added by hand is one too, so
+  /// any of them finds the artist. If several have been given the same one, the
+  /// oldest is the answer, which keeps it the same answer every time.
+  ///
+  /// A name that folds to nothing has no key to find anybody by, and is
+  /// never looked for here.
+  Future<Artist?> _artistOnceCalled(String key) {
+    if (key.isEmpty) return Future.value(null);
+    final named = db.selectOnly(db.artistAliases)
+      ..addColumns([db.artistAliases.artistId])
+      ..where(db.artistAliases.aliasKey.equals(key));
+    return (db.select(db.artists)
+          ..where((t) => t.id.isInQuery(named))
+          ..orderBy([(t) => OrderingTerm.asc(t.id)])
+          ..limit(1))
+        .getSingleOrNull();
   }
 
   /// How many aliases this writer has actually inserted.
@@ -196,7 +232,8 @@ class CatalogWriter {
   /// Finds or creates an album.
   ///
   /// Matched on the normalised title plus its album artist, so two different
-  /// artists can both have a "Greatest Hits" without colliding.
+  /// artists can both have a "Greatest Hits" without colliding. The title may be
+  /// the album's own or any other it has -- see [_albumOnceCalled] for why.
   Future<Upserted> upsertAlbum({
     required String title,
     int? albumArtistId,
@@ -210,16 +247,8 @@ class CatalogWriter {
     AlbumKind kind = AlbumKind.unknown,
   }) async {
     final key = normalizeKey(title);
-    final query = db.select(db.albums)
-      ..where((t) => t.nameKey.equals(key))
-      ..limit(1);
-    if (albumArtistId != null) {
-      query.where((t) => t.albumArtistId.equals(albumArtistId));
-    } else {
-      query.where((t) => t.albumArtistId.isNull());
-    }
-
-    final existing = await query.getSingleOrNull();
+    final existing = await _albumCalled(key, albumArtistId) ??
+        await _albumOnceCalled(key, albumArtistId);
     if (existing != null) {
       // Fill in gaps without overwriting anything already known, and never
       // touch an album the user has verified.
@@ -267,6 +296,51 @@ class CatalogWriter {
           ),
         );
     return (id: id, created: true);
+  }
+
+  /// The album that is called [key], by this album artist, if there is one.
+  Future<Album?> _albumCalled(String key, int? albumArtistId) {
+    final query = db.select(db.albums)
+      ..where((t) => t.nameKey.equals(key))
+      ..limit(1);
+    _byAlbumArtist(query, albumArtistId);
+    return query.getSingleOrNull();
+  }
+
+  /// The album, by this album artist, that has another title matching [key].
+  ///
+  /// This is what lets a rename hold. A file carries the title its album had
+  /// when it was tagged, and renaming the album in the library rewrites nothing
+  /// in the file. Looked for only by its current name, the album was a stranger
+  /// to its own files: the next time one of them was read, a new album was made
+  /// under the old title, the songs were moved into it, and the renamed album
+  /// was left with nothing in it.
+  ///
+  /// Renaming an album keeps the title it had among its other titles, and a
+  /// title added by hand is one too, so either finds it. If several albums
+  /// have been given the same one, the oldest is the answer, which keeps it the
+  /// same answer every time.
+  Future<Album?> _albumOnceCalled(String key, int? albumArtistId) {
+    // A title that folds to nothing has no key to find an album by.
+    if (key.isEmpty) return Future.value(null);
+    final titled = db.selectOnly(db.albumAliases)
+      ..addColumns([db.albumAliases.albumId])
+      ..where(db.albumAliases.aliasKey.equals(key));
+    final query = db.select(db.albums)
+      ..where((t) => t.id.isInQuery(titled))
+      ..orderBy([(t) => OrderingTerm.asc(t.id)])
+      ..limit(1);
+    _byAlbumArtist(query, albumArtistId);
+    return query.getSingleOrNull();
+  }
+
+  /// Restricts [query] to this album artist, or to albums that have none.
+  void _byAlbumArtist(SimpleSelectStatement<$AlbumsTable, Album> query, int? albumArtistId) {
+    if (albumArtistId != null) {
+      query.where((t) => t.albumArtistId.equals(albumArtistId));
+    } else {
+      query.where((t) => t.albumArtistId.isNull());
+    }
   }
 
   // ------------------------------------------------------------------- tracks

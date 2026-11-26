@@ -168,7 +168,15 @@ class ArtistCard {
   /// An [ArtistKind] name; `group` and `orchestra` render differently.
   final String kind;
 
+  /// The songs on their page: the ones they are credited on and, for somebody
+  /// who plays fictional characters, the characters' as well -- each once. A
+  /// character's own count is its own songs only. See `v_artist_tracks`.
   final int trackCount;
+
+  /// The releases on their page: the ones they are the album artist of or are
+  /// credited on and, for somebody who plays fictional characters, the
+  /// characters' as well -- each once, which is what the Releases row lists. A
+  /// character's own count is its own releases only. See `v_artist_albums`.
   final int albumCount;
   final String? imagePath;
   /// Every other name this artist goes by.
@@ -191,6 +199,9 @@ class ArtistCard {
   final bool isFavorite;
 
   bool get isGroup => kind == 'group' || kind == 'orchestra';
+
+  /// A fictional character, played by somebody else.
+  bool get isCharacter => kind == 'character';
 }
 
 /// An entry in the tag list.
@@ -224,6 +235,83 @@ class TagCard {
 
   /// Nested tags beneath this one.
   final int childCount;
+}
+
+/// A card in the copyrights grid: a franchise, with what belongs to it.
+class CopyrightCard {
+  const CopyrightCard({
+    required this.id,
+    required this.name,
+    this.imagePath,
+    this.characterCount = 0,
+    this.albumCount = 0,
+    this.trackCount = 0,
+    this.aliases = const [],
+  });
+
+  final int id;
+  final String name;
+  final String? imagePath;
+
+  /// Fictional characters that belong to it.
+  final int characterCount;
+
+  /// Releases that belong to it: the ones it was given, and the ones credited to
+  /// one of its characters.
+  final int albumCount;
+
+  /// Songs that belong to it, by any of the three routes -- see
+  /// `v_track_copyrights`.
+  final int trackCount;
+
+  /// Its other titles, so the filter box finds it under whichever somebody types.
+  final List<String> aliases;
+}
+
+/// A copyright reduced to what a chip needs.
+class CopyrightRef {
+  const CopyrightRef({required this.id, required this.name, this.imagePath});
+
+  final int id;
+  final String name;
+  final String? imagePath;
+}
+
+/// An artist reduced to what a chip or a small card needs.
+class ArtistRef {
+  const ArtistRef({required this.id, required this.name, this.imagePath});
+
+  final int id;
+  final String name;
+  final String? imagePath;
+}
+
+/// A fictional character, as a small card.
+///
+/// On the page of the franchise it belongs to, and in the Roles row of the
+/// artist who plays it -- the same thing seen from either end, which is why one
+/// shape serves both. Carries the voices and the copyright so a card can say who
+/// plays them and where they are from without a query per card.
+class CharacterRef {
+  const CharacterRef({
+    required this.id,
+    required this.name,
+    this.imagePath,
+    this.copyrightId,
+    this.copyrightName,
+    this.voices = const [],
+  });
+
+  final int id;
+  final String name;
+  final String? imagePath;
+
+  /// The franchise they belong to, if one has been set.
+  final int? copyrightId;
+  final String? copyrightName;
+
+  /// The real artists behind them, in the order they were added.
+  final List<ArtistRef> voices;
 }
 
 /// A playlist as it appears in the sidebar or a list.
@@ -329,6 +417,36 @@ class PlayableTrack {
   final int? sampleRate;
 
   Duration get duration => Duration(milliseconds: durationMs);
+
+  /// This track as it is loaded, described the way [fresh] describes it.
+  ///
+  /// The file, its format and its gain stay as they were: they say what the
+  /// engine is playing, and it is not reloaded because a title was corrected.
+  /// Only what the person reads -- the title, the artists, the album and the
+  /// picture -- follows [fresh].
+  PlayableTrack describedBy(PlayableTrack fresh) => PlayableTrack(
+        trackId: trackId,
+        filePath: filePath,
+        durationMs: durationMs,
+        replayGainDb: replayGainDb,
+        lossless: lossless,
+        codec: codec,
+        bitrate: bitrate,
+        sampleRate: sampleRate,
+        title: fresh.title,
+        artistLine: fresh.artistLine,
+        albumId: fresh.albumId,
+        albumTitle: fresh.albumTitle,
+        imagePath: fresh.imagePath,
+      );
+
+  /// Whether [other] reads the same as this one: the parts [describedBy] takes.
+  bool isDescribedLike(PlayableTrack other) =>
+      title == other.title &&
+      artistLine == other.artistLine &&
+      albumId == other.albumId &&
+      albumTitle == other.albumTitle &&
+      imagePath == other.imagePath;
 
   /// Short technical summary, e.g. "FLAC 44.1 kHz".
   String get formatLabel {

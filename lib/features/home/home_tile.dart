@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/db/enums.dart';
 import '../../domain/models/home_views.dart';
 import 'home_artwork.dart';
 
@@ -10,6 +11,11 @@ import 'home_artwork.dart';
 /// button revealed in the corner, the name underneath. Somebody who has used
 /// Albums already knows how to use this, and a home page that invented its own
 /// tile would be asking them to learn the same thing twice.
+///
+/// A song is the one exception to "in the corner": playing it *is* what
+/// clicking it does, so the button sits in the middle of the cover where the
+/// whole tile is already pointing. Everything else opens a page first and
+/// plays from there, which is what the corner is for.
 ///
 /// The hover lift is scoped to the artwork alone and the play button is
 /// hoisted out of it. A `Transform` moves the semantics geometry of everything
@@ -28,7 +34,8 @@ class HomeTile extends ConsumerStatefulWidget {
 
   final HomeItemView item;
 
-  /// Opening a collection expands it; opening anything else goes to its page.
+  /// Opening a collection or a search expands it; opening anything else goes to
+  /// its page.
   final VoidCallback onOpen;
 
   final VoidCallback onPlay;
@@ -53,6 +60,23 @@ class _HomeTileState extends ConsumerState<HomeTile> {
     final theme = Theme.of(context);
     final item = widget.item;
     final round = item.kind.isRound;
+    final centred = item.kind == HomeItemKind.track;
+
+    // Opacity, never `onPressed: null`: toggling a button between enabled and
+    // disabled rewrites its semantics node rather than updating it, which is
+    // the same bridge problem as the transform. alwaysIncludeSemantics keeps
+    // it reachable without a mouse. Built once so the two placements below
+    // are the same widget in a different spot, not two that can drift apart.
+    final play = AnimatedOpacity(
+      opacity: _hovering ? 1 : 0,
+      duration: const Duration(milliseconds: 140),
+      alwaysIncludeSemantics: true,
+      child: _PlayButton(
+        onPressed: widget.onPlay,
+        label: 'Play ${item.displayTitle}',
+        large: centred,
+      ),
+    );
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
@@ -112,34 +136,31 @@ class _HomeTileState extends ConsumerState<HomeTile> {
                   // Shown while arranging too, where it matters more rather
                   // than less: a collection is the one tile a drag can be dropped
                   // *into*, so hiding the mark would hide the target.
-                  if (item.isCollection)
+                  //
+                  // A search says the same, for the same reason: it opens into
+                  // the tiles it finds, exactly as a collection opens into the
+                  // ones it holds, and the pip is what tells the two apart from
+                  // an album that goes to a page.
+                  if (item.isCollection || item.isSearch)
                     Positioned(
                       left: 8,
                       top: 8,
                       child: _Pip(
                         icon: Icons.unfold_more,
-                        tooltip: '${item.children.length} inside',
+                        tooltip: item.isCollection
+                            ? '${item.children.length} inside'
+                            : item.querySentence ?? 'A search',
                       ),
                     ),
 
-                  // Opacity, never `onPressed: null`: toggling a button
-                  // between enabled and disabled rewrites its semantics node
-                  // rather than updating it, which is the same bridge problem
-                  // as the transform. alwaysIncludeSemantics keeps it
-                  // reachable without a mouse.
-                  Positioned(
-                    right: 8,
-                    bottom: 8,
-                    child: AnimatedOpacity(
-                      opacity: _hovering ? 1 : 0,
-                      duration: const Duration(milliseconds: 140),
-                      alwaysIncludeSemantics: true,
-                      child: _PlayButton(
-                        onPressed: widget.onPlay,
-                        label: 'Play ${item.title}',
-                      ),
-                    ),
-                  ),
+                  if (centred)
+                    // Fill, not a fixed offset: the middle of the cover is the
+                    // middle whatever size the grid hands the tile. A Center
+                    // only hit-tests its child, so the rest of the cover
+                    // still belongs to the tile's own tap.
+                    Positioned.fill(child: Center(child: play))
+                  else
+                    Positioned(right: 8, bottom: 8, child: play),
                 ],
                 ),
                 ),
@@ -147,7 +168,10 @@ class _HomeTileState extends ConsumerState<HomeTile> {
             ),
             const SizedBox(height: 8),
             Text(
-              item.title,
+              // The display title, not the stored one: a search nobody named
+              // is called by its rule, and the stored title for that is the
+              // placeholder "Untitled".
+              item.displayTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: round ? TextAlign.center : TextAlign.start,
@@ -199,11 +223,20 @@ class _Pip extends StatelessWidget {
 }
 
 /// The round play affordance, matching the albums grid's.
+///
+/// [large] is for the middle of a cover, which has the room for a button that
+/// is meant to be the thing you press -- the corner version is a quiet extra
+/// on a tile whose main action is something else.
 class _PlayButton extends StatelessWidget {
-  const _PlayButton({required this.onPressed, required this.label});
+  const _PlayButton({
+    required this.onPressed,
+    required this.label,
+    this.large = false,
+  });
 
   final VoidCallback onPressed;
   final String label;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
@@ -218,8 +251,12 @@ class _PlayButton extends StatelessWidget {
         child: Tooltip(
           message: label,
           child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Icon(Icons.play_arrow, size: 20, color: scheme.onPrimary),
+            padding: EdgeInsets.all(large ? 10 : 8),
+            child: Icon(
+              Icons.play_arrow,
+              size: large ? 28 : 20,
+              color: scheme.onPrimary,
+            ),
           ),
         ),
       ),
@@ -283,7 +320,7 @@ class _HomeRowState extends State<HomeRow> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        item.title,
+                        item.displayTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium,
@@ -305,12 +342,12 @@ class _HomeRowState extends State<HomeRow> {
                     duration: const Duration(milliseconds: 140),
                     alwaysIncludeSemantics: true,
                     child: IconButton(
-                      tooltip: 'Play ${item.title}',
+                      tooltip: 'Play ${item.displayTitle}',
                       onPressed: widget.onPlay,
                       icon: const Icon(Icons.play_arrow),
                     ),
                   ),
-                if (item.isCollection)
+                if (item.isCollection || item.isSearch)
                   Icon(
                     Icons.chevron_right,
                     size: 18,

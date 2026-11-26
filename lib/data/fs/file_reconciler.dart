@@ -109,6 +109,23 @@ class MarkMissing extends FileOperation {
   final String relativePath;
 }
 
+/// Whether a file is as the library last saw it, going by its size and its
+/// modified time.
+///
+/// The time is compared to the second, because the second is all the database
+/// keeps: it stores a time as whole seconds, so the one it hands back has lost
+/// the fraction the file still has. Compared to the microsecond, a file whose
+/// timestamp has a fraction -- anything written by something other than an
+/// archive, which is most of a library that was downloaded or ripped -- could
+/// never equal its own stored copy, and was read again on every refresh.
+///
+/// That was not only slow. Reading a file again files its album again, from the
+/// title in its tag, which undid whatever had been done to the album since.
+bool _looksUnchanged(KnownFile existing, ScannedFile file) =>
+    existing.sizeBytes == file.sizeBytes &&
+    existing.modifiedAt.millisecondsSinceEpoch ~/ 1000 ==
+        file.modifiedAt.millisecondsSinceEpoch ~/ 1000;
+
 /// The full set of operations for one folder.
 class ReconciliationPlan {
   ReconciliationPlan({
@@ -204,11 +221,8 @@ class FileReconciler {
       }
       seenIds.add(existing.id);
 
-      final unchanged = existing.sizeBytes == file.sizeBytes &&
-          !existing.modifiedAt.isBefore(file.modifiedAt) &&
-          !existing.modifiedAt.isAfter(file.modifiedAt);
-
-      if (unchanged && existing.status == FileStatus.present) {
+      if (_looksUnchanged(existing, file) &&
+          existing.status == FileStatus.present) {
         keep.add(KeepFile(existing.id));
         continue;
       }
@@ -345,10 +359,8 @@ class FileReconciler {
   /// Whether [file] has to be hashed, mirroring the fast path in [reconcile].
   static bool _needsIdentity(KnownFile? existing, ScannedFile file) {
     if (existing == null) return true;
-    final unchanged = existing.sizeBytes == file.sizeBytes &&
-        !existing.modifiedAt.isBefore(file.modifiedAt) &&
-        !existing.modifiedAt.isAfter(file.modifiedAt);
-    return !(unchanged && existing.status == FileStatus.present);
+    return !(_looksUnchanged(existing, file) &&
+        existing.status == FileStatus.present);
   }
 
   /// Chooses which vanished row a new file most likely came from.

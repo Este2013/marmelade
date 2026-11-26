@@ -98,6 +98,428 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.5.3',
+    headline: 'Copyrights and fictional characters, lyrics in several languages at once, romanisations that fill themselves in, Amazon Music links, a good deal more from the home page, a way to deal with empty albums and missing files, and the Vocaloid wiki at its new address.',
+    changes: [
+      Change.added(
+        "A Copyrights section, in the rail between Artists and Tags, lists the "
+        "franchises your music comes from: an anime, a game, a series. A "
+        "copyright has a picture, other titles it goes by, characters, albums "
+        "and songs, and a page that gathers them -- the characters and who "
+        "plays them, the other artists in it, its albums, and every song that "
+        "belongs to it, to play together. New copyright makes one, and its "
+        "editor sets the name, the notes, the picture, the other titles and "
+        "which characters belong to it. Deleting one only lets go of what was "
+        "in it: its characters, albums and songs stay in the library.",
+      ),
+      Change.added(
+        "A song is in a copyright three ways, so a soundtrack does not have to "
+        "be tagged song by song: the song was filed under it, its album was, or "
+        "a character from it is credited on the song. An album is in one when "
+        "it was filed under it or is credited to one of its characters. Albums "
+        "and songs are filed from their own editors, under Copyright -- where a "
+        "song says which franchise it follows meanwhile -- and an album's page "
+        "names the franchise it is from.",
+      ),
+      Change.added(
+        "An artist can be a fictional character. In the artist editor, an "
+        "artist who is in no group has a small card each for Part of and for "
+        "Fictional character; a character has Voiced by, the real artists who "
+        "play it -- picked from the ones you have, or made on the spot -- and "
+        "the Copyright it is from. A character's page says who plays it and "
+        "where it is from, in the line the tags are in, and each links to its "
+        "page. The artist who plays characters has a Roles row above their "
+        "songs: a card for each, with the franchise as a link of its own. Their "
+        "songs and releases are the characters' too -- All tracks is all of "
+        "the songs and Releases every album they are on, Play and Shuffle play "
+        "all of the songs, and the counts beside their name in the artists "
+        "list, in search and on a Home tile agree -- while a character's page "
+        "lists only its own songs and releases, never everything its voice "
+        "has sung. So "
+        "\"Madoka Kaname\" and Aoi Yuki are two artists who know about each "
+        "other, not one called \"Madoka Kaname CV:Aoi Yuki\". Everything else "
+        "about a character is an artist's: a picture, tags, other names, "
+        "credits.",
+      ),
+      Change.added(
+        "Search finds copyrights, by name, by another title and by a character "
+        "in them, and a character by its copyright or by whoever plays it. A "
+        "query can say copyright:, character: and voiced: -- voiced:\"Aoi "
+        "Yuki\" is what she sang as somebody else, where artist:\"Aoi Yuki\" "
+        "is what she sang as herself.",
+      ),
+      Change.added(
+        "Copyrights, who plays whom and the copyright each artist, album and "
+        "song is in travel with the library when it is moved between "
+        "computers, merged the way everything else is: nothing is removed, and "
+        "a copyright renamed on one computer is still the same one on the "
+        "other.",
+      ),
+      Change.added(
+        "A copyright can be pinned to the home page, like an album or an "
+        "artist. Hold a tile in the Copyrights section and drop it where you "
+        "want it, or choose Copyright in the dialog that adds things to a "
+        "section and look it up by name. The tile shows its picture and name "
+        "and says how many characters and songs it holds: click it to open its "
+        "page, press its play button to queue every song that belongs to it, or "
+        "right-click it for Edit copyright. Inside a collection it opens on "
+        "top, the way an album does, and the copyright on an album's or a "
+        "character's page opens there too. Deleting a copyright takes its tiles "
+        "off the page, and they travel with the home layout when the library "
+        "is moved between computers.",
+      ),
+      Change.added(
+        "The library is looked over when the app opens, and a bar at the "
+        "bottom says so if something is wrong -- albums with nothing in them, "
+        "songs whose files are gone. Close it, or press Review to go straight "
+        "to Settings, Library. It goes away by itself after a while.",
+      ),
+      Change.added(
+        "Settings, Library has a Handle warnings section whenever there is "
+        "something to handle. An empty album can be ignored, deleted, or "
+        "combined into another album: the albums whose names look most like "
+        "it are suggested first, or search for any other. Combining moves "
+        "what the empty album carried -- its other titles, tags, picture, "
+        "description and home page tiles -- onto the album you pick, and keeps "
+        "its own title as another title of that album, so searching for it "
+        "still finds it. Nothing the album you pick already has is replaced. "
+        "Albums that carry nothing at all can be deleted in one go, and an "
+        "album is never deleted while it has songs.",
+      ),
+      Change.added(
+        "Settings, Diagnostics has a Tools section under the log, for quick "
+        "tests and one-off maintenance. Nothing in it runs unless you press "
+        "it, and each tool says in place what it did. The first is Optimise "
+        "database, which lets SQLite gather the statistics it plans its "
+        "queries by -- the library never asked it to. On a very large library "
+        "that can be the difference between a page that takes seconds to open "
+        "and one that opens at once, such as an artist with thousands of "
+        "songs. It takes a moment, only touches the database's own "
+        "bookkeeping rather than your music, tags or settings, and needs "
+        "repeating only after the library has grown a great deal.",
+      ),
+      Change.added(
+        "A home page section can be filled with your favourites, the way one "
+        "can already be filled from recent listening: songs, albums or "
+        "artists, one kind to a section. New section has a Contents menu "
+        "now, and for any of the self-filling choices a count to show up to, "
+        "so a long list of favourites is not quietly cut off at twenty. They "
+        "are listed A to Z, and a heart on a song, album or artist is what "
+        "puts it there.",
+      ),
+      Change.added(
+        "Right-click a tile on the home page and choose Edit. An album, "
+        "artist or song opens its editor, a playlist opens its page, and a "
+        "search opens the dialog it was written in. It is on tiles inside a "
+        "collection, on what a search found there, and on tiles in a section "
+        "that fills itself, where there is nothing to remove but plenty to "
+        "fix. A collection is the one tile without it.",
+      ),
+      Change.added(
+        "Searches on the home page can be grouped. Beside Sorted by there is "
+        "now Group by: songs can come under their album, artist or year, and "
+        "albums under their artist or year. Each group is a tile that opens "
+        "the way a collection does -- an album's with the album's cover and "
+        "name and a count of the songs found on it -- and shows what is under "
+        "it. Playing the search follows the groups. It is there for song "
+        "searches that come back with a whole album at once.",
+      ),
+      Change.added(
+        "A search can leave out duplicates. The new Exclude duplicates "
+        "checkmark, at the left of the search dialog's footer, drops anything "
+        "already in the same collection -- put there by hand, or found by a "
+        "search above this one, including a search inside a collection above "
+        "it, however deeply nested -- so the same song or album is not on "
+        "show twice. What it plays follows suit. A search at the top of a "
+        "section looks at that section.",
+      ),
+      Change.added(
+        "A search can be a tile. It opens into a panel of what it finds, the "
+        "way a collection opens into what it holds -- with Edit the search "
+        "and Play all in its header -- instead of listing everything in place. "
+        "At the top of a section it always is one. Inside a collection it is "
+        "the choice: Add items has a Show as a tile checkmark beside Exclude "
+        "duplicates, and right-clicking a search offers Show as a tile or "
+        "Show as a section. A search tile can be given a picture like a "
+        "collection's, chosen from what it finds.",
+      ),
+      Change.added(
+        "Searches change between the two by dragging. In a collection, drop "
+        "a search that lists its results in place among the tiles -- before "
+        "one, or at the end of a run -- and it becomes a tile; drop a search "
+        "tile on the line after everything, or on the bar before another "
+        "search, and it lists its results in place again.",
+      ),
+      Change.added(
+        "A collection that holds nothing but one search can be turned into "
+        "that search's tile: right-click it and choose Turn into a search "
+        "tile. The tile keeps the collection's name and picture.",
+      ),
+      Change.added(
+        "Choosing a picture that is not square asks which part of it to keep, "
+        "wherever a picture is chosen: for a collection or a search, and for an "
+        "artist, an album, a track, a playlist or a copyright, whether it comes "
+        "from a file, from a cover already in the library or from one of an "
+        "artist's links. A square opens over the middle of the picture, which "
+        "is what the tile would have shown anyway; drag it, click where it "
+        "should go, or use the arrow keys to put it on the part that matters, "
+        "and scroll or slide the zoom to keep less. Hold Ctrl while dragging "
+        "and the square snaps to the middle of the picture when it comes close. "
+        "How much is kept is shown at the bottom left, as its width and "
+        "height. What is kept is saved as a picture of its own, a PNG up to "
+        "1024 pixels across, and the original is left as it was. In a "
+        "collection it is asked for the whole picture and for a single "
+        "quarter alike. A picture that is square, near enough, is not asked "
+        "about.",
+      ),
+      Change.added(
+        "A picture that is already in use can be cropped again. The big "
+        "preview of an artist's, album's, song's, playlist's or copyright's "
+        "picture has a Crop button, and so does the dialog that sets a "
+        "collection's or a search's picture, beside Change it. It opens the "
+        "same square over the picture as the library holds it, square or not, "
+        "so a picture can be re-centred, or zoomed into, without finding the "
+        "file again. A picture that was cut before is only the part that was "
+        "kept, so it can only be cut further: to start again from the whole "
+        "of it, change the picture and choose the file.",
+      ),
+      Change.changed(
+        "The big preview of a picture has one row under it, as wide as the "
+        "picture: its name, a Change the picture button, and icon buttons for "
+        "Crop, Remove it and Close. The button used to float over a corner of "
+        "the picture. Removing a picture asks first now.",
+      ),
+      Change.added(
+        "Amazon Music links. A page on Amazon Music is recognised in every "
+        "country it runs in -- music.amazon.com, .co.uk, .co.jp, .com.au and "
+        "the rest -- and gets the service's own icon. Its pictures cannot be "
+        "fetched for you, though: Amazon Music does not hand a page's picture "
+        "to this app, so the picture picker says so and points at Browse for a "
+        "file, rather than setting Amazon's logo as the artist's portrait.",
+      ),
+      Change.added(
+        "Choosing Romanisation for an empty alias fills it in from the name or "
+        "title: the kana in it read out as Latin letters, so ぴのきおぴー "
+        "becomes Pinokiopii, in artists, albums and tracks alike. Kanji are "
+        "not read -- that takes a dictionary, and a wrong guess looks "
+        "finished -- so they are left where they were and selected, ready to "
+        "be typed over. Anything already typed is never replaced, and "
+        "decoration such as ★ and ♪ stays exactly as it was.",
+      ),
+      Change.added(
+        "Right-click a song in the play queue and choose Edit track. Every "
+        "other list of songs had it; the queue was the one place that showed a "
+        "track and had no way to fix it.",
+      ),
+      Change.added(
+        "The lyrics editor has the same Search the web menu the lyrics pane "
+        "does, at the bottom beside Link a file and Look next to the file.",
+      ),
+      Change.added(
+        "The translations in the lyrics editor can be dragged into any order, "
+        "and the order is kept: it is the order the lyrics pane offers them "
+        "in too. Rearranging counts as a change like any other, and waits for "
+        "Save.",
+      ),
+      Change.changed(
+        "In the search dialog, Find and the search's title share the first "
+        "row, and each kind of thing -- albums, artists, playlists, songs, "
+        "anything -- has its own icon.",
+      ),
+      Change.changed(
+        "A song's play button on the home page sits in the middle of its "
+        "cover rather than in the corner. Playing is what clicking a song "
+        "does, so the button is where the whole tile is already pointing.",
+      ),
+      Change.changed(
+        "Clicking a search tile on the home page opens what it finds instead "
+        "of playing it. Its play button, and Play in its right-click menu, "
+        "still do.",
+      ),
+      Change.changed(
+        "A collection's picture no longer draws an empty square where a cover "
+        "is missing. With one cover it is that picture, whole; with two they sit "
+        "side by side in the middle of the tile; with three it is two on a row "
+        "and the third centred beneath; with four it is the quadrant, as before.",
+      ),
+      Change.changed(
+        "In the dialog that sets a collection's or a search's picture, Change "
+        "it is in the footer at the left, with Done at the right, rather than "
+        "in a row of its own under the picture, which has that room now.",
+      ),
+      Change.changed(
+        "The artist editor is built around the name. The picture is a card "
+        "beside the name card, as tall as it, with one Modify button that goes "
+        "straight to the file picker; clicking the picture opens the same "
+        "preview as the artist's page. The kind is an icon: pick it from the "
+        "menu, which lists each kind with its icon, and an artist whose kind "
+        "was never set is a person. The name, disambiguation and sort name "
+        "share a row, and the sort name is behind a Change sort name button "
+        "unless it says something the name does not. What Never split this "
+        "name is for is behind an info icon. In Other names, under the two, "
+        "clicking a name loads it to be changed: Update writes it where it "
+        "was, and Cancel or Escape lets it go. The cards for what an artist "
+        "may or may not have -- Notes, Voiced by, Copyright, Part of -- are "
+        "full cards once they hold something, and small cards with a plus "
+        "until then, sharing their row between them; a click anywhere on a "
+        "small card is a click on its plus. A card that changes between the "
+        "two flies to its place, and Notes opened that way has the cursor in "
+        "it. Split and Merge are two cards side by side, and the explanations "
+        "under the cards are gone.",
+      ),
+      Change.changed(
+        "Songs whose files are missing are handled under Handle warnings now. "
+        "The strip across the top of every page and the line under Library's "
+        "counts are gone, replaced by the bar when the app opens. The choices "
+        "are the same -- keep them out of the lists, see what is missing, "
+        "remove them -- and there is a new one first: Look again, which "
+        "rescans, for the drive that simply was not plugged in.",
+      ),
+      Change.changed(
+        "Every language in the lyrics editor is a draft of its own now, and "
+        "Save writes all of them at once. A dot on a language's tab says it "
+        "has changes not yet saved, and you can move between languages "
+        "whenever you like -- the editor used to refuse while anything in the "
+        "open one was unsaved.",
+      ),
+      Change.changed(
+        "The Decode artwork at full resolution switch in Settings, Appearance "
+        "now says what it costs: every cover is loaded at the size it is "
+        "stored at, which for a library of large covers can be several "
+        "gigabytes of memory, video memory included, and can slow the whole "
+        "computer down. It is for comparing how sharp covers look, and is best "
+        "left off.",
+      ),
+      Change.fixed(
+        "Now Playing showed an artist under the artwork as the file spelled "
+        "them, not by their name: a renamed artist kept their old name there "
+        "while the player bar had the new one. It shows the name now, as "
+        "everywhere else.",
+      ),
+      Change.fixed(
+        "A search on the home page that nobody had named was called "
+        "\"Untitled\". It is called by its rule now, as it already was "
+        "inside a collection.",
+      ),
+      Change.fixed(
+        "A search's heading inside a collection was cut off at half the width "
+        "with room to spare. It has the whole row.",
+      ),
+      Change.fixed(
+        "In a collection's quadrant a cover that was not square -- a wide one "
+        "in a round slot, say -- was drawn at its own proportions, so a portrait "
+        "came out as a pill. Every cover now fills its own slot.",
+      ),
+      Change.fixed(
+        "A collection's picture did not follow the collections inside it. One "
+        "holding other collections poured all of the first one's contents into "
+        "its own picture, so the first filled it, and a picture chosen for any "
+        "other -- or pinned to one of its quarters -- never showed, however "
+        "often it was changed. Each item has one cell now, in order: an album, "
+        "artist or song gives its cover, and a collection or a search tile "
+        "inside gives the picture chosen for it, or the first one it shows.",
+      ),
+      Change.fixed(
+        "Changing a song's title did not reach the play queue, and reached "
+        "the Now Playing page only once that song started again. The queue, "
+        "the page and the player bar follow the library now: a title, the "
+        "artists, the album or the picture, a moment after it is saved.",
+      ),
+      Change.fixed(
+        "A refresh of the library read the same files again every time. A "
+        "file's modified time was compared down to the fraction of a second, "
+        "and the library keeps it only to the second, so any file whose "
+        "timestamp has a fraction -- most of what a store or a ripper writes "
+        "-- always looked changed. Thousands of songs were read again on every "
+        "refresh, and a large library took the better part of a minute over "
+        "it. Only files that have changed are read now.",
+      ),
+      Change.fixed(
+        "An album renamed by hand did not stay renamed. When a refresh read "
+        "one of its files again it looked for the album by the title in the "
+        "file, found none, made a new album under the old title, moved the "
+        "songs into it and left the renamed one empty. Renaming an album "
+        "keeps the old title under Other titles now, and a file that still "
+        "says it goes to the renamed album. An album that a refresh already "
+        "emptied this way can be combined into the one that took its songs, "
+        "with Handle warnings in Settings, Library, and renamed again.",
+      ),
+      Change.fixed(
+        "An artist renamed by hand did not stay renamed either. Reading one of "
+        "their files again looked for the artist by the name in the file, found "
+        "nobody, made a new artist under the old name, moved the credits to "
+        "them and left the renamed one with nothing -- and an album found by "
+        "its album artist was lost with them. Renaming an artist keeps the old "
+        "name under Other names now, and a file that still says it goes to the "
+        "renamed artist. A name that was one artist stays one, and is not "
+        "split again when it turns up.",
+      ),
+      Change.fixed(
+        "Merging an artist into another kept the credits and the name of the "
+        "one that went, and let the rest go with it: its other names, its tags "
+        "and links, its picture and description, whether it was a favourite, "
+        "the credits it held on albums, and its tile on the home page. All of "
+        "it comes across now, and nothing the artist you keep already has is "
+        "overwritten, as when albums are merged. The other names matter most: "
+        "a scan that meets one of them finds the artist that stayed instead of "
+        "making the merged one again, which makes merging the way back from a "
+        "duplicate that a scan made. Tags matter beyond the artist, since a "
+        "tag on an artist is a tag on every song credited to them. Who plays a "
+        "character, the characters an artist plays and the copyright a "
+        "character is from come across as well.",
+      ),
+      Change.fixed(
+        "Dragging the edge of the window made the app load every cover on the "
+        "page again, at a slightly different size, on nearly every frame -- "
+        "for a library with covers of 3000 pixels and more, enough work to "
+        "slow the whole computer down while it lasted. Covers are loaded at "
+        "one of a few sizes now, so a drag asks for a new one a couple of "
+        "times instead, and a cover that is being loaded at a new size stays "
+        "on screen until the new one is ready.",
+      ),
+      Change.fixed(
+        "Merging two artists, or two albums, that both had a tile in the same "
+        "place on the home page left two tiles for the one that stayed. The "
+        "tile of the one that went is dropped now where the one that stays has "
+        "its own, and moves across otherwise. Tiles in different sections or "
+        "different collections are left as they are: that is a page you "
+        "arranged.",
+      ),
+      Change.fixed(
+        "Search went on describing a song by what it used to be called. After "
+        "an artist was renamed, merged into another or split in two, or an "
+        "album was renamed, searching the new name found the artist or the "
+        "album and none of the songs on it, and the old name still found them, "
+        "until the next refresh of the library rebuilt the search. Their songs "
+        "and albums are brought up to date as soon as the edit is saved, "
+        "however many there are, and saving something else about an artist or "
+        "an album leaves them alone. Splitting a credit in Review does the "
+        "same for the songs it was on.",
+      ),
+      Change.fixed(
+        "Adding a translation in the lyrics editor threw away whatever had "
+        "been typed in the language that was open. Nothing is lost now, in "
+        "any of them, until you choose to discard it.",
+      ),
+      Change.fixed(
+        "The Vocaloid Lyrics Wiki button opened a dead Fandom page. The wiki "
+        "has moved to vocaloidlyrics.miraheze.org, and the button searches "
+        "there.",
+      ),
+      Change.fixed(
+        "Importing a library bundle and choosing to prefer the incoming "
+        "version failed on any lyrics that already existed here, and took the "
+        "whole import with it. They are replaced as asked now.",
+      ),
+      Change.fixed(
+        "Clicking Choose a picture twice quickly in an editor, or on a track's "
+        "picture card, could ask Windows for a second file dialog while the "
+        "first was still open, which it does not cope with. The button is held "
+        "from the first click, as it already was on the detail pages.",
+      ),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.5.2',
     date: '2026-11-20',
     headline: 'OTOTOY links, and a page for every album artist.',

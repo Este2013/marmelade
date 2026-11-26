@@ -136,6 +136,10 @@ abstract final class SettingKeys {
   /// an unplugged drive and hiding it silently would be its own confusion.
   static const hideMissing = 'library.hideMissing';
 
+  /// The ids of empty albums somebody chose to leave be, as a JSON list. Only
+  /// meaningful while they stay empty -- see `EmptyAlbumsRepository.ignore`.
+  static const ignoredEmptyAlbums = 'library.ignoredEmptyAlbums';
+
   /// Minimum [LogLevel] a line must meet to be written. Stored as the
   /// enum's name (e.g. "debug"); an unset or unrecognised value falls back to
   /// the same default `AppLog.initialize` already uses.

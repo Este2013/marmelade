@@ -3,12 +3,30 @@ import 'package:flutter/material.dart';
 import '../../data/db/enums.dart';
 import '../playlists/smart_query_field.dart';
 
-/// The three halves of a search: what to find, what makes a match, and what
-/// order to put the answers in.
+/// The icon a search type wears in its menu.
+///
+/// The home page's own vocabulary for the five things a search can come back
+/// with -- the same marks a tile falls back to when it has no picture -- so
+/// "Albums" is an album here as it is on the tile it will produce. "Any" is
+/// the one with no tile of its own: it is all of them, hence the loop.
+IconData homeQueryTypeIcon(HomeQueryType type) => switch (type) {
+      HomeQueryType.any => Icons.all_inclusive,
+      HomeQueryType.album => Icons.album_outlined,
+      HomeQueryType.artist => Icons.person_outline,
+      HomeQueryType.playlist => Icons.queue_music_outlined,
+      HomeQueryType.track => Icons.music_note_outlined,
+    };
+
+/// The halves of a search: what to find and what to call it, what makes a
+/// match, and how to order and gather the answers.
 ///
 /// One widget rather than two copies, because the add dialog and the rule
 /// editor inside a collection are asking the same question and any drift
 /// between them would be a difference nobody meant.
+///
+/// What *not* to repeat -- [ExcludeDuplicatesCheck] -- is not in here: it sits
+/// in the dialog's footer, which is the dialog's to lay out, and the two
+/// dialogs share it through [queryDialogActions].
 class QueryFields extends StatelessWidget {
   const QueryFields({
     super.key,
@@ -20,6 +38,8 @@ class QueryFields extends StatelessWidget {
     required this.onSortChanged,
     required this.inverted,
     required this.onInvertedChanged,
+    this.group = HomeQueryGroup.none,
+    this.onGroupChanged,
     this.autofocus = false,
     this.onSubmitted,
   });
@@ -38,39 +58,78 @@ class QueryFields extends StatelessWidget {
   /// Whether [sort] runs backwards.
   final bool inverted;
   final ValueChanged<bool> onInvertedChanged;
+
+  /// What the answers are gathered under. Optional, so a place that has no use
+  /// for it -- nothing yet does without -- can leave the menu inert.
+  final HomeQueryGroup group;
+  final ValueChanged<HomeQueryGroup>? onGroupChanged;
   final bool autofocus;
   final VoidCallback? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final allowed = HomeQuerySort.forType(type);
+    final allowedSorts = HomeQuerySort.forType(type);
+    final allowedGroups = HomeQueryGroup.forType(type);
+    final reversed = inverted && sort.canInvert
+        ? ' Reversed: ${sort.invertedLabel.toLowerCase()}.'
+        : '';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Type first, because it is the first half of the sentence the fields
-        // make together: "Albums where tag:hardcore". Reading it the other way
-        // round leaves you writing a filter without knowing what it filters.
-        DropdownMenu<HomeQueryType>(
-          initialSelection: type,
-          label: const Text('Find'),
-          expandedInsets: EdgeInsets.zero,
-          requestFocusOnTap: false,
-          onSelected: (chosen) {
-            if (chosen == null) return;
-            onTypeChanged(chosen);
-            // The orders that mean something depend on the type, so a sort
-            // the new type cannot obey falls back rather than being silently
-            // kept and silently ignored.
-            if (!HomeQuerySort.forType(chosen).contains(sort)) {
-              onSortChanged(HomeQuerySort.matched);
-            }
-          },
-          dropdownMenuEntries: [
-            for (final one in HomeQueryType.values)
-              DropdownMenuEntry(value: one, label: one.label),
+        // What to find, and what to call it, side by side and first: the type
+        // is the first half of the sentence the fields make together --
+        // "Albums where tag:hardcore" -- and the name is the one thing about a
+        // search that has nothing to do with the rule below it, so it sits
+        // with the question of what is being asked rather than after the
+        // machinery.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DropdownMenu<HomeQueryType>(
+                initialSelection: type,
+                label: const Text('Find'),
+                expandedInsets: EdgeInsets.zero,
+                requestFocusOnTap: false,
+                leadingIcon: Icon(homeQueryTypeIcon(type)),
+                onSelected: (chosen) {
+                  if (chosen == null) return;
+                  onTypeChanged(chosen);
+                  // What can be done to the answers depends on the type, so
+                  // an order or a grouping the new type cannot obey falls
+                  // back rather than being silently kept and silently
+                  // ignored.
+                  if (!HomeQuerySort.forType(chosen).contains(sort)) {
+                    onSortChanged(HomeQuerySort.matched);
+                  }
+                  if (!HomeQueryGroup.forType(chosen).contains(group)) {
+                    onGroupChanged?.call(HomeQueryGroup.none);
+                  }
+                },
+                dropdownMenuEntries: [
+                  for (final one in HomeQueryType.values)
+                    DropdownMenuEntry(
+                      value: one,
+                      label: one.label,
+                      leadingIcon: Icon(homeQueryTypeIcon(one)),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: titleController,
+                decoration: const InputDecoration(
+                  labelText: 'Query title',
+                  hintText: 'Optional',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -80,9 +139,10 @@ class QueryFields extends StatelessWidget {
           onSubmitted: (_) => onSubmitted?.call(),
         ),
         const SizedBox(height: 12),
-        // The direction sits beside the order rather than inside it: every
-        // order has an opposite, and spelling both into the menu would
-        // double its length to say what one button says.
+        // How to order the answers, and how to gather them. The direction sits
+        // beside the order rather than inside it: every order has an
+        // opposite, and spelling both into the menu would double its length
+        // to say what one button says.
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -91,16 +151,16 @@ class QueryFields extends StatelessWidget {
                 // Keyed to the type: the entries change with it, and without
                 // a key the menu keeps showing the label of an option it no
                 // longer has.
-                key: ValueKey(type),
+                key: ValueKey('sort-$type'),
                 initialSelection:
-                    allowed.contains(sort) ? sort : HomeQuerySort.matched,
+                    allowedSorts.contains(sort) ? sort : HomeQuerySort.matched,
                 label: const Text('Sorted by'),
                 expandedInsets: EdgeInsets.zero,
                 requestFocusOnTap: false,
                 onSelected: (chosen) =>
                     onSortChanged(chosen ?? HomeQuerySort.matched),
                 dropdownMenuEntries: [
-                  for (final one in allowed)
+                  for (final one in allowedSorts)
                     DropdownMenuEntry(value: one, label: one.label),
                 ],
               ),
@@ -111,23 +171,30 @@ class QueryFields extends StatelessWidget {
               inverted: inverted,
               onChanged: onInvertedChanged,
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DropdownMenu<HomeQueryGroup>(
+                key: ValueKey('group-$type'),
+                initialSelection: allowedGroups.contains(group)
+                    ? group
+                    : HomeQueryGroup.none,
+                label: const Text('Group by'),
+                expandedInsets: EdgeInsets.zero,
+                requestFocusOnTap: false,
+                onSelected: (chosen) =>
+                    onGroupChanged?.call(chosen ?? HomeQueryGroup.none),
+                dropdownMenuEntries: [
+                  for (final one in allowedGroups)
+                    DropdownMenuEntry(value: one, label: one.label),
+                ],
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 12),
-        TextField(
-          controller: titleController,
-          decoration: const InputDecoration(
-            labelText: 'Query title',
-            hintText: 'Optional. Without one it shows the rule itself.',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
         Text(
-          _explain(type) +
-              (inverted && sort.canInvert
-                  ? ' Reversed: ${sort.invertedLabel.toLowerCase()}.'
-                  : ''),
+          '${_explain(type)}$reversed Without a title it shows the rule '
+          'itself.',
           style: theme.textTheme.bodySmall
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -150,6 +217,154 @@ class QueryFields extends StatelessWidget {
             'back.',
       };
 }
+
+/// The checkmark at the left of a search dialog's footer.
+///
+/// In the footer rather than among the fields because it is not part of the
+/// rule: it says nothing about what to find, only whether to leave out what
+/// is already on show beside it. That is a decision about the page the search
+/// sits on, and the footer is where a dialog keeps decisions about what
+/// happens when it closes.
+class ExcludeDuplicatesCheck extends StatelessWidget {
+  const ExcludeDuplicatesCheck({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => _FooterCheck(
+        label: 'Exclude duplicates',
+        // Spelled out because "duplicates" alone does not say of what: of
+        // anything already in the same collection -- put there by hand, or
+        // found by a search above this one, including from inside a collection
+        // above.
+        tooltip: 'Leave out anything already here -- put there by hand, or '
+            'found by a search above this one.',
+        value: value,
+        onChanged: onChanged,
+      );
+}
+
+/// The checkmark that makes a search a tile, beside [ExcludeDuplicatesCheck].
+///
+/// Only offered where there is a choice: a collection's panel lists a search in
+/// place unless told otherwise, whereas at the top of a section there is nowhere
+/// to list one and it is a tile whatever is said.
+class ShowAsTileCheck extends StatelessWidget {
+  const ShowAsTileCheck({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => _FooterCheck(
+        label: 'Show as a tile',
+        tooltip: 'A tile that opens into what the search finds, instead of '
+            'listing it here.',
+        value: value,
+        onChanged: onChanged,
+      );
+}
+
+/// One labelled checkmark for a dialog's footer.
+class _FooterCheck extends StatelessWidget {
+  const _FooterCheck({
+    required this.label,
+    required this.tooltip,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String tooltip;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: MergeSemantics(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => onChanged(!value),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Checkbox(
+                  value: value,
+                  onChanged: (checked) => onChanged(checked ?? false),
+                ),
+                Text(label, style: theme.textTheme.bodyMedium),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How both search dialogs space their footer: the checkmark pushed to the
+/// left edge and the buttons to the right.
+const queryDialogActionsAlignment = MainAxisAlignment.spaceBetween;
+
+/// The footer both search dialogs share.
+///
+/// Written once for the same reason [QueryFields] is: the dialog that adds a
+/// search and the one that rewrites it are the same question asked at two
+/// moments, and a footer that differed between them would be a difference
+/// nobody chose.
+///
+/// [asTile] and [onAsTileChanged] add the second checkmark, for the dialog that
+/// adds a search to a collection; left out, the footer is the one it has always
+/// been.
+List<Widget> queryDialogActions({
+  required bool excludeDuplicates,
+  required ValueChanged<bool> onExcludeDuplicatesChanged,
+  required VoidCallback onCancel,
+  required VoidCallback onConfirm,
+  required String confirmLabel,
+  bool? asTile,
+  ValueChanged<bool>? onAsTileChanged,
+}) =>
+    [
+      if (asTile == null || onAsTileChanged == null)
+        ExcludeDuplicatesCheck(
+          value: excludeDuplicates,
+          onChanged: onExcludeDuplicatesChanged,
+        )
+      else
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeDuplicatesCheck(
+              value: excludeDuplicates,
+              onChanged: onExcludeDuplicatesChanged,
+            ),
+            ShowAsTileCheck(value: asTile, onChanged: onAsTileChanged),
+          ],
+        ),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          TextButton(onPressed: onCancel, child: const Text('Cancel')),
+          FilledButton(onPressed: onConfirm, child: Text(confirmLabel)),
+        ],
+      ),
+    ];
 
 /// Turns the chosen order around.
 ///

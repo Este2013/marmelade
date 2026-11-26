@@ -95,6 +95,15 @@ class Lyrics extends Table {
   /// BCP-47 language tag. Null means "the original", whatever that is.
   TextColumn get language => text().nullable()();
 
+  /// Where a translation sits among its track's others, once somebody has put
+  /// them in an order of their own.
+  ///
+  /// Null until then, and null sorts after every number and falls back to
+  /// language order -- which is the only order there was before this existed,
+  /// so nothing already stored changes place. The original has no use for one:
+  /// it is always first.
+  IntColumn get position => integer().nullable()();
+
   /// Global timing offset in milliseconds, for lyrics that run early or late.
   IntColumn get offsetMs => integer().withDefault(const Constant(0))();
 

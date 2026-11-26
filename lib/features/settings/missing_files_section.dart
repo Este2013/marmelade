@@ -3,14 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../data/repositories/missing_files_repository.dart';
+import '../library/add_music_folder.dart' show reportScanOutcome;
 
 /// What to do about songs whose files are gone.
 ///
-/// Only here when there is something to say. A settings page that lists a
-/// problem nobody has is noise, and one that stays silent while the library
-/// fills with songs that will not play is worse -- so this appears the moment
-/// a scan cannot find something and goes away by itself when the drive comes
-/// back.
+/// One of the cards under Handle warnings. Only here when there is something to
+/// say. A settings page that lists a problem nobody has is noise, and one that
+/// stays silent while the library fills with songs that will not play is worse
+/// -- so this appears the moment a scan cannot find something and goes away by
+/// itself when the drive comes back.
+///
+/// The choices, most to least reversible: look again (the usual cause is a drive
+/// that was not plugged in), keep them out of the lists until they are back, and
+/// -- only when they really are gone -- remove them.
 class MissingFilesSection extends ConsumerWidget {
   const MissingFilesSection({super.key});
 
@@ -19,6 +24,7 @@ class MissingFilesSection extends ConsumerWidget {
     final summary = ref.watch(missingSummaryProvider).value ?? MissingSummary.none;
     if (!summary.any) return const SizedBox.shrink();
 
+    final indexing = ref.watch(isIndexingProvider);
     final theme = Theme.of(context);
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 8),
@@ -51,6 +57,14 @@ class MissingFilesSection extends ConsumerWidget {
               spacing: 10,
               runSpacing: 10,
               children: [
+                // First, because it is the answer to the likeliest cause: the
+                // drive was not plugged in when the app started, and nothing
+                // looks again by itself.
+                FilledButton.tonalIcon(
+                  onPressed: indexing ? null : () => _lookAgain(context, ref),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(indexing ? 'Looking…' : 'Look again'),
+                ),
                 OutlinedButton.icon(
                   onPressed: () => showMissingTracks(context, ref),
                   icon: const Icon(Icons.list_alt_outlined),
@@ -73,7 +87,27 @@ class MissingFilesSection extends ConsumerWidget {
   }
 }
 
-/// One sentence for a count, used by both the banner and the settings card.
+/// Scans the library again, which is what clears this when the drive is back.
+///
+/// The same refresh the Music folders section's button runs, reported the same
+/// way -- a second route to one action, not a second action.
+Future<void> _lookAgain(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final outcomes = await ref.read(indexProgressProvider.notifier).refreshAll();
+  if (outcomes.isEmpty) {
+    // Nothing was scanned: no folders to look in, or a scan already running.
+    messenger.showSnackBar(const SnackBar(
+      content: Text('Nothing to look in -- add a music folder first.'),
+    ));
+    return;
+  }
+  // Through the messenger taken before the scan, not the context: when the
+  // drive is back this card is gone by the time the scan ends, and reporting
+  // that it worked is the part somebody most wants to see.
+  reportScanOutcome(messenger, outcomes);
+}
+
+/// One sentence for a count, used by the card.
 String describeMissing(MissingSummary summary) {
   final songs = summary.tracks == 1
       ? '1 song is missing its file'

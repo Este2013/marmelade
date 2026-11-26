@@ -6,6 +6,8 @@ import '../../data/repositories/edit_repository.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/time_text.dart';
+import 'copyright_field.dart';
+import 'crop_picture.dart' show cutSource;
 import 'edit_widgets.dart';
 import 'editor_save_state.dart';
 import 'picture_section.dart';
@@ -161,6 +163,11 @@ class _EditorState extends ConsumerState<_Editor> {
   late int? _albumArtistId;
   late String? _albumArtistName;
   late bool _variousArtists;
+
+  /// The franchise the form has the album filed under, which may differ from
+  /// what is stored until Save.
+  late int? _copyrightId;
+  late String? _copyrightName;
   var _saving = false;
 
   @override
@@ -173,6 +180,8 @@ class _EditorState extends ConsumerState<_Editor> {
     _albumArtistId = edit.albumArtistId;
     _albumArtistName = edit.albumArtistName;
     _variousArtists = edit.isVariousArtists;
+    _copyrightId = edit.copyrightId;
+    _copyrightName = edit.copyrightName;
     for (final controller in [_title, _sortTitle, _year]) {
       controller.addListener(_onFieldChanged);
     }
@@ -200,7 +209,8 @@ class _EditorState extends ConsumerState<_Editor> {
         _sortTitle.text.trim() != (edit.sortTitle ?? '') ||
         _year.text.trim() != (edit.releaseYear?.toString() ?? '') ||
         _albumArtistId != edit.albumArtistId ||
-        _variousArtists != edit.isVariousArtists;
+        _variousArtists != edit.isVariousArtists ||
+        _copyrightId != edit.copyrightId;
   }
 
   Future<void> _save() async {
@@ -216,6 +226,11 @@ class _EditorState extends ConsumerState<_Editor> {
             clearAlbumArtist: _albumArtistId == null,
             isVariousArtists: _variousArtists,
           );
+      if (_copyrightId != widget.edit.copyrightId) {
+        await ref
+            .read(copyrightRepositoryProvider)
+            .setAlbumCopyright(widget.edit.id, _copyrightId);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Saved')),
@@ -255,9 +270,9 @@ class _EditorState extends ConsumerState<_Editor> {
                 children: [
                   EditSection(
                     title: 'Release',
-                    subtitle: 'Changing the title also changes what file '
-                        'metadata is matched against, so a rescan keeps '
-                        'finding this album.',
+                    subtitle: 'Changing the title keeps the old one under '
+                        'Other titles, so a rescan still finds this album by '
+                        'what its files say.',
                     child: Wrap(
                       spacing: 12,
                       runSpacing: 12,
@@ -290,6 +305,13 @@ class _EditorState extends ConsumerState<_Editor> {
                     onPick: (file) => ref
                         .read(editRepositoryProvider)
                         .setAlbumPicture(edit.id, file),
+                    onPickCut: (png, from) => ref
+                        .read(editRepositoryProvider)
+                        .setAlbumPictureFromBytes(
+                          edit.id,
+                          png,
+                          source: cutSource(from.path),
+                        ),
                     onClear: () => ref
                         .read(editRepositoryProvider)
                         .clearAlbumPicture(edit.id),
@@ -303,6 +325,7 @@ class _EditorState extends ConsumerState<_Editor> {
                     emptyMessage: 'No other titles yet.',
                     addLabel: 'Add a title',
                     enabled: !_saving,
+                    sourceName: _title.text,
                     onAdd: (alias, kind) => ref
                         .read(editRepositoryProvider)
                         .addAlbumAlias(edit.id, alias, kind: kind),
@@ -371,6 +394,18 @@ class _EditorState extends ConsumerState<_Editor> {
                       ],
                     ),
                   ),
+                  CopyrightFieldSection(
+                    subtitle: 'The anime, game or series this release is from. '
+                        'Every song on it follows, unless a song says '
+                        'otherwise.',
+                    name: _copyrightName,
+                    enabled: !_saving,
+                    onChoose: _pickCopyright,
+                    onClear: () => setState(() {
+                      _copyrightId = null;
+                      _copyrightName = null;
+                    }),
+                  ),
                 ],
               ),
             ),
@@ -378,6 +413,19 @@ class _EditorState extends ConsumerState<_Editor> {
         ),
       ],
     );
+  }
+
+  Future<void> _pickCopyright() async {
+    final picked = await pickCopyright(
+      context,
+      ref,
+      title: 'Copyright for ${widget.edit.title}',
+    );
+    if (picked == null) return;
+    setState(() {
+      _copyrightId = picked.id;
+      _copyrightName = picked.name;
+    });
   }
 
   Future<void> _pickAlbumArtist() async {

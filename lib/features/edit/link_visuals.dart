@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/net/amazon_music.dart';
 import '../../core/net/web_url.dart';
 import '../../data/db/enums.dart';
 
@@ -15,6 +16,7 @@ String linkKindLabel(LinkKind kind) => switch (kind) {
       LinkKind.soundcloud => 'SoundCloud',
       LinkKind.spotify => 'Spotify',
       LinkKind.appleMusic => 'Apple Music',
+      LinkKind.amazonMusic => 'Amazon Music',
       LinkKind.ototoy => 'OTOTOY',
       LinkKind.niconico => 'Niconico',
       LinkKind.pixiv => 'Pixiv',
@@ -153,8 +155,9 @@ class LinkKindIcon extends StatelessWidget {
 /// as an error, and either guess is one click away from being corrected by
 /// hand. No request is made -- this is a string match, nothing more.
 LinkKind inferLinkKind(String url) {
-  final host = webUrl(url)?.host.toLowerCase() ?? '';
-  if (host.isEmpty) return LinkKind.other;
+  final parsed = webUrl(url);
+  final host = parsed?.host.toLowerCase() ?? '';
+  if (parsed == null || host.isEmpty) return LinkKind.other;
 
   bool has(String domain) => host == domain || host.endsWith('.$domain');
 
@@ -173,6 +176,9 @@ LinkKind inferLinkKind(String url) {
     _ when has('soundcloud.com') => LinkKind.soundcloud,
     _ when has('spotify.com') => LinkKind.spotify,
     _ when has('music.apple.com') => LinkKind.appleMusic,
+    // A storefront per country, so not a domain to match but a shape: see
+    // isAmazonMusic.
+    _ when isAmazonMusic(parsed) => LinkKind.amazonMusic,
     _ when has('ototoy.jp') => LinkKind.ototoy,
     _ when has('nicovideo.jp') => LinkKind.niconico,
     _ when has('pixiv.net') => LinkKind.pixiv,
@@ -201,8 +207,9 @@ String? linkKindHint(LinkKind kind) => switch (kind) {
 /// this kind actually use.
 ///
 /// Only offered where that pattern is a guessable slug -- Spotify, Apple
-/// Music, OTOTOY, Niconico and Pixiv address artists by an opaque id, not a
-/// name, so nothing here would be more than a wrong guess dressed as an answer.
+/// Music, Amazon Music, OTOTOY, Niconico and Pixiv address artists by an
+/// opaque id, not a name, so nothing here would be more than a wrong guess
+/// dressed as an answer.
 /// Everything this returns is still a guess to check, not a fetched fact: no
 /// request is made, and the field stays editable before it is saved.
 String? linkKindSuggestion(LinkKind kind, String artistName) {

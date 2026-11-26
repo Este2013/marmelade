@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/indexer/search_indexer.dart';
+import 'package:marmelade/data/repositories/copyright_repository.dart';
 import 'package:marmelade/data/repositories/library_repository.dart';
 import 'package:marmelade/data/repositories/playlist_repository.dart';
 import 'package:marmelade/data/repositories/search_repository.dart';
@@ -15,6 +16,7 @@ import 'package:marmelade/data/repositories/tag_repository.dart';
 void main() {
   late MarmeladeDatabase db;
   late SearchIndexer indexer;
+  late CopyrightRepository copyrights;
   late SearchRepository search;
   late SmartPlaylistResolver resolver;
 
@@ -22,11 +24,13 @@ void main() {
     db = MarmeladeDatabase.memory();
     await db.customSelect('SELECT 1').get();
     indexer = SearchIndexer(db);
+    copyrights = CopyrightRepository(db: db, searchIndexer: indexer);
     search = SearchRepository(
       db: db,
       library: LibraryRepository(db),
       tags: TagRepository(db: db, searchIndexer: indexer),
       playlists: PlaylistRepository(db: db, searchIndexer: indexer),
+      copyrights: copyrights,
       // Wired the same lazy way providers.dart wires the real two: each only
       // reads the other when a query actually runs.
       resolveAdvanced: (query, {int limit = 20000}) =>
@@ -93,6 +97,21 @@ void main() {
   Future<int> playlist(String name) => db.into(db.playlists).insert(
         PlaylistsCompanion.insert(name: name, nameKey: name.toLowerCase()),
       );
+
+  Future<int> franchise(String name, {String? alias}) async {
+    final id = (await copyrights.create(name))!;
+    if (alias != null) await copyrights.addAlias(id, alias);
+    return id;
+  }
+
+  Future<int> character(String name, {int? inFranchise}) async {
+    final id = await artist(name);
+    await copyrights.defineCharacter(id);
+    if (inFranchise != null) {
+      await copyrights.setCharacterCopyright(id, inFranchise);
+    }
+    return id;
+  }
 
   group('what the words are', () {
     test('operators in the query are stripped, not obeyed', () {
@@ -208,6 +227,121 @@ void main() {
       await indexer.rebuildAll();
 
       expect((await search.search('rig')).artists.map((a) => a.id), [id]);
+    });
+  });
+
+  group('franchises and characters', () {
+    test('a copyright is found by its name, by another title, and by a '
+        'character in it', () async {
+      final madoka = await franchise('Puella Magi Madoka Magica',
+          alias: 'Mahou Shoujo');
+      await character('Homura Akemi', inFranchise: madoka);
+      await franchise('Fate/stay night');
+      await indexer.rebuildAll();
+
+      for (final query in ['madoka magica', 'shoujo', 'homura']) {
+        final found = await search.search(query);
+        expect(found.copyrights.map((c) => c.id), [madoka],
+            reason: 'searching "$query"');
+      }
+    });
+
+    test('a character is found by its franchise, and by who plays it',
+        () async {
+      final madoka = await franchise('Puella Magi Madoka Magica');
+      final kaname = await character('Madoka Kaname', inFranchise: madoka);
+      final aoi = await artist('Aoi Yuki');
+      await copyrights.addVoice(kaname, aoi);
+      await indexer.rebuildAll();
+
+      // By where it is from, though the word is nowhere in its own name.
+      expect((await search.search('puella')).artists.map((a) => a.id),
+          contains(kaname));
+      // By who plays it.
+      expect((await search.search('aoi')).artists.map((a) => a.id),
+          contains(kaname));
+    });
+
+    test('whoever plays a character is found by the characters they play',
+        () async {
+      final kaname = await character('Madoka Kaname');
+      final aoi = await artist('Aoi Yuki');
+      await copyrights.addVoice(kaname, aoi);
+      await indexer.rebuildAll();
+
+      final found = await search.search('madoka');
+
+      expect(found.artists.map((a) => a.id), containsAll([kaname, aoi]));
+    });
+
+    test('a rename and a new voice reach the search without a rebuild',
+        () async {
+      // The index is maintained per edit; a rebuild is the repair, not the way.
+      final madoka = await franchise('Madoka');
+      final kaname = await character('Madoka Kaname', inFranchise: madoka);
+      final aoi = await artist('Aoi Yuki');
+      await indexer.rebuildAll();
+      expect((await search.search('aoi')).artists.map((a) => a.id), [aoi]);
+
+      await copyrights.addVoice(kaname, aoi);
+      await copyrights.save(madoka, name: 'Puella Magi Madoka Magica');
+
+      expect((await search.search('aoi')).artists.map((a) => a.id),
+          unorderedEquals([aoi, kaname]));
+      expect((await search.search('puella')).copyrights.map((c) => c.id),
+          [madoka]);
+      expect((await search.search('puella')).artists.map((a) => a.id),
+          [kaname]);
+    });
+
+    test('the exact name of a copyright is what the page leads with',
+        () async {
+      final madoka = await franchise('Puella Magi Madoka Magica');
+      await character('Homura Akemi', inFranchise: madoka);
+      await indexer.rebuildAll();
+
+      final found = await search.search('puella magi madoka magica');
+
+      expect(found.best, (entity: SearchEntity.copyright, id: madoka));
+    });
+
+    test('can be asked for on its own', () async {
+      final madoka = await franchise('Madoka');
+      await artist('Madoka Kaname');
+      await track('Madoka Theme');
+      await indexer.rebuildAll();
+
+      final found = await search.search(
+        'madoka',
+        kinds: {SearchEntity.copyright},
+      );
+
+      expect(found.copyrights.map((c) => c.id), [madoka]);
+      expect(found.artists, isEmpty);
+      expect(found.tracks, isEmpty);
+    });
+
+    test('is counted among the totals, so "N more" can be said', () async {
+      for (var i = 1; i <= 4; i++) {
+        await franchise('Madoka Part $i');
+      }
+      await indexer.rebuildAll();
+
+      final found = await search.search('madoka', perKind: 2);
+
+      expect(found.copyrights, hasLength(2));
+      expect(found.totals[SearchEntity.copyright], 4);
+      expect(found.hidden(SearchEntity.copyright, found.copyrights.length), 2);
+    });
+
+    test('a copyright that was deleted is not found any more', () async {
+      final madoka = await franchise('Madoka');
+      await indexer.rebuildAll();
+      expect((await search.search('madoka')).copyrights, isNotEmpty);
+
+      await copyrights.delete(madoka);
+
+      expect((await search.search('madoka')).copyrights, isEmpty);
     });
   });
 

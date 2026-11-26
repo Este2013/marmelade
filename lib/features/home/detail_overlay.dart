@@ -4,10 +4,52 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/db/enums.dart';
 import '../library/album_detail_view.dart';
 import '../library/artist_detail_view.dart';
+import '../library/copyright_detail_view.dart';
 import '../playlists/playlist_detail_view.dart';
+import 'home_actions.dart';
 import 'home_overlay.dart';
 
-/// Opens an album, artist or playlist on top of whatever is already open.
+/// The actions a panel hands to the tiles inside it.
+///
+/// Everything except the four kinds with a page of their own is passed
+/// straight through; those open on top instead, so clicking an album inside a
+/// collection -- or inside what a search found -- does not bury it under the
+/// panel it was clicked in.
+///
+/// A panel opened from here hands the same rule on by itself -- the detail
+/// panel's own links call back into [showHomeDetail] -- so this needs no
+/// recursion of its own.
+///
+/// The four editors are the opposite case: an editor is a page, and a page
+/// opened while a panel is still up lands underneath it, where nobody can see
+/// it. So they close every home panel first -- the same reason the now-playing
+/// shade comes down before the track editor opens.
+HomeActions overlayActions(BuildContext context, HomeActions base) {
+  void Function(int)? leaving(void Function(int)? edit) => edit == null
+      ? null
+      : (id) {
+          closeHomeOverlays(context);
+          edit(id);
+        };
+
+  return base.copyWith(
+    openAlbum: (id) =>
+        showHomeDetail(context, kind: HomeItemKind.album, refId: id),
+    openArtist: (id) =>
+        showHomeDetail(context, kind: HomeItemKind.artist, refId: id),
+    openCopyright: (id) =>
+        showHomeDetail(context, kind: HomeItemKind.copyright, refId: id),
+    openPlaylist: (id) =>
+        showHomeDetail(context, kind: HomeItemKind.playlist, refId: id),
+    editAlbum: leaving(base.editAlbum),
+    editArtist: leaving(base.editArtist),
+    editCopyright: leaving(base.editCopyright),
+    editTrack: leaving(base.editTrack),
+  );
+}
+
+/// Opens an album, artist, franchise or playlist on top of whatever is already
+/// open.
 ///
 /// The home page's own tiles still go to the full page, which is where
 /// editing and the caption strip live. This is for the ones reached from
@@ -70,12 +112,24 @@ class _DetailPanel extends ConsumerWidget {
         return AlbumDetailView(
           albumId: refId,
           onOpenArtist: (id) => open(HomeItemKind.artist, id),
+          // The franchise chip on an album opens the franchise on top, like
+          // every other link in a panel, rather than doing nothing.
+          onOpenCopyright: (id) => open(HomeItemKind.copyright, id),
         );
       case HomeItemKind.artist:
         return ArtistDetailView(
           artistId: refId,
           onOpenAlbum: (id) => open(HomeItemKind.album, id),
           onOpenArtist: (id) => open(HomeItemKind.artist, id),
+          onOpenCopyright: (id) => open(HomeItemKind.copyright, id),
+        );
+      case HomeItemKind.copyright:
+        return CopyrightDetailView(
+          copyrightId: refId,
+          onBack: () => Navigator.of(context).pop(),
+          // Its characters are artists, so they open as artist panels.
+          onOpenArtist: (id) => open(HomeItemKind.artist, id),
+          onOpenAlbum: (id) => open(HomeItemKind.album, id),
         );
       case HomeItemKind.playlist:
         return PlaylistDetailView(

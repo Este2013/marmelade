@@ -121,6 +121,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     required this.libraryRepository,
     required this.db,
     this.commandTimeout = const Duration(seconds: 10),
+    this.refreshDelay = const Duration(milliseconds: 250),
   }) : _settings = SettingsRepository(db);
 
   final PlaybackEngine engine;
@@ -140,7 +141,25 @@ class PlayerController extends Notifier<PlayerSnapshot> {
   /// waiting ten seconds for it.
   final Duration commandTimeout;
 
+  /// How long the queue waits for edits to go quiet before it reads what its
+  /// tracks look like again.
+  ///
+  /// Saving a track is several writes in a row, and a library scan is
+  /// thousands; waiting turns either into one read, and a scan into one read
+  /// after it rather than one per commit. Injectable so a test does not have
+  /// to wait a quarter of a second for it.
+  final Duration refreshDelay;
+
   StreamSubscription<void>? _completionSubscription;
+
+  /// Listens for changes to what the queue's tracks look like.
+  StreamSubscription<void>? _descriptionSubscription;
+  Timer? _refreshTimer;
+
+  /// Whether a refresh is in the middle of its reads, and whether something
+  /// changed while it was, so it has to go round again.
+  var _refreshing = false;
+  var _refreshAgain = false;
 
   /// When the current track started, for the history row.
   DateTime? _startedAt;
@@ -199,8 +218,15 @@ class PlayerController extends Notifier<PlayerSnapshot> {
   @override
   PlayerSnapshot build() {
     _completionSubscription = engine.onCompleted.listen((_) => _onCompleted());
+    // The queue and the playing track are read once and kept, so without this
+    // a title corrected in the editor stayed what it was in the queue, and on
+    // the Now Playing page until the track next started.
+    _descriptionSubscription =
+        queueRepository.watchDescriptions().listen((_) => _scheduleRefresh());
     ref.onDispose(() {
       _completionSubscription?.cancel();
+      _descriptionSubscription?.cancel();
+      _refreshTimer?.cancel();
     });
     // Restore the persisted queue without starting playback. The future is
     // kept so a play pressed before the restore lands can wait for it rather
@@ -594,6 +620,99 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       queue: queue,
       currentIndex: index.clamp(-1, queue.length - 1),
     );
+  }
+
+  // ------------------------------------------------ what the tracks look like
+
+  /// Starts, or restarts, the wait before the queue is read again.
+  void _scheduleRefresh() {
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer(refreshDelay, _refreshDescriptions);
+  }
+
+  /// Reads the descriptions again, one read at a time.
+  ///
+  /// A change that lands during a read is not lost, and does not start a second
+  /// read beside the first: it sends this one round again when it is done.
+  Future<void> _refreshDescriptions() async {
+    if (_refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    _refreshing = true;
+    try {
+      do {
+        _refreshAgain = false;
+        await _refreshOnce();
+      } while (_refreshAgain && ref.mounted);
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  /// Brings the title, artists, album and picture of what is queued, and of
+  /// what is playing, up to date with the database.
+  ///
+  /// Patches rather than replaces. The queue's order and the playhead belong to
+  /// the commands that change them, each of which reloads on its own, and a
+  /// background read that put its own copy of the list over theirs could undo
+  /// a reorder that finished while it was being fetched. So this changes only
+  /// what the entries look like, on the list as it is when the read comes
+  /// back -- which is not necessarily the list it went to read for.
+  Future<void> _refreshOnce() async {
+    final playing = state.current?.trackId;
+    if (state.queue.isEmpty && playing == null) return;
+
+    try {
+      final fresh = {
+        for (final entry in await queueRepository.load()) entry.itemId: entry,
+      };
+      final playable =
+          playing == null ? null : await libraryRepository.playable(playing);
+      // The container can be gone by now -- the app closing, a test tearing
+      // down -- and writing to a disposed ref throws.
+      if (!ref.mounted) return;
+
+      var changed = false;
+      final queue = <QueueEntry>[];
+      for (final entry in state.queue) {
+        final now = fresh[entry.itemId];
+        // A row that points at another track now is a different entry, not a
+        // corrected one; whatever did that reloads the queue itself.
+        if (now != null &&
+            now.trackId == entry.trackId &&
+            !entry.isDescribedLike(now)) {
+          queue.add(entry.describedBy(now));
+          changed = true;
+        } else {
+          queue.add(entry);
+        }
+      }
+
+      final current = state.current;
+      final described = current != null &&
+              playable != null &&
+              playable.trackId == current.trackId &&
+              !current.isDescribedLike(playable)
+          ? current.describedBy(playable)
+          : current;
+
+      // Nothing the person can see changed, so nothing is told: an edit to a
+      // track that is not queued, or a scan that rewrote a file's size, would
+      // otherwise rebuild the player on every commit.
+      if (!changed && identical(described, current)) return;
+      state = state.copyWith(queue: changed ? queue : null, current: described);
+    } catch (error, stack) {
+      // A missed refresh costs a stale title until the next one, and the usual
+      // cause is the database closing underneath it. A line is enough.
+      AppLog.instance.warn(
+        'could not refresh what the queue shows',
+        tag: 'player',
+        error: error,
+        stack: stack,
+        fields: describeDatabaseError(error),
+      );
+    }
   }
 
   // ---------------------------------------------------------------- internal

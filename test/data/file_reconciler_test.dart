@@ -21,6 +21,20 @@ class _FakeIdentities {
       );
 }
 
+/// A hasher that counts how often a file is asked to prove who it is, and
+/// answers without opening anything.
+class _CountingHasher extends FileHasher {
+  _CountingHasher() : super();
+
+  var identified = 0;
+
+  @override
+  FileIdentity quickIdentify(File file) {
+    identified++;
+    return const FileIdentity(sizeBytes: 0, payloadLength: 0, quickKey: 'counted');
+  }
+}
+
 ScannedFile scanned(
   String relativePath, {
   int size = 1000,
@@ -88,6 +102,89 @@ void main() {
       final plan = reconciler.reconcile(
         scanned: [scanned('a/one.mp3', size: 2000)],
         known: [known(1, 'a/one.mp3', size: 1000)],
+        identify: _FakeIdentities({}).of,
+      );
+      expect(plan.update.map((u) => u.id), [1]);
+    });
+  });
+
+  /// The database keeps a modified time as whole seconds, so the one a file is
+  /// compared with has lost the fraction that the file itself still has.
+  ///
+  /// Reported from a real library: more than half of it -- every file in the
+  /// folders that were downloaded rather than unpacked -- was "changed" on every
+  /// refresh, and reading a file again files its album again from the tag, which
+  /// undid any album the person had renamed.
+  group('a timestamp with a fraction of a second', () {
+    final recorded = DateTime.utc(2026, 1, 1, 12, 30, 15);
+    final onDisk = DateTime.utc(2026, 1, 1, 12, 30, 15, 987, 654);
+
+    test('is the one that was recorded, and the file is kept', () {
+      final plan = reconciler.reconcile(
+        scanned: [scanned('a/one.mp3', modified: onDisk)],
+        known: [known(1, 'a/one.mp3', modified: recorded)],
+        identify: _FakeIdentities({}).of,
+      );
+      expect(plan.keep.map((k) => k.id), [1]);
+      expect(plan.update, isEmpty);
+      expect(plan.hashedFiles, 0);
+    });
+
+    test('is not hashed to find that out', () async {
+      final hasher = _CountingHasher();
+      final plan = await FileReconciler(hasher: hasher).reconcileAsync(
+        scanned: [scanned('a/one.mp3', modified: onDisk)],
+        known: [known(1, 'a/one.mp3', modified: recorded)],
+      );
+      expect(plan.keep, hasLength(1));
+      expect(hasher.identified, 0,
+          reason: 'a file that has not changed costs no I/O beyond the walk');
+    });
+
+    test('still counts as changed when the size is not what it was', () {
+      final plan = reconciler.reconcile(
+        scanned: [scanned('a/one.mp3', size: 2000, modified: onDisk)],
+        known: [known(1, 'a/one.mp3', size: 1000, modified: recorded)],
+        identify: _FakeIdentities({}).of,
+      );
+      expect(plan.update.map((u) => u.id), [1]);
+    });
+
+    test('a file that is not present is read again whatever its time says', () {
+      final plan = reconciler.reconcile(
+        scanned: [scanned('a/one.mp3', modified: onDisk)],
+        known: [
+          known(1, 'a/one.mp3',
+              modified: recorded, status: FileStatus.missing),
+        ],
+        identify: _FakeIdentities({}).of,
+      );
+      expect(plan.update.single.wasMissing, isTrue);
+    });
+
+    test('a later second is a change, whatever fraction it has', () {
+      for (final later in [
+        DateTime.utc(2026, 1, 1, 12, 30, 16),
+        DateTime.utc(2026, 1, 1, 12, 30, 16, 0, 1),
+        DateTime.utc(2026, 1, 1, 12, 30, 16, 999, 999),
+      ]) {
+        final plan = reconciler.reconcile(
+          scanned: [scanned('a/one.mp3', modified: later)],
+          known: [known(1, 'a/one.mp3', modified: recorded)],
+          identify: _FakeIdentities({}).of,
+        );
+        expect(plan.update.map((u) => u.id), [1], reason: '$later');
+      }
+    });
+
+    test('an earlier second is a change too', () {
+      // Compared to the second, not within a second of it: a file that went
+      // back in time was replaced by something older.
+      final plan = reconciler.reconcile(
+        scanned: [
+          scanned('a/one.mp3', modified: DateTime.utc(2026, 1, 1, 12, 30, 14, 999, 999)),
+        ],
+        known: [known(1, 'a/one.mp3', modified: recorded)],
         identify: _FakeIdentities({}).of,
       );
       expect(plan.update.map((u) => u.id), [1]);

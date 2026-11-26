@@ -38,6 +38,15 @@ Compares the scan against the existing rows and produces operations:
 Unchanged files — same path, size and timestamp — take a fast path with no
 hashing at all. A rescan of an untouched library does no I/O beyond the walk.
 
+The timestamp is compared **to the second**, because that is all the database
+keeps: it stores a time as whole seconds, so the one it hands back has lost the
+fraction the file still has. Compared finer, any file with a fractional-second
+timestamp — most of a downloaded or ripped library — never equals its own stored
+copy, is read again on every rescan, and defeats the fast path. Worse than slow:
+reading a file files its album again from the tag, which undoes hand edits to
+the album (see step 5). Archives stamp whole seconds, which is why a library
+unpacked from them never showed it.
+
 **Move detection** is the interesting part. A file that vanishes from one path
 while unfamiliar content appears at another is, overwhelmingly, the same file:
 someone tidied their folders. Naive indexers see a delete and an insert, and
@@ -109,6 +118,52 @@ and never creates a second "Camellia" because one file spelled it differently.
 tags whose source is `user`, survive a rescan untouched. This is what makes it
 safe to invite people to correct the library by hand.
 
+An album is found by its normalised title plus its album artist: by its current
+title first, then by any of its *other* titles (`album_aliases`). The second
+lookup is what makes a rename hold. A file keeps the title its album had when it
+was tagged, and renaming the album rewrites nothing in the file — so the next
+read of the file would look for an album under a name no album has any more,
+make a new one, move the songs into it and leave the renamed album empty.
+Renaming an album therefore keeps the old title as a `formerName` alias, and a
+title added by hand finds it just the same. Where several albums share an alias
+the oldest wins, so the answer never depends on row order.
+
+Artists work the same way. A credit is matched to an artist by name or by any of
+their other names: the credit resolver does it through its vocabulary, and a
+credit a file lists separately — which bypasses the resolver — does it in
+`upsertArtist`, name first, then other names, oldest wins. Renaming an artist
+keeps the old name as a `formerName` alias, so a file that still says it goes to
+the renamed artist instead of making a new one and leaving this one with no
+credits (and, because an album is found by its album artist, without its album).
+And because the resolver's first rule is that a string matching a known name *is*
+that artist, a name that was one artist stays one and is not split again.
+
+A name that folds to nothing (`!!!`) has no key to match by, so none is kept for
+it.
+
+Merging artists keeps the *name* of each one that goes, and every other name it
+had, as aliases of the one that stays. That is what makes a merge the way back
+from a duplicate: the credits come together, and the names that made the
+duplicate find the artist it was folded into instead of making it again. (A name
+the artist that stays already has is left as it is, and so is its own name,
+which is not an *other* name.)
+
+The rest of what the artist had comes across too, by the same rules as merging
+albums: nothing the survivor already has is overwritten. Tags and links are
+added to (a link counts as already there if its address matches, ignoring space
+and a trailing slash, but not case — an address is case-sensitive after the host,
+so two that differ by case can be two pages). A picture, a description and a kind
+are taken only where the survivor has none, a favourite stays a favourite from
+either side, the credits the artist held on albums move over, and a home page
+tile that stood for it stands for the survivor. Tags matter beyond the artist: a
+tag on an artist is a tag on every song credited to them, so a song whose credit
+moved would lose it. Left behind, as they cannot be told from what the
+survivor should have: the sort name (usually derived from the spelling being
+discarded) and the disambiguation (which says which same-named artist it was,
+and is part of a unique key). If both artists had a tile in the same section,
+the section has two tiles for the survivor afterwards, as it does when albums
+are merged; delete the spare.
+
 Writes are batched (200 files per transaction): one transaction for a whole
 library would hold a write lock for minutes, one per file would fsync thousands
 of times.
@@ -152,6 +207,11 @@ with no repair path is a liability.
 Tracks are indexed by their own title, their aliases, **every artist credited on
 them**, and their album. That is what makes "an artist name is always one click
 from its page" fall out of the schema instead of needing UI work.
+
+The cost of that is that the text is a copy: an edit that renames an artist or an
+album, merges or splits artists, has to re-index the tracks and albums that copied
+the old name. It does it in bulk (`reindexWorkOf`, `reindexTracksOfAlbum`,
+`reindexTracks`) -- see ARCHITECTURE.md.
 
 ## Reporting
 

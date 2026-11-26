@@ -64,6 +64,45 @@ class EditSection extends StatelessWidget {
   }
 }
 
+/// A titled part of a card, for a card that holds more than one thing: the
+/// heading, a line saying what it is for, and what it holds -- without a card of
+/// its own, which is the point.
+class EditSubsection extends StatelessWidget {
+  const EditSubsection({
+    super.key,
+    required this.title,
+    required this.child,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: theme.textTheme.titleSmall),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            subtitle!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        child,
+      ],
+    );
+  }
+}
+
 /// A labelled text field sized for a form row.
 class EditField extends StatelessWidget {
   const EditField({
@@ -75,6 +114,7 @@ class EditField extends StatelessWidget {
     this.maxLines = 1,
     this.keyboardType,
     this.onSubmitted,
+    this.focusNode,
   });
 
   final TextEditingController controller;
@@ -85,10 +125,14 @@ class EditField extends StatelessWidget {
   final TextInputType? keyboardType;
   final ValueChanged<String>? onSubmitted;
 
+  /// For a caller that needs to move the caret here itself.
+  final FocusNode? focusNode;
+
   @override
   Widget build(BuildContext context) {
     final field = TextField(
       controller: controller,
+      focusNode: focusNode,
       maxLines: maxLines,
       keyboardType: keyboardType,
       onSubmitted: onSubmitted,
@@ -497,7 +541,186 @@ class _AlbumPickerDialogState extends State<_AlbumPickerDialog> {
   }
 }
 
-/// The "create what I typed" row, shared by both pickers.
+/// The outcome of picking a copyright.
+typedef PickedCopyright = ({int id, String name});
+
+/// Asks for a copyright by name or by another title it goes by, and offers to
+/// create one that does not exist yet.
+///
+/// Lists every copyright before anything is typed: a library has a handful of
+/// franchises, not thousands, and typing to find one of five is work the list
+/// could do. Returns null when dismissed. [exclude] keeps one from being offered
+/// where it makes no sense.
+Future<PickedCopyright?> pickCopyright(
+  BuildContext context,
+  WidgetRef ref, {
+  required String title,
+  Set<int> exclude = const {},
+}) {
+  return showDialog<PickedCopyright>(
+    context: context,
+    builder: (context) => _CopyrightPickerDialog(
+      title: title,
+      exclude: exclude,
+      ref: ref,
+    ),
+  );
+}
+
+class _CopyrightPickerDialog extends StatefulWidget {
+  const _CopyrightPickerDialog({
+    required this.title,
+    required this.exclude,
+    required this.ref,
+  });
+
+  final String title;
+  final Set<int> exclude;
+  final WidgetRef ref;
+
+  @override
+  State<_CopyrightPickerDialog> createState() => _CopyrightPickerDialogState();
+}
+
+class _CopyrightPickerDialogState extends State<_CopyrightPickerDialog> {
+  final _controller = TextEditingController();
+  List<({int id, String name, int characterCount})> _results = const [];
+  var _searching = false;
+  var _creating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Everything, to start with.
+    _search('');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search(String query) async {
+    setState(() => _searching = true);
+    final results = await widget.ref
+        .read(copyrightRepositoryProvider)
+        .find(query, exclude: widget.exclude);
+    if (!mounted) return;
+    setState(() {
+      _results = results;
+      _searching = false;
+    });
+  }
+
+  /// Whether what is typed is worth offering to create: something is typed, and
+  /// no copyright already goes by exactly that.
+  bool get _canCreate {
+    final typed = _controller.text.trim();
+    if (typed.isEmpty || _searching) return false;
+    return !_results.any(
+      (copyright) => copyright.name.toLowerCase() == typed.toLowerCase(),
+    );
+  }
+
+  Future<void> _create() async {
+    final name = _controller.text.trim();
+    if (name.isEmpty) return;
+    setState(() => _creating = true);
+    final id = await widget.ref.read(copyrightRepositoryProvider).create(name);
+    if (!mounted) return;
+    if (id == null) {
+      // A name with nothing in it to be found by: say so instead of closing on
+      // nothing.
+      setState(() => _creating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('That name has nothing in it to go by.')),
+      );
+      return;
+    }
+    Navigator.of(context).pop((id: id, name: name));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 460,
+        height: 420,
+        child: Column(
+          children: [
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              onChanged: _search,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search by name or other title',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _results.isEmpty
+                  ? Center(
+                      child: Text(
+                        _controller.text.trim().isEmpty
+                            ? 'No copyrights yet. Type a name to make one.'
+                            : _searching
+                                ? 'Searching...'
+                                : 'Nothing matches that.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _results.length,
+                      itemBuilder: (context, index) {
+                        final copyright = _results[index];
+                        return ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.copyright_outlined),
+                          title: Text(copyright.name),
+                          subtitle: copyright.characterCount == 0
+                              ? null
+                              : Text(
+                                  pluralize(copyright.characterCount, 'character'),
+                                ),
+                          onTap: () => Navigator.of(context).pop(
+                            (id: copyright.id, name: copyright.name),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            if (_canCreate) ...[
+              const Divider(height: 20),
+              _CreateRow(
+                name: _controller.text.trim(),
+                busy: _creating,
+                label: 'copyright',
+                onCreate: _create,
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The "create what I typed" row, shared by the pickers.
 class _CreateRow extends StatelessWidget {
   const _CreateRow({
     required this.name,
@@ -550,6 +773,21 @@ String artistKindLabel(ArtistKind kind) => switch (kind) {
       ArtistKind.orchestra => 'Orchestra',
       ArtistKind.character => 'Character',
       ArtistKind.unknown => 'Not set',
+    };
+
+/// The icon an artist kind goes by, wherever one is picked or shown on its own.
+///
+/// One each, and none of them borrowed from something else a kind menu is next
+/// to: a figure for a person, three for a group, a stack of notes for an
+/// orchestra, the theatre's two masks for a fictional character -- the same mask
+/// the editor gives the button that makes one -- and a question mark for the
+/// artist nobody has said anything about.
+IconData artistKindIcon(ArtistKind kind) => switch (kind) {
+      ArtistKind.person => Icons.person_outline,
+      ArtistKind.group => Icons.groups_outlined,
+      ArtistKind.orchestra => Icons.library_music_outlined,
+      ArtistKind.character => Icons.theater_comedy_outlined,
+      ArtistKind.unknown => Icons.help_outline,
     };
 
 /// A friendlier name for an alias kind.

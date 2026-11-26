@@ -6,8 +6,8 @@ import '../../data/db/enums.dart';
 import '../../domain/models/home_views.dart';
 import '../../widgets/selection.dart';
 import 'home_actions.dart';
-import 'collection_picture.dart';
 import 'home_drag.dart';
+import 'item_menu.dart';
 import 'section_header.dart';
 import 'home_tile.dart';
 
@@ -100,6 +100,23 @@ class _EmptySection extends StatelessWidget {
 
   final HomeSectionView section;
 
+  /// What an empty section says, which depends on what fills it: a hand-made
+  /// one is waiting for somebody, a computed one is waiting for something to
+  /// happen, and the second needs to say what.
+  String get _message => switch (section.source) {
+        HomeSectionSource.curated =>
+          'Empty. Use the + beside the title, or drag something here '
+              'from anywhere in the library.',
+        HomeSectionSource.recentlyPlayed =>
+          'Nothing played yet. This fills itself in as you listen.',
+        HomeSectionSource.favouriteTracks =>
+          'No favourite songs yet. Give one a heart and it shows up here.',
+        HomeSectionSource.favouriteAlbums =>
+          'No favourite albums yet. Give one a heart and it shows up here.',
+        HomeSectionSource.favouriteArtists =>
+          'No favourite artists yet. Give one a heart and it shows up here.',
+      };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -111,10 +128,7 @@ class _EmptySection extends StatelessWidget {
         border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
       child: Text(
-        section.source.isCurated
-            ? 'Empty. Use the + beside the title, or drag something here '
-                'from anywhere in the library.'
-            : 'Nothing played yet. This fills itself in as you listen.',
+        _message,
         style: theme.textTheme.bodyMedium
             ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
@@ -170,7 +184,7 @@ class _Grid extends StatelessWidget {
           sectionId: section.id,
           enabled: _rearrangeable,
           axis: Axis.horizontal,
-          preview: HomeDragPreview(title: item.title),
+          preview: HomeDragPreview(title: item.displayTitle),
           onBefore: (dragged) => _move(dragged, beforeId: item.id),
           onInto: (dragged) => _move(dragged, parentId: item.id),
           onCombine: (dragged) => _combine(dragged, item),
@@ -179,9 +193,10 @@ class _Grid extends StatelessWidget {
               item: item,
               onOpen: () => actions.open(tileContext, item),
               onPlay: () => actions.play(item),
-              onMenu: item.isComputed
-                  ? null
-                  : (at) => showItemMenu(context, at, _menuFor(context, ref, actions, item)),
+              // Computed tiles get one too: there is nothing on the page to
+              // remove, but the album, artist or song is real and can be
+              // edited.
+              onMenu: (at) => showItemMenu(context, at, homeItemMenu(context, ref, actions, item)),
             ),
           ),
         );
@@ -233,44 +248,6 @@ class _Grid extends StatelessWidget {
 
 }
 
-/// The right-click menu on one tile or row.
-///
-/// Where removing lives now that the page has no arranging mode. Shared by
-/// both layouts rather than written twice: a list row and a grid tile stand
-/// for exactly the same thing, and a menu that differed between them would
-/// be a difference with no meaning behind it.
-List<MenuAction> _menuFor(
-  BuildContext context,
-  WidgetRef ref,
-  HomeActions actions,
-  HomeItemView item,
-) =>
-    [
-      MenuAction(
-        label: 'Play',
-        icon: Icons.play_arrow,
-        onSelected: () => actions.play(item),
-      ),
-      // Only a collection has a picture to decide: everything else shows
-      // whatever the library already has for it, and overriding that here
-      // would be editing the album from the wrong place.
-      if (item.isCollection) ...[
-        const MenuAction.separator(),
-        MenuAction(
-          label: 'Change picture',
-          icon: Icons.image_outlined,
-          onSelected: () => pickCollectionPicture(context, ref, item),
-        ),
-      ],
-      const MenuAction.separator(),
-      MenuAction(
-        label: 'Remove from home',
-        icon: Icons.close,
-        isDestructive: true,
-        onSelected: () => ref.read(homeRepositoryProvider).removeItem(item.id),
-      ),
-    ];
-
 class _List extends StatelessWidget {
   const _List({
     required this.section,
@@ -308,7 +285,7 @@ class _List extends StatelessWidget {
               sectionId: section.id,
               enabled: _rearrangeable,
               axis: Axis.vertical,
-              preview: HomeDragPreview(title: item.title),
+              preview: HomeDragPreview(title: item.displayTitle),
               onBefore: (dragged) => _move(dragged, beforeId: item.id),
               onInto: (dragged) => _move(dragged, parentId: item.id),
               onCombine: (dragged) => _combine(dragged, item),
@@ -317,9 +294,7 @@ class _List extends StatelessWidget {
                   item: item,
                   onOpen: () => actions.open(rowContext, item),
                   onPlay: () => actions.play(item),
-                  onMenu: item.isComputed
-                      ? null
-                      : (at) => showItemMenu(context, at, _menuFor(context, ref, actions, item)),
+                  onMenu: (at) => showItemMenu(context, at, homeItemMenu(context, ref, actions, item)),
                 ),
               ),
             ),

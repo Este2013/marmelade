@@ -17,6 +17,8 @@ import 'bulk_actions.dart';
 import '../edit/artist_links_dialog.dart';
 import '../edit/link_icon_button.dart';
 import '../tags/tag_line.dart';
+import 'relation_chips.dart';
+import 'roles_strip.dart';
 
 /// One artist: their portrait, their releases, and everything they appear on.
 ///
@@ -24,7 +26,7 @@ import '../tags/tag_line.dart';
 /// than a string on the track, a guest appearance shows up here without the UI
 /// doing anything special.
 class ArtistDetailView extends ConsumerWidget {
-  const ArtistDetailView({super.key, required this.artistId, required this.onOpenAlbum, required this.onOpenArtist, this.onEditArtist, this.onEditTrack, this.onOpenTag, this.topInset = 0});
+  const ArtistDetailView({super.key, required this.artistId, required this.onOpenAlbum, required this.onOpenArtist, this.onEditArtist, this.onEditTrack, this.onOpenTag, this.onOpenCopyright, this.topInset = 0});
 
   final int artistId;
   final void Function(int albumId) onOpenAlbum;
@@ -34,6 +36,10 @@ class ArtistDetailView extends ConsumerWidget {
 
   /// Opens a tag's page, when there is somewhere to open it.
   final void Function(int tagId)? onOpenTag;
+
+  /// Opens a franchise's page: from a character's "From" chip, and from the
+  /// franchise named on a role.
+  final void Function(int copyrightId)? onOpenCopyright;
 
   /// Space to leave clear at the top for the window's caption strip.
   ///
@@ -48,6 +54,10 @@ class ArtistDetailView extends ConsumerWidget {
     final tracks = ref.watch(artistTracksProvider(artistId));
     final albums = ref.watch(artistAlbumsProvider(artistId));
     final artist = ref.watch(artistByIdProvider(artistId)).value;
+    // The characters this artist plays, and -- when the artist is itself a
+    // character -- who plays them and where they are from.
+    final roles = ref.watch(artistRolesProvider(artistId)).value ?? const <CharacterRef>[];
+    final character = ref.watch(characterProvider(artistId)).value;
 
     return tracks.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -79,7 +89,11 @@ class ArtistDetailView extends ConsumerWidget {
               artist: artist,
               albums: albums.value ?? const [],
               tracks: items,
+              roles: roles,
+              character: character,
               onOpenAlbum: onOpenAlbum,
+              onOpenArtist: onOpenArtist,
+              onOpenCopyright: onOpenCopyright,
               onEdit: onEditArtist == null ? null : () => onEditArtist!(artistId),
               onOpenTag: onOpenTag,
               topInset: topInset,
@@ -129,7 +143,7 @@ class ArtistDetailChrome extends ConsumerWidget {
                   size: 26,
                   borderRadius: 13,
                   fallbackSeed: artist.name,
-                  fallbackIcon: Icons.person_outline,
+                  fallbackIcon: artist.isCharacter ? Icons.theater_comedy_outlined : Icons.person_outline,
                 ),
               ),
               title: artist.name,
@@ -160,11 +174,20 @@ class ArtistDetailChrome extends ConsumerWidget {
 }
 
 class _ArtistHeader extends ConsumerWidget {
-  const _ArtistHeader({this.onEdit, required this.artist, required this.albums, required this.tracks, required this.onOpenAlbum, this.onOpenTag, this.topInset = 0});
+  const _ArtistHeader({this.onEdit, required this.artist, required this.albums, required this.tracks, required this.onOpenAlbum, this.onOpenArtist, this.onOpenCopyright, this.roles = const [], this.character, this.onOpenTag, this.topInset = 0});
 
   final ArtistCard? artist;
   final List<AlbumCard> albums;
   final List<TrackRow> tracks;
+
+  /// The characters this artist plays, for the row above the songs.
+  final List<CharacterRef> roles;
+
+  /// This artist as a character -- their voices and franchise -- or null when
+  /// they are not one.
+  final CharacterRef? character;
+  final void Function(int artistId)? onOpenArtist;
+  final void Function(int copyrightId)? onOpenCopyright;
 
   /// Opens the artist editor. Also gates whether the links dialog is offered,
   /// since both are "edit this artist" and a page that cannot do one has no
@@ -189,6 +212,20 @@ class _ArtistHeader extends ConsumerWidget {
         : ref.watch(attachedTagsProvider((target: TagTarget.artist, id: artist!.id))).value ?? const [];
     final canEdit = artist != null && onEdit != null;
 
+    // What a character adds to the line of tags: who plays them, and where they
+    // are from. Chips like the tags, because they are the same kind of fact --
+    // small, about what this is -- and they link on to the other page.
+    final voices = character?.voices ?? const <ArtistRef>[];
+    final franchise = character?.copyrightName;
+    final relations = <Widget>[
+      for (final voice in voices) VoicedByChip(artist: voice, onTap: onOpenArtist == null ? null : () => onOpenArtist!(voice.id)),
+      if (franchise != null)
+        CopyrightChip(
+          name: franchise,
+          onTap: onOpenCopyright == null || character?.copyrightId == null ? null : () => onOpenCopyright!(character!.copyrightId!),
+        ),
+    ];
+
     return Padding(
       padding: EdgeInsets.only(top: topInset + 20, bottom: 20),
       child: Column(
@@ -206,7 +243,11 @@ class _ArtistHeader extends ConsumerWidget {
                 owner: PictureOwner.artist,
                 id: artist?.id ?? 0,
                 title: artist?.name ?? 'Artist',
-                fallbackIcon: (artist?.isGroup ?? false) ? Icons.groups_outlined : Icons.person_outline,
+                fallbackIcon: (artist?.isGroup ?? false)
+                    ? Icons.groups_outlined
+                    : (artist?.isCharacter ?? false)
+                        ? Icons.theater_comedy_outlined
+                        : Icons.person_outline,
                 heroTag: artist == null ? null : 'artist-art-${artist!.id}',
                 editable: artist != null,
                 // Their own pages usually show a photo of them, so the
@@ -223,6 +264,11 @@ class _ArtistHeader extends ConsumerWidget {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Text('GROUP', style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4, color: theme.colorScheme.primary)),
+                      ),
+                    if (artist?.isCharacter ?? false)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text('CHARACTER', style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4, color: theme.colorScheme.primary)),
                       ),
                     TitleWithActions(
                       title: Text(artist?.name ?? 'Unknown artist', style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w600)),
@@ -273,13 +319,13 @@ class _ArtistHeader extends ConsumerWidget {
                     // fact about them, and the links are the shorter list.
                     // Gone entirely when there is neither, so an artist with
                     // no tags and no links does not carry an empty row.
-                    if (artist != null && (tags.isNotEmpty || links.isNotEmpty)) ...[
+                    if (artist != null && (tags.isNotEmpty || links.isNotEmpty || relations.isNotEmpty)) ...[
                       const SizedBox(height: 14),
                       TagLine(
                         target: TagTarget.artist,
                         id: artist!.id,
                         onOpenTag: onOpenTag,
-                        leading: [for (final link in links) LinkIconButton(link: link)],
+                        leading: [for (final link in links) LinkIconButton(link: link), ...relations],
                       ),
                     ],
                     const SizedBox(height: 20),
@@ -328,6 +374,17 @@ class _ArtistHeader extends ConsumerWidget {
                 ),
               ),
             ),
+          ],
+          // The characters they play, between their releases and their songs.
+          // Only when there are any: most artists play nobody.
+          if (roles.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            RolesStrip(roles: roles, onOpenCharacter: onOpenArtist, onOpenCopyright: onOpenCopyright),
+          ],
+          // The heading above the songs belongs to whatever sits above them: it
+          // came with the releases, and a row of roles is as good a reason to
+          // say where the list starts.
+          if (albums.isNotEmpty || roles.isNotEmpty) ...[
             const SizedBox(height: 24),
             Row(
               children: [

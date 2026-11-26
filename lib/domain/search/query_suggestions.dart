@@ -215,6 +215,12 @@ const fieldSuggestions = <({QueryField field, String detail})>[
   (field: QueryField.album, detail: 'The release it is on'),
   (field: QueryField.title, detail: "The track's own title"),
   (field: QueryField.tag, detail: 'A tag, including inherited ones'),
+  (
+    field: QueryField.copyright,
+    detail: 'The franchise it belongs to, by any route',
+  ),
+  (field: QueryField.character, detail: 'A fictional character credited on it'),
+  (field: QueryField.voiced, detail: 'Sung as a character they play'),
   (field: QueryField.releaseYear, detail: 'Year, or a range'),
   (field: QueryField.rating, detail: 'Stars, 1 to 5'),
   (field: QueryField.playCount, detail: 'How many times played'),

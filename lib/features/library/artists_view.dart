@@ -378,7 +378,9 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
                       fallbackSeed: artist.name,
                       fallbackIcon: artist.isGroup
                           ? Icons.groups_outlined
-                          : Icons.person_outline,
+                          : artist.isCharacter
+                              ? Icons.theater_comedy_outlined
+                              : Icons.person_outline,
                       heroTag: 'artist-art-${artist.id}',
                     ),
                   ),
@@ -396,6 +398,9 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
             const SizedBox(height: 2),
             Text(
               [
+                // Said first: "Madoka Kaname" the character and a person who
+                // shares the name look the same in a grid of portraits.
+                if (artist.isCharacter) 'Character',
                 pluralize(artist.trackCount, 'track'),
                 if (artist.isGroup && artist.memberCount > 0)
                   pluralize(artist.memberCount, 'member'),
@@ -561,8 +566,9 @@ class _ArtistSelectionBar extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Which name should survive? Every credit, alias, album and '
-                'tag from the others moves onto it, and the others are '
+                'Which name should survive? Every credit, other name, album, '
+                'tag and link from the others moves onto it, and a picture or '
+                'description it lacks is taken from them. Then the others are '
                 'deleted.',
               ),
               const SizedBox(height: 16),

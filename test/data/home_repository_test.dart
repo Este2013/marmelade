@@ -1,10 +1,12 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/home_repository.dart';
 import 'package:marmelade/domain/models/home_views.dart';
+import 'package:marmelade/services/art/art_store.dart';
 
 /// The home page's storage: a tree of items somebody arranged by hand.
 ///
@@ -1066,6 +1068,834 @@ void main() {
     });
   });
 
+  group('a section filled from favourites', () {
+    Future<void> heart(int id) =>
+        (db.update(db.tracks)..where((t) => t.id.equals(id)))
+            .write(const TracksCompanion(isFavorite: Value(true)));
+    Future<void> heartAlbum(int id) =>
+        (db.update(db.albums)..where((a) => a.id.equals(id)))
+            .write(const AlbumsCompanion(isFavorite: Value(true)));
+    Future<void> heartArtist(int id) =>
+        (db.update(db.artists)..where((a) => a.id.equals(id)))
+            .write(const ArtistsCompanion(isFavorite: Value(true)));
+
+    test('songs: only the ones with a heart, A to Z whatever the case',
+        () async {
+      final bravo = await track('Bravo');
+      final alpha = await track('alpha');
+      await track('Nobody hearted me');
+      await heart(bravo);
+      await heart(alpha);
+
+      final found = await home.favourites(HomeItemKind.track, 10);
+
+      expect([for (final one in found) one.title], ['alpha', 'Bravo']);
+      expect(found.every((one) => one.kind == HomeItemKind.track), isTrue);
+      expect(found.first.refId, alpha, reason: 'it points at the real song');
+    });
+
+    test('albums come with their artist on the second line', () async {
+      final who = await artist('PinocchioP');
+      final loved = await album('Antenna', artistId: who);
+      await album('Not this one', artistId: who);
+      await heartAlbum(loved);
+
+      final found = await home.favourites(HomeItemKind.album, 10);
+
+      expect(found.single.title, 'Antenna');
+      expect(found.single.subtitle, 'PinocchioP');
+      expect(found.single.kind, HomeItemKind.album);
+    });
+
+    test('artists are listed by name', () async {
+      final zed = await artist('Zed');
+      final amy = await artist('Amy');
+      await artist('Unloved');
+      await heartArtist(zed);
+      await heartArtist(amy);
+
+      final found = await home.favourites(HomeItemKind.artist, 10);
+
+      expect([for (final one in found) one.title], ['Amy', 'Zed']);
+      expect(found.first.kind, HomeItemKind.artist);
+    });
+
+    test('they stop at the limit, from the start of the alphabet', () async {
+      for (final name in ['Echo', 'Bravo', 'Delta', 'Alpha', 'Charlie']) {
+        await heart(await track(name));
+      }
+
+      final found = await home.favourites(HomeItemKind.track, 3);
+
+      expect([for (final one in found) one.title], ['Alpha', 'Bravo', 'Charlie']);
+    });
+
+    test('its items are marked as not the user\'s to rearrange', () async {
+      await heart(await track('Loved'));
+
+      final found = await home.favourites(HomeItemKind.track, 10);
+
+      expect(found.single.isComputed, isTrue);
+    });
+
+    test('taking the heart away takes it off the list', () async {
+      final id = await track('Fickle');
+      await heart(id);
+      expect(await home.favourites(HomeItemKind.track, 10), hasLength(1));
+
+      await (db.update(db.tracks)..where((t) => t.id.equals(id)))
+          .write(const TracksCompanion(isFavorite: Value(false)));
+
+      expect(await home.favourites(HomeItemKind.track, 10), isEmpty);
+    });
+
+    test('each source fills its section with its own kind', () async {
+      await heart(await track('A song'));
+      await heartAlbum(await album('An album'));
+      await heartArtist(await artist('An artist'));
+      for (final source in [
+        HomeSectionSource.favouriteTracks,
+        HomeSectionSource.favouriteAlbums,
+        HomeSectionSource.favouriteArtists,
+      ]) {
+        await section(title: source.label, source: source);
+      }
+
+      final page = await home.watchHome().first;
+
+      expect({for (final s in page) s.title: s.items.single.title}, {
+        'Favourite songs': 'A song',
+        'Favourite albums': 'An album',
+        'Favourite artists': 'An artist',
+      });
+    });
+
+    test('a kind with no heart to look at lists nothing', () async {
+      expect(await home.favourites(HomeItemKind.playlist, 10), isEmpty);
+      expect(await home.favourites(HomeItemKind.collection, 10), isEmpty);
+    });
+  });
+
+  group('gathering a search\'s answers under headings', () {
+    /// A song with a year of its own, which `track` cannot give.
+    Future<int> song(String title, {int? albumId, int? year}) =>
+        db.into(db.tracks).insert(TracksCompanion.insert(
+              title: title,
+              nameKey: title.toLowerCase(),
+              albumId: Value(albumId),
+              releaseYear: Value(year),
+            ));
+
+    Future<void> credit(int trackId, int artistId) =>
+        db.into(db.trackCredits).insert(
+              TrackCreditsCompanion.insert(trackId: trackId, artistId: artistId),
+            );
+
+    test('by album: one heading per album, however the order cut it',
+        () async {
+      // Songs from two albums arriving interleaved, as a sort by name would
+      // leave them. A heading wherever the album changed would be four
+      // headings and two pairs of them with the same name.
+      final sectionId = await section();
+      final first = await album('First Light');
+      final second = await album('Second Wind');
+      final a1 = await song('Alpha', albumId: first);
+      final b1 = await song('Bravo', albumId: second);
+      final a2 = await song('Charlie', albumId: first);
+      final b2 = await song('Delta', albumId: second);
+
+      final items = await home.trackItems([a1, b1, a2, b2], sectionId);
+      final grouped = await home.grouped(items, HomeQueryGroup.album);
+
+      expect([for (final one in grouped) one.title],
+          ['Alpha', 'Charlie', 'Bravo', 'Delta'],
+          reason: 'each album gathered, in the order it was first met');
+      expect([for (final one in grouped) one.group],
+          ['First Light', 'First Light', 'Second Wind', 'Second Wind']);
+    });
+
+    test('a song with no album sits under the same words a playlist uses',
+        () async {
+      final sectionId = await section();
+      final loose = await song('Loose');
+
+      final grouped = await home.grouped(
+        await home.trackItems([loose], sectionId),
+        HomeQueryGroup.album,
+      );
+
+      expect(grouped.single.group, 'No album');
+    });
+
+    test('by artist: under whoever is credited as the main artist', () async {
+      final sectionId = await section();
+      final amy = await artist('Amy');
+      final zed = await artist('Zed');
+      final one = await song('One');
+      final two = await song('Two');
+      final three = await song('Three');
+      await credit(one, zed);
+      await credit(two, amy);
+      await credit(three, zed);
+
+      final grouped = await home.grouped(
+        await home.trackItems([one, two, three], sectionId),
+        HomeQueryGroup.artist,
+      );
+
+      expect([for (final s in grouped) s.title], ['One', 'Three', 'Two']);
+      expect([for (final s in grouped) s.group], ['Zed', 'Zed', 'Amy']);
+    });
+
+    test('a song nobody is credited on is "Unknown artist"', () async {
+      final sectionId = await section();
+      final orphan = await song('Orphan');
+
+      final grouped = await home.grouped(
+        await home.trackItems([orphan], sectionId),
+        HomeQueryGroup.artist,
+      );
+
+      expect(grouped.single.group, 'Unknown artist');
+    });
+
+    test('by year: the song\'s own, else its album\'s, else unknown', () async {
+      final sectionId = await section();
+      final from2005 = await db.into(db.albums).insert(AlbumsCompanion.insert(
+            title: 'Old',
+            nameKey: 'old',
+            releaseYear: const Value(2005),
+          ));
+      final own = await song('Own year', year: 2020);
+      final inherited = await song('Inherited', albumId: from2005);
+      final none = await song('Undated');
+
+      final grouped = await home.grouped(
+        await home.trackItems([own, inherited, none], sectionId),
+        HomeQueryGroup.releaseYear,
+      );
+
+      expect([for (final s in grouped) s.group], ['2020', '2005', 'Unknown year']);
+    });
+
+    test('albums gather under an artist or a year', () async {
+      final sectionId = await section();
+      final amy = await artist('Amy');
+      final zed = await artist('Zed');
+      final x = await db.into(db.albums).insert(AlbumsCompanion.insert(
+            title: 'X',
+            nameKey: 'x',
+            albumArtistId: Value(zed),
+            releaseYear: const Value(1999),
+          ));
+      final y = await db.into(db.albums).insert(AlbumsCompanion.insert(
+            title: 'Y',
+            nameKey: 'y',
+            albumArtistId: Value(amy),
+            releaseYear: const Value(1999),
+          ));
+      final z = await db.into(db.albums).insert(AlbumsCompanion.insert(
+            title: 'Z',
+            nameKey: 'z',
+            albumArtistId: Value(zed),
+            releaseYear: const Value(2010),
+          ));
+      final onX = await song('on x', albumId: x);
+      final onY = await song('on y', albumId: y);
+      final onZ = await song('on z', albumId: z);
+      final albums = await home.albumItemsFor([onX, onY, onZ], sectionId);
+
+      final byArtist = await home.grouped(albums, HomeQueryGroup.artist);
+      expect([for (final a in byArtist) a.title], ['X', 'Z', 'Y']);
+      expect([for (final a in byArtist) a.group], ['Zed', 'Zed', 'Amy']);
+
+      final byYear = await home.grouped(albums, HomeQueryGroup.releaseYear);
+      expect([for (final a in byYear) a.title], ['X', 'Y', 'Z']);
+      expect([for (final a in byYear) a.group], ['1999', '1999', '2010']);
+    });
+
+    test('an album is not gathered under itself, and is handed back as it was',
+        () async {
+      final sectionId = await section();
+      final record = await album('Alone');
+      final on = await song('On it', albumId: record);
+      final albums = await home.albumItemsFor([on], sectionId);
+
+      final grouped = await home.grouped(albums, HomeQueryGroup.album);
+
+      expect(grouped.single.group, isNull);
+    });
+
+    test('no grouping hands the list back untouched', () async {
+      final sectionId = await section();
+      final items = await home.trackItems([await song('One')], sectionId);
+
+      expect(identical(await home.grouped(items, HomeQueryGroup.none), items),
+          isTrue);
+    });
+
+    test('artists and playlists have nothing to be gathered by', () async {
+      final sectionId = await section();
+      final who = await artist('Amy');
+      final on = await song('On');
+      await credit(on, who);
+      final artists = await home.artistItemsFor([on], sectionId);
+
+      final grouped = await home.grouped(artists, HomeQueryGroup.album);
+
+      expect(grouped.single.group, isNull);
+    });
+
+    test('nothing in, nothing out', () async {
+      expect(await home.grouped(const [], HomeQueryGroup.album), isEmpty);
+    });
+
+    test('a group keeps the order its songs were given in', () async {
+      final sectionId = await section();
+      final record = await album('One Record');
+      final zulu = await song('Zulu', albumId: record);
+      final alpha = await song('Alpha', albumId: record);
+
+      final grouped = await home.grouped(
+        await home.trackItems([zulu, alpha], sectionId),
+        HomeQueryGroup.album,
+      );
+
+      expect([for (final s in grouped) s.title], ['Zulu', 'Alpha'],
+          reason: 'the sort is the search\'s to decide, not the grouping\'s');
+    });
+  });
+
+  group('what a search stores about grouping and duplicates', () {
+    test('a new search starts ungrouped and leaving nothing out', () async {
+      final sectionId = await section();
+      await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        query: 'tag:hardcore',
+      );
+
+      final item = (await home.watchHome().first).single.items.single;
+
+      expect(item.queryGroup, HomeQueryGroup.none);
+      expect(item.queryExcludeDuplicates, isFalse);
+    });
+
+    test('both are stored when the search is added, and read back', () async {
+      final sectionId = await section();
+      await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        query: 'tag:hardcore',
+        queryType: HomeQueryType.track,
+        queryGroup: HomeQueryGroup.album,
+        queryExcludeDuplicates: true,
+      );
+
+      final item = (await home.watchHome().first).single.items.single;
+
+      expect(item.queryGroup, HomeQueryGroup.album);
+      expect(item.queryExcludeDuplicates, isTrue);
+    });
+
+    test('rewriting a search changes them, and omitting them leaves them',
+        () async {
+      final sectionId = await section();
+      final id = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        query: 'tag:hardcore',
+        queryType: HomeQueryType.track,
+        queryGroup: HomeQueryGroup.artist,
+        queryExcludeDuplicates: true,
+      );
+
+      // Not mentioned: what was there stays, the way sort does.
+      await home.setItemQuery(id, 'tag:ambient', type: HomeQueryType.track);
+      var item = (await home.watchHome().first).single.items.single;
+      expect(item.queryGroup, HomeQueryGroup.artist);
+      expect(item.queryExcludeDuplicates, isTrue);
+
+      await home.setItemQuery(
+        id,
+        'tag:ambient',
+        type: HomeQueryType.track,
+        group: HomeQueryGroup.releaseYear,
+        excludeDuplicates: false,
+      );
+      item = (await home.watchHome().first).single.items.single;
+      expect(item.queryGroup, HomeQueryGroup.releaseYear);
+      expect(item.queryExcludeDuplicates, isFalse);
+    });
+
+    test('an unrecognised grouping reads back as none, not as a crash',
+        () async {
+      final sectionId = await section();
+      final id = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        query: 'tag:hardcore',
+      );
+      await db.customStatement(
+        "UPDATE home_items SET query_group = 'byMood' WHERE id = $id",
+      );
+
+      final item = (await home.watchHome().first).single.items.single;
+
+      expect(item.queryGroup, HomeQueryGroup.none);
+    });
+  });
+
+  group('a search as a tile or as a block', () {
+    Future<int> collection(int sectionId) => home.addItem(
+          sectionId: sectionId,
+          kind: HomeItemKind.collection,
+          label: 'Box',
+        );
+
+    Future<HomeItemView> only(int id) async {
+      HomeItemView? walk(List<HomeItemView> items) {
+        for (final item in items) {
+          if (item.id == id) return item;
+          final inner = walk(item.children);
+          if (inner != null) return inner;
+        }
+        return null;
+      }
+
+      final page = await home.watchHome().first;
+      return walk([for (final s in page) ...s.items])!;
+    }
+
+    test('one inside a collection is a block unless it is asked to be a tile',
+        () async {
+      final sectionId = await section();
+      final box = await collection(sectionId);
+      final block = await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        query: 'tag:a',
+      );
+      final tile = await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        query: 'tag:b',
+        queryAsTile: true,
+      );
+
+      expect((await only(block)).queryAsTile, isFalse);
+      expect((await only(block)).isSearchBlock, isTrue);
+      expect((await only(tile)).queryAsTile, isTrue);
+      expect((await only(tile)).isSearchBlock, isFalse);
+    });
+
+    test('one at the top of a section is a tile whatever was asked', () async {
+      // There is no inline listing to be had in a section's grid, so the
+      // flag is kept true for it -- which is what lets it arrive in a
+      // collection as the tile it was.
+      final sectionId = await section();
+      final plain = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        query: 'tag:a',
+      );
+      final refused = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        query: 'tag:b',
+        queryAsTile: false,
+      );
+
+      expect((await only(plain)).queryAsTile, isTrue);
+      expect((await only(refused)).queryAsTile, isTrue);
+    });
+
+    test('nothing but a search has the flag set for it', () async {
+      final sectionId = await section();
+      final box = await collection(sectionId);
+
+      expect((await only(box)).queryAsTile, isFalse);
+    });
+
+    test('a search can be turned into a tile and back, in place', () async {
+      final sectionId = await section();
+      final box = await collection(sectionId);
+      final id = await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        query: 'tag:a',
+      );
+
+      await home.setQueryAsTile(id, true);
+      expect((await only(id)).queryAsTile, isTrue);
+
+      await home.setQueryAsTile(id, false);
+      expect((await only(id)).queryAsTile, isFalse);
+    });
+
+    test('moving a search says how it shows where it lands', () async {
+      final sectionId = await section();
+      final box = await collection(sectionId);
+      final id = await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        query: 'tag:a',
+      );
+
+      await home.moveItem(id, sectionId: sectionId, newParentId: box, asTile: true);
+      expect((await only(id)).queryAsTile, isTrue);
+
+      await home.moveItem(id, sectionId: sectionId, newParentId: box, asTile: false);
+      expect((await only(id)).queryAsTile, isFalse);
+
+      // Silent about it: left as it was, which is how a drop onto a
+      // collection carries the search in as whatever it already was.
+      await home.setQueryAsTile(id, true);
+      await home.moveItem(id, sectionId: sectionId, newParentId: box);
+      expect((await only(id)).queryAsTile, isTrue);
+    });
+
+    test('moving a search to the top of a section makes it a tile', () async {
+      final sectionId = await section();
+      final box = await collection(sectionId);
+      final id = await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        query: 'tag:a',
+      );
+
+      // Even asked to be a block: a section's grid has nowhere to list one.
+      await home.moveItem(id, sectionId: sectionId, asTile: false);
+
+      expect((await only(id)).queryAsTile, isTrue);
+    });
+
+    test('moving anything else leaves the flag alone', () async {
+      final sectionId = await section();
+      final box = await collection(sectionId);
+      final other = await collection(sectionId);
+
+      await home.moveItem(other, sectionId: sectionId, newParentId: box, asTile: true);
+
+      expect((await only(other)).queryAsTile, isFalse);
+    });
+
+    test('a search carried into a collection arrives as the tile it was',
+        () async {
+      final sectionId = await section();
+      final box = await collection(sectionId);
+      final id = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        query: 'tag:a',
+      );
+
+      await home.moveItem(id, sectionId: sectionId, newParentId: box);
+
+      final moved = await only(id);
+      expect(moved.queryAsTile, isTrue);
+      expect(moved.isSearchBlock, isFalse);
+    });
+  });
+
+  group('a collection holding only a search', () {
+    Future<List<HomeItemView>> top() async =>
+        (await home.watchHome().first).single.items;
+
+    test('is replaced by that search, in its own place', () async {
+      final sectionId = await section();
+      final first = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'First',
+      );
+      final box = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'The Shimmering Voyage',
+      );
+      final last = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'Last',
+      );
+      final search = await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        query: 'tag:voyage',
+      );
+
+      expect(await home.unwrapSearch(box), isTrue);
+
+      final items = await top();
+      expect([for (final i in items) i.id], [first, search, last],
+          reason: 'where the collection was, between its neighbours');
+      expect(items[1].kind, HomeItemKind.query);
+      expect(items[1].queryAsTile, isTrue);
+      expect(items.any((i) => i.id == box), isFalse,
+          reason: 'the collection itself is gone');
+    });
+
+    test('keeps what the collection\'s tile said: its name and its picture',
+        () async {
+      final sectionId = await section();
+      final imageId = await db.into(db.images).insert(
+            ImagesCompanion.insert(
+              sha256: 'abc',
+              storedPath: 'ab/abc.jpg',
+              mimeType: 'image/jpeg',
+              byteSize: 10,
+              kind: ImageKind.userProvided,
+            ),
+          );
+      final box = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'The Shimmering Voyage',
+      );
+      await home.setItemImage(box, imageId);
+      await home.setItemArtworkMode(box, HomeArtworkMode.single);
+      final search = await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        label: 'Its own name',
+        query: 'tag:voyage',
+      );
+
+      await home.unwrapSearch(box);
+
+      final tile = (await top()).singleWhere((i) => i.id == search);
+      expect(tile.label, 'The Shimmering Voyage',
+          reason: 'what somebody is used to finding it by');
+      expect(tile.imagePath, 'ab/abc.jpg');
+      expect(tile.artworkMode, HomeArtworkMode.single);
+    });
+
+    test('keeps the search\'s own name when the collection had none', () async {
+      final sectionId = await section();
+      final box = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+      );
+      final search = await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        label: 'Its own name',
+        query: 'tag:voyage',
+      );
+
+      await home.unwrapSearch(box);
+
+      expect((await top()).singleWhere((i) => i.id == search).label,
+          'Its own name');
+    });
+
+    test('inside another collection, lands in that one', () async {
+      final sectionId = await section();
+      final outer = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'Outer',
+      );
+      final inner = await home.addItem(
+        sectionId: sectionId,
+        parentId: outer,
+        kind: HomeItemKind.collection,
+        label: 'Inner',
+      );
+      final search = await home.addItem(
+        sectionId: sectionId,
+        parentId: inner,
+        kind: HomeItemKind.query,
+        query: 'tag:voyage',
+      );
+
+      await home.unwrapSearch(inner);
+
+      final children = (await top()).single.children;
+      expect([for (final c in children) c.id], [search]);
+    });
+
+    test('is left alone when it holds anything else as well', () async {
+      final sectionId = await section();
+      final albumId = await album('Antenna');
+      final box = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'Mixed',
+      );
+      await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.query,
+        query: 'tag:voyage',
+      );
+      await home.addItem(
+        sectionId: sectionId,
+        parentId: box,
+        kind: HomeItemKind.album,
+        refId: albumId,
+      );
+
+      expect(await home.unwrapSearch(box), isFalse);
+
+      final items = await top();
+      expect(items.single.id, box);
+      expect(items.single.children, hasLength(2));
+    });
+
+    test('is left alone when it holds two searches, or none', () async {
+      final sectionId = await section();
+      final two = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'Two',
+      );
+      for (final rule in ['tag:a', 'tag:b']) {
+        await home.addItem(
+          sectionId: sectionId,
+          parentId: two,
+          kind: HomeItemKind.query,
+          query: rule,
+        );
+      }
+      final none = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'None',
+      );
+
+      expect(await home.unwrapSearch(two), isFalse);
+      expect(await home.unwrapSearch(none), isFalse);
+      expect(await top(), hasLength(2));
+    });
+
+    test('is not something a search or an album can be asked of', () async {
+      final sectionId = await section();
+      final search = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.query,
+        query: 'tag:a',
+      );
+
+      expect(await home.unwrapSearch(search), isFalse);
+      expect(await home.unwrapSearch(9999), isFalse);
+      expect(await top(), hasLength(1));
+    });
+  });
+
+  group('what a search says it is, with grouping and duplicates', () {
+    HomeItemView search({
+      HomeQueryType type = HomeQueryType.track,
+      HomeQuerySort sort = HomeQuerySort.matched,
+      bool inverted = false,
+      HomeQueryGroup group = HomeQueryGroup.none,
+      bool exclude = false,
+    }) =>
+        HomeItemView(
+          id: 1,
+          kind: HomeItemKind.query,
+          title: 'Untitled',
+          query: 'tag:hardcore',
+          queryType: type,
+          querySort: sort,
+          queryInverted: inverted,
+          queryGroup: group,
+          queryExcludeDuplicates: exclude,
+        );
+
+    test('a plain search says only what it looks for', () {
+      expect(search().querySentence, 'Songs where tag:hardcore');
+    });
+
+    test('a grouped one says so, after the order', () {
+      expect(search(group: HomeQueryGroup.album).querySentence,
+          'Songs where tag:hardcore, grouped by album');
+      expect(
+        search(sort: HomeQuerySort.name, group: HomeQueryGroup.artist)
+            .querySentence,
+        'Songs where tag:hardcore, by name, grouped by artist',
+      );
+      expect(search(group: HomeQueryGroup.releaseYear).querySentence,
+          'Songs where tag:hardcore, grouped by year');
+    });
+
+    test('one that leaves out duplicates says that last', () {
+      expect(search(exclude: true).querySentence,
+          'Songs where tag:hardcore, without duplicates');
+      expect(
+        search(
+          sort: HomeQuerySort.name,
+          inverted: true,
+          group: HomeQueryGroup.album,
+          exclude: true,
+        ).querySentence,
+        'Songs where tag:hardcore, by name, reversed, grouped by album, '
+        'without duplicates',
+      );
+    });
+
+    test('a grouping the type cannot obey is not claimed', () {
+      // The column may still hold one from before the type changed; a
+      // sentence saying it was applied would describe something not happening.
+      expect(
+        search(type: HomeQueryType.artist, group: HomeQueryGroup.album)
+            .querySentence,
+        'Artists where tag:hardcore',
+      );
+      expect(
+        search(type: HomeQueryType.album, group: HomeQueryGroup.album)
+            .querySentence,
+        'Albums where tag:hardcore',
+      );
+    });
+  });
+
+  group('what each type can be grouped by', () {
+    test('songs: an album, an artist or a year', () {
+      expect(HomeQueryGroup.forType(HomeQueryType.track), [
+        HomeQueryGroup.none,
+        HomeQueryGroup.album,
+        HomeQueryGroup.artist,
+        HomeQueryGroup.releaseYear,
+      ]);
+    });
+
+    test('albums: an artist or a year, but not themselves', () {
+      expect(HomeQueryGroup.forType(HomeQueryType.album), [
+        HomeQueryGroup.none,
+        HomeQueryGroup.artist,
+        HomeQueryGroup.releaseYear,
+      ]);
+    });
+
+    test('everything else has nothing to be gathered by', () {
+      for (final type in [
+        HomeQueryType.artist,
+        HomeQueryType.playlist,
+        HomeQueryType.any,
+      ]) {
+        expect(HomeQueryGroup.forType(type), [HomeQueryGroup.none],
+            reason: type.name);
+      }
+    });
+
+    test('every type can be left ungrouped', () {
+      for (final type in HomeQueryType.values) {
+        expect(HomeQueryGroup.forType(type), contains(HomeQueryGroup.none),
+            reason: type.name);
+      }
+    });
+  });
+
   group('what a collection tile shows', () {
     /// An item with a picture, of whichever kind.
     HomeItemView pictured(
@@ -1171,6 +2001,257 @@ void main() {
 
       expect([for (final c in collection.covers()) c.path], ['deep.jpg']);
     });
+
+    // What a collection *inside* another one lends it. The tile of the outer one
+    // is made of one picture for each item in it, so a change to the picture of
+    // any of the first four has to show -- which it did not, because the first
+    // collection's whole contents used to be poured in and took every cell.
+    group('what a collection inside lends', () {
+      HomeItemView box(
+        String title,
+        List<HomeItemView> inside, {
+        required int id,
+        String? chosen,
+        HomeArtworkMode mode = HomeArtworkMode.quadrant,
+        List<String?> pins = const [],
+      }) =>
+          HomeItemView(
+            id: id,
+            kind: HomeItemKind.collection,
+            title: title,
+            children: inside,
+            imagePath: chosen,
+            artworkMode: mode,
+            quadrantPaths: pins,
+          );
+
+      List<String> made(HomeItemView item) =>
+          [for (final c in item.covers()) c.path];
+      List<String> shown(HomeItemView item) =>
+          [for (final c in item.paintedCovers()) c.path];
+
+      test('is one picture for each, however much each one holds', () {
+        // Four collections, each with a picture chosen for it and three albums
+        // of its own. Poured in whole, the first took all four cells.
+        final outer = box(
+          'Outer',
+          [
+            for (var k = 1; k <= 4; k++)
+              box(
+                'Kid $k',
+                [
+                  for (var a = 1; a <= 3; a++)
+                    pictured('Album $k.$a',
+                        id: k * 10 + a, path: 'album-$k-$a.jpg'),
+                ],
+                id: 100 + k,
+                chosen: 'chosen-$k.jpg',
+                mode: HomeArtworkMode.single,
+              ),
+          ],
+          id: 1,
+        );
+
+        expect(shown(outer),
+            ['chosen-1.jpg', 'chosen-2.jpg', 'chosen-3.jpg', 'chosen-4.jpg']);
+      });
+
+      test('one that holds a lot cannot take the cells of those after it', () {
+        final outer = box(
+          'Outer',
+          [
+            box(
+              'First',
+              [
+                for (var a = 1; a <= 4; a++)
+                  pictured('In first $a', id: 10 + a, path: 'first-$a.jpg'),
+              ],
+              id: 2,
+            ),
+            box('Second', const [],
+                id: 3, chosen: 'second.jpg', mode: HomeArtworkMode.single),
+          ],
+          id: 1,
+        );
+
+        expect(shown(outer), ['first-1.jpg', 'second.jpg']);
+      });
+
+      test('is the picture chosen for it, and not what it holds', () {
+        final outer = box(
+          'Outer',
+          [
+            box(
+              'Inner',
+              [pictured('Inside', id: 10, path: 'inside.jpg')],
+              id: 2,
+              chosen: 'chosen.jpg',
+              mode: HomeArtworkMode.single,
+            ),
+            pictured('After', id: 11, path: 'after.jpg'),
+          ],
+          id: 1,
+        );
+
+        expect(made(outer), ['chosen.jpg', 'after.jpg']);
+      });
+
+      test('is the first picture it shows, when nothing was chosen for it', () {
+        final outer = box(
+          'Outer',
+          [
+            box(
+              'Inner',
+              [
+                pictured('X', id: 10, path: 'x.jpg'),
+                pictured('Y', id: 11, path: 'y.jpg'),
+              ],
+              id: 2,
+            ),
+            pictured('Z', id: 12, path: 'z.jpg'),
+          ],
+          id: 1,
+        );
+
+        expect(made(outer), ['x.jpg', 'z.jpg']);
+      });
+
+      test('is a picture pinned to one of its quarters, wherever the quarter is',
+          () {
+        // Pinning is choosing: the tile may show the pin in its third quarter, but
+        // it is still the picture somebody picked for it.
+        final outer = box(
+          'Outer',
+          [
+            box(
+              'Inner',
+              [pictured('X', id: 10, path: 'x.jpg')],
+              id: 2,
+              pins: const [null, null, 'pin.jpg', null],
+            ),
+          ],
+          id: 1,
+        );
+
+        expect(made(outer), ['pin.jpg']);
+      });
+
+      test('is the first of several pinned pictures', () {
+        final outer = box(
+          'Outer',
+          [
+            box(
+              'Inner',
+              [pictured('X', id: 10, path: 'x.jpg')],
+              id: 2,
+              pins: const [null, 'second.jpg', 'third.jpg', null],
+            ),
+          ],
+          id: 1,
+        );
+
+        expect(made(outer), ['second.jpg']);
+      });
+
+      test('ignores pins when it shows one whole picture', () {
+        // They are dormant in Picture mode: what the tile shows is one picture,
+        // and the first it would have composed is the one it falls back to.
+        final outer = box(
+          'Outer',
+          [
+            box(
+              'Inner',
+              [pictured('X', id: 10, path: 'x.jpg')],
+              id: 2,
+              mode: HomeArtworkMode.single,
+              pins: const ['pin.jpg'],
+            ),
+          ],
+          id: 1,
+        );
+
+        expect(made(outer), ['x.jpg']);
+      });
+
+      test('keeps the shape of a person, whether found or pinned', () {
+        final artist = pictured('A person',
+            id: 10, path: 'face.jpg', kind: HomeItemKind.artist);
+        final found = box('Found', [artist], id: 2);
+        final pinned = box('Pinned', [artist],
+            id: 3, pins: const ['face.jpg']);
+
+        expect(box('Outer', [found], id: 1).covers().single.round, isTrue);
+        expect(box('Outer', [pinned], id: 1).covers().single.round, isTrue);
+      });
+
+      test('a search tile lends the picture chosen for it', () {
+        final outer = box(
+          'Outer',
+          [
+            const HomeItemView(
+              id: 2,
+              kind: HomeItemKind.query,
+              title: 'A search',
+              queryAsTile: true,
+              imagePath: 'search.jpg',
+              artworkMode: HomeArtworkMode.single,
+            ),
+            pictured('After', id: 11, path: 'after.jpg'),
+          ],
+          id: 1,
+        );
+
+        expect(made(outer), ['search.jpg', 'after.jpg']);
+      });
+
+      test('one with nothing to lend is skipped, and the next takes its cell',
+          () {
+        final outer = box(
+          'Outer',
+          [
+            const HomeItemView(
+              id: 2,
+              kind: HomeItemKind.query,
+              title: 'A search',
+              queryAsTile: true,
+            ),
+            box('Empty', const [], id: 3),
+            pictured('A', id: 11, path: 'a.jpg'),
+            pictured('B', id: 12, path: 'b.jpg'),
+          ],
+          id: 1,
+        );
+
+        expect(made(outer), ['a.jpg', 'b.jpg']);
+      });
+
+      test('two lending the same picture count once', () {
+        final outer = box(
+          'Outer',
+          [
+            box('One', const [],
+                id: 2, chosen: 'same.jpg', mode: HomeArtworkMode.single),
+            pictured('Two', id: 11, path: 'same.jpg'),
+            pictured('Three', id: 12, path: 'other.jpg'),
+          ],
+          id: 1,
+        );
+
+        expect(made(outer), ['same.jpg', 'other.jpg']);
+      });
+
+      test('nesting past the bound is left alone rather than followed forever',
+          () {
+        // Nothing can build a collection inside itself, and twelve deep is not
+        // an arrangement anybody makes; the point is that it comes back.
+        var inner = pictured('Deep', id: 10, path: 'deep.jpg');
+        for (var level = 0; level < 12; level++) {
+          inner = box('Level $level', [inner], id: 100 + level);
+        }
+
+        expect(made(inner), isEmpty);
+      });
+    });
   });
 
   group('choosing a collection picture', () {
@@ -1253,6 +2334,100 @@ void main() {
         await home.setItemPicture(collectionId, File('nothing.png')),
         isFalse,
       );
+    });
+  });
+
+  group('a picture cut out of a larger one', () {
+    late Directory root;
+    late HomeRepository withStore;
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('marmelade_cut_');
+      withStore = HomeRepository(db, artStore: ArtStore(root));
+    });
+    tearDown(() {
+      try {
+        root.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows may hold a file a moment longer.
+      }
+    });
+
+    /// A PNG of [size] by [size], as far as the store can tell: its header is
+    /// all that is read, which is why a few bytes of padding stand in for the
+    /// picture. [noise] makes two of the same size differ.
+    Uint8List png(int size, {int noise = 0}) {
+      final bytes = BytesBuilder()
+        ..add(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      final ihdr = Uint8List(25);
+      final view = ByteData.view(ihdr.buffer);
+      view.setUint32(0, 13);
+      ihdr.setRange(4, 8, 'IHDR'.codeUnits);
+      view.setUint32(8, size);
+      view.setUint32(12, size);
+      bytes
+        ..add(ihdr)
+        ..add(List.filled(64 + noise, noise & 0xFF));
+      return bytes.toBytes();
+    }
+
+    test('is stored, and recorded as a picture chosen by hand', () async {
+      final path = await withStore.storePictureBytes(png(300));
+
+      expect(path, isNotNull);
+      expect(ArtStore(root).fileFor(path!).existsSync(), isTrue);
+      final row = await db.select(db.images).getSingle();
+      expect(row.storedPath, path);
+      expect(row.kind, ImageKind.userProvided);
+      expect((row.width, row.height), (300, 300));
+      expect(row.sourceDescription, contains('cut out by hand'));
+    });
+
+    test('can be put on a collection straight away', () async {
+      final sectionId = await section();
+      final collectionId = await home.addItem(
+        sectionId: sectionId,
+        kind: HomeItemKind.collection,
+        label: 'Mixed',
+      );
+
+      final path = await withStore.storePictureBytes(png(300));
+      final ok = await withStore.setItemImageFromPath(collectionId, path!);
+
+      expect(ok, isTrue);
+      final page = await withStore.watchHome().first;
+      expect(page.single.items.single.imagePath, path);
+    });
+
+    test('the same cut twice is stored once, under the same path', () async {
+      final first = await withStore.storePictureBytes(png(300));
+      final second = await withStore.storePictureBytes(png(300));
+
+      expect(second, first);
+      expect(await db.select(db.images).get(), hasLength(1));
+    });
+
+    test('a different cut is a picture of its own', () async {
+      final first = await withStore.storePictureBytes(png(300));
+      final second = await withStore.storePictureBytes(png(300, noise: 1));
+
+      expect(second, isNot(first));
+      expect(await db.select(db.images).get(), hasLength(2));
+    });
+
+    test('something that is not a picture is refused, and nothing is recorded',
+        () async {
+      final path = await withStore.storePictureBytes(
+        Uint8List.fromList(List.filled(40, 3)),
+      );
+
+      expect(path, isNull);
+      expect(await db.select(db.images).get(), isEmpty);
+    });
+
+    test('needs a store, and says so rather than half-working', () async {
+      expect(await home.storePictureBytes(png(300)), isNull);
+      expect(await db.select(db.images).get(), isEmpty);
     });
   });
 

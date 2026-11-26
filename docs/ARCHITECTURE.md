@@ -49,6 +49,20 @@ tag and alias reachable from one query.
 Generated drift code is committed. It keeps CI from needing a codegen step
 before it can compile, and makes schema changes visible in review.
 
+SQLite plans queries from statistics that only `ANALYZE` gathers, and the app
+never asks for them by itself. Without them a page can be planned from a bad
+guess: on a synthetic library of twenty thousand songs one artist's page took
+about fifteen seconds -- the planner read every "main artist" credit in the
+library to find each song's picture -- and about a millisecond once the
+statistics existed. The real library has not been measured, so it is a button
+and not a startup step: Settings, Diagnostics, Tools, Optimise database runs
+`PRAGMA optimize(0x10002)` (`MarmeladeDatabase.optimize`), which analyses only
+the tables that have none or have grown 25-fold, over *every* table rather than
+the ones this connection happened to plan a query for. It says what it changed by
+comparing `sqlite_stat1` before and after, because SQLite's own answer is never
+"nothing to do": an empty table never gets a statistics row, so it offers to
+analyse it again every time.
+
 ### Audio: flutter_soloud
 
 Chosen over `just_audio`/`media_kit` because it is the only option that covers
@@ -153,6 +167,58 @@ that is right there — and for a while one did exactly that, because every call
 passed `'artist'` where the index stores `'art'`. `SearchEntity` is now an enum
 that carries its own key, so the two cannot disagree again.
 
+What a row says is *copied* into the index when it is written: a track's text
+names everyone credited on it and the title of its album, an album's names its
+album artist. So an edit that changes a name has to write it again for every row
+that copied it -- renaming, merging or splitting an artist, renaming an album,
+and splitting a credit in the review queue -- or searching the new name finds the
+artist and none of their songs, and the old name goes on finding them, until the
+next scan's rebuild. Those edits call `SearchIndexer.reindexWorkOf` (an artist's
+songs and albums), `reindexTracksOfAlbum` and `reindexTracks` (a list of ids),
+which are one delete and one insert per index however many rows there are. That
+matters: the entity columns of an FTS5 table are `UNINDEXED`, so every
+per-entity delete reads the whole table, and `reindexEntity` once per song of an
+artist with a few thousand is a few thousand scans. A save that does not change
+the name does not call them.
+
+### Suggesting a romanisation: kana yes, kanji no
+
+A title in Japanese is found by someone typing it in Latin letters only if
+somebody wrote that down as an alias. Choosing **Romanisation** for an empty
+alias field now fills it in (`domain/text/romanize.dart`, wired in
+`AliasSection`, which the artist, album and track editors all share).
+
+It reads **kana**, which is a syllabary with fixed readings, and nothing else.
+A kanji's reading depends on the word around it, so reading one takes a
+dictionary, and a plausible wrong reading looks finished when it is not. They
+stay where they were, spaced off from the kana beside them and *selected*, so the
+first can be typed over; a note says they were left. Two ways of reading them were
+looked at and are not used: Windows has a Japanese reading engine
+(`JapanesePhoneticAnalyzer`) but it answers only when the Japanese language pack
+is installed, and returns an empty list otherwise; and a dictionary is tens of
+megabytes for a convenience.
+
+The conventions are the ones that make the result a **search key somebody can
+type**, which is what the matcher in `normalize.dart` rewards:
+
+- ASCII with long vowels doubled (`toukyou`, `suupaa`), not macrons -- nobody
+  types a macron, and `ō` folds to `o` anyway.
+- No apostrophe after ん (`shinya`): the matcher turns punctuation into a word
+  break, which would split what was typed as one word.
+- は, へ, を read as particles (`wa`, `e`, `o`) where a title has them -- after a
+  kanji, a katakana or Latin word, a space, or a final へ -- and are set apart
+  with spaces, which is what turns `君の名は` into a title and not a word. の is
+  set apart the same way (`ミクのうた` becomes `Miku no Uta`) though it reads the
+  same anywhere. After hiragana there is no telling は from the end of a word, so
+  it stays `ha`: the one known wrong answer (`こんにちは`), and a one-letter fix.
+- Anything with no rule -- `★`, `♪`, `†`, brackets, other scripts -- is left exactly
+  as it was. Decoration is part of the title.
+
+It never overwrites what somebody typed, takes its own suggestion back if the
+kind changes again, and offers nothing when there is nothing to read (a name
+already in Latin letters), when it would only change width (`ＲＥＯＬ`), or when the
+alias already exists.
+
 ### Smart playlists: the query is the playlist
 
 A smart playlist stores no tracks. It is a query plus the library, evaluated when
@@ -168,7 +234,11 @@ Bare words go through the search index, so a smart playlist inherits the credit
 splitting for free: `camellia` collects the collaborations, not just the tracks
 where that name happens to be first. Everything with a field becomes SQL against
 the catalog, where dates and numbers belong. `tag:` reads the effective tags, so
-a tag on the album counts here exactly as it counts everywhere else.
+a tag on the album counts here exactly as it counts everywhere else. So does
+`copyright:`, which reads the same view a franchise's own page does, and so agrees
+with it; `character:` is `artist:` narrowed to fictional characters; and
+`voiced:"Aoi Yuki"` is the songs of the characters she plays, where
+`artist:"Aoi Yuki"` is her own -- the two together are all of hers.
 
 Two deliberate choices:
 
@@ -184,6 +254,67 @@ Two deliberate choices:
 A *hybrid* playlist is the query's results plus rows added by hand, minus
 explicit exclusions. The exclusion is the reason hybrid exists: one otherwise
 perfect query with one song you never want to hear.
+
+### Franchises and characters: a song belongs through three routes
+
+A *copyright* is a franchise -- an anime, a game, a series. It has a picture,
+other titles, characters, albums and songs, and a page and a rail destination of
+its own, the way an artist does. A *character* is not a new table: it is an
+artist of kind `character`, so it keeps everything an artist has (a picture, tags,
+aliases, credits), and all it adds is a franchise and the real artists who play it
+(`character_voices`, many to many). That is what lets "Madoka Kaname" and "Aoi
+Yuki" each have a page while being linked, instead of one artist called
+"Madoka Kaname CV:Aoi Yuki".
+
+Nobody should have to tag every song of a soundtrack by hand, so which franchise a
+song is in is read rather than stored. `v_track_copyrights` has three routes: the
+song's own filing, its album's, and a character credited on it in any role. The
+song's own wins over its album's -- a crossover on a compilation is not the
+compilation's. `v_album_copyrights` has two: filed under it, or credited to one of
+its characters, because a character's single belongs to its franchise whether or
+not anybody filed it. The same franchise can arrive by two routes, so everything
+that counts, counts `DISTINCT`.
+
+Two rules keep it from lying:
+
+- **Only while it is a character.** A franchise on an artist counts only while its
+  kind is `character`. It is kept when the kind is changed away, so changing it
+  back forgets nothing, but nothing lists a former character as one.
+- **Whatever rewrites an artist carries it.** A rename keeps the old name as an
+  alias, a franchise's too. Merging carries the voices both ways and the
+  franchise. And three search rows are built from these links -- a franchise's
+  names its characters, a character's names its franchise and its voices, a voice's
+  names the characters they play -- so renaming an artist, changing its kind,
+  merging it and splitting it all refresh those neighbours
+  (`SearchIndexer.neighboursOfArtist`, read *before* a delete, because the links
+  go with the artist).
+
+An artist's own songs follow the same idea, in `v_artist_tracks`: what they are
+credited on, in any role, plus the songs of the characters they play. A voice
+actor's page, the track count beside their name and what a Home tile plays all read
+it, so "All tracks" is all of them and the list and the number cannot disagree. It
+runs one way and one step: a character's page is its own songs and never its
+voice's, a character that has stopped being one is nobody's role, and a song
+credited to both the actor and the character is one row. (`artist:` in a smart
+query is deliberately still *their own* credits; `voiced:` is the characters'.)
+
+Their releases have a twin view, `v_artist_albums`, read by the same kind of
+consumers: the Releases row, the "N releases" headline over it and the release
+count in a search result. An album is theirs when they are its album artist, when
+any song on their page is on it (so it is defined *through* `v_artist_tracks`, and
+the two cannot disagree about what "theirs" means), or when it is credited to a
+character they play. The same two rules apply: a character's releases are its own
+and never its voice's, and it goes one step only. A song on no album adds nothing.
+
+A franchise can be pinned to the home page: `HomeItemKind.copyright`, the seventh
+kind. Kinds are stored by name, so it needed no migration, and a tile reads its
+name, picture and counts from the same tables and views the Copyrights grid does
+(`COUNT(DISTINCT)` over `v_track_copyrights`), so the two cannot disagree. Playing
+a tile asks the library for the franchise's songs rather than running a second
+query, so it queues exactly what the franchise's page lists. `home_items.ref_id` is
+not a foreign key, so nothing cascades: `CopyrightRepository.delete` removes the
+franchise's tiles itself, and `HomeRepository.watchHome` reads `copyrights` so a
+rename or a new picture redraws the page.
 
 ### Transfer between computers: merge, never restore
 
@@ -227,6 +358,15 @@ Translations are separate rows keyed by `(track, language)`, aligned to the
 original by timestamp when both are timed and by position when they are not. A
 verse the translation skipped stays untranslated rather than pairing with
 whatever timestamp is nearest.
+
+Translations are shown in the order the person gives them, kept in a nullable
+`position` on the row. Null means "not arranged" and sorts after every number,
+then by language -- which is the only order there was before the column, so
+nothing stored earlier changes place, and a translation that turns up later (a
+linked `song.fr.md`) lands after the arranged ones instead of among them. The
+editor holds a draft per language, and one Save writes every changed draft and
+the order in a single transaction (`LyricsRepository.saveAll`): half a save --
+the English written, the Japanese not -- is worse than either.
 
 A document can be pasted or linked. When it is linked the file is the source of
 truth and the stored text is a cache, re-read when the file is newer; saving in
@@ -307,9 +447,10 @@ writing), not something app code can reach.
 ### Accessibility bridge errors
 
 `accessibility_bridge.cc … Failed to update ui::AXTree` on stderr means the
-Windows bridge rejected a semantics update. It is noisy rather than fatal on its
-own, but a sustained flood eventually corrupts the bridge's copy of the tree and
-kills the process on the next full rebuild.
+Windows bridge rejected a semantics update. The line itself is only noise, but a
+rejected update can leave the bridge's copy of the tree out of step for the rest
+of the process, and a later update that touches the stale part kills it -- see
+"The crash itself" below.
 
 **Four app-code causes have been found and fixed**, all the same shape —
 something that **adds, removes or re-creates a semantics node every frame**:
@@ -378,3 +519,61 @@ input over the window from PowerShell, and `grep -ci axtree`. Confirm the
 click actually landed (a focused field shows its focus outline in a
 screenshot) before trusting a count from it. Neither can be produced by the
 screenshot hook, and none of this reproduces in a widget test.
+
+### The crash itself, and how to read it
+
+The silent death is a real engine bug, not something this app throws: Flutter
+[#175041](https://github.com/flutter/flutter/issues/175041), still open.
+
+**Confirmed from the minidumps of two crashes** (11 Nov on beta 3.45, 23 Nov on
+beta 3.50 -- so moving SDKs did not change it). Both are an access violation
+reading address `0x48`, from the same faulting instruction: a node's id loaded
+through its null parent. In the 23 Nov dump, which could be symbolised, that is
+`child->parent()->id()` at `accessibility_bridge.cc:229`, in
+`AccessibilityBridge::CreateRemoveReparentedNodesUpdate`, called from
+`CommitUpdates` while the framework flushes a semantics update. Release builds
+compile out the `assert(child->parent())` just above it. That update held 31
+nodes and came right after a click on a back button; the Dart log was clean, with
+no error and no `session end`.
+
+**How the bridge gets there**, from the upstream thread: one update moves nodes
+under a newly inserted ancestor, the bridge's first removal step is rejected (the
+`Failed to update ui::AXTree` line), and `CommitUpdates` returns without clearing
+its pending list. The bridge's tree is then stale for the rest of the process, and
+a later update walks into it. The fix PR
+([#190903](https://github.com/flutter/flutter/pull/190903)) only guards the null
+at line 229 and was still open on 23 Nov; the thread names other crash sites in
+the same function (lines 249 and 317) that it would not cover.
+
+**What switches the bridge on.** Nothing in this app does. The Windows embedder
+builds it only when something sends the window a UI Automation or MSAA query.
+Measured on the development machine with a bare Flutter app: left alone,
+foregrounded, with a text field clicked and typed into, accessibility stayed
+off; the moment a UI Automation client enumerated the window's tree it switched
+on (merely attaching to the window did not). So a session has the bridge exactly
+when some tool enumerated the window -- a screen reader, but also a capture tool
+or anything else that reads other programs' windows. `AccessibilityWatch` writes
+that moment to the log (`[a11y] accessibility switched on by the platform`); a
+silent exit with no such line is not this bug.
+
+**Why not gate it on "a screen reader is running".** The embedder's own source
+says the system flag for that is not set by every screen reader, Narrator
+included, which is why it listens for the queries instead. Gating on the flag
+would risk locking out the people semantics are on for.
+
+**What is available today.** `MARMELADE_NO_SEMANTICS=1` (above), which wraps
+`home` only: a dialog, menu or tooltip lives in the Navigator's overlay, outside
+it, and still reaches the bridge.
+
+**Reading a dump.** On a machine set up for it Windows leaves one in
+`%LOCALAPPDATA%\CrashDumps` (the pid in the file name is `pid=` on the first line
+of the session log); otherwise the Application event log (id 1000) still gives
+the faulting offset. Symbols ship with the SDK -- the *release* engine's, which is
+what the release exe runs, not the `windows-x64` debug one:
+
+    cdb -z <dump> -i <repo>\build\windows\x64\runner\Release -y <sdk>\bin\cache\artifacts\engine\windows-x64-release -c ".lines -e; .reload /f flutter_windows.dll; .ecxr; kn 40; q"
+
+`cdb` is in the Windows SDK's `Debuggers\x64`. Do not use `.sympath` inside `-c`:
+its argument swallows the `;`s after it. The engine source for a frame is at the
+commit in `bin\cache\engine.stamp`. A minidump has no heap, so which widget a
+node id belongs to cannot be recovered from it.

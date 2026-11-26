@@ -220,6 +220,11 @@ class TransferReport {
   int creditsAdded = 0;
   int linksAdded = 0;
   int membershipsAdded = 0;
+
+  /// Franchises, and who plays which character.
+  int copyrightsCreated = 0;
+  int copyrightsUpdated = 0;
+  int voicesAdded = 0;
   int playlistsCreated = 0;
   int playlistsUpdated = 0;
   int playlistItemsAdded = 0;
@@ -274,6 +279,9 @@ class TransferReport {
       creditsAdded +
       linksAdded +
       membershipsAdded +
+      copyrightsCreated +
+      copyrightsUpdated +
+      voicesAdded +
       playlistsCreated +
       playlistsUpdated +
       playlistItemsAdded +
@@ -302,6 +310,8 @@ class TransferReport {
       if (creditsAdded > 0) '$creditsAdded credits added',
       if (aliasesAdded > 0) '$aliasesAdded aliases added',
       if (artistsCreated > 0) '$artistsCreated artists added',
+      if (copyrightsCreated > 0) '$copyrightsCreated copyrights added',
+      if (voicesAdded > 0) '$voicesAdded voices added',
       if (playlistsCreated > 0) '$playlistsCreated playlists added',
       if (playlistItemsAdded > 0) '$playlistItemsAdded playlist entries added',
       if (artworkAttached > 0) '$artworkAttached pictures attached',

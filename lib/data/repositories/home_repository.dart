@@ -13,7 +13,7 @@ import '../../domain/models/home_views.dart';
 /// The page is a tree -- sections hold items, items of kind
 /// [HomeItemKind.collection] hold more items -- but it is read in two flat queries
 /// and assembled in Dart rather than walked recursively in SQL. A home page is
-/// tens of rows, not thousands, and a recursive CTE that has to resolve four
+/// tens of rows, not thousands, and a recursive CTE that has to resolve five
 /// different reference targets per level would be considerably harder to read
 /// than the thing it saves.
 class HomeRepository {
@@ -73,6 +73,12 @@ class HomeRepository {
             items: switch (source) {
               HomeSectionSource.curated => await itemsOf(id),
               HomeSectionSource.recentlyPlayed => await recentlyPlayed(limit),
+              HomeSectionSource.favouriteTracks =>
+                await favourites(HomeItemKind.track, limit),
+              HomeSectionSource.favouriteAlbums =>
+                await favourites(HomeItemKind.album, limit),
+              HomeSectionSource.favouriteArtists =>
+                await favourites(HomeItemKind.artist, limit),
             },
           ),
         );
@@ -93,9 +99,15 @@ class HomeRepository {
         db.images,
         db.albums,
         db.artists,
+        // A franchise's tile shows its name and its picture, and counts what
+        // belongs to it -- which is read through the characters on `artists`.
+        db.copyrights,
         db.playlists,
         db.tracks,
         db.trackCredits,
+        // What an artist's tile would play includes the songs of the characters
+        // they play, so who plays whom is read here too.
+        db.characterVoices,
         db.playlistItems,
         db.playHistory,
       };
@@ -190,6 +202,12 @@ class HomeRepository {
         // Filled in after construction -- the sentence needs the type, which
         // the view assembles. See [HomeItemView.querySentence].
         HomeItemKind.query => null,
+        // What the Copyrights grid says under the same franchise, so a tile
+        // and the grid it was pinned from cannot disagree about it.
+        HomeItemKind.copyright => _franchiseLabel(
+            characters: row.read<int>('ref_characters'),
+            tracks: row.read<int>('ref_tracks'),
+          ),
         _ => row.read<String?>('ref_subtitle'),
       },
       refId: row.read<int?>('ref_id'),
@@ -203,6 +221,12 @@ class HomeRepository {
               .firstOrNull ??
           HomeQuerySort.matched,
       queryInverted: row.read<bool>('query_inverted'),
+      queryGroup: HomeQueryGroup.values
+              .where((g) => g.name == row.read<String?>('query_group'))
+              .firstOrNull ??
+          HomeQueryGroup.none,
+      queryExcludeDuplicates: row.read<bool>('query_exclude_duplicates'),
+      queryAsTile: row.read<bool>('query_as_tile'),
       imagePath:
           row.read<String?>('own_image') ?? row.read<String?>('ref_image'),
       children: children,
@@ -234,6 +258,19 @@ class HomeRepository {
       if (searches > 0) '$searches search${searches == 1 ? '' : 'es'}',
     ];
     return parts.join(' and ');
+  }
+
+  /// What a franchise's tile says it holds: "3 characters · 428 tracks", or
+  /// just the tracks when nobody has defined a character in it.
+  ///
+  /// Written out here rather than borrowed from the grid's own helper, which
+  /// lives with the widgets: the data layer does not reach up to them.
+  static String _franchiseLabel({required int characters, required int tracks}) {
+    String count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
+    return [
+      if (characters > 0) count(characters, 'character'),
+      count(tracks, 'track'),
+    ].join(' · ');
   }
 
   /// The most recently played tracks, newest first, one row per track.
@@ -282,6 +319,84 @@ class HomeRepository {
           refId: rows[i].read<int>('id'),
           imagePath: rows[i].read<String?>('image_path'),
           trackCount: 1,
+        ),
+    ];
+  }
+
+  /// Everything of one [kind] that has been marked as a favourite, A to Z.
+  ///
+  /// Alphabetical because a favourite is a flag, not an event: nothing records
+  /// *when* it was set, so there is no honest "newest first" to offer, and an
+  /// order that moved between visits would make a capped list look like it was
+  /// losing things. The name order is the one a person can find something in.
+  ///
+  /// Only a song, an album or an artist has the flag; any other kind has no
+  /// favourites to list.
+  Future<List<HomeItemView>> favourites(HomeItemKind kind, int limit) async {
+    final sql = switch (kind) {
+      HomeItemKind.track => '''
+        SELECT t.id AS id, t.title AS title,
+          (SELECT ar.name FROM track_credits tc
+            JOIN artists ar ON ar.id = tc.artist_id
+           WHERE tc.track_id = t.id AND tc.role = 'mainArtist'
+           ORDER BY tc.sort_order LIMIT 1) AS subtitle,
+          im.stored_path AS image_path
+        FROM tracks t
+        LEFT JOIN v_track_artwork vt ON vt.track_id = t.id
+        LEFT JOIN images im ON im.id = vt.image_id
+        WHERE t.is_favorite = 1
+        ORDER BY COALESCE(t.sort_title, t.title) COLLATE NOCASE, t.id
+        LIMIT ?1
+        ''',
+      HomeItemKind.album => '''
+        SELECT al.id AS id, al.title AS title, ar.name AS subtitle,
+          im.stored_path AS image_path
+        FROM albums al
+        LEFT JOIN artists ar ON ar.id = al.album_artist_id
+        LEFT JOIN v_album_artwork va ON va.album_id = al.id
+        LEFT JOIN images im ON im.id = va.image_id
+        WHERE al.is_favorite = 1
+        ORDER BY COALESCE(al.sort_title, al.title) COLLATE NOCASE, al.id
+        LIMIT ?1
+        ''',
+      HomeItemKind.artist => '''
+        SELECT ar.id AS id, ar.name AS title, NULL AS subtitle,
+          im.stored_path AS image_path
+        FROM artists ar
+        LEFT JOIN images im ON im.id = ar.image_id
+        WHERE ar.is_favorite = 1
+        ORDER BY COALESCE(ar.sort_name, ar.name) COLLATE NOCASE, ar.id
+        LIMIT ?1
+        ''',
+      _ => null,
+    };
+    if (sql == null) return const [];
+
+    final rows = await db.customSelect(
+      sql,
+      variables: [Variable(limit)],
+      readsFrom: {
+        db.tracks,
+        db.albums,
+        db.artists,
+        db.images,
+        db.trackCredits,
+      },
+    ).get();
+
+    return [
+      for (var i = 0; i < rows.length; i++)
+        // Negative and positional, like every computed row: these are not in
+        // `home_items` and must never be mistaken for something that can be
+        // reordered or removed. See [HomeItemView.isComputed].
+        HomeItemView(
+          id: -(i + 1),
+          kind: kind,
+          title: rows[i].read<String>('title'),
+          subtitle: rows[i].read<String?>('subtitle'),
+          refId: rows[i].read<int>('id'),
+          imagePath: rows[i].read<String?>('image_path'),
+          trackCount: kind == HomeItemKind.track ? 1 : 0,
         ),
     ];
   }
@@ -379,6 +494,9 @@ class HomeRepository {
     HomeQueryType? queryType,
     HomeQuerySort? querySort,
     bool? queryInverted,
+    HomeQueryGroup? queryGroup,
+    bool? queryExcludeDuplicates,
+    bool? queryAsTile,
   }) async {
     final last = await db
         .customSelect(
@@ -405,9 +523,35 @@ class HomeRepository {
             queryInverted: queryInverted == null
                 ? const Value.absent()
                 : Value(queryInverted),
+            queryGroup:
+                queryGroup == null ? const Value.absent() : Value(queryGroup),
+            queryExcludeDuplicates: queryExcludeDuplicates == null
+                ? const Value.absent()
+                : Value(queryExcludeDuplicates),
+            // At the top of a section a search is always a tile -- there is
+            // nowhere there to list one in place -- so it is stored as one
+            // whatever was asked, and arrives as one if it is later carried
+            // into a collection.
+            queryAsTile: kind == HomeItemKind.query && parentId == null
+                ? const Value(true)
+                : queryAsTile == null
+                    ? const Value.absent()
+                    : Value(queryAsTile),
+            // A search's picture is one whole image or nothing: it has no
+            // contents to quarter, so the mode a collection starts in would
+            // open a picker of four empty squares.
+            artworkMode: kind == HomeItemKind.query
+                ? const Value(HomeArtworkMode.single)
+                : const Value.absent(),
           ),
         );
   }
+
+  /// Turns a search inside a collection into a tile that opens into what it
+  /// finds, or back into a block that lists it where it stands.
+  Future<void> setQueryAsTile(int itemId, bool asTile) =>
+      (db.update(db.homeItems)..where((i) => i.id.equals(itemId)))
+          .write(HomeItemsCompanion(queryAsTile: Value(asTile)));
 
   Future<void> renameItem(int itemId, String? label) =>
       (db.update(db.homeItems)..where((i) => i.id.equals(itemId)))
@@ -419,6 +563,8 @@ class HomeRepository {
     HomeQueryType? type,
     HomeQuerySort? sort,
     bool? inverted,
+    HomeQueryGroup? group,
+    bool? excludeDuplicates,
   }) =>
       (db.update(db.homeItems)..where((i) => i.id.equals(itemId))).write(
         HomeItemsCompanion(
@@ -427,6 +573,10 @@ class HomeRepository {
           querySort: sort == null ? const Value.absent() : Value(sort),
           queryInverted:
               inverted == null ? const Value.absent() : Value(inverted),
+          queryGroup: group == null ? const Value.absent() : Value(group),
+          queryExcludeDuplicates: excludeDuplicates == null
+              ? const Value.absent()
+              : Value(excludeDuplicates),
         ),
       );
 
@@ -527,9 +677,28 @@ class HomeRepository {
   Future<String?> storePicture(File file) async {
     final store = artStore;
     if (store == null) return null;
-    final stored = await store.putFile(file);
-    if (stored == null) return null;
+    return _recordPicture(
+      await store.putFile(file),
+      'chosen by hand for a home collection',
+    );
+  }
 
+  /// Stores a picture that exists only in memory -- the part somebody chose out
+  /// of a larger one -- and returns the path it landed on.
+  ///
+  /// The same store and the same row as [storePicture], and just as
+  /// content-addressed: cutting the same part twice finds the first cut.
+  Future<String?> storePictureBytes(Uint8List bytes) async {
+    final store = artStore;
+    if (store == null) return null;
+    return _recordPicture(
+      await store.putBytes(bytes),
+      'cut out by hand for a home collection',
+    );
+  }
+
+  Future<String?> _recordPicture(StoredImage? stored, String source) async {
+    if (stored == null) return null;
     await CatalogWriter(db).upsertImage(
       sha256: stored.sha256,
       storedPath: stored.storedPath,
@@ -539,7 +708,7 @@ class HomeRepository {
       height: stored.height,
       kind: ImageKind.userProvided,
       role: ImageRole.front,
-      sourceDescription: 'chosen by hand for a home collection',
+      sourceDescription: source,
     );
     return stored.storedPath;
   }
@@ -566,11 +735,18 @@ class HomeRepository {
   /// into its own descendant is refused rather than corrected: there is no
   /// sensible interpretation of it, and silently doing something else is how
   /// a tree quietly loses a branch.
+  ///
+  /// [asTile] says how a search should show where it lands: as a tile that
+  /// opens into its results, or as a block listing them in place. Null leaves
+  /// it as it was, and it only means anything for a search -- and not at the
+  /// top of a section, where a search is always a tile because there is no way
+  /// to list one there.
   Future<void> moveItem(
     int itemId, {
     required int sectionId,
     int? newParentId,
     int? beforeId,
+    bool? asTile,
   }) async {
     if (newParentId == itemId) return;
     if (newParentId != null && await _isDescendant(newParentId, of: itemId)) {
@@ -582,6 +758,15 @@ class HomeRepository {
       parentId: Value(newParentId),
       sectionId: Value(sectionId),
     ));
+    final shown = newParentId == null ? true : asTile;
+    if (shown != null) {
+      await (db.update(db.homeItems)
+            ..where(
+              (i) =>
+                  i.id.equals(itemId) & i.kind.equalsValue(HomeItemKind.query),
+            ))
+          .write(HomeItemsCompanion(queryAsTile: Value(shown)));
+    }
     // `section_id` is carried on every item, nested ones included, so a whole
     // section reads in one query. That means a cross-section move has to
     // rewrite the dragged item's descendants as well -- leaving them behind
@@ -766,7 +951,7 @@ class HomeRepository {
       WHERE ar.id IN (${ordered.isEmpty ? '0' : ordered.join(',')})
       ${_orderFor(sort, HomeItemKind.artist, inverted: inverted)}
       ''',
-      {db.artists, db.images, db.trackCredits},
+      {db.artists, db.images, db.trackCredits, db.characterVoices},
       sorted: sort != HomeQuerySort.matched,
       inverted: inverted,
     );
@@ -807,6 +992,128 @@ class HomeRepository {
       sorted: sort != HomeQuerySort.matched,
       inverted: inverted,
     );
+  }
+
+  /// Gathers [items] under one heading per [group], each heading in the order
+  /// it is first met.
+  ///
+  /// Gathered rather than split wherever the label changes, for the reason a
+  /// playlist's grouping is: an album's songs may arrive in two runs (a sort
+  /// by name will interleave them with another album's), and a heading per
+  /// run would be two headings with the same name. An album grouped by album
+  /// is one section, however the order happened to cut it.
+  ///
+  /// Only songs and albums can be gathered -- see [HomeQueryGroup.forType] --
+  /// and anything else comes back as it came in.
+  Future<List<HomeItemView>> grouped(
+    List<HomeItemView> items,
+    HomeQueryGroup group,
+  ) async {
+    if (group == HomeQueryGroup.none || items.isEmpty) return items;
+
+    final ids = [
+      for (final item in items)
+        if (item.refId != null) item.refId!,
+    ];
+    final labels = switch (items.first.kind) {
+      HomeItemKind.track => await _trackGroupLabels(ids, group),
+      HomeItemKind.album => await _albumGroupLabels(ids, group),
+      _ => null,
+    };
+    if (labels == null) return items;
+
+    final order = <String>[];
+    final byLabel = <String, List<HomeItemView>>{};
+    for (final item in items) {
+      final label = labels[item.refId] ?? _groupFallback(group);
+      if (!byLabel.containsKey(label)) {
+        order.add(label);
+        byLabel[label] = [];
+      }
+      byLabel[label]!.add(item);
+    }
+    return [
+      for (final label in order)
+        for (final item in byLabel[label]!) item.withGroup(label),
+    ];
+  }
+
+  /// What a heading says for something that has nothing to be gathered by.
+  ///
+  /// The same words a playlist uses, so a song with no album sits under the
+  /// same "No album" heading wherever it is grouped.
+  static String _groupFallback(HomeQueryGroup group) => switch (group) {
+        HomeQueryGroup.album => 'No album',
+        HomeQueryGroup.artist => 'Unknown artist',
+        HomeQueryGroup.releaseYear => 'Unknown year',
+        HomeQueryGroup.none => '',
+      };
+
+  Future<Map<int, String>> _trackGroupLabels(
+    List<int> ids,
+    HomeQueryGroup group,
+  ) async {
+    if (ids.isEmpty) return const {};
+    final rows = await db.customSelect(
+      '''
+      SELECT t.id AS id,
+        (SELECT al.title FROM albums al WHERE al.id = t.album_id) AS album_title,
+        COALESCE(t.release_year,
+          (SELECT al.release_year FROM albums al WHERE al.id = t.album_id))
+          AS year,
+        (SELECT ar.name FROM track_credits tc
+          JOIN artists ar ON ar.id = tc.artist_id
+         WHERE tc.track_id = t.id AND tc.role = 'mainArtist'
+         ORDER BY tc.sort_order LIMIT 1) AS artist_name
+      FROM tracks t
+      WHERE t.id IN (${ids.join(',')})
+      ''',
+      readsFrom: {db.tracks, db.albums, db.trackCredits, db.artists},
+    ).get();
+
+    return {
+      for (final row in rows)
+        row.read<int>('id'): switch (group) {
+          HomeQueryGroup.album =>
+            row.read<String?>('album_title') ?? _groupFallback(group),
+          HomeQueryGroup.artist =>
+            row.read<String?>('artist_name') ?? _groupFallback(group),
+          HomeQueryGroup.releaseYear =>
+            row.read<int?>('year')?.toString() ?? _groupFallback(group),
+          HomeQueryGroup.none => '',
+        },
+    };
+  }
+
+  /// An album can be gathered under its artist or its year, but not under
+  /// itself -- so grouping albums by album is left alone, which is to say it
+  /// returns null and [grouped] hands the albums back untouched.
+  Future<Map<int, String>?> _albumGroupLabels(
+    List<int> ids,
+    HomeQueryGroup group,
+  ) async {
+    if (group == HomeQueryGroup.album) return null;
+    if (ids.isEmpty) return const {};
+    final rows = await db.customSelect(
+      '''
+      SELECT al.id AS id, ar.name AS artist_name, al.release_year AS year
+      FROM albums al
+      LEFT JOIN artists ar ON ar.id = al.album_artist_id
+      WHERE al.id IN (${ids.join(',')})
+      ''',
+      readsFrom: {db.albums, db.artists},
+    ).get();
+
+    return {
+      for (final row in rows)
+        row.read<int>('id'): switch (group) {
+          HomeQueryGroup.artist =>
+            row.read<String?>('artist_name') ?? _groupFallback(group),
+          HomeQueryGroup.releaseYear =>
+            row.read<int?>('year')?.toString() ?? _groupFallback(group),
+          _ => '',
+        },
+    };
   }
 
   /// Shared tail of the three above: run the hydrating query, then put the
@@ -934,9 +1241,9 @@ class HomeRepository {
     final counted = switch (kind) {
       HomeItemKind.album =>
         '(SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id)',
+      // What their page lists, their characters' songs included.
       HomeItemKind.artist =>
-        '(SELECT COUNT(DISTINCT tc.track_id) FROM track_credits tc '
-            'WHERE tc.artist_id = ar.id)',
+        '(SELECT COUNT(*) FROM v_artist_tracks vt WHERE vt.artist_id = ar.id)',
       HomeItemKind.playlist =>
         '(SELECT COUNT(*) FROM playlist_items pi WHERE pi.playlist_id = p.id)',
       _ => null,
@@ -994,6 +1301,60 @@ class HomeRepository {
     return collectionId;
   }
 
+  /// Replaces a collection that holds nothing but one search with that search,
+  /// as a tile in the collection's own place.
+  ///
+  /// For the collection somebody made only to give a search somewhere to open
+  /// into -- which a search that is a tile now does for itself. The tile keeps
+  /// what the collection's tile was: its name and its picture, in whichever
+  /// mode that picture was set. The collection's own row goes, and with it
+  /// nothing else: its one child is carried out first.
+  ///
+  /// Returns false, and changes nothing, for anything that is not exactly that:
+  /// a collection with other things in it is a collection, and a search is not
+  /// a collection to be replaced.
+  Future<bool> unwrapSearch(int collectionId) async {
+    final collection = await (db.select(db.homeItems)
+          ..where(
+            (i) =>
+                i.id.equals(collectionId) &
+                i.kind.equalsValue(HomeItemKind.collection),
+          ))
+        .getSingleOrNull();
+    if (collection == null) return false;
+
+    final inside = await (db.select(db.homeItems)
+          ..where((i) => i.parentId.equals(collectionId)))
+        .get();
+    if (inside.length != 1 || inside.single.kind != HomeItemKind.query) {
+      return false;
+    }
+    final search = inside.single;
+
+    await db.transaction(() async {
+      await (db.update(db.homeItems)..where((i) => i.id.equals(search.id)))
+          .write(
+        HomeItemsCompanion(
+          parentId: Value(collection.parentId),
+          sectionId: Value(collection.sectionId),
+          position: Value(collection.position),
+          // What the tile on the page said, which is what somebody is used to
+          // finding it by. A collection always has a name; the search's own
+          // is only a fallback.
+          label: Value(collection.label ?? search.label),
+          queryAsTile: const Value(true),
+          imageId: Value(collection.imageId),
+          artworkMode: Value(collection.artworkMode),
+          artworkCount: Value(collection.artworkCount),
+          quadrantImages: Value(collection.quadrantImages),
+        ),
+      );
+      await (db.delete(db.homeItems)..where((i) => i.id.equals(collectionId)))
+          .go();
+    });
+    return true;
+  }
+
   // ------------------------------------------------------------- playback
 
   /// An album's tracks, in running order.
@@ -1007,23 +1368,32 @@ class HomeRepository {
     return [for (final row in rows) row.read<int>('id')];
   }
 
-  /// Everything an artist is credited on, in any role.
+  /// Everything an artist is credited on, in any role, and the songs of the
+  /// characters they play.
   ///
   /// Any role, not just main: this is the same promise the artist's own page
-  /// makes, and a guest appearance is still their work. Ordered by release so
-  /// playing an artist tile is a chronology rather than a shuffle.
+  /// makes -- a guest appearance is still their work, and so is what their
+  /// characters sing, which is what `v_artist_tracks` says -- so a tile plays
+  /// what the page lists. Ordered by release so playing an artist tile is a
+  /// chronology rather than a shuffle.
   Future<List<int>> tracksOfArtist(int artistId) async {
     final rows = await db.customSelect(
       '''
       SELECT DISTINCT t.id AS id
-      FROM track_credits tc
-      JOIN tracks t ON t.id = tc.track_id
+      FROM v_artist_tracks vt
+      JOIN tracks t ON t.id = vt.track_id
       LEFT JOIN albums al ON al.id = t.album_id
-      WHERE tc.artist_id = ?1
+      WHERE vt.artist_id = ?1
       ORDER BY al.release_year, al.sort_title, t.disc_no, t.track_no, t.id
       ''',
       variables: [Variable(artistId)],
-      readsFrom: {db.trackCredits, db.tracks, db.albums},
+      readsFrom: {
+        db.trackCredits,
+        db.characterVoices,
+        db.artists,
+        db.tracks,
+        db.albums,
+      },
     ).get();
     return [for (final row in rows) row.read<int>('id')];
   }
@@ -1110,12 +1480,12 @@ class HomeRepository {
   }
 }
 
-/// One query for a whole section's items, resolving all four reference kinds.
+/// One query for a whole section's items, resolving all five reference kinds.
 ///
 /// Held as a constant rather than inlined so the Dart around it stays
-/// readable. A `CASE` per column rather than four joins: an item knows its
+/// readable. A `CASE` per column rather than five joins: an item knows its
 /// own kind, so exactly one branch is ever taken for a given row, and the
-/// alternative is four left joins that are null for three quarters of the
+/// alternative is five left joins that are null for four fifths of the
 /// rows in every result.
 const _itemsSql = '''
 SELECT
@@ -1125,12 +1495,16 @@ SELECT
   hi.artwork_mode AS artwork_mode, hi.quadrant_images AS quadrant_images,
   hi.collapsed AS collapsed,
   hi.query_sort AS query_sort, hi.query_inverted AS query_inverted,
+  hi.query_group AS query_group,
+  hi.query_exclude_duplicates AS query_exclude_duplicates,
+  hi.query_as_tile AS query_as_tile,
   own.stored_path AS own_image,
   CASE hi.kind
     WHEN 'album' THEN (SELECT a.title FROM albums a WHERE a.id = hi.ref_id)
     WHEN 'artist' THEN (SELECT ar.name FROM artists ar WHERE ar.id = hi.ref_id)
     WHEN 'playlist' THEN (SELECT p.name FROM playlists p WHERE p.id = hi.ref_id)
     WHEN 'track' THEN (SELECT t.title FROM tracks t WHERE t.id = hi.ref_id)
+    WHEN 'copyright' THEN (SELECT c.name FROM copyrights c WHERE c.id = hi.ref_id)
   END AS ref_title,
   CASE hi.kind
     WHEN 'album' THEN (SELECT ar.name FROM albums a
@@ -1155,16 +1529,30 @@ SELECT
     WHEN 'track' THEN (SELECT im.stored_path FROM v_track_artwork vt
                         JOIN images im ON im.id = vt.image_id
                        WHERE vt.track_id = hi.ref_id)
+    WHEN 'copyright' THEN (SELECT im.stored_path FROM copyrights c
+                            JOIN images im ON im.id = c.image_id
+                           WHERE c.id = hi.ref_id)
   END AS ref_image,
   CASE hi.kind
     WHEN 'album' THEN (SELECT COUNT(*) FROM tracks t WHERE t.album_id = hi.ref_id)
-    WHEN 'artist' THEN (SELECT COUNT(DISTINCT tc.track_id) FROM track_credits tc
-                         WHERE tc.artist_id = hi.ref_id)
+    WHEN 'artist' THEN (SELECT COUNT(*) FROM v_artist_tracks vt
+                         WHERE vt.artist_id = hi.ref_id)
     WHEN 'playlist' THEN (SELECT COUNT(*) FROM playlist_items pi
                            WHERE pi.playlist_id = hi.ref_id)
     WHEN 'track' THEN 1
+    -- By any of the three routes a song can belong to a franchise, counted
+    -- once however many of them it arrives by: the same number the grid shows.
+    WHEN 'copyright' THEN (SELECT COUNT(DISTINCT vc.track_id)
+                             FROM v_track_copyrights vc
+                            WHERE vc.copyright_id = hi.ref_id)
     ELSE 0
-  END AS ref_tracks
+  END AS ref_tracks,
+  CASE hi.kind
+    WHEN 'copyright' THEN (SELECT COUNT(*) FROM artists ch
+                            WHERE ch.copyright_id = hi.ref_id
+                              AND ch.kind = 'character')
+    ELSE 0
+  END AS ref_characters
 FROM home_items hi
 LEFT JOIN images own ON own.id = hi.image_id
 WHERE hi.section_id = ?1

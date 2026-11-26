@@ -743,6 +743,471 @@ class LibraryFoldersCompanion extends UpdateCompanion<LibraryFolder> {
   }
 }
 
+class $CopyrightsTable extends Copyrights
+    with TableInfo<$CopyrightsTable, Copyright> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CopyrightsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameKeyMeta = const VerificationMeta(
+    'nameKey',
+  );
+  @override
+  late final GeneratedColumn<String> nameKey = GeneratedColumn<String>(
+    'name_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _imageIdMeta = const VerificationMeta(
+    'imageId',
+  );
+  @override
+  late final GeneratedColumn<int> imageId = GeneratedColumn<int>(
+    'image_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES images (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    nameKey,
+    description,
+    imageId,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'copyrights';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Copyright> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('name_key')) {
+      context.handle(
+        _nameKeyMeta,
+        nameKey.isAcceptableOrUnknown(data['name_key']!, _nameKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameKeyMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('image_id')) {
+      context.handle(
+        _imageIdMeta,
+        imageId.isAcceptableOrUnknown(data['image_id']!, _imageIdMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Copyright map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Copyright(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      nameKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_key'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+      imageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}image_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CopyrightsTable createAlias(String alias) {
+    return $CopyrightsTable(attachedDatabase, alias);
+  }
+}
+
+class Copyright extends DataClass implements Insertable<Copyright> {
+  final int id;
+  final String name;
+
+  /// [name] normalised for matching. Unique: two franchises with the same name
+  /// are the same franchise as far as every lookup is concerned, and a picker
+  /// that offered both would be offering a coin toss.
+  final String nameKey;
+
+  /// Markdown notes, as on an artist or an album.
+  final String? description;
+  final int? imageId;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const Copyright({
+    required this.id,
+    required this.name,
+    required this.nameKey,
+    this.description,
+    this.imageId,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['name_key'] = Variable<String>(nameKey);
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || imageId != null) {
+      map['image_id'] = Variable<int>(imageId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  CopyrightsCompanion toCompanion(bool nullToAbsent) {
+    return CopyrightsCompanion(
+      id: Value(id),
+      name: Value(name),
+      nameKey: Value(nameKey),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+      imageId: imageId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageId),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory Copyright.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Copyright(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      nameKey: serializer.fromJson<String>(json['nameKey']),
+      description: serializer.fromJson<String?>(json['description']),
+      imageId: serializer.fromJson<int?>(json['imageId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'nameKey': serializer.toJson<String>(nameKey),
+      'description': serializer.toJson<String?>(description),
+      'imageId': serializer.toJson<int?>(imageId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  Copyright copyWith({
+    int? id,
+    String? name,
+    String? nameKey,
+    Value<String?> description = const Value.absent(),
+    Value<int?> imageId = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => Copyright(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    nameKey: nameKey ?? this.nameKey,
+    description: description.present ? description.value : this.description,
+    imageId: imageId.present ? imageId.value : this.imageId,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  Copyright copyWithCompanion(CopyrightsCompanion data) {
+    return Copyright(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      nameKey: data.nameKey.present ? data.nameKey.value : this.nameKey,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      imageId: data.imageId.present ? data.imageId.value : this.imageId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Copyright(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('nameKey: $nameKey, ')
+          ..write('description: $description, ')
+          ..write('imageId: $imageId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    nameKey,
+    description,
+    imageId,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Copyright &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.nameKey == this.nameKey &&
+          other.description == this.description &&
+          other.imageId == this.imageId &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CopyrightsCompanion extends UpdateCompanion<Copyright> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String> nameKey;
+  final Value<String?> description;
+  final Value<int?> imageId;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const CopyrightsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.nameKey = const Value.absent(),
+    this.description = const Value.absent(),
+    this.imageId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  CopyrightsCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    required String nameKey,
+    this.description = const Value.absent(),
+    this.imageId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  }) : name = Value(name),
+       nameKey = Value(nameKey);
+  static Insertable<Copyright> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? nameKey,
+    Expression<String>? description,
+    Expression<int>? imageId,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (nameKey != null) 'name_key': nameKey,
+      if (description != null) 'description': description,
+      if (imageId != null) 'image_id': imageId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  CopyrightsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String>? nameKey,
+    Value<String?>? description,
+    Value<int?>? imageId,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return CopyrightsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      nameKey: nameKey ?? this.nameKey,
+      description: description ?? this.description,
+      imageId: imageId ?? this.imageId,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (nameKey.present) {
+      map['name_key'] = Variable<String>(nameKey.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (imageId.present) {
+      map['image_id'] = Variable<int>(imageId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CopyrightsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('nameKey: $nameKey, ')
+          ..write('description: $description, ')
+          ..write('imageId: $imageId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $ImagesTable extends Images with TableInfo<$ImagesTable, Image> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -1621,6 +2086,20 @@ class $ArtistsTable extends Artists with TableInfo<$ArtistsTable, Artist> {
       'REFERENCES images (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _copyrightIdMeta = const VerificationMeta(
+    'copyrightId',
+  );
+  @override
+  late final GeneratedColumn<int> copyrightId = GeneratedColumn<int>(
+    'copyright_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyrights (id) ON DELETE SET NULL',
+    ),
+  );
   static const VerificationMeta _neverSplitMeta = const VerificationMeta(
     'neverSplit',
   );
@@ -1700,6 +2179,7 @@ class $ArtistsTable extends Artists with TableInfo<$ArtistsTable, Artist> {
     disambiguation,
     description,
     imageId,
+    copyrightId,
     neverSplit,
     isVerified,
     isFavorite,
@@ -1765,6 +2245,15 @@ class $ArtistsTable extends Artists with TableInfo<$ArtistsTable, Artist> {
       context.handle(
         _imageIdMeta,
         imageId.isAcceptableOrUnknown(data['image_id']!, _imageIdMeta),
+      );
+    }
+    if (data.containsKey('copyright_id')) {
+      context.handle(
+        _copyrightIdMeta,
+        copyrightId.isAcceptableOrUnknown(
+          data['copyright_id']!,
+          _copyrightIdMeta,
+        ),
       );
     }
     if (data.containsKey('never_split')) {
@@ -1844,6 +2333,10 @@ class $ArtistsTable extends Artists with TableInfo<$ArtistsTable, Artist> {
         DriftSqlType.int,
         data['${effectivePrefix}image_id'],
       ),
+      copyrightId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}copyright_id'],
+      ),
       neverSplit: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}never_split'],
@@ -1897,6 +2390,13 @@ class Artist extends DataClass implements Insertable<Artist> {
   final String? description;
   final int? imageId;
 
+  /// The franchise a fictional character belongs to.
+  ///
+  /// Only meaningful for an artist of kind [ArtistKind.character], and only read
+  /// as such. It stays on the row when the kind is changed away and back, so
+  /// flipping a setting does not quietly forget a link that took effort to make.
+  final int? copyrightId;
+
   /// When true, the credit splitter must never break this name apart, even
   /// though it contains what looks like a separator. This is what keeps
   /// "AC/DC", "Simon & Garfunkel" and "Earth, Wind & Fire" whole.
@@ -1917,6 +2417,7 @@ class Artist extends DataClass implements Insertable<Artist> {
     this.disambiguation,
     this.description,
     this.imageId,
+    this.copyrightId,
     required this.neverSplit,
     required this.isVerified,
     required this.isFavorite,
@@ -1944,6 +2445,9 @@ class Artist extends DataClass implements Insertable<Artist> {
     if (!nullToAbsent || imageId != null) {
       map['image_id'] = Variable<int>(imageId);
     }
+    if (!nullToAbsent || copyrightId != null) {
+      map['copyright_id'] = Variable<int>(copyrightId);
+    }
     map['never_split'] = Variable<bool>(neverSplit);
     map['is_verified'] = Variable<bool>(isVerified);
     map['is_favorite'] = Variable<bool>(isFavorite);
@@ -1970,6 +2474,9 @@ class Artist extends DataClass implements Insertable<Artist> {
       imageId: imageId == null && nullToAbsent
           ? const Value.absent()
           : Value(imageId),
+      copyrightId: copyrightId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(copyrightId),
       neverSplit: Value(neverSplit),
       isVerified: Value(isVerified),
       isFavorite: Value(isFavorite),
@@ -1994,6 +2501,7 @@ class Artist extends DataClass implements Insertable<Artist> {
       disambiguation: serializer.fromJson<String?>(json['disambiguation']),
       description: serializer.fromJson<String?>(json['description']),
       imageId: serializer.fromJson<int?>(json['imageId']),
+      copyrightId: serializer.fromJson<int?>(json['copyrightId']),
       neverSplit: serializer.fromJson<bool>(json['neverSplit']),
       isVerified: serializer.fromJson<bool>(json['isVerified']),
       isFavorite: serializer.fromJson<bool>(json['isFavorite']),
@@ -2015,6 +2523,7 @@ class Artist extends DataClass implements Insertable<Artist> {
       'disambiguation': serializer.toJson<String?>(disambiguation),
       'description': serializer.toJson<String?>(description),
       'imageId': serializer.toJson<int?>(imageId),
+      'copyrightId': serializer.toJson<int?>(copyrightId),
       'neverSplit': serializer.toJson<bool>(neverSplit),
       'isVerified': serializer.toJson<bool>(isVerified),
       'isFavorite': serializer.toJson<bool>(isFavorite),
@@ -2032,6 +2541,7 @@ class Artist extends DataClass implements Insertable<Artist> {
     Value<String?> disambiguation = const Value.absent(),
     Value<String?> description = const Value.absent(),
     Value<int?> imageId = const Value.absent(),
+    Value<int?> copyrightId = const Value.absent(),
     bool? neverSplit,
     bool? isVerified,
     bool? isFavorite,
@@ -2048,6 +2558,7 @@ class Artist extends DataClass implements Insertable<Artist> {
         : this.disambiguation,
     description: description.present ? description.value : this.description,
     imageId: imageId.present ? imageId.value : this.imageId,
+    copyrightId: copyrightId.present ? copyrightId.value : this.copyrightId,
     neverSplit: neverSplit ?? this.neverSplit,
     isVerified: isVerified ?? this.isVerified,
     isFavorite: isFavorite ?? this.isFavorite,
@@ -2068,6 +2579,9 @@ class Artist extends DataClass implements Insertable<Artist> {
           ? data.description.value
           : this.description,
       imageId: data.imageId.present ? data.imageId.value : this.imageId,
+      copyrightId: data.copyrightId.present
+          ? data.copyrightId.value
+          : this.copyrightId,
       neverSplit: data.neverSplit.present
           ? data.neverSplit.value
           : this.neverSplit,
@@ -2093,6 +2607,7 @@ class Artist extends DataClass implements Insertable<Artist> {
           ..write('disambiguation: $disambiguation, ')
           ..write('description: $description, ')
           ..write('imageId: $imageId, ')
+          ..write('copyrightId: $copyrightId, ')
           ..write('neverSplit: $neverSplit, ')
           ..write('isVerified: $isVerified, ')
           ..write('isFavorite: $isFavorite, ')
@@ -2112,6 +2627,7 @@ class Artist extends DataClass implements Insertable<Artist> {
     disambiguation,
     description,
     imageId,
+    copyrightId,
     neverSplit,
     isVerified,
     isFavorite,
@@ -2130,6 +2646,7 @@ class Artist extends DataClass implements Insertable<Artist> {
           other.disambiguation == this.disambiguation &&
           other.description == this.description &&
           other.imageId == this.imageId &&
+          other.copyrightId == this.copyrightId &&
           other.neverSplit == this.neverSplit &&
           other.isVerified == this.isVerified &&
           other.isFavorite == this.isFavorite &&
@@ -2146,6 +2663,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
   final Value<String?> disambiguation;
   final Value<String?> description;
   final Value<int?> imageId;
+  final Value<int?> copyrightId;
   final Value<bool> neverSplit;
   final Value<bool> isVerified;
   final Value<bool> isFavorite;
@@ -2160,6 +2678,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     this.disambiguation = const Value.absent(),
     this.description = const Value.absent(),
     this.imageId = const Value.absent(),
+    this.copyrightId = const Value.absent(),
     this.neverSplit = const Value.absent(),
     this.isVerified = const Value.absent(),
     this.isFavorite = const Value.absent(),
@@ -2175,6 +2694,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     this.disambiguation = const Value.absent(),
     this.description = const Value.absent(),
     this.imageId = const Value.absent(),
+    this.copyrightId = const Value.absent(),
     this.neverSplit = const Value.absent(),
     this.isVerified = const Value.absent(),
     this.isFavorite = const Value.absent(),
@@ -2191,6 +2711,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     Expression<String>? disambiguation,
     Expression<String>? description,
     Expression<int>? imageId,
+    Expression<int>? copyrightId,
     Expression<bool>? neverSplit,
     Expression<bool>? isVerified,
     Expression<bool>? isFavorite,
@@ -2206,6 +2727,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
       if (disambiguation != null) 'disambiguation': disambiguation,
       if (description != null) 'description': description,
       if (imageId != null) 'image_id': imageId,
+      if (copyrightId != null) 'copyright_id': copyrightId,
       if (neverSplit != null) 'never_split': neverSplit,
       if (isVerified != null) 'is_verified': isVerified,
       if (isFavorite != null) 'is_favorite': isFavorite,
@@ -2223,6 +2745,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     Value<String?>? disambiguation,
     Value<String?>? description,
     Value<int?>? imageId,
+    Value<int?>? copyrightId,
     Value<bool>? neverSplit,
     Value<bool>? isVerified,
     Value<bool>? isFavorite,
@@ -2238,6 +2761,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
       disambiguation: disambiguation ?? this.disambiguation,
       description: description ?? this.description,
       imageId: imageId ?? this.imageId,
+      copyrightId: copyrightId ?? this.copyrightId,
       neverSplit: neverSplit ?? this.neverSplit,
       isVerified: isVerified ?? this.isVerified,
       isFavorite: isFavorite ?? this.isFavorite,
@@ -2275,6 +2799,9 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     if (imageId.present) {
       map['image_id'] = Variable<int>(imageId.value);
     }
+    if (copyrightId.present) {
+      map['copyright_id'] = Variable<int>(copyrightId.value);
+    }
     if (neverSplit.present) {
       map['never_split'] = Variable<bool>(neverSplit.value);
     }
@@ -2304,6 +2831,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
           ..write('disambiguation: $disambiguation, ')
           ..write('description: $description, ')
           ..write('imageId: $imageId, ')
+          ..write('copyrightId: $copyrightId, ')
           ..write('neverSplit: $neverSplit, ')
           ..write('isVerified: $isVerified, ')
           ..write('isFavorite: $isFavorite, ')
@@ -2482,6 +3010,20 @@ class $AlbumsTable extends Albums with TableInfo<$AlbumsTable, Album> {
       'REFERENCES images (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _copyrightIdMeta = const VerificationMeta(
+    'copyrightId',
+  );
+  @override
+  late final GeneratedColumn<int> copyrightId = GeneratedColumn<int>(
+    'copyright_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyrights (id) ON DELETE SET NULL',
+    ),
+  );
   static const VerificationMeta _folderHintMeta = const VerificationMeta(
     'folderHint',
   );
@@ -2583,6 +3125,7 @@ class $AlbumsTable extends Albums with TableInfo<$AlbumsTable, Album> {
     totalDiscs,
     description,
     imageId,
+    copyrightId,
     folderHint,
     label,
     catalogNumber,
@@ -2700,6 +3243,15 @@ class $AlbumsTable extends Albums with TableInfo<$AlbumsTable, Album> {
         imageId.isAcceptableOrUnknown(data['image_id']!, _imageIdMeta),
       );
     }
+    if (data.containsKey('copyright_id')) {
+      context.handle(
+        _copyrightIdMeta,
+        copyrightId.isAcceptableOrUnknown(
+          data['copyright_id']!,
+          _copyrightIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('folder_hint')) {
       context.handle(
         _folderHintMeta,
@@ -2812,6 +3364,10 @@ class $AlbumsTable extends Albums with TableInfo<$AlbumsTable, Album> {
         DriftSqlType.int,
         data['${effectivePrefix}image_id'],
       ),
+      copyrightId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}copyright_id'],
+      ),
       folderHint: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}folder_hint'],
@@ -2875,6 +3431,10 @@ class Album extends DataClass implements Insertable<Album> {
   final String? description;
   final int? imageId;
 
+  /// The franchise this release belongs to -- an anime's soundtrack, a game's
+  /// arrangement album. Its songs belong to it too unless they say otherwise.
+  final int? copyrightId;
+
   /// Directory the album was discovered in. A hint for re-matching and for
   /// finding sidecar artwork, not an authority.
   final String? folderHint;
@@ -2899,6 +3459,7 @@ class Album extends DataClass implements Insertable<Album> {
     this.totalDiscs,
     this.description,
     this.imageId,
+    this.copyrightId,
     this.folderHint,
     this.label,
     this.catalogNumber,
@@ -2943,6 +3504,9 @@ class Album extends DataClass implements Insertable<Album> {
     }
     if (!nullToAbsent || imageId != null) {
       map['image_id'] = Variable<int>(imageId);
+    }
+    if (!nullToAbsent || copyrightId != null) {
+      map['copyright_id'] = Variable<int>(copyrightId);
     }
     if (!nullToAbsent || folderHint != null) {
       map['folder_hint'] = Variable<String>(folderHint);
@@ -2994,6 +3558,9 @@ class Album extends DataClass implements Insertable<Album> {
       imageId: imageId == null && nullToAbsent
           ? const Value.absent()
           : Value(imageId),
+      copyrightId: copyrightId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(copyrightId),
       folderHint: folderHint == null && nullToAbsent
           ? const Value.absent()
           : Value(folderHint),
@@ -3032,6 +3599,7 @@ class Album extends DataClass implements Insertable<Album> {
       totalDiscs: serializer.fromJson<int?>(json['totalDiscs']),
       description: serializer.fromJson<String?>(json['description']),
       imageId: serializer.fromJson<int?>(json['imageId']),
+      copyrightId: serializer.fromJson<int?>(json['copyrightId']),
       folderHint: serializer.fromJson<String?>(json['folderHint']),
       label: serializer.fromJson<String?>(json['label']),
       catalogNumber: serializer.fromJson<String?>(json['catalogNumber']),
@@ -3061,6 +3629,7 @@ class Album extends DataClass implements Insertable<Album> {
       'totalDiscs': serializer.toJson<int?>(totalDiscs),
       'description': serializer.toJson<String?>(description),
       'imageId': serializer.toJson<int?>(imageId),
+      'copyrightId': serializer.toJson<int?>(copyrightId),
       'folderHint': serializer.toJson<String?>(folderHint),
       'label': serializer.toJson<String?>(label),
       'catalogNumber': serializer.toJson<String?>(catalogNumber),
@@ -3086,6 +3655,7 @@ class Album extends DataClass implements Insertable<Album> {
     Value<int?> totalDiscs = const Value.absent(),
     Value<String?> description = const Value.absent(),
     Value<int?> imageId = const Value.absent(),
+    Value<int?> copyrightId = const Value.absent(),
     Value<String?> folderHint = const Value.absent(),
     Value<String?> label = const Value.absent(),
     Value<String?> catalogNumber = const Value.absent(),
@@ -3110,6 +3680,7 @@ class Album extends DataClass implements Insertable<Album> {
     totalDiscs: totalDiscs.present ? totalDiscs.value : this.totalDiscs,
     description: description.present ? description.value : this.description,
     imageId: imageId.present ? imageId.value : this.imageId,
+    copyrightId: copyrightId.present ? copyrightId.value : this.copyrightId,
     folderHint: folderHint.present ? folderHint.value : this.folderHint,
     label: label.present ? label.value : this.label,
     catalogNumber: catalogNumber.present
@@ -3152,6 +3723,9 @@ class Album extends DataClass implements Insertable<Album> {
           ? data.description.value
           : this.description,
       imageId: data.imageId.present ? data.imageId.value : this.imageId,
+      copyrightId: data.copyrightId.present
+          ? data.copyrightId.value
+          : this.copyrightId,
       folderHint: data.folderHint.present
           ? data.folderHint.value
           : this.folderHint,
@@ -3187,6 +3761,7 @@ class Album extends DataClass implements Insertable<Album> {
           ..write('totalDiscs: $totalDiscs, ')
           ..write('description: $description, ')
           ..write('imageId: $imageId, ')
+          ..write('copyrightId: $copyrightId, ')
           ..write('folderHint: $folderHint, ')
           ..write('label: $label, ')
           ..write('catalogNumber: $catalogNumber, ')
@@ -3214,6 +3789,7 @@ class Album extends DataClass implements Insertable<Album> {
     totalDiscs,
     description,
     imageId,
+    copyrightId,
     folderHint,
     label,
     catalogNumber,
@@ -3240,6 +3816,7 @@ class Album extends DataClass implements Insertable<Album> {
           other.totalDiscs == this.totalDiscs &&
           other.description == this.description &&
           other.imageId == this.imageId &&
+          other.copyrightId == this.copyrightId &&
           other.folderHint == this.folderHint &&
           other.label == this.label &&
           other.catalogNumber == this.catalogNumber &&
@@ -3264,6 +3841,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
   final Value<int?> totalDiscs;
   final Value<String?> description;
   final Value<int?> imageId;
+  final Value<int?> copyrightId;
   final Value<String?> folderHint;
   final Value<String?> label;
   final Value<String?> catalogNumber;
@@ -3286,6 +3864,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     this.totalDiscs = const Value.absent(),
     this.description = const Value.absent(),
     this.imageId = const Value.absent(),
+    this.copyrightId = const Value.absent(),
     this.folderHint = const Value.absent(),
     this.label = const Value.absent(),
     this.catalogNumber = const Value.absent(),
@@ -3309,6 +3888,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     this.totalDiscs = const Value.absent(),
     this.description = const Value.absent(),
     this.imageId = const Value.absent(),
+    this.copyrightId = const Value.absent(),
     this.folderHint = const Value.absent(),
     this.label = const Value.absent(),
     this.catalogNumber = const Value.absent(),
@@ -3333,6 +3913,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     Expression<int>? totalDiscs,
     Expression<String>? description,
     Expression<int>? imageId,
+    Expression<int>? copyrightId,
     Expression<String>? folderHint,
     Expression<String>? label,
     Expression<String>? catalogNumber,
@@ -3356,6 +3937,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
       if (totalDiscs != null) 'total_discs': totalDiscs,
       if (description != null) 'description': description,
       if (imageId != null) 'image_id': imageId,
+      if (copyrightId != null) 'copyright_id': copyrightId,
       if (folderHint != null) 'folder_hint': folderHint,
       if (label != null) 'label': label,
       if (catalogNumber != null) 'catalog_number': catalogNumber,
@@ -3381,6 +3963,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     Value<int?>? totalDiscs,
     Value<String?>? description,
     Value<int?>? imageId,
+    Value<int?>? copyrightId,
     Value<String?>? folderHint,
     Value<String?>? label,
     Value<String?>? catalogNumber,
@@ -3404,6 +3987,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
       totalDiscs: totalDiscs ?? this.totalDiscs,
       description: description ?? this.description,
       imageId: imageId ?? this.imageId,
+      copyrightId: copyrightId ?? this.copyrightId,
       folderHint: folderHint ?? this.folderHint,
       label: label ?? this.label,
       catalogNumber: catalogNumber ?? this.catalogNumber,
@@ -3461,6 +4045,9 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     if (imageId.present) {
       map['image_id'] = Variable<int>(imageId.value);
     }
+    if (copyrightId.present) {
+      map['copyright_id'] = Variable<int>(copyrightId.value);
+    }
     if (folderHint.present) {
       map['folder_hint'] = Variable<String>(folderHint.value);
     }
@@ -3502,6 +4089,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
           ..write('totalDiscs: $totalDiscs, ')
           ..write('description: $description, ')
           ..write('imageId: $imageId, ')
+          ..write('copyrightId: $copyrightId, ')
           ..write('folderHint: $folderHint, ')
           ..write('label: $label, ')
           ..write('catalogNumber: $catalogNumber, ')
@@ -3732,6 +4320,20 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, Track> {
       'REFERENCES images (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _copyrightIdMeta = const VerificationMeta(
+    'copyrightId',
+  );
+  @override
+  late final GeneratedColumn<int> copyrightId = GeneratedColumn<int>(
+    'copyright_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyrights (id) ON DELETE SET NULL',
+    ),
+  );
   static const VerificationMeta _preferredFileIdMeta = const VerificationMeta(
     'preferredFileId',
   );
@@ -3806,6 +4408,7 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, Track> {
     skipCount,
     lastPlayedAt,
     imageId,
+    copyrightId,
     preferredFileId,
     isVerified,
     addedAt,
@@ -3944,6 +4547,15 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, Track> {
         imageId.isAcceptableOrUnknown(data['image_id']!, _imageIdMeta),
       );
     }
+    if (data.containsKey('copyright_id')) {
+      context.handle(
+        _copyrightIdMeta,
+        copyrightId.isAcceptableOrUnknown(
+          data['copyright_id']!,
+          _copyrightIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('preferred_file_id')) {
       context.handle(
         _preferredFileIdMeta,
@@ -4056,6 +4668,10 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, Track> {
         DriftSqlType.int,
         data['${effectivePrefix}image_id'],
       ),
+      copyrightId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}copyright_id'],
+      ),
       preferredFileId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}preferred_file_id'],
@@ -4112,6 +4728,11 @@ class Track extends DataClass implements Insertable<Track> {
   /// Track-specific artwork, which wins over the album's and the artist's.
   final int? imageId;
 
+  /// The franchise this song belongs to, when it is not the one its album
+  /// belongs to -- or when it has no album. See `v_track_copyrights` for how a
+  /// song's franchises are worked out from this, its album and its characters.
+  final int? copyrightId;
+
   /// Which file to play when several hold this track. Null means "decide by
   /// the quality preference in settings".
   final int? preferredFileId;
@@ -4138,6 +4759,7 @@ class Track extends DataClass implements Insertable<Track> {
     required this.skipCount,
     this.lastPlayedAt,
     this.imageId,
+    this.copyrightId,
     this.preferredFileId,
     required this.isVerified,
     required this.addedAt,
@@ -4190,6 +4812,9 @@ class Track extends DataClass implements Insertable<Track> {
     }
     if (!nullToAbsent || imageId != null) {
       map['image_id'] = Variable<int>(imageId);
+    }
+    if (!nullToAbsent || copyrightId != null) {
+      map['copyright_id'] = Variable<int>(copyrightId);
     }
     if (!nullToAbsent || preferredFileId != null) {
       map['preferred_file_id'] = Variable<int>(preferredFileId);
@@ -4245,6 +4870,9 @@ class Track extends DataClass implements Insertable<Track> {
       imageId: imageId == null && nullToAbsent
           ? const Value.absent()
           : Value(imageId),
+      copyrightId: copyrightId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(copyrightId),
       preferredFileId: preferredFileId == null && nullToAbsent
           ? const Value.absent()
           : Value(preferredFileId),
@@ -4279,6 +4907,7 @@ class Track extends DataClass implements Insertable<Track> {
       skipCount: serializer.fromJson<int>(json['skipCount']),
       lastPlayedAt: serializer.fromJson<DateTime?>(json['lastPlayedAt']),
       imageId: serializer.fromJson<int?>(json['imageId']),
+      copyrightId: serializer.fromJson<int?>(json['copyrightId']),
       preferredFileId: serializer.fromJson<int?>(json['preferredFileId']),
       isVerified: serializer.fromJson<bool>(json['isVerified']),
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
@@ -4308,6 +4937,7 @@ class Track extends DataClass implements Insertable<Track> {
       'skipCount': serializer.toJson<int>(skipCount),
       'lastPlayedAt': serializer.toJson<DateTime?>(lastPlayedAt),
       'imageId': serializer.toJson<int?>(imageId),
+      'copyrightId': serializer.toJson<int?>(copyrightId),
       'preferredFileId': serializer.toJson<int?>(preferredFileId),
       'isVerified': serializer.toJson<bool>(isVerified),
       'addedAt': serializer.toJson<DateTime>(addedAt),
@@ -4335,6 +4965,7 @@ class Track extends DataClass implements Insertable<Track> {
     int? skipCount,
     Value<DateTime?> lastPlayedAt = const Value.absent(),
     Value<int?> imageId = const Value.absent(),
+    Value<int?> copyrightId = const Value.absent(),
     Value<int?> preferredFileId = const Value.absent(),
     bool? isVerified,
     DateTime? addedAt,
@@ -4359,6 +4990,7 @@ class Track extends DataClass implements Insertable<Track> {
     skipCount: skipCount ?? this.skipCount,
     lastPlayedAt: lastPlayedAt.present ? lastPlayedAt.value : this.lastPlayedAt,
     imageId: imageId.present ? imageId.value : this.imageId,
+    copyrightId: copyrightId.present ? copyrightId.value : this.copyrightId,
     preferredFileId: preferredFileId.present
         ? preferredFileId.value
         : this.preferredFileId,
@@ -4397,6 +5029,9 @@ class Track extends DataClass implements Insertable<Track> {
           ? data.lastPlayedAt.value
           : this.lastPlayedAt,
       imageId: data.imageId.present ? data.imageId.value : this.imageId,
+      copyrightId: data.copyrightId.present
+          ? data.copyrightId.value
+          : this.copyrightId,
       preferredFileId: data.preferredFileId.present
           ? data.preferredFileId.value
           : this.preferredFileId,
@@ -4430,6 +5065,7 @@ class Track extends DataClass implements Insertable<Track> {
           ..write('skipCount: $skipCount, ')
           ..write('lastPlayedAt: $lastPlayedAt, ')
           ..write('imageId: $imageId, ')
+          ..write('copyrightId: $copyrightId, ')
           ..write('preferredFileId: $preferredFileId, ')
           ..write('isVerified: $isVerified, ')
           ..write('addedAt: $addedAt, ')
@@ -4459,6 +5095,7 @@ class Track extends DataClass implements Insertable<Track> {
     skipCount,
     lastPlayedAt,
     imageId,
+    copyrightId,
     preferredFileId,
     isVerified,
     addedAt,
@@ -4487,6 +5124,7 @@ class Track extends DataClass implements Insertable<Track> {
           other.skipCount == this.skipCount &&
           other.lastPlayedAt == this.lastPlayedAt &&
           other.imageId == this.imageId &&
+          other.copyrightId == this.copyrightId &&
           other.preferredFileId == this.preferredFileId &&
           other.isVerified == this.isVerified &&
           other.addedAt == this.addedAt &&
@@ -4513,6 +5151,7 @@ class TracksCompanion extends UpdateCompanion<Track> {
   final Value<int> skipCount;
   final Value<DateTime?> lastPlayedAt;
   final Value<int?> imageId;
+  final Value<int?> copyrightId;
   final Value<int?> preferredFileId;
   final Value<bool> isVerified;
   final Value<DateTime> addedAt;
@@ -4537,6 +5176,7 @@ class TracksCompanion extends UpdateCompanion<Track> {
     this.skipCount = const Value.absent(),
     this.lastPlayedAt = const Value.absent(),
     this.imageId = const Value.absent(),
+    this.copyrightId = const Value.absent(),
     this.preferredFileId = const Value.absent(),
     this.isVerified = const Value.absent(),
     this.addedAt = const Value.absent(),
@@ -4562,6 +5202,7 @@ class TracksCompanion extends UpdateCompanion<Track> {
     this.skipCount = const Value.absent(),
     this.lastPlayedAt = const Value.absent(),
     this.imageId = const Value.absent(),
+    this.copyrightId = const Value.absent(),
     this.preferredFileId = const Value.absent(),
     this.isVerified = const Value.absent(),
     this.addedAt = const Value.absent(),
@@ -4588,6 +5229,7 @@ class TracksCompanion extends UpdateCompanion<Track> {
     Expression<int>? skipCount,
     Expression<DateTime>? lastPlayedAt,
     Expression<int>? imageId,
+    Expression<int>? copyrightId,
     Expression<int>? preferredFileId,
     Expression<bool>? isVerified,
     Expression<DateTime>? addedAt,
@@ -4613,6 +5255,7 @@ class TracksCompanion extends UpdateCompanion<Track> {
       if (skipCount != null) 'skip_count': skipCount,
       if (lastPlayedAt != null) 'last_played_at': lastPlayedAt,
       if (imageId != null) 'image_id': imageId,
+      if (copyrightId != null) 'copyright_id': copyrightId,
       if (preferredFileId != null) 'preferred_file_id': preferredFileId,
       if (isVerified != null) 'is_verified': isVerified,
       if (addedAt != null) 'added_at': addedAt,
@@ -4640,6 +5283,7 @@ class TracksCompanion extends UpdateCompanion<Track> {
     Value<int>? skipCount,
     Value<DateTime?>? lastPlayedAt,
     Value<int?>? imageId,
+    Value<int?>? copyrightId,
     Value<int?>? preferredFileId,
     Value<bool>? isVerified,
     Value<DateTime>? addedAt,
@@ -4665,6 +5309,7 @@ class TracksCompanion extends UpdateCompanion<Track> {
       skipCount: skipCount ?? this.skipCount,
       lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
       imageId: imageId ?? this.imageId,
+      copyrightId: copyrightId ?? this.copyrightId,
       preferredFileId: preferredFileId ?? this.preferredFileId,
       isVerified: isVerified ?? this.isVerified,
       addedAt: addedAt ?? this.addedAt,
@@ -4732,6 +5377,9 @@ class TracksCompanion extends UpdateCompanion<Track> {
     if (imageId.present) {
       map['image_id'] = Variable<int>(imageId.value);
     }
+    if (copyrightId.present) {
+      map['copyright_id'] = Variable<int>(copyrightId.value);
+    }
     if (preferredFileId.present) {
       map['preferred_file_id'] = Variable<int>(preferredFileId.value);
     }
@@ -4769,6 +5417,7 @@ class TracksCompanion extends UpdateCompanion<Track> {
           ..write('skipCount: $skipCount, ')
           ..write('lastPlayedAt: $lastPlayedAt, ')
           ..write('imageId: $imageId, ')
+          ..write('copyrightId: $copyrightId, ')
           ..write('preferredFileId: $preferredFileId, ')
           ..write('isVerified: $isVerified, ')
           ..write('addedAt: $addedAt, ')
@@ -9582,6 +10231,786 @@ class AlbumCreditsCompanion extends UpdateCompanion<AlbumCredit> {
           ..write('sortOrder: $sortOrder, ')
           ..write('creditedAs: $creditedAs, ')
           ..write('source: $source')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CopyrightAliasesTable extends CopyrightAliases
+    with TableInfo<$CopyrightAliasesTable, CopyrightAliase> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CopyrightAliasesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _copyrightIdMeta = const VerificationMeta(
+    'copyrightId',
+  );
+  @override
+  late final GeneratedColumn<int> copyrightId = GeneratedColumn<int>(
+    'copyright_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyrights (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _aliasMeta = const VerificationMeta('alias');
+  @override
+  late final GeneratedColumn<String> alias = GeneratedColumn<String>(
+    'alias',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _aliasKeyMeta = const VerificationMeta(
+    'aliasKey',
+  );
+  @override
+  late final GeneratedColumn<String> aliasKey = GeneratedColumn<String>(
+    'alias_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<AliasKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('alias'),
+      ).withConverter<AliasKind>($CopyrightAliasesTable.$converterkind);
+  static const VerificationMeta _localeMeta = const VerificationMeta('locale');
+  @override
+  late final GeneratedColumn<String> locale = GeneratedColumn<String>(
+    'locale',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DataSource, String> source =
+      GeneratedColumn<String>(
+        'source',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('user'),
+      ).withConverter<DataSource>($CopyrightAliasesTable.$convertersource);
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    copyrightId,
+    alias,
+    aliasKey,
+    kind,
+    locale,
+    source,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'copyright_aliases';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CopyrightAliase> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('copyright_id')) {
+      context.handle(
+        _copyrightIdMeta,
+        copyrightId.isAcceptableOrUnknown(
+          data['copyright_id']!,
+          _copyrightIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_copyrightIdMeta);
+    }
+    if (data.containsKey('alias')) {
+      context.handle(
+        _aliasMeta,
+        alias.isAcceptableOrUnknown(data['alias']!, _aliasMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_aliasMeta);
+    }
+    if (data.containsKey('alias_key')) {
+      context.handle(
+        _aliasKeyMeta,
+        aliasKey.isAcceptableOrUnknown(data['alias_key']!, _aliasKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_aliasKeyMeta);
+    }
+    if (data.containsKey('locale')) {
+      context.handle(
+        _localeMeta,
+        locale.isAcceptableOrUnknown(data['locale']!, _localeMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {copyrightId, aliasKey},
+  ];
+  @override
+  CopyrightAliase map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CopyrightAliase(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      copyrightId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}copyright_id'],
+      )!,
+      alias: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}alias'],
+      )!,
+      aliasKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}alias_key'],
+      )!,
+      kind: $CopyrightAliasesTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      locale: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}locale'],
+      ),
+      source: $CopyrightAliasesTable.$convertersource.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}source'],
+        )!,
+      ),
+    );
+  }
+
+  @override
+  $CopyrightAliasesTable createAlias(String alias) {
+    return $CopyrightAliasesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<AliasKind, String, String> $converterkind =
+      const EnumNameConverter<AliasKind>(AliasKind.values);
+  static JsonTypeConverter2<DataSource, String, String> $convertersource =
+      const EnumNameConverter<DataSource>(DataSource.values);
+}
+
+class CopyrightAliase extends DataClass implements Insertable<CopyrightAliase> {
+  final int id;
+  final int copyrightId;
+  final String alias;
+  final String aliasKey;
+  final AliasKind kind;
+  final String? locale;
+  final DataSource source;
+  const CopyrightAliase({
+    required this.id,
+    required this.copyrightId,
+    required this.alias,
+    required this.aliasKey,
+    required this.kind,
+    this.locale,
+    required this.source,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['copyright_id'] = Variable<int>(copyrightId);
+    map['alias'] = Variable<String>(alias);
+    map['alias_key'] = Variable<String>(aliasKey);
+    {
+      map['kind'] = Variable<String>(
+        $CopyrightAliasesTable.$converterkind.toSql(kind),
+      );
+    }
+    if (!nullToAbsent || locale != null) {
+      map['locale'] = Variable<String>(locale);
+    }
+    {
+      map['source'] = Variable<String>(
+        $CopyrightAliasesTable.$convertersource.toSql(source),
+      );
+    }
+    return map;
+  }
+
+  CopyrightAliasesCompanion toCompanion(bool nullToAbsent) {
+    return CopyrightAliasesCompanion(
+      id: Value(id),
+      copyrightId: Value(copyrightId),
+      alias: Value(alias),
+      aliasKey: Value(aliasKey),
+      kind: Value(kind),
+      locale: locale == null && nullToAbsent
+          ? const Value.absent()
+          : Value(locale),
+      source: Value(source),
+    );
+  }
+
+  factory CopyrightAliase.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CopyrightAliase(
+      id: serializer.fromJson<int>(json['id']),
+      copyrightId: serializer.fromJson<int>(json['copyrightId']),
+      alias: serializer.fromJson<String>(json['alias']),
+      aliasKey: serializer.fromJson<String>(json['aliasKey']),
+      kind: $CopyrightAliasesTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
+      locale: serializer.fromJson<String?>(json['locale']),
+      source: $CopyrightAliasesTable.$convertersource.fromJson(
+        serializer.fromJson<String>(json['source']),
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'copyrightId': serializer.toJson<int>(copyrightId),
+      'alias': serializer.toJson<String>(alias),
+      'aliasKey': serializer.toJson<String>(aliasKey),
+      'kind': serializer.toJson<String>(
+        $CopyrightAliasesTable.$converterkind.toJson(kind),
+      ),
+      'locale': serializer.toJson<String?>(locale),
+      'source': serializer.toJson<String>(
+        $CopyrightAliasesTable.$convertersource.toJson(source),
+      ),
+    };
+  }
+
+  CopyrightAliase copyWith({
+    int? id,
+    int? copyrightId,
+    String? alias,
+    String? aliasKey,
+    AliasKind? kind,
+    Value<String?> locale = const Value.absent(),
+    DataSource? source,
+  }) => CopyrightAliase(
+    id: id ?? this.id,
+    copyrightId: copyrightId ?? this.copyrightId,
+    alias: alias ?? this.alias,
+    aliasKey: aliasKey ?? this.aliasKey,
+    kind: kind ?? this.kind,
+    locale: locale.present ? locale.value : this.locale,
+    source: source ?? this.source,
+  );
+  CopyrightAliase copyWithCompanion(CopyrightAliasesCompanion data) {
+    return CopyrightAliase(
+      id: data.id.present ? data.id.value : this.id,
+      copyrightId: data.copyrightId.present
+          ? data.copyrightId.value
+          : this.copyrightId,
+      alias: data.alias.present ? data.alias.value : this.alias,
+      aliasKey: data.aliasKey.present ? data.aliasKey.value : this.aliasKey,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      locale: data.locale.present ? data.locale.value : this.locale,
+      source: data.source.present ? data.source.value : this.source,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CopyrightAliase(')
+          ..write('id: $id, ')
+          ..write('copyrightId: $copyrightId, ')
+          ..write('alias: $alias, ')
+          ..write('aliasKey: $aliasKey, ')
+          ..write('kind: $kind, ')
+          ..write('locale: $locale, ')
+          ..write('source: $source')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, copyrightId, alias, aliasKey, kind, locale, source);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CopyrightAliase &&
+          other.id == this.id &&
+          other.copyrightId == this.copyrightId &&
+          other.alias == this.alias &&
+          other.aliasKey == this.aliasKey &&
+          other.kind == this.kind &&
+          other.locale == this.locale &&
+          other.source == this.source);
+}
+
+class CopyrightAliasesCompanion extends UpdateCompanion<CopyrightAliase> {
+  final Value<int> id;
+  final Value<int> copyrightId;
+  final Value<String> alias;
+  final Value<String> aliasKey;
+  final Value<AliasKind> kind;
+  final Value<String?> locale;
+  final Value<DataSource> source;
+  const CopyrightAliasesCompanion({
+    this.id = const Value.absent(),
+    this.copyrightId = const Value.absent(),
+    this.alias = const Value.absent(),
+    this.aliasKey = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.locale = const Value.absent(),
+    this.source = const Value.absent(),
+  });
+  CopyrightAliasesCompanion.insert({
+    this.id = const Value.absent(),
+    required int copyrightId,
+    required String alias,
+    required String aliasKey,
+    this.kind = const Value.absent(),
+    this.locale = const Value.absent(),
+    this.source = const Value.absent(),
+  }) : copyrightId = Value(copyrightId),
+       alias = Value(alias),
+       aliasKey = Value(aliasKey);
+  static Insertable<CopyrightAliase> custom({
+    Expression<int>? id,
+    Expression<int>? copyrightId,
+    Expression<String>? alias,
+    Expression<String>? aliasKey,
+    Expression<String>? kind,
+    Expression<String>? locale,
+    Expression<String>? source,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (copyrightId != null) 'copyright_id': copyrightId,
+      if (alias != null) 'alias': alias,
+      if (aliasKey != null) 'alias_key': aliasKey,
+      if (kind != null) 'kind': kind,
+      if (locale != null) 'locale': locale,
+      if (source != null) 'source': source,
+    });
+  }
+
+  CopyrightAliasesCompanion copyWith({
+    Value<int>? id,
+    Value<int>? copyrightId,
+    Value<String>? alias,
+    Value<String>? aliasKey,
+    Value<AliasKind>? kind,
+    Value<String?>? locale,
+    Value<DataSource>? source,
+  }) {
+    return CopyrightAliasesCompanion(
+      id: id ?? this.id,
+      copyrightId: copyrightId ?? this.copyrightId,
+      alias: alias ?? this.alias,
+      aliasKey: aliasKey ?? this.aliasKey,
+      kind: kind ?? this.kind,
+      locale: locale ?? this.locale,
+      source: source ?? this.source,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (copyrightId.present) {
+      map['copyright_id'] = Variable<int>(copyrightId.value);
+    }
+    if (alias.present) {
+      map['alias'] = Variable<String>(alias.value);
+    }
+    if (aliasKey.present) {
+      map['alias_key'] = Variable<String>(aliasKey.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $CopyrightAliasesTable.$converterkind.toSql(kind.value),
+      );
+    }
+    if (locale.present) {
+      map['locale'] = Variable<String>(locale.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(
+        $CopyrightAliasesTable.$convertersource.toSql(source.value),
+      );
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CopyrightAliasesCompanion(')
+          ..write('id: $id, ')
+          ..write('copyrightId: $copyrightId, ')
+          ..write('alias: $alias, ')
+          ..write('aliasKey: $aliasKey, ')
+          ..write('kind: $kind, ')
+          ..write('locale: $locale, ')
+          ..write('source: $source')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CharacterVoicesTable extends CharacterVoices
+    with TableInfo<$CharacterVoicesTable, CharacterVoice> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CharacterVoicesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _characterIdMeta = const VerificationMeta(
+    'characterId',
+  );
+  @override
+  late final GeneratedColumn<int> characterId = GeneratedColumn<int>(
+    'character_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES artists (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _actorIdMeta = const VerificationMeta(
+    'actorId',
+  );
+  @override
+  late final GeneratedColumn<int> actorId = GeneratedColumn<int>(
+    'actor_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES artists (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, characterId, actorId, sortOrder];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'character_voices';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CharacterVoice> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('character_id')) {
+      context.handle(
+        _characterIdMeta,
+        characterId.isAcceptableOrUnknown(
+          data['character_id']!,
+          _characterIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_characterIdMeta);
+    }
+    if (data.containsKey('actor_id')) {
+      context.handle(
+        _actorIdMeta,
+        actorId.isAcceptableOrUnknown(data['actor_id']!, _actorIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actorIdMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {characterId, actorId},
+  ];
+  @override
+  CharacterVoice map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CharacterVoice(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      characterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}character_id'],
+      )!,
+      actorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}actor_id'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+    );
+  }
+
+  @override
+  $CharacterVoicesTable createAlias(String alias) {
+    return $CharacterVoicesTable(attachedDatabase, alias);
+  }
+}
+
+class CharacterVoice extends DataClass implements Insertable<CharacterVoice> {
+  final int id;
+  final int characterId;
+  final int actorId;
+
+  /// Which of a character's voices is listed first.
+  final int sortOrder;
+  const CharacterVoice({
+    required this.id,
+    required this.characterId,
+    required this.actorId,
+    required this.sortOrder,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['character_id'] = Variable<int>(characterId);
+    map['actor_id'] = Variable<int>(actorId);
+    map['sort_order'] = Variable<int>(sortOrder);
+    return map;
+  }
+
+  CharacterVoicesCompanion toCompanion(bool nullToAbsent) {
+    return CharacterVoicesCompanion(
+      id: Value(id),
+      characterId: Value(characterId),
+      actorId: Value(actorId),
+      sortOrder: Value(sortOrder),
+    );
+  }
+
+  factory CharacterVoice.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CharacterVoice(
+      id: serializer.fromJson<int>(json['id']),
+      characterId: serializer.fromJson<int>(json['characterId']),
+      actorId: serializer.fromJson<int>(json['actorId']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'characterId': serializer.toJson<int>(characterId),
+      'actorId': serializer.toJson<int>(actorId),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+    };
+  }
+
+  CharacterVoice copyWith({
+    int? id,
+    int? characterId,
+    int? actorId,
+    int? sortOrder,
+  }) => CharacterVoice(
+    id: id ?? this.id,
+    characterId: characterId ?? this.characterId,
+    actorId: actorId ?? this.actorId,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+  CharacterVoice copyWithCompanion(CharacterVoicesCompanion data) {
+    return CharacterVoice(
+      id: data.id.present ? data.id.value : this.id,
+      characterId: data.characterId.present
+          ? data.characterId.value
+          : this.characterId,
+      actorId: data.actorId.present ? data.actorId.value : this.actorId,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CharacterVoice(')
+          ..write('id: $id, ')
+          ..write('characterId: $characterId, ')
+          ..write('actorId: $actorId, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, characterId, actorId, sortOrder);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CharacterVoice &&
+          other.id == this.id &&
+          other.characterId == this.characterId &&
+          other.actorId == this.actorId &&
+          other.sortOrder == this.sortOrder);
+}
+
+class CharacterVoicesCompanion extends UpdateCompanion<CharacterVoice> {
+  final Value<int> id;
+  final Value<int> characterId;
+  final Value<int> actorId;
+  final Value<int> sortOrder;
+  const CharacterVoicesCompanion({
+    this.id = const Value.absent(),
+    this.characterId = const Value.absent(),
+    this.actorId = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+  });
+  CharacterVoicesCompanion.insert({
+    this.id = const Value.absent(),
+    required int characterId,
+    required int actorId,
+    this.sortOrder = const Value.absent(),
+  }) : characterId = Value(characterId),
+       actorId = Value(actorId);
+  static Insertable<CharacterVoice> custom({
+    Expression<int>? id,
+    Expression<int>? characterId,
+    Expression<int>? actorId,
+    Expression<int>? sortOrder,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (characterId != null) 'character_id': characterId,
+      if (actorId != null) 'actor_id': actorId,
+      if (sortOrder != null) 'sort_order': sortOrder,
+    });
+  }
+
+  CharacterVoicesCompanion copyWith({
+    Value<int>? id,
+    Value<int>? characterId,
+    Value<int>? actorId,
+    Value<int>? sortOrder,
+  }) {
+    return CharacterVoicesCompanion(
+      id: id ?? this.id,
+      characterId: characterId ?? this.characterId,
+      actorId: actorId ?? this.actorId,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (characterId.present) {
+      map['character_id'] = Variable<int>(characterId.value);
+    }
+    if (actorId.present) {
+      map['actor_id'] = Variable<int>(actorId.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CharacterVoicesCompanion(')
+          ..write('id: $id, ')
+          ..write('characterId: $characterId, ')
+          ..write('actorId: $actorId, ')
+          ..write('sortOrder: $sortOrder')
           ..write(')'))
         .toString();
   }
@@ -15460,6 +16889,17 @@ class $LyricsTable extends Lyrics with TableInfo<$LyricsTable, Lyric> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _offsetMsMeta = const VerificationMeta(
     'offsetMs',
   );
@@ -15503,6 +16943,7 @@ class $LyricsTable extends Lyrics with TableInfo<$LyricsTable, Lyric> {
     content,
     isSynced,
     language,
+    position,
     offsetMs,
     source,
     updatedAt,
@@ -15552,6 +16993,12 @@ class $LyricsTable extends Lyrics with TableInfo<$LyricsTable, Lyric> {
       context.handle(
         _languageMeta,
         language.isAcceptableOrUnknown(data['language']!, _languageMeta),
+      );
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
       );
     }
     if (data.containsKey('offset_ms')) {
@@ -15609,6 +17056,10 @@ class $LyricsTable extends Lyrics with TableInfo<$LyricsTable, Lyric> {
         DriftSqlType.string,
         data['${effectivePrefix}language'],
       ),
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      ),
       offsetMs: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}offset_ms'],
@@ -15656,6 +17107,15 @@ class Lyric extends DataClass implements Insertable<Lyric> {
   /// BCP-47 language tag. Null means "the original", whatever that is.
   final String? language;
 
+  /// Where a translation sits among its track's others, once somebody has put
+  /// them in an order of their own.
+  ///
+  /// Null until then, and null sorts after every number and falls back to
+  /// language order -- which is the only order there was before this existed,
+  /// so nothing already stored changes place. The original has no use for one:
+  /// it is always first.
+  final int? position;
+
   /// Global timing offset in milliseconds, for lyrics that run early or late.
   final int offsetMs;
   final DataSource source;
@@ -15668,6 +17128,7 @@ class Lyric extends DataClass implements Insertable<Lyric> {
     this.content,
     required this.isSynced,
     this.language,
+    this.position,
     required this.offsetMs,
     required this.source,
     required this.updatedAt,
@@ -15691,6 +17152,9 @@ class Lyric extends DataClass implements Insertable<Lyric> {
     map['is_synced'] = Variable<bool>(isSynced);
     if (!nullToAbsent || language != null) {
       map['language'] = Variable<String>(language);
+    }
+    if (!nullToAbsent || position != null) {
+      map['position'] = Variable<int>(position);
     }
     map['offset_ms'] = Variable<int>(offsetMs);
     {
@@ -15717,6 +17181,9 @@ class Lyric extends DataClass implements Insertable<Lyric> {
       language: language == null && nullToAbsent
           ? const Value.absent()
           : Value(language),
+      position: position == null && nullToAbsent
+          ? const Value.absent()
+          : Value(position),
       offsetMs: Value(offsetMs),
       source: Value(source),
       updatedAt: Value(updatedAt),
@@ -15738,6 +17205,7 @@ class Lyric extends DataClass implements Insertable<Lyric> {
       content: serializer.fromJson<String?>(json['content']),
       isSynced: serializer.fromJson<bool>(json['isSynced']),
       language: serializer.fromJson<String?>(json['language']),
+      position: serializer.fromJson<int?>(json['position']),
       offsetMs: serializer.fromJson<int>(json['offsetMs']),
       source: $LyricsTable.$convertersource.fromJson(
         serializer.fromJson<String>(json['source']),
@@ -15758,6 +17226,7 @@ class Lyric extends DataClass implements Insertable<Lyric> {
       'content': serializer.toJson<String?>(content),
       'isSynced': serializer.toJson<bool>(isSynced),
       'language': serializer.toJson<String?>(language),
+      'position': serializer.toJson<int?>(position),
       'offsetMs': serializer.toJson<int>(offsetMs),
       'source': serializer.toJson<String>(
         $LyricsTable.$convertersource.toJson(source),
@@ -15774,6 +17243,7 @@ class Lyric extends DataClass implements Insertable<Lyric> {
     Value<String?> content = const Value.absent(),
     bool? isSynced,
     Value<String?> language = const Value.absent(),
+    Value<int?> position = const Value.absent(),
     int? offsetMs,
     DataSource? source,
     DateTime? updatedAt,
@@ -15785,6 +17255,7 @@ class Lyric extends DataClass implements Insertable<Lyric> {
     content: content.present ? content.value : this.content,
     isSynced: isSynced ?? this.isSynced,
     language: language.present ? language.value : this.language,
+    position: position.present ? position.value : this.position,
     offsetMs: offsetMs ?? this.offsetMs,
     source: source ?? this.source,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -15798,6 +17269,7 @@ class Lyric extends DataClass implements Insertable<Lyric> {
       content: data.content.present ? data.content.value : this.content,
       isSynced: data.isSynced.present ? data.isSynced.value : this.isSynced,
       language: data.language.present ? data.language.value : this.language,
+      position: data.position.present ? data.position.value : this.position,
       offsetMs: data.offsetMs.present ? data.offsetMs.value : this.offsetMs,
       source: data.source.present ? data.source.value : this.source,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -15814,6 +17286,7 @@ class Lyric extends DataClass implements Insertable<Lyric> {
           ..write('content: $content, ')
           ..write('isSynced: $isSynced, ')
           ..write('language: $language, ')
+          ..write('position: $position, ')
           ..write('offsetMs: $offsetMs, ')
           ..write('source: $source, ')
           ..write('updatedAt: $updatedAt')
@@ -15830,6 +17303,7 @@ class Lyric extends DataClass implements Insertable<Lyric> {
     content,
     isSynced,
     language,
+    position,
     offsetMs,
     source,
     updatedAt,
@@ -15845,6 +17319,7 @@ class Lyric extends DataClass implements Insertable<Lyric> {
           other.content == this.content &&
           other.isSynced == this.isSynced &&
           other.language == this.language &&
+          other.position == this.position &&
           other.offsetMs == this.offsetMs &&
           other.source == this.source &&
           other.updatedAt == this.updatedAt);
@@ -15858,6 +17333,7 @@ class LyricsCompanion extends UpdateCompanion<Lyric> {
   final Value<String?> content;
   final Value<bool> isSynced;
   final Value<String?> language;
+  final Value<int?> position;
   final Value<int> offsetMs;
   final Value<DataSource> source;
   final Value<DateTime> updatedAt;
@@ -15869,6 +17345,7 @@ class LyricsCompanion extends UpdateCompanion<Lyric> {
     this.content = const Value.absent(),
     this.isSynced = const Value.absent(),
     this.language = const Value.absent(),
+    this.position = const Value.absent(),
     this.offsetMs = const Value.absent(),
     this.source = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -15881,6 +17358,7 @@ class LyricsCompanion extends UpdateCompanion<Lyric> {
     this.content = const Value.absent(),
     this.isSynced = const Value.absent(),
     this.language = const Value.absent(),
+    this.position = const Value.absent(),
     this.offsetMs = const Value.absent(),
     this.source = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -15893,6 +17371,7 @@ class LyricsCompanion extends UpdateCompanion<Lyric> {
     Expression<String>? content,
     Expression<bool>? isSynced,
     Expression<String>? language,
+    Expression<int>? position,
     Expression<int>? offsetMs,
     Expression<String>? source,
     Expression<DateTime>? updatedAt,
@@ -15905,6 +17384,7 @@ class LyricsCompanion extends UpdateCompanion<Lyric> {
       if (content != null) 'content': content,
       if (isSynced != null) 'is_synced': isSynced,
       if (language != null) 'language': language,
+      if (position != null) 'position': position,
       if (offsetMs != null) 'offset_ms': offsetMs,
       if (source != null) 'source': source,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -15919,6 +17399,7 @@ class LyricsCompanion extends UpdateCompanion<Lyric> {
     Value<String?>? content,
     Value<bool>? isSynced,
     Value<String?>? language,
+    Value<int?>? position,
     Value<int>? offsetMs,
     Value<DataSource>? source,
     Value<DateTime>? updatedAt,
@@ -15931,6 +17412,7 @@ class LyricsCompanion extends UpdateCompanion<Lyric> {
       content: content ?? this.content,
       isSynced: isSynced ?? this.isSynced,
       language: language ?? this.language,
+      position: position ?? this.position,
       offsetMs: offsetMs ?? this.offsetMs,
       source: source ?? this.source,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -15963,6 +17445,9 @@ class LyricsCompanion extends UpdateCompanion<Lyric> {
     if (language.present) {
       map['language'] = Variable<String>(language.value);
     }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
     if (offsetMs.present) {
       map['offset_ms'] = Variable<int>(offsetMs.value);
     }
@@ -15987,6 +17472,7 @@ class LyricsCompanion extends UpdateCompanion<Lyric> {
           ..write('content: $content, ')
           ..write('isSynced: $isSynced, ')
           ..write('language: $language, ')
+          ..write('position: $position, ')
           ..write('offsetMs: $offsetMs, ')
           ..write('source: $source, ')
           ..write('updatedAt: $updatedAt')
@@ -19700,6 +21186,46 @@ class $HomeItemsTable extends HomeItems
     ),
     defaultValue: const Constant(false),
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<HomeQueryGroup, String>
+  queryGroup = GeneratedColumn<String>(
+    'query_group',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('none'),
+  ).withConverter<HomeQueryGroup>($HomeItemsTable.$converterqueryGroup);
+  static const VerificationMeta _queryExcludeDuplicatesMeta =
+      const VerificationMeta('queryExcludeDuplicates');
+  @override
+  late final GeneratedColumn<bool> queryExcludeDuplicates =
+      GeneratedColumn<bool>(
+        'query_exclude_duplicates',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("query_exclude_duplicates" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
+  static const VerificationMeta _queryAsTileMeta = const VerificationMeta(
+    'queryAsTile',
+  );
+  @override
+  late final GeneratedColumn<bool> queryAsTile = GeneratedColumn<bool>(
+    'query_as_tile',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("query_as_tile" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _queryMeta = const VerificationMeta('query');
   @override
   late final GeneratedColumn<String> query = GeneratedColumn<String>(
@@ -19783,6 +21309,9 @@ class $HomeItemsTable extends HomeItems
     queryType,
     querySort,
     queryInverted,
+    queryGroup,
+    queryExcludeDuplicates,
+    queryAsTile,
     query,
     imageId,
     collapsed,
@@ -19845,6 +21374,24 @@ class $HomeItemsTable extends HomeItems
         queryInverted.isAcceptableOrUnknown(
           data['query_inverted']!,
           _queryInvertedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('query_exclude_duplicates')) {
+      context.handle(
+        _queryExcludeDuplicatesMeta,
+        queryExcludeDuplicates.isAcceptableOrUnknown(
+          data['query_exclude_duplicates']!,
+          _queryExcludeDuplicatesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('query_as_tile')) {
+      context.handle(
+        _queryAsTileMeta,
+        queryAsTile.isAcceptableOrUnknown(
+          data['query_as_tile']!,
+          _queryAsTileMeta,
         ),
       );
     }
@@ -19939,6 +21486,20 @@ class $HomeItemsTable extends HomeItems
         DriftSqlType.bool,
         data['${effectivePrefix}query_inverted'],
       )!,
+      queryGroup: $HomeItemsTable.$converterqueryGroup.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}query_group'],
+        )!,
+      ),
+      queryExcludeDuplicates: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}query_exclude_duplicates'],
+      )!,
+      queryAsTile: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}query_as_tile'],
+      )!,
       query: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}query'],
@@ -19979,6 +21540,10 @@ class $HomeItemsTable extends HomeItems
       const EnumNameConverter<HomeQueryType>(HomeQueryType.values);
   static JsonTypeConverter2<HomeQuerySort, String, String> $converterquerySort =
       const EnumNameConverter<HomeQuerySort>(HomeQuerySort.values);
+  static JsonTypeConverter2<HomeQueryGroup, String, String>
+  $converterqueryGroup = const EnumNameConverter<HomeQueryGroup>(
+    HomeQueryGroup.values,
+  );
   static JsonTypeConverter2<HomeArtworkMode, String, String>
   $converterartworkMode = const EnumNameConverter<HomeArtworkMode>(
     HomeArtworkMode.values,
@@ -20034,6 +21599,32 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
   /// where it reverses the order the rule itself found things in.
   final bool queryInverted;
 
+  /// What a search gathers its answers under -- see [HomeQueryGroup].
+  ///
+  /// `none` by default, which is every search that existed before the column
+  /// did: one run, in the order the sort gave.
+  final HomeQueryGroup queryGroup;
+
+  /// Whether a search leaves out what is already beside it.
+  ///
+  /// "Beside it" is whatever shares its container -- the collection it is in,
+  /// or the section when it sits at the top level -- and is either placed
+  /// there by hand or found by a search above this one. A flag rather than a
+  /// kind of search: it changes what the rule *shows*, not what the rule
+  /// asks, so the sentence stays the rule's and this only adds a clause.
+  final bool queryExcludeDuplicates;
+
+  /// Whether a search shows as a tile that opens into what it finds, rather
+  /// than as a block of its own listing the results where it stands.
+  ///
+  /// Only a collection's panel has a choice to make: it lists a search's
+  /// answers inline unless this is set. At the top of a section there is no
+  /// inline listing to be had -- a section is a grid of tiles -- so a search
+  /// there is always a tile, and [HomeRepository] keeps this true for it. That
+  /// is what lets a search carried from the page into a collection arrive as
+  /// the tile it was, rather than quietly turning into a block.
+  final bool queryAsTile;
+
   /// The smart query, for [HomeItemKind.query]. Stored as typed, in the same
   /// grammar as a smart playlist.
   final String? query;
@@ -20083,6 +21674,9 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
     required this.queryType,
     required this.querySort,
     required this.queryInverted,
+    required this.queryGroup,
+    required this.queryExcludeDuplicates,
+    required this.queryAsTile,
     this.query,
     this.imageId,
     required this.collapsed,
@@ -20121,6 +21715,13 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
       );
     }
     map['query_inverted'] = Variable<bool>(queryInverted);
+    {
+      map['query_group'] = Variable<String>(
+        $HomeItemsTable.$converterqueryGroup.toSql(queryGroup),
+      );
+    }
+    map['query_exclude_duplicates'] = Variable<bool>(queryExcludeDuplicates);
+    map['query_as_tile'] = Variable<bool>(queryAsTile);
     if (!nullToAbsent || query != null) {
       map['query'] = Variable<String>(query);
     }
@@ -20158,6 +21759,9 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
       queryType: Value(queryType),
       querySort: Value(querySort),
       queryInverted: Value(queryInverted),
+      queryGroup: Value(queryGroup),
+      queryExcludeDuplicates: Value(queryExcludeDuplicates),
+      queryAsTile: Value(queryAsTile),
       query: query == null && nullToAbsent
           ? const Value.absent()
           : Value(query),
@@ -20195,6 +21799,13 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
         serializer.fromJson<String>(json['querySort']),
       ),
       queryInverted: serializer.fromJson<bool>(json['queryInverted']),
+      queryGroup: $HomeItemsTable.$converterqueryGroup.fromJson(
+        serializer.fromJson<String>(json['queryGroup']),
+      ),
+      queryExcludeDuplicates: serializer.fromJson<bool>(
+        json['queryExcludeDuplicates'],
+      ),
+      queryAsTile: serializer.fromJson<bool>(json['queryAsTile']),
       query: serializer.fromJson<String?>(json['query']),
       imageId: serializer.fromJson<int?>(json['imageId']),
       collapsed: serializer.fromJson<bool>(json['collapsed']),
@@ -20225,6 +21836,11 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
         $HomeItemsTable.$converterquerySort.toJson(querySort),
       ),
       'queryInverted': serializer.toJson<bool>(queryInverted),
+      'queryGroup': serializer.toJson<String>(
+        $HomeItemsTable.$converterqueryGroup.toJson(queryGroup),
+      ),
+      'queryExcludeDuplicates': serializer.toJson<bool>(queryExcludeDuplicates),
+      'queryAsTile': serializer.toJson<bool>(queryAsTile),
       'query': serializer.toJson<String?>(query),
       'imageId': serializer.toJson<int?>(imageId),
       'collapsed': serializer.toJson<bool>(collapsed),
@@ -20247,6 +21863,9 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
     HomeQueryType? queryType,
     HomeQuerySort? querySort,
     bool? queryInverted,
+    HomeQueryGroup? queryGroup,
+    bool? queryExcludeDuplicates,
+    bool? queryAsTile,
     Value<String?> query = const Value.absent(),
     Value<int?> imageId = const Value.absent(),
     bool? collapsed,
@@ -20264,6 +21883,10 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
     queryType: queryType ?? this.queryType,
     querySort: querySort ?? this.querySort,
     queryInverted: queryInverted ?? this.queryInverted,
+    queryGroup: queryGroup ?? this.queryGroup,
+    queryExcludeDuplicates:
+        queryExcludeDuplicates ?? this.queryExcludeDuplicates,
+    queryAsTile: queryAsTile ?? this.queryAsTile,
     query: query.present ? query.value : this.query,
     imageId: imageId.present ? imageId.value : this.imageId,
     collapsed: collapsed ?? this.collapsed,
@@ -20287,6 +21910,15 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
       queryInverted: data.queryInverted.present
           ? data.queryInverted.value
           : this.queryInverted,
+      queryGroup: data.queryGroup.present
+          ? data.queryGroup.value
+          : this.queryGroup,
+      queryExcludeDuplicates: data.queryExcludeDuplicates.present
+          ? data.queryExcludeDuplicates.value
+          : this.queryExcludeDuplicates,
+      queryAsTile: data.queryAsTile.present
+          ? data.queryAsTile.value
+          : this.queryAsTile,
       query: data.query.present ? data.query.value : this.query,
       imageId: data.imageId.present ? data.imageId.value : this.imageId,
       collapsed: data.collapsed.present ? data.collapsed.value : this.collapsed,
@@ -20315,6 +21947,9 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
           ..write('queryType: $queryType, ')
           ..write('querySort: $querySort, ')
           ..write('queryInverted: $queryInverted, ')
+          ..write('queryGroup: $queryGroup, ')
+          ..write('queryExcludeDuplicates: $queryExcludeDuplicates, ')
+          ..write('queryAsTile: $queryAsTile, ')
           ..write('query: $query, ')
           ..write('imageId: $imageId, ')
           ..write('collapsed: $collapsed, ')
@@ -20337,6 +21972,9 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
     queryType,
     querySort,
     queryInverted,
+    queryGroup,
+    queryExcludeDuplicates,
+    queryAsTile,
     query,
     imageId,
     collapsed,
@@ -20358,6 +21996,9 @@ class HomeItem extends DataClass implements Insertable<HomeItem> {
           other.queryType == this.queryType &&
           other.querySort == this.querySort &&
           other.queryInverted == this.queryInverted &&
+          other.queryGroup == this.queryGroup &&
+          other.queryExcludeDuplicates == this.queryExcludeDuplicates &&
+          other.queryAsTile == this.queryAsTile &&
           other.query == this.query &&
           other.imageId == this.imageId &&
           other.collapsed == this.collapsed &&
@@ -20377,6 +22018,9 @@ class HomeItemsCompanion extends UpdateCompanion<HomeItem> {
   final Value<HomeQueryType> queryType;
   final Value<HomeQuerySort> querySort;
   final Value<bool> queryInverted;
+  final Value<HomeQueryGroup> queryGroup;
+  final Value<bool> queryExcludeDuplicates;
+  final Value<bool> queryAsTile;
   final Value<String?> query;
   final Value<int?> imageId;
   final Value<bool> collapsed;
@@ -20394,6 +22038,9 @@ class HomeItemsCompanion extends UpdateCompanion<HomeItem> {
     this.queryType = const Value.absent(),
     this.querySort = const Value.absent(),
     this.queryInverted = const Value.absent(),
+    this.queryGroup = const Value.absent(),
+    this.queryExcludeDuplicates = const Value.absent(),
+    this.queryAsTile = const Value.absent(),
     this.query = const Value.absent(),
     this.imageId = const Value.absent(),
     this.collapsed = const Value.absent(),
@@ -20412,6 +22059,9 @@ class HomeItemsCompanion extends UpdateCompanion<HomeItem> {
     this.queryType = const Value.absent(),
     this.querySort = const Value.absent(),
     this.queryInverted = const Value.absent(),
+    this.queryGroup = const Value.absent(),
+    this.queryExcludeDuplicates = const Value.absent(),
+    this.queryAsTile = const Value.absent(),
     this.query = const Value.absent(),
     this.imageId = const Value.absent(),
     this.collapsed = const Value.absent(),
@@ -20432,6 +22082,9 @@ class HomeItemsCompanion extends UpdateCompanion<HomeItem> {
     Expression<String>? queryType,
     Expression<String>? querySort,
     Expression<bool>? queryInverted,
+    Expression<String>? queryGroup,
+    Expression<bool>? queryExcludeDuplicates,
+    Expression<bool>? queryAsTile,
     Expression<String>? query,
     Expression<int>? imageId,
     Expression<bool>? collapsed,
@@ -20450,6 +22103,10 @@ class HomeItemsCompanion extends UpdateCompanion<HomeItem> {
       if (queryType != null) 'query_type': queryType,
       if (querySort != null) 'query_sort': querySort,
       if (queryInverted != null) 'query_inverted': queryInverted,
+      if (queryGroup != null) 'query_group': queryGroup,
+      if (queryExcludeDuplicates != null)
+        'query_exclude_duplicates': queryExcludeDuplicates,
+      if (queryAsTile != null) 'query_as_tile': queryAsTile,
       if (query != null) 'query': query,
       if (imageId != null) 'image_id': imageId,
       if (collapsed != null) 'collapsed': collapsed,
@@ -20470,6 +22127,9 @@ class HomeItemsCompanion extends UpdateCompanion<HomeItem> {
     Value<HomeQueryType>? queryType,
     Value<HomeQuerySort>? querySort,
     Value<bool>? queryInverted,
+    Value<HomeQueryGroup>? queryGroup,
+    Value<bool>? queryExcludeDuplicates,
+    Value<bool>? queryAsTile,
     Value<String?>? query,
     Value<int?>? imageId,
     Value<bool>? collapsed,
@@ -20488,6 +22148,10 @@ class HomeItemsCompanion extends UpdateCompanion<HomeItem> {
       queryType: queryType ?? this.queryType,
       querySort: querySort ?? this.querySort,
       queryInverted: queryInverted ?? this.queryInverted,
+      queryGroup: queryGroup ?? this.queryGroup,
+      queryExcludeDuplicates:
+          queryExcludeDuplicates ?? this.queryExcludeDuplicates,
+      queryAsTile: queryAsTile ?? this.queryAsTile,
       query: query ?? this.query,
       imageId: imageId ?? this.imageId,
       collapsed: collapsed ?? this.collapsed,
@@ -20536,6 +22200,19 @@ class HomeItemsCompanion extends UpdateCompanion<HomeItem> {
     if (queryInverted.present) {
       map['query_inverted'] = Variable<bool>(queryInverted.value);
     }
+    if (queryGroup.present) {
+      map['query_group'] = Variable<String>(
+        $HomeItemsTable.$converterqueryGroup.toSql(queryGroup.value),
+      );
+    }
+    if (queryExcludeDuplicates.present) {
+      map['query_exclude_duplicates'] = Variable<bool>(
+        queryExcludeDuplicates.value,
+      );
+    }
+    if (queryAsTile.present) {
+      map['query_as_tile'] = Variable<bool>(queryAsTile.value);
+    }
     if (query.present) {
       map['query'] = Variable<String>(query.value);
     }
@@ -20572,6 +22249,9 @@ class HomeItemsCompanion extends UpdateCompanion<HomeItem> {
           ..write('queryType: $queryType, ')
           ..write('querySort: $querySort, ')
           ..write('queryInverted: $queryInverted, ')
+          ..write('queryGroup: $queryGroup, ')
+          ..write('queryExcludeDuplicates: $queryExcludeDuplicates, ')
+          ..write('queryAsTile: $queryAsTile, ')
           ..write('query: $query, ')
           ..write('imageId: $imageId, ')
           ..write('collapsed: $collapsed, ')
@@ -20587,6 +22267,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   _$MarmeladeDatabase(QueryExecutor e) : super(e);
   $MarmeladeDatabaseManager get managers => $MarmeladeDatabaseManager(this);
   late final $LibraryFoldersTable libraryFolders = $LibraryFoldersTable(this);
+  late final $CopyrightsTable copyrights = $CopyrightsTable(this);
   late final $ImagesTable images = $ImagesTable(this);
   late final $ArtistsTable artists = $ArtistsTable(this);
   late final $AlbumsTable albums = $AlbumsTable(this);
@@ -20600,6 +22281,12 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   late final $TrackAliasesTable trackAliases = $TrackAliasesTable(this);
   late final $TrackCreditsTable trackCredits = $TrackCreditsTable(this);
   late final $AlbumCreditsTable albumCredits = $AlbumCreditsTable(this);
+  late final $CopyrightAliasesTable copyrightAliases = $CopyrightAliasesTable(
+    this,
+  );
+  late final $CharacterVoicesTable characterVoices = $CharacterVoicesTable(
+    this,
+  );
   late final $TagCategoriesTable tagCategories = $TagCategoriesTable(this);
   late final $TagsTable tags = $TagsTable(this);
   late final $TagAliasesTable tagAliases = $TagAliasesTable(this);
@@ -20662,6 +22349,10 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     'idx_artists_kind',
     'CREATE INDEX idx_artists_kind ON artists (kind)',
   );
+  late final Index idxArtistsCopyright = Index(
+    'idx_artists_copyright',
+    'CREATE INDEX idx_artists_copyright ON artists (copyright_id)',
+  );
   late final Index idxArtistAliasesKey = Index(
     'idx_artist_aliases_key',
     'CREATE INDEX idx_artist_aliases_key ON artist_aliases (alias_key)',
@@ -20678,6 +22369,10 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     'idx_albums_album_artist',
     'CREATE INDEX idx_albums_album_artist ON albums (album_artist_id)',
   );
+  late final Index idxAlbumsCopyright = Index(
+    'idx_albums_copyright',
+    'CREATE INDEX idx_albums_copyright ON albums (copyright_id)',
+  );
   late final Index idxAlbumAliasesKey = Index(
     'idx_album_aliases_key',
     'CREATE INDEX idx_album_aliases_key ON album_aliases (alias_key)',
@@ -20685,6 +22380,10 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   late final Index idxTracksAlbum = Index(
     'idx_tracks_album',
     'CREATE INDEX idx_tracks_album ON tracks (album_id)',
+  );
+  late final Index idxTracksCopyright = Index(
+    'idx_tracks_copyright',
+    'CREATE INDEX idx_tracks_copyright ON tracks (copyright_id)',
   );
   late final Index idxTracksNameKey = Index(
     'idx_tracks_name_key',
@@ -20709,6 +22408,14 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   late final Index idxAlbumCreditsArtist = Index(
     'idx_album_credits_artist',
     'CREATE INDEX idx_album_credits_artist ON album_credits (artist_id)',
+  );
+  late final Index idxCopyrightAliasesKey = Index(
+    'idx_copyright_aliases_key',
+    'CREATE INDEX idx_copyright_aliases_key ON copyright_aliases (alias_key)',
+  );
+  late final Index idxCharacterVoicesActor = Index(
+    'idx_character_voices_actor',
+    'CREATE INDEX idx_character_voices_actor ON character_voices (actor_id)',
   );
   late final Index idxTagsCategory = Index(
     'idx_tags_category',
@@ -20808,6 +22515,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     libraryFolders,
+    copyrights,
     images,
     artists,
     albums,
@@ -20820,6 +22528,8 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     trackAliases,
     trackCredits,
     albumCredits,
+    copyrightAliases,
+    characterVoices,
     tagCategories,
     tags,
     tagAliases,
@@ -20850,18 +22560,23 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     idxImagesRole,
     idxArtistsNameKey,
     idxArtistsKind,
+    idxArtistsCopyright,
     idxArtistAliasesKey,
     idxMembershipsMember,
     idxAlbumsNameKey,
     idxAlbumsAlbumArtist,
+    idxAlbumsCopyright,
     idxAlbumAliasesKey,
     idxTracksAlbum,
+    idxTracksCopyright,
     idxTracksNameKey,
     idxTracksLastPlayed,
     idxTrackAliasesKey,
     idxTrackCreditsArtist,
     idxTrackCreditsRole,
     idxAlbumCreditsArtist,
+    idxCopyrightAliasesKey,
+    idxCharacterVoicesActor,
     idxTagsCategory,
     idxTagsNameKey,
     idxTagsParent,
@@ -20890,6 +22605,13 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
     WritePropagation(
       on: TableUpdateQuery.onTableName(
+        'images',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('copyrights', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
         'media_files',
         limitUpdateKind: UpdateKind.delete,
       ),
@@ -20898,6 +22620,13 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'images',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('artists', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'copyrights',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('artists', kind: UpdateKind.update)],
@@ -20918,6 +22647,13 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
+        'copyrights',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('albums', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
         'albums',
         limitUpdateKind: UpdateKind.delete,
       ),
@@ -20926,6 +22662,13 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'images',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('tracks', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'copyrights',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('tracks', kind: UpdateKind.update)],
@@ -21020,6 +22763,27 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('album_credits', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'copyrights',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('copyright_aliases', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'artists',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('character_voices', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'artists',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('character_voices', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -21765,6 +23529,740 @@ typedef $$LibraryFoldersTableProcessedTableManager =
       LibraryFolder,
       PrefetchHooks Function({bool mediaFilesRefs, bool scanRunsRefs})
     >;
+typedef $$CopyrightsTableCreateCompanionBuilder = CopyrightsCompanion Function({
+  Value<int> id,
+  required String name,
+  required String nameKey,
+  Value<String?> description,
+  Value<int?> imageId,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+});
+typedef $$CopyrightsTableUpdateCompanionBuilder = CopyrightsCompanion Function({
+  Value<int> id,
+  Value<String> name,
+  Value<String> nameKey,
+  Value<String?> description,
+  Value<int?> imageId,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+});
+
+final class $$CopyrightsTableReferences
+    extends BaseReferences<_$MarmeladeDatabase, $CopyrightsTable, Copyright> {
+  $$CopyrightsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ImagesTable _imageIdTable(_$MarmeladeDatabase db) =>
+      db.images.createAlias('copyrights__image_id__images__id');
+
+  $$ImagesTableProcessedTableManager? get imageId {
+    final $_column = $_itemColumn<int>('image_id');
+    if ($_column == null) return null;
+    final manager = $$ImagesTableTableManager(
+      $_db,
+      $_db.images,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_imageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$ArtistsTable, List<Artist>> _artistsRefsTable(
+    _$MarmeladeDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.artists,
+    aliasName: 'copyrights__id__artists__copyright_id',
+  );
+
+  $$ArtistsTableProcessedTableManager get artistsRefs {
+    final manager = $$ArtistsTableTableManager(
+      $_db,
+      $_db.artists,
+    ).filter((f) => f.copyrightId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_artistsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$AlbumsTable, List<Album>> _albumsRefsTable(
+    _$MarmeladeDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.albums,
+    aliasName: 'copyrights__id__albums__copyright_id',
+  );
+
+  $$AlbumsTableProcessedTableManager get albumsRefs {
+    final manager = $$AlbumsTableTableManager(
+      $_db,
+      $_db.albums,
+    ).filter((f) => f.copyrightId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_albumsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$TracksTable, List<Track>> _tracksRefsTable(
+    _$MarmeladeDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.tracks,
+    aliasName: 'copyrights__id__tracks__copyright_id',
+  );
+
+  $$TracksTableProcessedTableManager get tracksRefs {
+    final manager = $$TracksTableTableManager(
+      $_db,
+      $_db.tracks,
+    ).filter((f) => f.copyrightId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_tracksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$CopyrightAliasesTable, List<CopyrightAliase>>
+  _copyrightAliasesRefsTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.copyrightAliases,
+        aliasName: 'copyrights__id__copyright_aliases__copyright_id',
+      );
+
+  $$CopyrightAliasesTableProcessedTableManager get copyrightAliasesRefs {
+    final manager = $$CopyrightAliasesTableTableManager(
+      $_db,
+      $_db.copyrightAliases,
+    ).filter((f) => f.copyrightId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _copyrightAliasesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$CopyrightsTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightsTable> {
+  $$CopyrightsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ImagesTableFilterComposer get imageId {
+    final $$ImagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.imageId,
+      referencedTable: $db.images,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ImagesTableFilterComposer(
+            $db: $db,
+            $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> artistsRefs(
+    Expression<bool> Function($$ArtistsTableFilterComposer f) f,
+  ) {
+    final $$ArtistsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableFilterComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> albumsRefs(
+    Expression<bool> Function($$AlbumsTableFilterComposer f) f,
+  ) {
+    final $$AlbumsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.albums,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AlbumsTableFilterComposer(
+            $db: $db,
+            $table: $db.albums,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> tracksRefs(
+    Expression<bool> Function($$TracksTableFilterComposer f) f,
+  ) {
+    final $$TracksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableFilterComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> copyrightAliasesRefs(
+    Expression<bool> Function($$CopyrightAliasesTableFilterComposer f) f,
+  ) {
+    final $$CopyrightAliasesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrightAliases,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightAliasesTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightAliases,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CopyrightsTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightsTable> {
+  $$CopyrightsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ImagesTableOrderingComposer get imageId {
+    final $$ImagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.imageId,
+      referencedTable: $db.images,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ImagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CopyrightsTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightsTable> {
+  $$CopyrightsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get nameKey =>
+      $composableBuilder(column: $table.nameKey, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$ImagesTableAnnotationComposer get imageId {
+    final $$ImagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.imageId,
+      referencedTable: $db.images,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ImagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> artistsRefs<T extends Object>(
+    Expression<T> Function($$ArtistsTableAnnotationComposer a) f,
+  ) {
+    final $$ArtistsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> albumsRefs<T extends Object>(
+    Expression<T> Function($$AlbumsTableAnnotationComposer a) f,
+  ) {
+    final $$AlbumsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.albums,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AlbumsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.albums,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> tracksRefs<T extends Object>(
+    Expression<T> Function($$TracksTableAnnotationComposer a) f,
+  ) {
+    final $$TracksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> copyrightAliasesRefs<T extends Object>(
+    Expression<T> Function($$CopyrightAliasesTableAnnotationComposer a) f,
+  ) {
+    final $$CopyrightAliasesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrightAliases,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightAliasesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrightAliases,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CopyrightsTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $CopyrightsTable,
+          Copyright,
+          $$CopyrightsTableFilterComposer,
+          $$CopyrightsTableOrderingComposer,
+          $$CopyrightsTableAnnotationComposer,
+          $$CopyrightsTableCreateCompanionBuilder,
+          $$CopyrightsTableUpdateCompanionBuilder,
+          (Copyright, $$CopyrightsTableReferences),
+          Copyright,
+          PrefetchHooks Function({
+            bool imageId,
+            bool artistsRefs,
+            bool albumsRefs,
+            bool tracksRefs,
+            bool copyrightAliasesRefs,
+          })
+        > {
+  $$CopyrightsTableTableManager(_$MarmeladeDatabase db, $CopyrightsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CopyrightsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CopyrightsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CopyrightsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> nameKey = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<int?> imageId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => CopyrightsCompanion(
+                id: id,
+                name: name,
+                nameKey: nameKey,
+                description: description,
+                imageId: imageId,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                required String nameKey,
+                Value<String?> description = const Value.absent(),
+                Value<int?> imageId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => CopyrightsCompanion.insert(
+                id: id,
+                name: name,
+                nameKey: nameKey,
+                description: description,
+                imageId: imageId,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$CopyrightsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                imageId = false,
+                artistsRefs = false,
+                albumsRefs = false,
+                tracksRefs = false,
+                copyrightAliasesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (artistsRefs) db.artists,
+                    if (albumsRefs) db.albums,
+                    if (tracksRefs) db.tracks,
+                    if (copyrightAliasesRefs) db.copyrightAliases,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (imageId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.imageId,
+                            referencedTable: $$CopyrightsTableReferences
+                                ._imageIdTable(db),
+                            referencedColumn: $$CopyrightsTableReferences
+                                ._imageIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (artistsRefs)
+                        await $_getPrefetchedData<
+                          Copyright,
+                          $CopyrightsTable,
+                          Artist
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CopyrightsTableReferences
+                              ._artistsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CopyrightsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).artistsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.copyrightId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (albumsRefs)
+                        await $_getPrefetchedData<
+                          Copyright,
+                          $CopyrightsTable,
+                          Album
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CopyrightsTableReferences
+                              ._albumsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CopyrightsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).albumsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.copyrightId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (tracksRefs)
+                        await $_getPrefetchedData<
+                          Copyright,
+                          $CopyrightsTable,
+                          Track
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CopyrightsTableReferences
+                              ._tracksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CopyrightsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).tracksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.copyrightId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (copyrightAliasesRefs)
+                        await $_getPrefetchedData<
+                          Copyright,
+                          $CopyrightsTable,
+                          CopyrightAliase
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CopyrightsTableReferences
+                              ._copyrightAliasesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CopyrightsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).copyrightAliasesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.copyrightId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$CopyrightsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $CopyrightsTable,
+      Copyright,
+      $$CopyrightsTableFilterComposer,
+      $$CopyrightsTableOrderingComposer,
+      $$CopyrightsTableAnnotationComposer,
+      $$CopyrightsTableCreateCompanionBuilder,
+      $$CopyrightsTableUpdateCompanionBuilder,
+      (Copyright, $$CopyrightsTableReferences),
+      Copyright,
+      PrefetchHooks Function({
+        bool imageId,
+        bool artistsRefs,
+        bool albumsRefs,
+        bool tracksRefs,
+        bool copyrightAliasesRefs,
+      })
+    >;
 typedef $$ImagesTableCreateCompanionBuilder = ImagesCompanion Function({
   Value<int> id,
   required String sha256,
@@ -21814,6 +24312,24 @@ final class $$ImagesTableReferences
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$CopyrightsTable, List<Copyright>>
+  _copyrightsRefsTable(_$MarmeladeDatabase db) => MultiTypedResultKey.fromTable(
+    db.copyrights,
+    aliasName: 'images__id__copyrights__image_id',
+  );
+
+  $$CopyrightsTableProcessedTableManager get copyrightsRefs {
+    final manager = $$CopyrightsTableTableManager(
+      $_db,
+      $_db.copyrights,
+    ).filter((f) => f.imageId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_copyrightsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
     );
   }
 
@@ -22022,6 +24538,31 @@ class $$ImagesTableFilterComposer
           ),
     );
     return composer;
+  }
+
+  Expression<bool> copyrightsRefs(
+    Expression<bool> Function($$CopyrightsTableFilterComposer f) f,
+  ) {
+    final $$CopyrightsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.imageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 
   Expression<bool> artistsRefs(
@@ -22342,6 +24883,31 @@ class $$ImagesTableAnnotationComposer
     return composer;
   }
 
+  Expression<T> copyrightsRefs<T extends Object>(
+    Expression<T> Function($$CopyrightsTableAnnotationComposer a) f,
+  ) {
+    final $$CopyrightsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.imageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> artistsRefs<T extends Object>(
     Expression<T> Function($$ArtistsTableAnnotationComposer a) f,
   ) {
@@ -22508,6 +25074,7 @@ class $$ImagesTableTableManager
           Image,
           PrefetchHooks Function({
             bool sourceFileId,
+            bool copyrightsRefs,
             bool artistsRefs,
             bool albumsRefs,
             bool tracksRefs,
@@ -22596,6 +25163,7 @@ class $$ImagesTableTableManager
           prefetchHooksCallback:
               ({
                 sourceFileId = false,
+                copyrightsRefs = false,
                 artistsRefs = false,
                 albumsRefs = false,
                 tracksRefs = false,
@@ -22606,6 +25174,7 @@ class $$ImagesTableTableManager
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
+                    if (copyrightsRefs) db.copyrights,
                     if (artistsRefs) db.artists,
                     if (albumsRefs) db.albums,
                     if (tracksRefs) db.tracks,
@@ -22645,6 +25214,27 @@ class $$ImagesTableTableManager
                       },
                   getPrefetchedDataCallback: (items) async {
                     return [
+                      if (copyrightsRefs)
+                        await $_getPrefetchedData<
+                          Image,
+                          $ImagesTable,
+                          Copyright
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ImagesTableReferences
+                              ._copyrightsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ImagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).copyrightsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.imageId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (artistsRefs)
                         await $_getPrefetchedData<Image, $ImagesTable, Artist>(
                           currentTable: table,
@@ -22765,6 +25355,7 @@ typedef $$ImagesTableProcessedTableManager =
       Image,
       PrefetchHooks Function({
         bool sourceFileId,
+        bool copyrightsRefs,
         bool artistsRefs,
         bool albumsRefs,
         bool tracksRefs,
@@ -22782,6 +25373,7 @@ typedef $$ArtistsTableCreateCompanionBuilder = ArtistsCompanion Function({
   Value<String?> disambiguation,
   Value<String?> description,
   Value<int?> imageId,
+  Value<int?> copyrightId,
   Value<bool> neverSplit,
   Value<bool> isVerified,
   Value<bool> isFavorite,
@@ -22797,6 +25389,7 @@ typedef $$ArtistsTableUpdateCompanionBuilder = ArtistsCompanion Function({
   Value<String?> disambiguation,
   Value<String?> description,
   Value<int?> imageId,
+  Value<int?> copyrightId,
   Value<bool> neverSplit,
   Value<bool> isVerified,
   Value<bool> isFavorite,
@@ -22819,6 +25412,23 @@ final class $$ArtistsTableReferences
       $_db.images,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_imageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CopyrightsTable _copyrightIdTable(_$MarmeladeDatabase db) =>
+      db.copyrights.createAlias('artists__copyright_id__copyrights__id');
+
+  $$CopyrightsTableProcessedTableManager? get copyrightId {
+    final $_column = $_itemColumn<int>('copyright_id');
+    if ($_column == null) return null;
+    final manager = $$CopyrightsTableTableManager(
+      $_db,
+      $_db.copyrights,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_copyrightIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -22960,6 +25570,48 @@ final class $$ArtistsTableReferences
     );
   }
 
+  static MultiTypedResultKey<$CharacterVoicesTable, List<CharacterVoice>>
+  _voicesOfThisCharacterTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.characterVoices,
+        aliasName: 'artists__id__character_voices__character_id',
+      );
+
+  $$CharacterVoicesTableProcessedTableManager get voicesOfThisCharacter {
+    final manager = $$CharacterVoicesTableTableManager(
+      $_db,
+      $_db.characterVoices,
+    ).filter((f) => f.characterId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _voicesOfThisCharacterTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$CharacterVoicesTable, List<CharacterVoice>>
+  _charactersThisArtistVoicesTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.characterVoices,
+        aliasName: 'artists__id__character_voices__actor_id',
+      );
+
+  $$CharacterVoicesTableProcessedTableManager get charactersThisArtistVoices {
+    final manager = $$CharacterVoicesTableTableManager(
+      $_db,
+      $_db.characterVoices,
+    ).filter((f) => f.actorId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _charactersThisArtistVoicesTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$ArtistTagsTable, List<ArtistTag>>
   _artistTagsRefsTable(_$MarmeladeDatabase db) => MultiTypedResultKey.fromTable(
     db.artistTags,
@@ -23063,6 +25715,29 @@ class $$ArtistsTableFilterComposer
           }) => $$ImagesTableFilterComposer(
             $db: $db,
             $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightsTableFilterComposer get copyrightId {
+    final $$CopyrightsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrights,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -23247,6 +25922,56 @@ class $$ArtistsTableFilterComposer
     return f(composer);
   }
 
+  Expression<bool> voicesOfThisCharacter(
+    Expression<bool> Function($$CharacterVoicesTableFilterComposer f) f,
+  ) {
+    final $$CharacterVoicesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.characterVoices,
+      getReferencedColumn: (t) => t.characterId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CharacterVoicesTableFilterComposer(
+            $db: $db,
+            $table: $db.characterVoices,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> charactersThisArtistVoices(
+    Expression<bool> Function($$CharacterVoicesTableFilterComposer f) f,
+  ) {
+    final $$CharacterVoicesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.characterVoices,
+      getReferencedColumn: (t) => t.actorId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CharacterVoicesTableFilterComposer(
+            $db: $db,
+            $table: $db.characterVoices,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<bool> artistTagsRefs(
     Expression<bool> Function($$ArtistTagsTableFilterComposer f) f,
   ) {
@@ -23364,6 +26089,29 @@ class $$ArtistsTableOrderingComposer
     );
     return composer;
   }
+
+  $$CopyrightsTableOrderingComposer get copyrightId {
+    final $$CopyrightsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$ArtistsTableAnnotationComposer
@@ -23435,6 +26183,29 @@ class $$ArtistsTableAnnotationComposer
           }) => $$ImagesTableAnnotationComposer(
             $db: $db,
             $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightsTableAnnotationComposer get copyrightId {
+    final $$CopyrightsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrights,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -23621,6 +26392,56 @@ class $$ArtistsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> voicesOfThisCharacter<T extends Object>(
+    Expression<T> Function($$CharacterVoicesTableAnnotationComposer a) f,
+  ) {
+    final $$CharacterVoicesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.characterVoices,
+      getReferencedColumn: (t) => t.characterId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CharacterVoicesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.characterVoices,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> charactersThisArtistVoices<T extends Object>(
+    Expression<T> Function($$CharacterVoicesTableAnnotationComposer a) f,
+  ) {
+    final $$CharacterVoicesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.characterVoices,
+      getReferencedColumn: (t) => t.actorId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CharacterVoicesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.characterVoices,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> artistTagsRefs<T extends Object>(
     Expression<T> Function($$ArtistTagsTableAnnotationComposer a) f,
   ) {
@@ -23662,6 +26483,7 @@ class $$ArtistsTableTableManager
           Artist,
           PrefetchHooks Function({
             bool imageId,
+            bool copyrightId,
             bool albumsRefs,
             bool artistAliasesRefs,
             bool artistLinksRefs,
@@ -23669,6 +26491,8 @@ class $$ArtistsTableTableManager
             bool groupsThisArtistIsIn,
             bool trackCreditsRefs,
             bool albumCreditsRefs,
+            bool voicesOfThisCharacter,
+            bool charactersThisArtistVoices,
             bool artistTagsRefs,
           })
         > {
@@ -23693,6 +26517,7 @@ class $$ArtistsTableTableManager
                 Value<String?> disambiguation = const Value.absent(),
                 Value<String?> description = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
+                Value<int?> copyrightId = const Value.absent(),
                 Value<bool> neverSplit = const Value.absent(),
                 Value<bool> isVerified = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
@@ -23707,6 +26532,7 @@ class $$ArtistsTableTableManager
                 disambiguation: disambiguation,
                 description: description,
                 imageId: imageId,
+                copyrightId: copyrightId,
                 neverSplit: neverSplit,
                 isVerified: isVerified,
                 isFavorite: isFavorite,
@@ -23723,6 +26549,7 @@ class $$ArtistsTableTableManager
                 Value<String?> disambiguation = const Value.absent(),
                 Value<String?> description = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
+                Value<int?> copyrightId = const Value.absent(),
                 Value<bool> neverSplit = const Value.absent(),
                 Value<bool> isVerified = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
@@ -23737,6 +26564,7 @@ class $$ArtistsTableTableManager
                 disambiguation: disambiguation,
                 description: description,
                 imageId: imageId,
+                copyrightId: copyrightId,
                 neverSplit: neverSplit,
                 isVerified: isVerified,
                 isFavorite: isFavorite,
@@ -23754,6 +26582,7 @@ class $$ArtistsTableTableManager
           prefetchHooksCallback:
               ({
                 imageId = false,
+                copyrightId = false,
                 albumsRefs = false,
                 artistAliasesRefs = false,
                 artistLinksRefs = false,
@@ -23761,6 +26590,8 @@ class $$ArtistsTableTableManager
                 groupsThisArtistIsIn = false,
                 trackCreditsRefs = false,
                 albumCreditsRefs = false,
+                voicesOfThisCharacter = false,
+                charactersThisArtistVoices = false,
                 artistTagsRefs = false,
               }) {
                 return PrefetchHooks(
@@ -23773,6 +26604,8 @@ class $$ArtistsTableTableManager
                     if (groupsThisArtistIsIn) db.artistMemberships,
                     if (trackCreditsRefs) db.trackCredits,
                     if (albumCreditsRefs) db.albumCredits,
+                    if (voicesOfThisCharacter) db.characterVoices,
+                    if (charactersThisArtistVoices) db.characterVoices,
                     if (artistTagsRefs) db.artistTags,
                   ],
                   addJoins:
@@ -23799,6 +26632,17 @@ class $$ArtistsTableTableManager
                                 ._imageIdTable(db),
                             referencedColumn: $$ArtistsTableReferences
                                 ._imageIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (copyrightId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.copyrightId,
+                            referencedTable: $$ArtistsTableReferences
+                                ._copyrightIdTable(db),
+                            referencedColumn: $$ArtistsTableReferences
+                                ._copyrightIdTable(db)
                                 .id,
                           ) as T;
                         }
@@ -23950,6 +26794,48 @@ class $$ArtistsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (voicesOfThisCharacter)
+                        await $_getPrefetchedData<
+                          Artist,
+                          $ArtistsTable,
+                          CharacterVoice
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ArtistsTableReferences
+                              ._voicesOfThisCharacterTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ArtistsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).voicesOfThisCharacter,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.characterId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (charactersThisArtistVoices)
+                        await $_getPrefetchedData<
+                          Artist,
+                          $ArtistsTable,
+                          CharacterVoice
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ArtistsTableReferences
+                              ._charactersThisArtistVoicesTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ArtistsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).charactersThisArtistVoices,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.actorId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (artistTagsRefs)
                         await $_getPrefetchedData<
                           Artist,
@@ -23993,6 +26879,7 @@ typedef $$ArtistsTableProcessedTableManager =
       Artist,
       PrefetchHooks Function({
         bool imageId,
+        bool copyrightId,
         bool albumsRefs,
         bool artistAliasesRefs,
         bool artistLinksRefs,
@@ -24000,6 +26887,8 @@ typedef $$ArtistsTableProcessedTableManager =
         bool groupsThisArtistIsIn,
         bool trackCreditsRefs,
         bool albumCreditsRefs,
+        bool voicesOfThisCharacter,
+        bool charactersThisArtistVoices,
         bool artistTagsRefs,
       })
     >;
@@ -24018,6 +26907,7 @@ typedef $$AlbumsTableCreateCompanionBuilder = AlbumsCompanion Function({
   Value<int?> totalDiscs,
   Value<String?> description,
   Value<int?> imageId,
+  Value<int?> copyrightId,
   Value<String?> folderHint,
   Value<String?> label,
   Value<String?> catalogNumber,
@@ -24041,6 +26931,7 @@ typedef $$AlbumsTableUpdateCompanionBuilder = AlbumsCompanion Function({
   Value<int?> totalDiscs,
   Value<String?> description,
   Value<int?> imageId,
+  Value<int?> copyrightId,
   Value<String?> folderHint,
   Value<String?> label,
   Value<String?> catalogNumber,
@@ -24082,6 +26973,23 @@ final class $$AlbumsTableReferences
       $_db.images,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_imageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CopyrightsTable _copyrightIdTable(_$MarmeladeDatabase db) =>
+      db.copyrights.createAlias('albums__copyright_id__copyrights__id');
+
+  $$CopyrightsTableProcessedTableManager? get copyrightId {
+    final $_column = $_itemColumn<int>('copyright_id');
+    if ($_column == null) return null;
+    final manager = $$CopyrightsTableTableManager(
+      $_db,
+      $_db.copyrights,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_copyrightIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -24306,6 +27214,29 @@ class $$AlbumsTableFilterComposer
           }) => $$ImagesTableFilterComposer(
             $db: $db,
             $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightsTableFilterComposer get copyrightId {
+    final $$CopyrightsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrights,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -24565,6 +27496,29 @@ class $$AlbumsTableOrderingComposer
     );
     return composer;
   }
+
+  $$CopyrightsTableOrderingComposer get copyrightId {
+    final $$CopyrightsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$AlbumsTableAnnotationComposer
@@ -24701,6 +27655,29 @@ class $$AlbumsTableAnnotationComposer
     return composer;
   }
 
+  $$CopyrightsTableAnnotationComposer get copyrightId {
+    final $$CopyrightsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   Expression<T> tracksRefs<T extends Object>(
     Expression<T> Function($$TracksTableAnnotationComposer a) f,
   ) {
@@ -24818,6 +27795,7 @@ class $$AlbumsTableTableManager
           PrefetchHooks Function({
             bool albumArtistId,
             bool imageId,
+            bool copyrightId,
             bool tracksRefs,
             bool albumAliasesRefs,
             bool albumCreditsRefs,
@@ -24851,6 +27829,7 @@ class $$AlbumsTableTableManager
                 Value<int?> totalDiscs = const Value.absent(),
                 Value<String?> description = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
+                Value<int?> copyrightId = const Value.absent(),
                 Value<String?> folderHint = const Value.absent(),
                 Value<String?> label = const Value.absent(),
                 Value<String?> catalogNumber = const Value.absent(),
@@ -24873,6 +27852,7 @@ class $$AlbumsTableTableManager
                 totalDiscs: totalDiscs,
                 description: description,
                 imageId: imageId,
+                copyrightId: copyrightId,
                 folderHint: folderHint,
                 label: label,
                 catalogNumber: catalogNumber,
@@ -24897,6 +27877,7 @@ class $$AlbumsTableTableManager
                 Value<int?> totalDiscs = const Value.absent(),
                 Value<String?> description = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
+                Value<int?> copyrightId = const Value.absent(),
                 Value<String?> folderHint = const Value.absent(),
                 Value<String?> label = const Value.absent(),
                 Value<String?> catalogNumber = const Value.absent(),
@@ -24919,6 +27900,7 @@ class $$AlbumsTableTableManager
                 totalDiscs: totalDiscs,
                 description: description,
                 imageId: imageId,
+                copyrightId: copyrightId,
                 folderHint: folderHint,
                 label: label,
                 catalogNumber: catalogNumber,
@@ -24937,6 +27919,7 @@ class $$AlbumsTableTableManager
               ({
                 albumArtistId = false,
                 imageId = false,
+                copyrightId = false,
                 tracksRefs = false,
                 albumAliasesRefs = false,
                 albumCreditsRefs = false,
@@ -24985,6 +27968,17 @@ class $$AlbumsTableTableManager
                                 ._imageIdTable(db),
                             referencedColumn: $$AlbumsTableReferences
                                 ._imageIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (copyrightId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.copyrightId,
+                            referencedTable: $$AlbumsTableReferences
+                                ._copyrightIdTable(db),
+                            referencedColumn: $$AlbumsTableReferences
+                                ._copyrightIdTable(db)
                                 .id,
                           ) as T;
                         }
@@ -25092,6 +28086,7 @@ typedef $$AlbumsTableProcessedTableManager =
       PrefetchHooks Function({
         bool albumArtistId,
         bool imageId,
+        bool copyrightId,
         bool tracksRefs,
         bool albumAliasesRefs,
         bool albumCreditsRefs,
@@ -25118,6 +28113,7 @@ typedef $$TracksTableCreateCompanionBuilder = TracksCompanion Function({
   Value<int> skipCount,
   Value<DateTime?> lastPlayedAt,
   Value<int?> imageId,
+  Value<int?> copyrightId,
   Value<int?> preferredFileId,
   Value<bool> isVerified,
   Value<DateTime> addedAt,
@@ -25143,6 +28139,7 @@ typedef $$TracksTableUpdateCompanionBuilder = TracksCompanion Function({
   Value<int> skipCount,
   Value<DateTime?> lastPlayedAt,
   Value<int?> imageId,
+  Value<int?> copyrightId,
   Value<int?> preferredFileId,
   Value<bool> isVerified,
   Value<DateTime> addedAt,
@@ -25181,6 +28178,23 @@ final class $$TracksTableReferences
       $_db.images,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_imageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CopyrightsTable _copyrightIdTable(_$MarmeladeDatabase db) =>
+      db.copyrights.createAlias('tracks__copyright_id__copyrights__id');
+
+  $$CopyrightsTableProcessedTableManager? get copyrightId {
+    final $_column = $_itemColumn<int>('copyright_id');
+    if ($_column == null) return null;
+    final manager = $$CopyrightsTableTableManager(
+      $_db,
+      $_db.copyrights,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_copyrightIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -25541,6 +28555,29 @@ class $$TracksTableFilterComposer
           }) => $$ImagesTableFilterComposer(
             $db: $db,
             $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightsTableFilterComposer get copyrightId {
+    final $$CopyrightsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrights,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -25979,6 +29016,29 @@ class $$TracksTableOrderingComposer
     return composer;
   }
 
+  $$CopyrightsTableOrderingComposer get copyrightId {
+    final $$CopyrightsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   $$MediaFilesTableOrderingComposer get preferredFileId {
     final $$MediaFilesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -26121,6 +29181,29 @@ class $$TracksTableAnnotationComposer
           }) => $$ImagesTableAnnotationComposer(
             $db: $db,
             $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightsTableAnnotationComposer get copyrightId {
+    final $$CopyrightsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrights,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -26421,6 +29504,7 @@ class $$TracksTableTableManager
           PrefetchHooks Function({
             bool albumId,
             bool imageId,
+            bool copyrightId,
             bool preferredFileId,
             bool mediaFilesRefs,
             bool trackAliasesRefs,
@@ -26466,6 +29550,7 @@ class $$TracksTableTableManager
                 Value<int> skipCount = const Value.absent(),
                 Value<DateTime?> lastPlayedAt = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
+                Value<int?> copyrightId = const Value.absent(),
                 Value<int?> preferredFileId = const Value.absent(),
                 Value<bool> isVerified = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
@@ -26490,6 +29575,7 @@ class $$TracksTableTableManager
                 skipCount: skipCount,
                 lastPlayedAt: lastPlayedAt,
                 imageId: imageId,
+                copyrightId: copyrightId,
                 preferredFileId: preferredFileId,
                 isVerified: isVerified,
                 addedAt: addedAt,
@@ -26516,6 +29602,7 @@ class $$TracksTableTableManager
                 Value<int> skipCount = const Value.absent(),
                 Value<DateTime?> lastPlayedAt = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
+                Value<int?> copyrightId = const Value.absent(),
                 Value<int?> preferredFileId = const Value.absent(),
                 Value<bool> isVerified = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
@@ -26540,6 +29627,7 @@ class $$TracksTableTableManager
                 skipCount: skipCount,
                 lastPlayedAt: lastPlayedAt,
                 imageId: imageId,
+                copyrightId: copyrightId,
                 preferredFileId: preferredFileId,
                 isVerified: isVerified,
                 addedAt: addedAt,
@@ -26555,6 +29643,7 @@ class $$TracksTableTableManager
               ({
                 albumId = false,
                 imageId = false,
+                copyrightId = false,
                 preferredFileId = false,
                 mediaFilesRefs = false,
                 trackAliasesRefs = false,
@@ -26616,6 +29705,17 @@ class $$TracksTableTableManager
                                 ._imageIdTable(db),
                             referencedColumn: $$TracksTableReferences
                                 ._imageIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (copyrightId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.copyrightId,
+                            referencedTable: $$TracksTableReferences
+                                ._copyrightIdTable(db),
+                            referencedColumn: $$TracksTableReferences
+                                ._copyrightIdTable(db)
                                 .id,
                           ) as T;
                         }
@@ -26860,6 +29960,7 @@ typedef $$TracksTableProcessedTableManager =
       PrefetchHooks Function({
         bool albumId,
         bool imageId,
+        bool copyrightId,
         bool preferredFileId,
         bool mediaFilesRefs,
         bool trackAliasesRefs,
@@ -30659,6 +33760,752 @@ typedef $$AlbumCreditsTableProcessedTableManager =
       (AlbumCredit, $$AlbumCreditsTableReferences),
       AlbumCredit,
       PrefetchHooks Function({bool albumId, bool artistId})
+    >;
+typedef $$CopyrightAliasesTableCreateCompanionBuilder =
+    CopyrightAliasesCompanion Function({
+      Value<int> id,
+      required int copyrightId,
+      required String alias,
+      required String aliasKey,
+      Value<AliasKind> kind,
+      Value<String?> locale,
+      Value<DataSource> source,
+    });
+typedef $$CopyrightAliasesTableUpdateCompanionBuilder =
+    CopyrightAliasesCompanion Function({
+      Value<int> id,
+      Value<int> copyrightId,
+      Value<String> alias,
+      Value<String> aliasKey,
+      Value<AliasKind> kind,
+      Value<String?> locale,
+      Value<DataSource> source,
+    });
+
+final class $$CopyrightAliasesTableReferences
+    extends
+        BaseReferences<
+          _$MarmeladeDatabase,
+          $CopyrightAliasesTable,
+          CopyrightAliase
+        > {
+  $$CopyrightAliasesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CopyrightsTable _copyrightIdTable(_$MarmeladeDatabase db) => db
+      .copyrights
+      .createAlias('copyright_aliases__copyright_id__copyrights__id');
+
+  $$CopyrightsTableProcessedTableManager get copyrightId {
+    final $_column = $_itemColumn<int>('copyright_id')!;
+
+    final manager = $$CopyrightsTableTableManager(
+      $_db,
+      $_db.copyrights,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_copyrightIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CopyrightAliasesTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightAliasesTable> {
+  $$CopyrightAliasesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get alias => $composableBuilder(
+    column: $table.alias,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get aliasKey => $composableBuilder(
+    column: $table.aliasKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<AliasKind, AliasKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get locale => $composableBuilder(
+    column: $table.locale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DataSource, DataSource, String> get source =>
+      $composableBuilder(
+        column: $table.source,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  $$CopyrightsTableFilterComposer get copyrightId {
+    final $$CopyrightsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CopyrightAliasesTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightAliasesTable> {
+  $$CopyrightAliasesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get alias => $composableBuilder(
+    column: $table.alias,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get aliasKey => $composableBuilder(
+    column: $table.aliasKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get locale => $composableBuilder(
+    column: $table.locale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CopyrightsTableOrderingComposer get copyrightId {
+    final $$CopyrightsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CopyrightAliasesTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightAliasesTable> {
+  $$CopyrightAliasesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get alias =>
+      $composableBuilder(column: $table.alias, builder: (column) => column);
+
+  GeneratedColumn<String> get aliasKey =>
+      $composableBuilder(column: $table.aliasKey, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AliasKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get locale =>
+      $composableBuilder(column: $table.locale, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DataSource, String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  $$CopyrightsTableAnnotationComposer get copyrightId {
+    final $$CopyrightsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CopyrightAliasesTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $CopyrightAliasesTable,
+          CopyrightAliase,
+          $$CopyrightAliasesTableFilterComposer,
+          $$CopyrightAliasesTableOrderingComposer,
+          $$CopyrightAliasesTableAnnotationComposer,
+          $$CopyrightAliasesTableCreateCompanionBuilder,
+          $$CopyrightAliasesTableUpdateCompanionBuilder,
+          (CopyrightAliase, $$CopyrightAliasesTableReferences),
+          CopyrightAliase,
+          PrefetchHooks Function({bool copyrightId})
+        > {
+  $$CopyrightAliasesTableTableManager(
+    _$MarmeladeDatabase db,
+    $CopyrightAliasesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CopyrightAliasesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CopyrightAliasesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CopyrightAliasesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> copyrightId = const Value.absent(),
+                Value<String> alias = const Value.absent(),
+                Value<String> aliasKey = const Value.absent(),
+                Value<AliasKind> kind = const Value.absent(),
+                Value<String?> locale = const Value.absent(),
+                Value<DataSource> source = const Value.absent(),
+              }) => CopyrightAliasesCompanion(
+                id: id,
+                copyrightId: copyrightId,
+                alias: alias,
+                aliasKey: aliasKey,
+                kind: kind,
+                locale: locale,
+                source: source,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int copyrightId,
+                required String alias,
+                required String aliasKey,
+                Value<AliasKind> kind = const Value.absent(),
+                Value<String?> locale = const Value.absent(),
+                Value<DataSource> source = const Value.absent(),
+              }) => CopyrightAliasesCompanion.insert(
+                id: id,
+                copyrightId: copyrightId,
+                alias: alias,
+                aliasKey: aliasKey,
+                kind: kind,
+                locale: locale,
+                source: source,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$CopyrightAliasesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({copyrightId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (copyrightId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.copyrightId,
+                        referencedTable: $$CopyrightAliasesTableReferences
+                            ._copyrightIdTable(db),
+                        referencedColumn: $$CopyrightAliasesTableReferences
+                            ._copyrightIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CopyrightAliasesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $CopyrightAliasesTable,
+      CopyrightAliase,
+      $$CopyrightAliasesTableFilterComposer,
+      $$CopyrightAliasesTableOrderingComposer,
+      $$CopyrightAliasesTableAnnotationComposer,
+      $$CopyrightAliasesTableCreateCompanionBuilder,
+      $$CopyrightAliasesTableUpdateCompanionBuilder,
+      (CopyrightAliase, $$CopyrightAliasesTableReferences),
+      CopyrightAliase,
+      PrefetchHooks Function({bool copyrightId})
+    >;
+typedef $$CharacterVoicesTableCreateCompanionBuilder =
+    CharacterVoicesCompanion Function({
+      Value<int> id,
+      required int characterId,
+      required int actorId,
+      Value<int> sortOrder,
+    });
+typedef $$CharacterVoicesTableUpdateCompanionBuilder =
+    CharacterVoicesCompanion Function({
+      Value<int> id,
+      Value<int> characterId,
+      Value<int> actorId,
+      Value<int> sortOrder,
+    });
+
+final class $$CharacterVoicesTableReferences
+    extends
+        BaseReferences<
+          _$MarmeladeDatabase,
+          $CharacterVoicesTable,
+          CharacterVoice
+        > {
+  $$CharacterVoicesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ArtistsTable _characterIdTable(_$MarmeladeDatabase db) =>
+      db.artists.createAlias('character_voices__character_id__artists__id');
+
+  $$ArtistsTableProcessedTableManager get characterId {
+    final $_column = $_itemColumn<int>('character_id')!;
+
+    final manager = $$ArtistsTableTableManager(
+      $_db,
+      $_db.artists,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_characterIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ArtistsTable _actorIdTable(_$MarmeladeDatabase db) =>
+      db.artists.createAlias('character_voices__actor_id__artists__id');
+
+  $$ArtistsTableProcessedTableManager get actorId {
+    final $_column = $_itemColumn<int>('actor_id')!;
+
+    final manager = $$ArtistsTableTableManager(
+      $_db,
+      $_db.artists,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_actorIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CharacterVoicesTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $CharacterVoicesTable> {
+  $$CharacterVoicesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ArtistsTableFilterComposer get characterId {
+    final $$ArtistsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.characterId,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableFilterComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ArtistsTableFilterComposer get actorId {
+    final $$ArtistsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.actorId,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableFilterComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CharacterVoicesTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $CharacterVoicesTable> {
+  $$CharacterVoicesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ArtistsTableOrderingComposer get characterId {
+    final $$ArtistsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.characterId,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableOrderingComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ArtistsTableOrderingComposer get actorId {
+    final $$ArtistsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.actorId,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableOrderingComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CharacterVoicesTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $CharacterVoicesTable> {
+  $$CharacterVoicesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  $$ArtistsTableAnnotationComposer get characterId {
+    final $$ArtistsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.characterId,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ArtistsTableAnnotationComposer get actorId {
+    final $$ArtistsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.actorId,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CharacterVoicesTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $CharacterVoicesTable,
+          CharacterVoice,
+          $$CharacterVoicesTableFilterComposer,
+          $$CharacterVoicesTableOrderingComposer,
+          $$CharacterVoicesTableAnnotationComposer,
+          $$CharacterVoicesTableCreateCompanionBuilder,
+          $$CharacterVoicesTableUpdateCompanionBuilder,
+          (CharacterVoice, $$CharacterVoicesTableReferences),
+          CharacterVoice,
+          PrefetchHooks Function({bool characterId, bool actorId})
+        > {
+  $$CharacterVoicesTableTableManager(
+    _$MarmeladeDatabase db,
+    $CharacterVoicesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CharacterVoicesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CharacterVoicesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CharacterVoicesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> characterId = const Value.absent(),
+                Value<int> actorId = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+              }) => CharacterVoicesCompanion(
+                id: id,
+                characterId: characterId,
+                actorId: actorId,
+                sortOrder: sortOrder,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int characterId,
+                required int actorId,
+                Value<int> sortOrder = const Value.absent(),
+              }) => CharacterVoicesCompanion.insert(
+                id: id,
+                characterId: characterId,
+                actorId: actorId,
+                sortOrder: sortOrder,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$CharacterVoicesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({characterId = false, actorId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (characterId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.characterId,
+                        referencedTable: $$CharacterVoicesTableReferences
+                            ._characterIdTable(db),
+                        referencedColumn: $$CharacterVoicesTableReferences
+                            ._characterIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (actorId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.actorId,
+                        referencedTable: $$CharacterVoicesTableReferences
+                            ._actorIdTable(db),
+                        referencedColumn: $$CharacterVoicesTableReferences
+                            ._actorIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CharacterVoicesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $CharacterVoicesTable,
+      CharacterVoice,
+      $$CharacterVoicesTableFilterComposer,
+      $$CharacterVoicesTableOrderingComposer,
+      $$CharacterVoicesTableAnnotationComposer,
+      $$CharacterVoicesTableCreateCompanionBuilder,
+      $$CharacterVoicesTableUpdateCompanionBuilder,
+      (CharacterVoice, $$CharacterVoicesTableReferences),
+      CharacterVoice,
+      PrefetchHooks Function({bool characterId, bool actorId})
     >;
 typedef $$TagCategoriesTableCreateCompanionBuilder =
     TagCategoriesCompanion Function({
@@ -36650,6 +40497,7 @@ typedef $$LyricsTableCreateCompanionBuilder = LyricsCompanion Function({
   Value<String?> content,
   Value<bool> isSynced,
   Value<String?> language,
+  Value<int?> position,
   Value<int> offsetMs,
   Value<DataSource> source,
   Value<DateTime> updatedAt,
@@ -36662,6 +40510,7 @@ typedef $$LyricsTableUpdateCompanionBuilder = LyricsCompanion Function({
   Value<String?> content,
   Value<bool> isSynced,
   Value<String?> language,
+  Value<int?> position,
   Value<int> offsetMs,
   Value<DataSource> source,
   Value<DateTime> updatedAt,
@@ -36726,6 +40575,11 @@ class $$LyricsTableFilterComposer
 
   ColumnFilters<String> get language => $composableBuilder(
     column: $table.language,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -36808,6 +40662,11 @@ class $$LyricsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get offsetMs => $composableBuilder(
     column: $table.offsetMs,
     builder: (column) => ColumnOrderings(column),
@@ -36873,6 +40732,9 @@ class $$LyricsTableAnnotationComposer
 
   GeneratedColumn<String> get language =>
       $composableBuilder(column: $table.language, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
 
   GeneratedColumn<int> get offsetMs =>
       $composableBuilder(column: $table.offsetMs, builder: (column) => column);
@@ -36942,6 +40804,7 @@ class $$LyricsTableTableManager
                 Value<String?> content = const Value.absent(),
                 Value<bool> isSynced = const Value.absent(),
                 Value<String?> language = const Value.absent(),
+                Value<int?> position = const Value.absent(),
                 Value<int> offsetMs = const Value.absent(),
                 Value<DataSource> source = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -36953,6 +40816,7 @@ class $$LyricsTableTableManager
                 content: content,
                 isSynced: isSynced,
                 language: language,
+                position: position,
                 offsetMs: offsetMs,
                 source: source,
                 updatedAt: updatedAt,
@@ -36966,6 +40830,7 @@ class $$LyricsTableTableManager
                 Value<String?> content = const Value.absent(),
                 Value<bool> isSynced = const Value.absent(),
                 Value<String?> language = const Value.absent(),
+                Value<int?> position = const Value.absent(),
                 Value<int> offsetMs = const Value.absent(),
                 Value<DataSource> source = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -36977,6 +40842,7 @@ class $$LyricsTableTableManager
                 content: content,
                 isSynced: isSynced,
                 language: language,
+                position: position,
                 offsetMs: offsetMs,
                 source: source,
                 updatedAt: updatedAt,
@@ -39397,6 +43263,9 @@ typedef $$HomeItemsTableCreateCompanionBuilder = HomeItemsCompanion Function({
   Value<HomeQueryType> queryType,
   Value<HomeQuerySort> querySort,
   Value<bool> queryInverted,
+  Value<HomeQueryGroup> queryGroup,
+  Value<bool> queryExcludeDuplicates,
+  Value<bool> queryAsTile,
   Value<String?> query,
   Value<int?> imageId,
   Value<bool> collapsed,
@@ -39415,6 +43284,9 @@ typedef $$HomeItemsTableUpdateCompanionBuilder = HomeItemsCompanion Function({
   Value<HomeQueryType> queryType,
   Value<HomeQuerySort> querySort,
   Value<bool> queryInverted,
+  Value<HomeQueryGroup> queryGroup,
+  Value<bool> queryExcludeDuplicates,
+  Value<bool> queryAsTile,
   Value<String?> query,
   Value<int?> imageId,
   Value<bool> collapsed,
@@ -39528,6 +43400,22 @@ class $$HomeItemsTableFilterComposer
 
   ColumnFilters<bool> get queryInverted => $composableBuilder(
     column: $table.queryInverted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<HomeQueryGroup, HomeQueryGroup, String>
+  get queryGroup => $composableBuilder(
+    column: $table.queryGroup,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<bool> get queryExcludeDuplicates => $composableBuilder(
+    column: $table.queryExcludeDuplicates,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get queryAsTile => $composableBuilder(
+    column: $table.queryAsTile,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -39676,6 +43564,21 @@ class $$HomeItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get queryGroup => $composableBuilder(
+    column: $table.queryGroup,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get queryExcludeDuplicates => $composableBuilder(
+    column: $table.queryExcludeDuplicates,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get queryAsTile => $composableBuilder(
+    column: $table.queryAsTile,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get query => $composableBuilder(
     column: $table.query,
     builder: (column) => ColumnOrderings(column),
@@ -39803,6 +43706,22 @@ class $$HomeItemsTableAnnotationComposer
 
   GeneratedColumn<bool> get queryInverted => $composableBuilder(
     column: $table.queryInverted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<HomeQueryGroup, String> get queryGroup =>
+      $composableBuilder(
+        column: $table.queryGroup,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<bool> get queryExcludeDuplicates => $composableBuilder(
+    column: $table.queryExcludeDuplicates,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get queryAsTile => $composableBuilder(
+    column: $table.queryAsTile,
     builder: (column) => column,
   );
 
@@ -39936,6 +43855,9 @@ class $$HomeItemsTableTableManager
                 Value<HomeQueryType> queryType = const Value.absent(),
                 Value<HomeQuerySort> querySort = const Value.absent(),
                 Value<bool> queryInverted = const Value.absent(),
+                Value<HomeQueryGroup> queryGroup = const Value.absent(),
+                Value<bool> queryExcludeDuplicates = const Value.absent(),
+                Value<bool> queryAsTile = const Value.absent(),
                 Value<String?> query = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
                 Value<bool> collapsed = const Value.absent(),
@@ -39953,6 +43875,9 @@ class $$HomeItemsTableTableManager
                 queryType: queryType,
                 querySort: querySort,
                 queryInverted: queryInverted,
+                queryGroup: queryGroup,
+                queryExcludeDuplicates: queryExcludeDuplicates,
+                queryAsTile: queryAsTile,
                 query: query,
                 imageId: imageId,
                 collapsed: collapsed,
@@ -39972,6 +43897,9 @@ class $$HomeItemsTableTableManager
                 Value<HomeQueryType> queryType = const Value.absent(),
                 Value<HomeQuerySort> querySort = const Value.absent(),
                 Value<bool> queryInverted = const Value.absent(),
+                Value<HomeQueryGroup> queryGroup = const Value.absent(),
+                Value<bool> queryExcludeDuplicates = const Value.absent(),
+                Value<bool> queryAsTile = const Value.absent(),
                 Value<String?> query = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
                 Value<bool> collapsed = const Value.absent(),
@@ -39989,6 +43917,9 @@ class $$HomeItemsTableTableManager
                 queryType: queryType,
                 querySort: querySort,
                 queryInverted: queryInverted,
+                queryGroup: queryGroup,
+                queryExcludeDuplicates: queryExcludeDuplicates,
+                queryAsTile: queryAsTile,
                 query: query,
                 imageId: imageId,
                 collapsed: collapsed,
@@ -40090,6 +44021,8 @@ class $MarmeladeDatabaseManager {
   $MarmeladeDatabaseManager(this._db);
   $$LibraryFoldersTableTableManager get libraryFolders =>
       $$LibraryFoldersTableTableManager(_db, _db.libraryFolders);
+  $$CopyrightsTableTableManager get copyrights =>
+      $$CopyrightsTableTableManager(_db, _db.copyrights);
   $$ImagesTableTableManager get images =>
       $$ImagesTableTableManager(_db, _db.images);
   $$ArtistsTableTableManager get artists =>
@@ -40114,6 +44047,10 @@ class $MarmeladeDatabaseManager {
       $$TrackCreditsTableTableManager(_db, _db.trackCredits);
   $$AlbumCreditsTableTableManager get albumCredits =>
       $$AlbumCreditsTableTableManager(_db, _db.albumCredits);
+  $$CopyrightAliasesTableTableManager get copyrightAliases =>
+      $$CopyrightAliasesTableTableManager(_db, _db.copyrightAliases);
+  $$CharacterVoicesTableTableManager get characterVoices =>
+      $$CharacterVoicesTableTableManager(_db, _db.characterVoices);
   $$TagCategoriesTableTableManager get tagCategories =>
       $$TagCategoriesTableTableManager(_db, _db.tagCategories);
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);

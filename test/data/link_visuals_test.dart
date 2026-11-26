@@ -49,6 +49,59 @@ void main() {
       expect(inferLinkKind('https://notototoy.jp/a/1'), LinkKind.website);
     });
 
+    test('Amazon Music is recognised on whichever country it was copied from',
+        () {
+      // A storefront per country and no one domain for the service, so what is
+      // matched is the shape; the full matrix is in amazon_music_test.dart.
+      for (final host in [
+        'music.amazon.com',
+        'music.amazon.co.uk',
+        'music.amazon.de',
+        'music.amazon.co.jp',
+        'music.amazon.com.au',
+        'music.amazon.com.br',
+      ]) {
+        expect(
+          inferLinkKind('https://$host/artists/B0D4LPGLYR/kelly-boesch'),
+          LinkKind.amazonMusic,
+          reason: host,
+        );
+      }
+      expect(linkKindLabel(LinkKind.amazonMusic), 'Amazon Music');
+    });
+
+    test('Amazon Music is any of its pages, pasted any way', () {
+      expect(
+        inferLinkKind('https://music.amazon.com/artists/B000TOVMFO'),
+        LinkKind.amazonMusic,
+        reason: 'no name after the id',
+      );
+      expect(
+        inferLinkKind('music.amazon.co.uk/albums/B0ABC12345?ref=dm_sh_x'),
+        LinkKind.amazonMusic,
+        reason: 'no scheme, and tracking after the id',
+      );
+      expect(
+        inferLinkKind('https://www.amazon.com/music/player/artists/B000TOVMFO'),
+        LinkKind.amazonMusic,
+        reason: 'the older web player, a path on the store',
+      );
+    });
+
+    test('the rest of Amazon, and lookalikes, are not Amazon Music', () {
+      // An album on sale is shopping; and a domain that only starts the same
+      // is somebody else's.
+      expect(inferLinkKind('https://www.amazon.com/dp/B0ABC12345'),
+          LinkKind.website);
+      expect(inferLinkKind('https://www.amazon.co.jp/'), LinkKind.website);
+      expect(
+        inferLinkKind('https://music.amazon.com.evil.example/artists/B0'),
+        LinkKind.website,
+      );
+      expect(inferLinkKind('https://notamazon.com/music/player'),
+          LinkKind.website);
+    });
+
     test('an unrecognised domain is a plain website, not an error', () {
       expect(inferLinkKind('https://lukhash.com'), LinkKind.website);
     });
@@ -88,6 +141,8 @@ void main() {
       expect(linkKindSuggestion(LinkKind.niconico, 'LukHash'), isNull);
       // Addressed by a numeric id (/_/default/a/319470), never by name.
       expect(linkKindSuggestion(LinkKind.ototoy, 'MIMI'), isNull);
+      // An id like B0D4LPGLYR, which no name can be turned into.
+      expect(linkKindSuggestion(LinkKind.amazonMusic, 'Kelly Boesch'), isNull);
     });
 
     test('an empty name has no slug to build from', () {
@@ -103,6 +158,7 @@ void main() {
     test('a kind with no guessable pattern has no hint either', () {
       expect(linkKindHint(LinkKind.spotify), isNull);
       expect(linkKindHint(LinkKind.ototoy), isNull);
+      expect(linkKindHint(LinkKind.amazonMusic), isNull);
     });
   });
 }

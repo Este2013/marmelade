@@ -12,7 +12,7 @@ import '../../data/indexer/library_indexer.dart';
 import '../library/add_music_folder.dart';
 import '../../widgets/time_text.dart';
 import 'appearance_section.dart';
-import 'missing_files_section.dart';
+import 'handle_warnings_section.dart';
 import 'transfer_section.dart';
 import 'updates_tile.dart';
 
@@ -35,9 +35,9 @@ typedef _SettingsTabInfo = ({SettingsTab id, IconData icon, String label, List<W
 /// often; the order otherwise follows [SettingsTab]'s own.
 final _tabs = <_SettingsTabInfo>[
   (id: SettingsTab.appearance, icon: Icons.palette_outlined, label: 'Appearance', sections: const [AppearanceSection()]),
-  (id: SettingsTab.library, icon: Icons.library_music_outlined, label: 'Library', sections: const [_LibrarySection(), _StatisticsSection()]),
+  (id: SettingsTab.library, icon: Icons.library_music_outlined, label: 'Library', sections: const [_LibraryTab()]),
   (id: SettingsTab.transfer, icon: Icons.sync_outlined, label: 'Transfer', sections: const [TransferSection()]),
-  (id: SettingsTab.diagnostics, icon: Icons.bug_report_outlined, label: 'Diagnostics', sections: const [_DiagnosticsSection()]),
+  (id: SettingsTab.diagnostics, icon: Icons.bug_report_outlined, label: 'Diagnostics', sections: const [_DiagnosticsSection(), _ToolsSection()]),
   (id: SettingsTab.about, icon: Icons.info_outline, label: 'About', sections: const [_AboutSection()]),
 ];
 
@@ -100,11 +100,6 @@ class _SettingsViewState extends ConsumerState<SettingsView> with SingleTickerPr
 
     return Column(
       children: [
-        // Above the tabs and not inside any of them: a library that has
-        // lost files is the one thing here a person needs to act on rather
-        // than merely configure, and it should not depend on which tab
-        // happens to be open when that happens.
-        const Padding(padding: EdgeInsets.fromLTRB(24, 16, 24, 0), child: MissingFilesSection()),
         TabBar(
           controller: _controller,
           // Filling the width rather than shrinking to each label -- five
@@ -337,6 +332,113 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
   }
 }
 
+/// Quick tests and one-off maintenance, under the log.
+///
+/// A place for things to press rather than settings to leave: nothing here runs
+/// on its own, so a tool can be added without anybody having to wonder what it
+/// does in the background. Each one is a tile with a Run button that says, in
+/// the tile, what it did -- a tool that finds nothing to do looks exactly like a
+/// button that does not work unless it says so.
+class _ToolsSection extends StatelessWidget {
+  const _ToolsSection();
+
+  @override
+  Widget build(BuildContext context) => const _Section(
+    title: 'Tools',
+    subtitle: 'Quick tests and one-off maintenance. Nothing here runs unless you press it.',
+    children: [_OptimizeTile()],
+  );
+}
+
+/// Asks SQLite to gather the statistics it plans queries by.
+///
+/// The app never did, and on a very large library that can leave the page of an
+/// artist with thousands of songs slow to open -- see
+/// [MarmeladeDatabase.optimize] for why. It is a button, not something done on
+/// every start: it changes nothing a person entered, costs milliseconds, and
+/// only needs repeating after the library has grown a great deal.
+class _OptimizeTile extends ConsumerStatefulWidget {
+  const _OptimizeTile();
+
+  @override
+  ConsumerState<_OptimizeTile> createState() => _OptimizeTileState();
+}
+
+class _OptimizeTileState extends ConsumerState<_OptimizeTile> {
+  var _running = false;
+
+  /// What the last run said, kept on the tile until the next one.
+  String? _outcome;
+  var _failed = false;
+
+  Future<void> _run() async {
+    setState(() {
+      _running = true;
+      _outcome = null;
+    });
+    try {
+      final result = await ref.read(databaseProvider).optimize();
+      if (!mounted) return;
+      setState(() {
+        _failed = false;
+        _outcome = result.wasUpToDate
+            ? 'Nothing to do -- the statistics were already up to date.'
+            : 'Updated the statistics of ${pluralize(result.tables.length, 'table')} '
+                  'in ${result.elapsed.inMilliseconds} ms.';
+      });
+    } catch (error, stack) {
+      AppLog.instance.error('optimise failed', tag: 'database', error: error, stack: stack, fields: describeDatabaseError(error));
+      if (!mounted) return;
+      setState(() {
+        _failed = true;
+        _outcome = 'Could not optimise the database: $error';
+      });
+    } finally {
+      if (mounted) setState(() => _running = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final outcome = _outcome;
+
+    return ListTile(
+      leading: const Icon(Icons.speed_outlined),
+      title: const Text('Optimise database'),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Lets SQLite learn the shape of the library, which helps big pages '
+            '-- an artist with thousands of songs, say -- open quickly. Safe to '
+            'run any time, and worth running once on a large library: it only '
+            'updates the database\'s own statistics, never your music, tags or '
+            'settings.',
+          ),
+          if (outcome != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              // Announced when it appears: the result is the only thing that
+              // changes on this tile, and a screen reader would not otherwise
+              // say a word about it.
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  outcome,
+                  style: theme.textTheme.bodySmall?.copyWith(color: _failed ? theme.colorScheme.error : theme.colorScheme.primary),
+                ),
+              ),
+            ),
+        ],
+      ),
+      trailing: _running
+          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: 'Optimising'))
+          : OutlinedButton(onPressed: _run, child: const Text('Run')),
+    );
+  }
+}
+
 /// A titled group of settings.
 class _Section extends StatelessWidget {
   const _Section({required this.title, required this.children, this.subtitle});
@@ -358,6 +460,34 @@ class _Section extends StatelessWidget {
           color: theme.colorScheme.surfaceContainer,
           child: Column(children: children),
         ),
+      ],
+    );
+  }
+}
+
+/// The Library tab: what needs a decision first, then the folders, then the
+/// counts.
+///
+/// Warnings lead, when there are any, because that is where the one at the top
+/// of the app sends you -- and they are laid out here rather than as one more
+/// entry in the tab's list of sections because they come and go: a gap left
+/// where a section was would be a tab that looks broken whenever the library is
+/// healthy.
+class _LibraryTab extends ConsumerWidget {
+  const _LibraryTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final warnings = ref.watch(libraryWarningsProvider);
+    final showWarnings = warnings.any || warnings.ignoredEmptyAlbums > 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showWarnings) ...const [HandleWarningsSection(), SizedBox(height: 28)],
+        const _LibrarySection(),
+        const SizedBox(height: 28),
+        const _StatisticsSection(),
       ],
     );
   }
@@ -520,15 +650,8 @@ class _StatisticsSection extends ConsumerWidget {
               '${formatDurationLong(data.totalDuration)} of music',
             ),
           ),
-          if (data.missingFiles > 0)
-            ListTile(
-              leading: Icon(Icons.link_off, color: Theme.of(context).colorScheme.error),
-              title: Text(pluralize(data.missingFiles, 'missing file')),
-              subtitle: const Text(
-                'Kept, along with their ratings and play counts, in case the '
-                'drive comes back.',
-              ),
-            ),
+          // Missing files used to be listed here. They are a warning, with
+          // things to do about them, so they live under Handle warnings.
           if (data.pendingCredits > 0)
             ListTile(
               leading: const Icon(Icons.help_outline),

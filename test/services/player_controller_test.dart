@@ -1,14 +1,60 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/data/db/database.dart';
+import 'package:marmelade/data/indexer/search_indexer.dart';
+import 'package:marmelade/data/repositories/edit_repository.dart';
 import 'package:marmelade/data/repositories/library_repository.dart';
 import 'package:marmelade/data/repositories/queue_repository.dart';
+import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
 import 'package:marmelade/services/audio/player_controller.dart';
+
+/// A queue repository the tests can watch and hold up.
+///
+/// It counts how often the queue is read back, and it can hold one read *after*
+/// that read has looked at the database -- which is how a test makes something
+/// else happen while a read is still on its way, the way it can in the app on a
+/// slow disk.
+class _WatchedQueue extends QueueRepository {
+  _WatchedQueue(super.db);
+
+  /// How many times the queue has been read.
+  var loads = 0;
+
+  /// While set, the next read waits on it once it has looked, so what it hands
+  /// back is the queue as it was when it looked and not as it is when it
+  /// returns. Taken by that read, so only one is held.
+  Completer<void>? hold;
+
+  /// Whether a read is waiting on [hold] right now.
+  var holding = false;
+
+  /// Makes the next read fail, the way a database closing under it does.
+  var failNext = false;
+
+  @override
+  Future<List<QueueEntry>> load() async {
+    loads++;
+    if (failNext) {
+      failNext = false;
+      throw StateError('the database is closed');
+    }
+    final entries = await super.load();
+    final gate = hold;
+    if (gate != null) {
+      hold = null;
+      holding = true;
+      await gate.future;
+      holding = false;
+    }
+    return entries;
+  }
+}
 
 /// An engine that behaves the way SoLoud does around the end of a track.
 ///
@@ -143,29 +189,43 @@ class _EndingEngine implements PlaybackEngine {
 void main() {
   late MarmeladeDatabase db;
   late _EndingEngine engine;
+  late _WatchedQueue queue;
   late ProviderContainer container;
 
-  setUp(() async {
-    db = MarmeladeDatabase.memory();
-    await db.customSelect('SELECT 1').get();
-    engine = _EndingEngine();
-    container = ProviderContainer(
+  /// A container around a player of its own, over the same database.
+  ///
+  /// [refreshDelay] is nothing by default, so a test about what the queue shows
+  /// after an edit waits for the reads and not for a timer.
+  ProviderContainer containerAround(
+    QueueRepository queue, {
+    Duration refreshDelay = Duration.zero,
+  }) {
+    return ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(db),
         playbackEngineProvider.overrideWithValue(engine),
         playerProvider.overrideWith(
           () => PlayerController(
             engine: engine,
-            queueRepository: QueueRepository(db),
+            queueRepository: queue,
             libraryRepository: LibraryRepository(db),
             db: db,
             // Short, so the test that proves a wedged command cannot hold the
             // queue does not cost the suite the ten seconds the app allows.
             commandTimeout: const Duration(milliseconds: 300),
+            refreshDelay: refreshDelay,
           ),
         ),
       ],
     );
+  }
+
+  setUp(() async {
+    db = MarmeladeDatabase.memory();
+    await db.customSelect('SELECT 1').get();
+    engine = _EndingEngine();
+    queue = _WatchedQueue(db);
+    container = containerAround(queue);
   });
 
   tearDown(() async {
@@ -499,6 +559,543 @@ void main() {
       await restarted.togglePlayPause();
 
       expect(restarted.state.current?.title, 'Three');
+    });
+  });
+
+  /// What the queue and the player say about a track follows the library.
+  ///
+  /// Reported from real listening: correcting a track's title did not reach the
+  /// play queue at all, and reached the Now Playing page only once the track
+  /// next started. The queue and the playing track are read from the database
+  /// once and kept, and nothing told them that the track had changed under
+  /// them.
+  group('a track edited while it is queued or playing', () {
+    late EditRepository edit;
+
+    setUp(() {
+      edit = EditRepository(
+        db: db,
+        searchIndexer: SearchIndexer(db),
+        artStore: ArtStore(Directory.systemTemp),
+      );
+    });
+
+    PlayerSnapshot shown() => container.read(playerProvider);
+
+    /// Waits for [done] while the player's timer and its reads take their turns.
+    Future<void> until(bool Function() done) async {
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (!done()) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail('the player never noticed the edit');
+        }
+        await pumpEventQueue(times: 10);
+      }
+    }
+
+    Future<int> artist(String name) => db.into(db.artists).insert(
+          ArtistsCompanion.insert(name: name, nameKey: name.toLowerCase()),
+        );
+
+    Future<void> credit(int trackId, int artistId) =>
+        db.into(db.trackCredits).insert(
+              TrackCreditsCompanion.insert(trackId: trackId, artistId: artistId),
+            );
+
+    Future<int> albumNamed(String title) => db.into(db.albums).insert(
+          AlbumsCompanion.insert(title: title, nameKey: title.toLowerCase()),
+        );
+
+    Future<void> onAlbum(int trackId, int albumId) =>
+        (db.update(db.tracks)..where((t) => t.id.equals(trackId)))
+            .write(TracksCompanion(albumId: Value(albumId)));
+
+    Future<int> image(String path) => db.into(db.images).insert(
+          ImagesCompanion.insert(
+            sha256: path,
+            storedPath: path,
+            mimeType: 'image/jpeg',
+            byteSize: 10,
+            kind: ImageKind.userProvided,
+          ),
+        );
+
+    group('shows the change', () {
+      test('a corrected title shows in the queue', () async {
+        final one = await playableTrack('One');
+        final two = await playableTrack('Two');
+        await container.read(playerProvider.notifier).playAll([one, two]);
+
+        await edit.saveTrack(two, title: 'Deux');
+        await until(() => shown().queue[1].title == 'Deux');
+
+        expect(shown().queue.map((e) => e.title), ['One', 'Deux']);
+      });
+
+      test('and on the track that is playing, without touching the audio',
+          () async {
+        final one = await playableTrack('One');
+        await container.read(playerProvider.notifier).playAll([one]);
+        final before = shown().current!;
+        final loaded = engine.lastLoadedPath;
+        final plays = engine.playCalls;
+
+        // A better copy turns up while the first is playing, so a fresh look
+        // at the track would now pick a different file. A title is no reason
+        // to start playing it: what is described is what is loaded.
+        final folder = await db.into(db.libraryFolders).insert(
+              LibraryFoldersCompanion.insert(path: 'C:/better'),
+            );
+        await db.into(db.mediaFiles).insert(
+              MediaFilesCompanion.insert(
+                folderId: folder,
+                relativePath: 'One.flac',
+                fileName: 'One.flac',
+                extension: 'flac',
+                sizeBytes: 5000,
+                modifiedAt: DateTime.now().toUtc(),
+                quickKey: const Value('quick-better'),
+                trackId: Value(one),
+                status: const Value(FileStatus.present),
+                lossless: const Value(true),
+                codec: const Value('flac'),
+                bitrate: const Value(900000),
+                sampleRate: const Value(96000),
+                replayGainDb: const Value(-3.0),
+                durationMs: const Value(240000),
+              ),
+            );
+
+        await edit.saveTrack(one, title: 'Uno');
+        await until(() => shown().current?.title == 'Uno');
+
+        expect(shown().queue.single.title, 'Uno');
+        // The engine is playing a file, not a title: nothing about it changed.
+        final after = shown().current!;
+        expect(after.filePath, before.filePath);
+        expect(after.durationMs, before.durationMs);
+        expect(after.codec, before.codec);
+        expect(after.bitrate, before.bitrate);
+        expect(after.sampleRate, before.sampleRate);
+        expect(after.replayGainDb, before.replayGainDb);
+        expect(after.lossless, before.lossless);
+        expect(engine.lastLoadedPath, loaded);
+        expect(engine.playCalls, plays);
+        expect(shown().isPlaying, isTrue);
+      });
+
+      test('and the artists, when one of them is renamed', () async {
+        final one = await playableTrack('One');
+        final ann = await artist('Ann');
+        await credit(one, ann);
+        await container.read(playerProvider.notifier).playAll([one]);
+        expect(shown().current?.artistLine, 'Ann');
+
+        await edit.saveArtist(ann, name: 'Anne');
+        await until(() => shown().current?.artistLine == 'Anne');
+
+        expect(shown().queue.single.artistLine, 'Anne');
+      });
+
+      test('and the artists, when the credits are replaced', () async {
+        final one = await playableTrack('One');
+        final ann = await artist('Ann');
+        final bob = await artist('Bob');
+        await credit(one, ann);
+        await container.read(playerProvider.notifier).playAll([one]);
+
+        await edit.setTrackCredits(one, [
+          (artistId: bob, role: CreditRole.mainArtist, creditedAs: null),
+        ]);
+        await until(() => shown().current?.artistLine == 'Bob');
+
+        expect(shown().queue.single.artistLine, 'Bob');
+      });
+
+      test('and the artists, when a credit is written and nothing else is',
+          () async {
+        // What a scan does: the credits change and the track row is not
+        // touched, so the credits are the only thing there is to notice.
+        final one = await playableTrack('One');
+        final ann = await artist('Ann');
+        final bob = await artist('Bob');
+        await credit(one, ann);
+        await container.read(playerProvider.notifier).playAll([one]);
+        expect(shown().current?.artistLine, 'Ann');
+
+        await credit(one, bob);
+        await until(() => shown().current?.artistLine == 'Ann, Bob');
+
+        expect(shown().queue.single.artistLine, 'Ann, Bob');
+      });
+
+      test('and the album, when it is renamed', () async {
+        final one = await playableTrack('One');
+        final album = await albumNamed('Before');
+        await onAlbum(one, album);
+        await container.read(playerProvider.notifier).playAll([one]);
+        expect(shown().current?.albumTitle, 'Before');
+
+        await edit.saveAlbum(album, title: 'After');
+        await until(() => shown().current?.albumTitle == 'After');
+
+        expect(shown().queue.single.albumTitle, 'After');
+      });
+
+      test('and which album it is on, when it is moved to another', () async {
+        final one = await playableTrack('One');
+        final first = await albumNamed('First');
+        final second = await albumNamed('Second');
+        await onAlbum(one, first);
+        await container.read(playerProvider.notifier).playAll([one]);
+        expect(shown().current?.albumId, first);
+
+        await onAlbum(one, second);
+        await until(() => shown().current?.albumId == second);
+
+        // The page links to the album by this id, so the title alone is not
+        // enough: it would read "Second" and open "First".
+        expect(shown().current?.albumTitle, 'Second');
+        expect(shown().queue.single.albumTitle, 'Second');
+      });
+
+      test('and which album it is on, even when both are called the same',
+          () async {
+        final one = await playableTrack('One');
+        final first = await albumNamed('Greatest Hits');
+        final second = await albumNamed('Greatest Hits');
+        await onAlbum(one, first);
+        await container.read(playerProvider.notifier).playAll([one]);
+        expect(shown().current?.albumId, first);
+
+        // Nothing the person reads changes -- only where the link goes.
+        await onAlbum(one, second);
+        await until(() => shown().current?.albumId == second);
+
+        expect(shown().current?.albumTitle, 'Greatest Hits');
+      });
+
+      test('and its length, when a scan learns it', () async {
+        final one = await playableTrack('One');
+        await container.read(playerProvider.notifier).playAll([one]);
+        expect(shown().queue.single.durationMs, 0);
+
+        await (db.update(db.tracks)..where((t) => t.id.equals(one)))
+            .write(const TracksCompanion(durationMs: Value(215000)));
+        await until(() => shown().queue.single.durationMs == 215000);
+      });
+
+      test('and the picture, when one is set', () async {
+        final one = await playableTrack('One');
+        final album = await albumNamed('Covered');
+        await onAlbum(one, album);
+        await container.read(playerProvider.notifier).playAll([one]);
+        expect(shown().current?.imagePath, isNull);
+
+        final cover = await image('cover.jpg');
+        // Let the new image row be noticed on its own, so that pointing the
+        // album at it is a change the player has to notice in its own right and
+        // not one that happened to ride along with the first.
+        await pumpEventQueue(times: 30);
+        expect(shown().current?.imagePath, isNull);
+
+        await (db.update(db.albums)..where((a) => a.id.equals(album)))
+            .write(AlbumsCompanion(imageId: Value(cover)));
+        await until(() => shown().current?.imagePath == 'cover.jpg');
+
+        expect(shown().queue.single.imagePath, 'cover.jpg');
+      });
+
+      test('and the picture, when the file behind it is replaced', () async {
+        final one = await playableTrack('One');
+        final album = await albumNamed('Covered');
+        final cover = await image('old.jpg');
+        await (db.update(db.albums)..where((a) => a.id.equals(album)))
+            .write(AlbumsCompanion(imageId: Value(cover)));
+        await onAlbum(one, album);
+        await container.read(playerProvider.notifier).playAll([one]);
+        expect(shown().current?.imagePath, 'old.jpg');
+
+        // Only the image row changes: the album still points at the same one.
+        await (db.update(db.images)..where((i) => i.id.equals(cover)))
+            .write(const ImagesCompanion(storedPath: Value('new.jpg')));
+        await until(() => shown().current?.imagePath == 'new.jpg');
+
+        expect(shown().queue.single.imagePath, 'new.jpg');
+      });
+
+      test('and a file that goes missing, which greys its entry', () async {
+        final one = await playableTrack('One');
+        final two = await playableTrack('Two');
+        await container.read(playerProvider.notifier).playAll([one, two]);
+        expect(shown().queue.any((e) => e.isMissing), isFalse);
+
+        await (db.update(db.mediaFiles)..where((m) => m.trackId.equals(two)))
+            .write(const MediaFilesCompanion(status: Value(FileStatus.missing)));
+        await until(() => shown().queue[1].isMissing);
+
+        expect(shown().queue[0].isMissing, isFalse);
+      });
+    });
+
+    group('and leaves alone', () {
+      test('the order, the playhead and what is playing', () async {
+        final one = await playableTrack('One');
+        final two = await playableTrack('Two');
+        final three = await playableTrack('Three');
+        final controller = container.read(playerProvider.notifier);
+        await controller.playAll([one, two, three], startIndex: 1);
+        final before = shown();
+
+        await edit.saveTrack(three, title: 'Trois');
+        await until(() => shown().queue[2].title == 'Trois');
+
+        final after = shown();
+        expect(after.queue.map((e) => e.itemId),
+            before.queue.map((e) => e.itemId));
+        expect(after.queue.map((e) => e.position),
+            before.queue.map((e) => e.position));
+        expect(after.currentIndex, 1);
+        expect(after.current?.trackId, two);
+        expect(after.isPlaying, isTrue);
+      });
+
+      test('a reorder that lands while it is reading, rather than undoing it',
+          () async {
+        final one = await playableTrack('One');
+        final two = await playableTrack('Two');
+        final three = await playableTrack('Three');
+        final controller = container.read(playerProvider.notifier);
+        await controller.playAll([one, two, three]);
+        final ids = [for (final e in shown().queue) e.itemId];
+
+        // A read that has looked at the queue as it is now -- One, Two, Three,
+        // each called what it is called now -- and then stalls.
+        final stall = Completer<void>();
+        queue.hold = stall;
+        await edit.saveTrack(one, title: 'One');
+        await until(() => queue.holding);
+
+        // Meanwhile a title is corrected and the last song is dragged to the
+        // front. The drag reloads the queue the way every change to it does,
+        // and that reload already carries the new title.
+        await edit.saveTrack(two, title: 'Deux');
+        await controller.moveInQueue(ids[2], beforeItemId: ids[0]);
+        expect(shown().queue.map((e) => e.itemId), [ids[2], ids[0], ids[1]]);
+        await pumpEventQueue(times: 30);
+
+        // The stalled read comes back with the old order and the old title. Its
+        // title is worth having only until the read that the correction started
+        // has had its turn; its order is worth nothing at all.
+        stall.complete();
+        await until(() => shown().queue.any((e) => e.title == 'Deux'));
+        await pumpEventQueue(times: 50);
+
+        expect(shown().queue.map((e) => e.itemId), [ids[2], ids[0], ids[1]]);
+        expect(shown().queue.map((e) => e.title), ['Three', 'One', 'Deux']);
+      });
+
+      test('and the places its entries hold, which a reorder just gave them',
+          () async {
+        final one = await playableTrack('One');
+        final two = await playableTrack('Two');
+        final three = await playableTrack('Three');
+        final controller = container.read(playerProvider.notifier);
+        await controller.playAll([one, two, three]);
+        final ids = [for (final e in shown().queue) e.itemId];
+
+        final stall = Completer<void>();
+        queue.hold = stall;
+        await edit.saveTrack(one, title: 'One');
+        await until(() => queue.holding);
+
+        // A change the database does not announce, so that nothing reads again
+        // once the stalled read is done and whatever it leaves behind stays. It
+        // is to the song that is about to move: that is the entry whose place
+        // the stalled read has wrong.
+        await db.customStatement(
+          "UPDATE tracks SET title = 'Trois' WHERE id = $three",
+        );
+        await controller.moveInQueue(ids[2], beforeItemId: ids[0]);
+        final moved = [for (final e in shown().queue) (e.itemId, e.position)];
+
+        stall.complete();
+        await pumpEventQueue(times: 50);
+
+        // The stalled read disagreed about that title, so it did put something
+        // on screen -- and it left the order and the positions as the drag made
+        // them. A later "play next" inserts relative to these.
+        expect([for (final e in shown().queue) (e.itemId, e.position)], moved);
+      });
+
+      test('an entry whose row now points at another track', () async {
+        final one = await playableTrack('One');
+        final two = await playableTrack('Two');
+        await container.read(playerProvider.notifier).playAll([one, two]);
+        final second = shown().queue[1];
+        final base = queue.loads;
+
+        // What a merge of two tracks does to the queue's own rows. Whatever
+        // does it reloads the queue; a title refresh is not the one to decide
+        // that the entry is now somebody else.
+        await (db.update(db.queueItems)
+              ..where((q) => q.id.equals(second.itemId)))
+            .write(QueueItemsCompanion(trackId: Value(one)));
+        await edit.saveTrack(two, title: 'Deux');
+        await until(() => queue.loads > base);
+        await pumpEventQueue(times: 30);
+
+        expect(shown().queue[1].trackId, two);
+        expect(shown().queue[1].title, 'Two');
+      });
+    });
+
+    group('reads the queue', () {
+      test('again when a change lands while it is reading', () async {
+        final one = await playableTrack('One');
+        await container.read(playerProvider.notifier).playAll([one]);
+
+        final stall = Completer<void>();
+        queue.hold = stall;
+        await edit.saveTrack(one, title: 'First');
+        await until(() => queue.holding);
+
+        // Written after that read looked, so what it is about to hand back is
+        // already out of date. The timer fires, finds a read under way, and has
+        // to remember it.
+        await edit.saveTrack(one, title: 'Second');
+        await pumpEventQueue(times: 30);
+        stall.complete();
+
+        await until(() => shown().queue.single.title == 'Second');
+        // And stays that way once everything the stalled read set going has
+        // finished: it must not be the old title coming back in behind it.
+        await pumpEventQueue(times: 50);
+
+        expect(shown().queue.single.title, 'Second');
+        expect(shown().current?.title, 'Second');
+      });
+
+      test('once for a burst of edits, after the burst', () async {
+        final one = await playableTrack('One');
+        final watched = _WatchedQueue(db);
+        final slow = containerAround(
+          watched,
+          refreshDelay: const Duration(milliseconds: 300),
+        );
+        try {
+          await slow.read(playerProvider.notifier).playAll([one]);
+          final base = watched.loads;
+
+          // Saving a track is several writes in a row; a scan is thousands.
+          for (var i = 0; i < 5; i++) {
+            await edit.saveTrack(one, title: 'Take $i');
+          }
+          // Nothing is read while the burst could still be going on.
+          await pumpEventQueue(times: 20);
+          expect(watched.loads, base);
+
+          await until(() => slow.read(playerProvider).current?.title == 'Take 4');
+          // Long enough for a second read to show itself if there were one.
+          await Future<void>.delayed(const Duration(milliseconds: 450));
+
+          expect(watched.loads - base, 1);
+        } finally {
+          slow.dispose();
+        }
+      });
+
+      test('not at all for a change to something no row is drawn from',
+          () async {
+        final one = await playableTrack('One');
+        await container.read(playerProvider.notifier).playAll([one]);
+        final base = queue.loads;
+
+        await db.into(db.playHistory).insert(PlayHistoryCompanion.insert(
+              trackId: one,
+              startedAt: DateTime.now().toUtc(),
+            ));
+        await pumpEventQueue(times: 50);
+
+        expect(queue.loads, base);
+      });
+
+      test("and not a second time for the queue's own changes", () async {
+        final one = await playableTrack('One');
+        final two = await playableTrack('Two');
+        final controller = container.read(playerProvider.notifier);
+        await controller.playAll([one]);
+        final base = queue.loads;
+
+        // Reloads the queue itself, and that is the only read there should be.
+        await controller.addToQueue([two]);
+        await pumpEventQueue(times: 50);
+
+        expect(queue.loads, base + 1);
+        expect(shown().queue.length, 2);
+      });
+
+      test('not at all with nothing queued and nothing playing', () async {
+        final one = await playableTrack('One');
+        container.read(playerProvider);
+        // The queue read back once as the player starts.
+        await pumpEventQueue(times: 30);
+        final base = queue.loads;
+
+        await edit.saveTrack(one, title: 'Eins');
+        await pumpEventQueue(times: 50);
+
+        expect(queue.loads, base);
+      });
+    });
+
+    group('and what is shown', () {
+      test('is not replaced when nothing it shows has changed', () async {
+        final one = await playableTrack('One');
+        final other = await playableTrack('Other');
+        await container.read(playerProvider.notifier).playAll([one]);
+        final before = shown();
+        final base = queue.loads;
+
+        // A track that is not queued: the player reads, finds nothing to say,
+        // and must not tell every widget watching it that something changed.
+        await edit.saveTrack(other, title: 'Elsewhere');
+        await until(() => queue.loads > base);
+        await pumpEventQueue(times: 30);
+
+        expect(identical(shown(), before), isTrue);
+      });
+
+      test('is left as it was when a read fails, and the next one works',
+          () async {
+        final one = await playableTrack('One');
+        await container.read(playerProvider.notifier).playAll([one]);
+        final base = queue.loads;
+
+        queue.failNext = true;
+        await edit.saveTrack(one, title: 'Lost');
+        await until(() => queue.loads > base);
+        await pumpEventQueue(times: 30);
+        expect(shown().queue.single.title, 'One');
+
+        await edit.saveTrack(one, title: 'Found');
+        await until(() => shown().queue.single.title == 'Found');
+        expect(shown().current?.title, 'Found');
+      });
+    });
+
+    test('stops listening once the player is gone', () async {
+      final one = await playableTrack('One');
+      final watched = _WatchedQueue(db);
+      final gone = containerAround(watched);
+      await gone.read(playerProvider.notifier).playAll([one]);
+      final base = watched.loads;
+
+      gone.dispose();
+      await edit.saveTrack(one, title: 'Too late');
+      await pumpEventQueue(times: 50);
+
+      expect(watched.loads, base);
     });
   });
 }

@@ -92,8 +92,11 @@ class LyricsRepository {
       .customSelect(
         'SELECT id, language, format, file_path, content, offset_ms '
         'FROM lyrics WHERE track_id = ?1 '
-        // Original first, then translations by language.
-        'ORDER BY language IS NOT NULL, language',
+        // The original first. Then the translations somebody has arranged, in
+        // the order they gave them, and any not arranged yet after those, by
+        // language -- which is how every translation was ordered before there
+        // was a choice.
+        'ORDER BY language IS NOT NULL, position IS NULL, position, language',
         variables: [Variable(trackId)],
         readsFrom: {db.lyrics},
       )
@@ -149,6 +152,58 @@ class LyricsRepository {
       content: trimmed,
       filePath: null,
     );
+  }
+
+  /// Writes several of a track's documents, and the order its translations
+  /// are shown in, as one change.
+  ///
+  /// The editor's Save is one button over every language it has open, so what
+  /// it stores has to land together or not at all: the English written and the
+  /// Japanese not is worse than either. It also means whatever is watching hears
+  /// about it once, not once per language.
+  ///
+  /// [documents] is keyed by language, null being the original, and an empty
+  /// text removes that document the way [save] does. [translationOrder], when
+  /// given, is applied after the writes so a translation created here can be
+  /// placed in it; see [setTranslationOrder].
+  Future<void> saveAll(
+    int trackId, {
+    required Map<String?, String> documents,
+    List<String>? translationOrder,
+  }) {
+    return db.transaction(() async {
+      for (final entry in documents.entries) {
+        await save(trackId, language: entry.key, content: entry.value);
+      }
+      if (translationOrder != null) {
+        await _arrange(trackId, translationOrder);
+      }
+    });
+  }
+
+  /// Puts a track's translations in the order given, first to last.
+  ///
+  /// The list is the whole order: a language with no document is skipped, and a
+  /// translation left out of it loses any place it had and goes after the ones
+  /// named, by language. Half an arrangement would leave two documents claiming
+  /// the same place. The original is not part of this -- it is always first.
+  Future<void> setTranslationOrder(int trackId, List<String> languages) =>
+      db.transaction(() => _arrange(trackId, languages));
+
+  Future<void> _arrange(int trackId, List<String> languages) async {
+    await db.customUpdate(
+      'UPDATE lyrics SET position = NULL '
+      'WHERE track_id = ?1 AND language IS NOT NULL',
+      variables: [Variable(trackId)],
+      updates: {db.lyrics},
+    );
+    for (var i = 0; i < languages.length; i++) {
+      await db.customUpdate(
+        'UPDATE lyrics SET position = ?1 WHERE track_id = ?2 AND language = ?3',
+        variables: [Variable(i), Variable(trackId), Variable(languages[i])],
+        updates: {db.lyrics},
+      );
+    }
   }
 
   /// Links a file, and caches what it says right now.

@@ -40,6 +40,7 @@ class LibraryRepository {
     bool includeSingles = false,
     bool favouritesOnly = false,
     List<int>? ids,
+    int? copyrightId,
   }) {
     if (ids != null && ids.isEmpty) return Stream.value(const []);
     final order = switch (sort) {
@@ -58,6 +59,12 @@ class LibraryRepository {
       // Interpolated rather than bound: the count varies per call, and these
       // are integers straight out of the database, never user text.
       if (ids != null) 'al.id IN (${ids.join(',')})',
+      // A copyright's releases: the ones it was given, and the ones credited to
+      // one of its characters -- a character's single belongs to its franchise
+      // whether or not anybody filed it there. The view decides which.
+      if (copyrightId != null)
+        'EXISTS (SELECT 1 FROM v_album_copyrights va '
+            'WHERE va.album_id = al.id AND va.copyright_id = $copyrightId)',
     ];
     final filter = filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}';
 
@@ -232,6 +239,7 @@ class LibraryRepository {
     int? artistId,
     int? trackId,
     List<int>? trackIds,
+    int? copyrightId,
     LibrarySort sort = LibrarySort.nameAscending,
     int? limit,
   }) {
@@ -254,10 +262,20 @@ class LibraryRepository {
     }
     if (artistId != null) {
       // Any credit counts, not just the main one, so an artist's page shows the
-      // work they guested on too.
-      where.add('EXISTS (SELECT 1 FROM track_credits tc '
-          'WHERE tc.track_id = t.id AND tc.artist_id = ?)');
+      // work they guested on too -- and the songs of the characters they play,
+      // so that "all tracks" is all of them. The view decides which, and one way
+      // only: a character's page does not get its voice's songs. The artists'
+      // grid counts and a Home tile's Play read the same view.
+      where.add('t.id IN (SELECT vt.track_id FROM v_artist_tracks vt '
+          'WHERE vt.artist_id = ?)');
       variables.add(Variable(artistId));
+    }
+    if (copyrightId != null) {
+      // By any of the three routes a song can belong to a franchise: its own
+      // word, its album's, or a character credited on it.
+      where.add('EXISTS (SELECT 1 FROM v_track_copyrights vc '
+          'WHERE vc.track_id = t.id AND vc.copyright_id = ?)');
+      variables.add(Variable(copyrightId));
     }
 
     final order = switch (sort) {
@@ -312,6 +330,11 @@ class LibraryRepository {
         db.images,
         db.mediaFiles,
         db.trackCredits,
+        // The copyright filter reads through a character's own franchise.
+        db.artists,
+        // And the artist filter through who plays whom: a voice made or taken
+        // away changes whose page a song is on.
+        db.characterVoices,
       },
     ).watch().asyncMap((rows) async {
       if (rows.isEmpty) return const <TrackRow>[];
@@ -409,8 +432,10 @@ class LibraryRepository {
     ];
     if (groupsOnly) filters.add("a.kind IN ('group', 'orchestra')");
     if (withTracksOnly) {
-      filters.add('EXISTS (SELECT 1 FROM track_credits tc '
-          'WHERE tc.artist_id = a.id)');
+      // Credited on a song, or playing a character that is: somebody who is
+      // known only as a voice has songs, and the count beside them says so.
+      filters.add('EXISTS (SELECT 1 FROM v_artist_tracks vt '
+          'WHERE vt.artist_id = a.id)');
     }
 
     final order = switch (sort) {
@@ -427,11 +452,13 @@ class LibraryRepository {
         a.id AS id, a.name AS name, a.kind AS kind,
         a.is_favorite AS is_favorite,
         im.stored_path AS image_path,
-        (SELECT COUNT(DISTINCT tc.track_id) FROM track_credits tc
-          WHERE tc.artist_id = a.id) AS track_count,
-        (SELECT COUNT(DISTINCT t.album_id) FROM track_credits tc
-          JOIN tracks t ON t.id = tc.track_id
-         WHERE tc.artist_id = a.id AND t.album_id IS NOT NULL) AS album_count,
+        -- The songs on their page: their own and those of the characters they
+        -- play, each once.
+        (SELECT COUNT(*) FROM v_artist_tracks vt
+          WHERE vt.artist_id = a.id) AS track_count,
+        -- The releases on their page, which is what the Releases row lists.
+        (SELECT COUNT(*) FROM v_artist_albums va
+          WHERE va.artist_id = a.id) AS album_count,
         COALESCE((SELECT group_concat(al.alias, x'1F')
                     FROM artist_aliases al WHERE al.artist_id = a.id), '')
           AS aliases,
@@ -454,6 +481,10 @@ class LibraryRepository {
         db.tags,
         db.artistMemberships,
         db.images,
+        // The counts and the filter read who plays whom, and the release count
+        // reads whose album an album is.
+        db.characterVoices,
+        db.albums,
       },
     ).watch().map((rows) => [
           for (final row in rows)
@@ -474,7 +505,11 @@ class LibraryRepository {
         ]);
   }
 
-  /// Albums an artist appears on, in any role.
+  /// Albums an artist appears on, in any role: the ones they are the album
+  /// artist of, the ones they are credited on, and -- for somebody who plays
+  /// fictional characters -- the ones the characters are on. A character's own
+  /// list is its own albums and never its voice's. `v_artist_albums` decides
+  /// which, the same way `v_artist_tracks` decides the songs.
   Stream<List<AlbumCard>> watchArtistAlbums(int artistId) {
     return db.customSelect(
       '''
@@ -500,13 +535,11 @@ class LibraryRepository {
       FROM albums al
       LEFT JOIN artists ar ON ar.id = al.album_artist_id
       $_albumArtJoin
-      WHERE al.album_artist_id = ?
-         OR EXISTS (SELECT 1 FROM tracks t
-                     JOIN track_credits tc ON tc.track_id = t.id
-                    WHERE t.album_id = al.id AND tc.artist_id = ?)
+      WHERE al.id IN (SELECT va.album_id FROM v_artist_albums va
+                       WHERE va.artist_id = ?)
       ORDER BY al.release_year DESC, al.sort_title
       ''',
-      variables: [Variable(artistId), Variable(artistId)],
+      variables: [Variable(artistId)],
       readsFrom: {
         db.albums,
         db.albumAliases,
@@ -516,6 +549,8 @@ class LibraryRepository {
         db.trackCredits,
         db.images,
         db.mediaFiles,
+        // Who plays whom decides whose releases these are.
+        db.characterVoices,
       },
     ).watch().map((rows) => [
           for (final row in rows)
@@ -609,8 +644,8 @@ class LibraryRepository {
         (SELECT COUNT(*) FROM tracks) AS tracks,
         (SELECT COUNT(*) FROM albums) AS albums,
         (SELECT COUNT(*) FROM artists
-          WHERE EXISTS (SELECT 1 FROM track_credits tc
-                         WHERE tc.artist_id = artists.id)) AS artists,
+          WHERE EXISTS (SELECT 1 FROM v_artist_tracks vt
+                         WHERE vt.artist_id = artists.id)) AS artists,
         (SELECT COUNT(*) FROM tags) AS tags,
         (SELECT COUNT(*) FROM playlists) AS playlists,
         (SELECT COUNT(*) FROM media_files) AS files,

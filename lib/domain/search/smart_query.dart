@@ -43,6 +43,19 @@ enum QueryField {
   /// A tag on the track, including one inherited from its album or a playlist.
   tag('tag'),
 
+  /// The franchise the track belongs to: its own filing, its album's, or a
+  /// character credited on it. Matches the copyright's name or another title it
+  /// goes by.
+  copyright('copyright'),
+
+  /// A fictional character credited on the track, by name or another name.
+  character('character'),
+
+  /// A track a character is credited on, whose voice is the artist named: the
+  /// character songs of whoever plays them. `voiced:"Aoi Yuki"` is what she
+  /// sang *as* somebody, where `artist:"Aoi Yuki"` is what she sang as herself.
+  voiced('voiced'),
+
   releaseYear('year'),
   rating('rating'),
   playCount('plays'),
@@ -64,7 +77,8 @@ enum QueryField {
       QueryField.values.where((f) => f.keyword == keyword).firstOrNull;
 
   bool get isName => switch (this) {
-        artist || album || title || tag => true,
+        artist || album || title || tag || copyright || character || voiced =>
+          true,
         _ => false,
       };
 
@@ -161,6 +175,9 @@ class NameClause extends QueryClause {
       QueryField.album => 'on',
       QueryField.tag => 'tagged',
       QueryField.title => 'called',
+      QueryField.copyright => 'from',
+      QueryField.character => 'of the character',
+      QueryField.voiced => 'voiced by',
       _ => '${field.keyword} is',
     };
     final how = switch (mode) {

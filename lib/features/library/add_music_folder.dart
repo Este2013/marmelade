@@ -23,7 +23,16 @@ Future<void> pickAndAddMusicFolder(BuildContext context, WidgetRef ref) async {
 }
 
 /// Reports what a scan did, including what it wants reviewed.
-void showScanOutcome(BuildContext context, List<IndexOutcome> outcomes) {
+void showScanOutcome(BuildContext context, List<IndexOutcome> outcomes) =>
+    reportScanOutcome(ScaffoldMessenger.of(context), outcomes);
+
+/// [showScanOutcome] for a caller that cannot count on still being on screen
+/// when the scan ends -- a button that goes away *because* the scan fixed what
+/// it was there for has no context left to ask.
+void reportScanOutcome(
+  ScaffoldMessengerState messenger,
+  List<IndexOutcome> outcomes,
+) {
   if (outcomes.isEmpty) return;
   var added = 0, moved = 0, missing = 0, pending = 0, tracks = 0;
   for (final outcome in outcomes) {
@@ -43,7 +52,7 @@ void showScanOutcome(BuildContext context, List<IndexOutcome> outcomes) {
     if (pending > 0) '$pending to review',
   ];
 
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+  messenger.showSnackBar(SnackBar(
     content: Text(
       parts.isEmpty
           ? 'Library is up to date'

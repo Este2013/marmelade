@@ -254,6 +254,55 @@ class SmartPlaylistResolver {
           [m.arg],
         );
 
+      // By any of the three ways a song belongs to a franchise -- its own
+      // filing, its album's, a character credited on it -- so this agrees with
+      // the franchise's own page. A title it goes by counts as its name does.
+      case QueryField.copyright:
+        final name = _matchExpr('c.name', mode, value);
+        final alias = _matchExpr('ca.alias', mode, value);
+        return (
+          'EXISTS (SELECT 1 FROM v_track_copyrights vc '
+              'JOIN copyrights c ON c.id = vc.copyright_id '
+              'WHERE vc.track_id = t.id AND ('
+              '${name.sql}'
+              ' OR EXISTS (SELECT 1 FROM copyright_aliases ca '
+              'WHERE ca.copyright_id = c.id AND ${alias.sql})))',
+          [name.arg, alias.arg],
+        );
+
+      // A fictional character credited on the track, in any role: the same
+      // reach `artist:` has, narrowed to the artists that are characters.
+      case QueryField.character:
+        final name = _matchExpr('a.name', mode, value);
+        final alias = _matchExpr('al.alias', mode, value);
+        return (
+          'EXISTS (SELECT 1 FROM track_credits tc '
+              'JOIN artists a ON a.id = tc.artist_id '
+              "WHERE tc.track_id = t.id AND a.kind = 'character' AND ("
+              '${name.sql}'
+              ' OR EXISTS (SELECT 1 FROM artist_aliases al '
+              'WHERE al.artist_id = a.id AND ${alias.sql})))',
+          [name.arg, alias.arg],
+        );
+
+      // A character is credited on the track, and the artist named plays them.
+      // Their own songs are `artist:`; this is the ones they sing as somebody.
+      case QueryField.voiced:
+        final name = _matchExpr('v.name', mode, value);
+        final alias = _matchExpr('va.alias', mode, value);
+        return (
+          'EXISTS (SELECT 1 FROM track_credits tc '
+              'JOIN artists ch ON ch.id = tc.artist_id '
+              "AND ch.kind = 'character' "
+              'JOIN character_voices cv ON cv.character_id = ch.id '
+              'JOIN artists v ON v.id = cv.actor_id '
+              'WHERE tc.track_id = t.id AND ('
+              '${name.sql}'
+              ' OR EXISTS (SELECT 1 FROM artist_aliases va '
+              'WHERE va.artist_id = v.id AND ${alias.sql})))',
+          [name.arg, alias.arg],
+        );
+
       default:
         return (null, const []);
     }

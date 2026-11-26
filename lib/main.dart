@@ -15,6 +15,7 @@ import 'app/theme/theme_settings.dart';
 import 'core/debug/screenshotter.dart';
 import 'core/logging/app_log.dart';
 import 'core/logging/error_handlers.dart';
+import 'core/os/accessibility_watch.dart';
 import 'core/os/sleep_watch.dart';
 import 'data/repositories/settings_repository.dart';
 
@@ -118,6 +119,12 @@ Future<void> main() async {
     // so "nothing happened for two hours" needs to be distinguishable from
     // "the machine was asleep for two hours" when reading back a session.
     SleepWatch().start();
+
+    // Marks the moment the platform switches accessibility on. The engine's
+    // Windows accessibility bridge can end the process without a word in this
+    // log, and this line is what says whether that was even possible in a
+    // given session -- see AccessibilityWatch.
+    AccessibilityWatch().start();
 
     // A window close is the normal way this app exits; without a marker there
     // is no way to tell a clean shutdown from a crash in the log.

@@ -21,8 +21,11 @@ import '../core/logging/app_log.dart';
 import '../data/db/database.dart';
 import '../data/indexer/library_indexer.dart';
 import '../data/indexer/search_indexer.dart';
+import '../data/repositories/copyright_repository.dart';
 import '../data/repositories/edit_repository.dart';
+import '../data/repositories/empty_albums_repository.dart';
 import '../data/repositories/library_repository.dart';
+import '../data/repositories/library_warnings.dart';
 import '../data/repositories/missing_files_repository.dart';
 import '../data/repositories/lyrics_repository.dart';
 import '../data/repositories/queue_repository.dart';
@@ -196,9 +199,18 @@ class HomeDragState extends Notifier<HomeDrag?> {
 /// playing the search queues whatever playing each of them would. That is
 /// what keeps "what it shows" and "what it plays" the same list -- the rule
 /// is applied once and both read the answer.
+///
+/// In three steps, each of which only ever narrows or reorders the one before:
+/// what the rule finds, minus what is already beside it when the search asks
+/// to leave that out, gathered under headings when it asks for those. Taking
+/// them in that order is not arbitrary -- a heading made from something that
+/// was then removed would be a heading over nothing.
 final homeQueryItemsProvider =
     Provider<Future<List<HomeItemView>> Function(HomeItemView)>((ref) {
-  return (item) async {
+  /// Every item the rule implies, in the order its sort gave, and nothing
+  /// else done to it. Also what the searches *above* another are asked for
+  /// when it leaves out duplicates: what they find, not what they show.
+  Future<List<HomeItemView>> found(HomeItemView item) async {
     final query = item.query;
     if (query == null || query.trim().isEmpty) return const [];
     final tracks =
@@ -232,15 +244,64 @@ final homeQueryItemsProvider =
           ...await home.trackItems(tracks, section, sort: sort, inverted: back),
         ],
     };
+  }
+
+  /// What already sits beside [search], by identity.
+  ///
+  /// Everything placed by hand in the same container counts, above the search
+  /// or below it, and however deep inside a collection beside it: a
+  /// hand-picked album is on the page whichever side of the rule it was put.
+  /// Searches are different -- only those *above* count, collections above
+  /// included, and only for what they found. Counting the ones below too would
+  /// have two rules each leaving out the other's answers and finding nothing at
+  /// all. See [neighboursOf] for exactly who counts.
+  ///
+  /// The container comes from the page as it was last read, so this needs no
+  /// extra parameter at any of the places a search is resolved from.
+  Future<Set<String>> beside(HomeItemView search) async {
+    final siblings = ref.read(homeProvider).value?.siblingsOf(search.id);
+    if (siblings == null) return const {};
+
+    final near = neighboursOf(search, siblings);
+    final taken = {...near.placed};
+    for (final other in near.searches) {
+      for (final one in await found(other)) {
+        taken.add(one.identity);
+      }
+    }
+    return taken;
+  }
+
+  return (item) async {
+    var items = await found(item);
+    if (items.isEmpty) return items;
+
+    if (item.queryExcludeDuplicates) {
+      final taken = await beside(item);
+      if (taken.isNotEmpty) {
+        items = [
+          for (final one in items)
+            if (!taken.contains(one.identity)) one,
+        ];
+      }
+    }
+
+    // A grouping the type cannot be gathered by is ignored rather than
+    // applied badly: the column may hold one from before the type changed.
+    final group = HomeQueryGroup.forType(item.queryType).contains(item.queryGroup)
+        ? item.queryGroup
+        : HomeQueryGroup.none;
+    return ref.read(homeRepositoryProvider).grouped(items, group);
   };
 });
 
 /// Resolves one home item to every track playing it would queue, in order.
 ///
 /// Exposed as a provider returning a function rather than as a bare top-level
-/// function because two of the six kinds are answered by other repositories
-/// -- a playlist by the playlist repository, a query by the smart resolver --
-/// and a repository reaching across to those would be the wrong seam. It is
+/// function because three of the seven kinds are answered by other repositories
+/// -- a playlist by the playlist repository, a query by the smart resolver, a
+/// franchise by the library's own song list -- and a repository reaching across
+/// to those would be the wrong seam. It is
 /// self-recursive: a collection is defined by what is inside it, and that can be
 /// more collections.
 final homeTracksProvider =
@@ -258,6 +319,21 @@ final homeTracksProvider =
         return item.refId == null
             ? const <int>[]
             : ref.read(homeRepositoryProvider).tracksOfArtist(item.refId!);
+      case HomeItemKind.copyright:
+        if (item.refId == null) return const <int>[];
+        // The franchise page's own list, in the order its Play all uses, rather
+        // than a second query that would have to be kept in step with it: a song
+        // is in a franchise by three routes (its own filing, its album's, or a
+        // character credited on it), and the library's list is the one place
+        // that knows them all.
+        final songs = await ref
+            .read(libraryRepositoryProvider)
+            .watchTracks(
+              copyrightId: item.refId!,
+              sort: LibrarySort.albumThenTrack,
+            )
+            .first;
+        return [for (final song in songs) song.id];
       case HomeItemKind.playlist:
         return item.refId == null
             ? const <int>[]
@@ -356,6 +432,7 @@ final Provider<SearchRepository> searchRepositoryProvider = Provider(
     library: ref.watch(libraryRepositoryProvider),
     tags: ref.watch(tagRepositoryProvider),
     playlists: ref.watch(playlistRepositoryProvider),
+    copyrights: ref.watch(copyrightRepositoryProvider),
     // Read when a query runs, not when this is built: the resolver's own word
     // half runs through this repository, so watching it here would close the
     // same construction cycle [smartPlaylistResolverProvider] avoids above.
@@ -1152,6 +1229,114 @@ final artistLinksProvider =
   return ref.watch(editRepositoryProvider).watchArtistLinks(artistId);
 });
 
+// ------------------------------------------------------------- copyrights
+
+final copyrightRepositoryProvider = Provider<CopyrightRepository>(
+  (ref) => CopyrightRepository(
+    db: ref.watch(databaseProvider),
+    searchIndexer: ref.watch(searchIndexerProvider),
+  ),
+);
+
+/// What is typed in the copyrights list's filter box, and how it is sorted.
+final copyrightFilterProvider =
+    NotifierProvider<ViewSetting<String>, String>(() => ViewSetting(''));
+
+final copyrightSortProvider =
+    NotifierProvider<ViewSetting<LibrarySort>, LibrarySort>(
+  () => ViewSetting(LibrarySort.nameAscending),
+);
+
+/// Every copyright, for the grid.
+final copyrightsProvider = StreamProvider<List<CopyrightCard>>((ref) {
+  final sort = ref.watch(copyrightSortProvider);
+  return _unlessIndexing(
+    ref,
+    () => ref.watch(copyrightRepositoryProvider).watchCopyrights(sort: sort),
+  );
+});
+
+/// One copyright, for its page and its title-bar chrome.
+final copyrightProvider =
+    StreamProvider.family<CopyrightCard?, int>((ref, copyrightId) {
+  return ref.watch(copyrightRepositoryProvider).watchCopyright(copyrightId);
+});
+
+/// One copyright with everything its editor shows.
+final copyrightEditProvider =
+    StreamProvider.family<CopyrightEdit?, int>((ref, copyrightId) {
+  return ref.watch(copyrightRepositoryProvider).watchCopyrightEdit(copyrightId);
+});
+
+/// The characters of a copyright, each with who plays them.
+final copyrightCharactersProvider =
+    StreamProvider.family<List<CharacterRef>, int>((ref, copyrightId) {
+  return ref.watch(copyrightRepositoryProvider).watchCharacters(copyrightId);
+});
+
+/// The real artists in a copyright, as cards: whoever plays one of its
+/// characters and whoever is credited on one of its songs.
+///
+/// Hydrated through the library's own artist query, the way a tag's artists are,
+/// so a tile here counts tracks the same way the artists list does.
+final copyrightArtistsProvider =
+    StreamProvider.family<List<ArtistCard>, int>((ref, copyrightId) {
+  final copyrights = ref.watch(copyrightRepositoryProvider);
+  final library = ref.watch(libraryRepositoryProvider);
+  return copyrights.watchArtists(copyrightId).asyncExpand(
+        (found) => found.isEmpty
+            ? Stream.value(const <ArtistCard>[])
+            : library.watchArtists(
+                ids: [for (final artist in found) artist.id],
+                withTracksOnly: false,
+                sort: LibrarySort.trackCount,
+              ),
+      );
+});
+
+/// The albums of a copyright: the ones filed under it, and the ones credited to
+/// one of its characters.
+final copyrightAlbumsProvider =
+    StreamProvider.family<List<AlbumCard>, int>((ref, copyrightId) {
+  return ref
+      .watch(libraryRepositoryProvider)
+      .watchAlbums(copyrightId: copyrightId);
+});
+
+/// How a copyright's own song list is sorted.
+final copyrightTrackSortProvider =
+    NotifierProvider<ViewSetting<LibrarySort>, LibrarySort>(
+  () => ViewSetting(LibrarySort.albumThenTrack),
+);
+
+/// The songs of a copyright, by any of the three routes a song can belong to one.
+final copyrightTracksProvider =
+    StreamProvider.family<List<TrackRow>, int>((ref, copyrightId) {
+  final sort = ref.watch(copyrightTrackSortProvider);
+  return ref
+      .watch(libraryRepositoryProvider)
+      .watchTracks(copyrightId: copyrightId, sort: sort);
+});
+
+/// The franchises one album is in, for the chip on its page.
+final albumCopyrightsProvider =
+    StreamProvider.family<List<CopyrightRef>, int>((ref, albumId) {
+  return ref.watch(copyrightRepositoryProvider).watchCopyrightsOfAlbum(albumId);
+});
+
+/// The characters an artist plays: their Roles row.
+final artistRolesProvider =
+    StreamProvider.family<List<CharacterRef>, int>((ref, artistId) {
+  return ref.watch(copyrightRepositoryProvider).watchRoles(artistId);
+});
+
+/// An artist as a character -- its franchise and who plays it -- or null for an
+/// artist that is not one.
+final characterProvider =
+    StreamProvider.family<CharacterRef?, int>((ref, artistId) {
+  return ref.watch(copyrightRepositoryProvider).watchCharacter(artistId);
+});
+
 final tagRepositoryProvider = Provider<TagRepository>(
   (ref) => TagRepository(
     db: ref.watch(databaseProvider),
@@ -1286,6 +1471,73 @@ final missingSummaryProvider = StreamProvider<MissingSummary>(
 final hideMissingProvider = NotifierProvider<StoredFlag, bool>(
   () => StoredFlag(SettingKeys.hideMissing),
 );
+
+// ---------------------------------------------------------- library warnings
+
+final emptyAlbumsRepositoryProvider = Provider<EmptyAlbumsRepository>(
+  (ref) => EmptyAlbumsRepository(ref.watch(databaseProvider)),
+);
+
+/// The albums with nothing in them, watched so the list shortens as each one is
+/// dealt with.
+///
+/// Not listening while a scan runs, like every other list that reads the
+/// library: the page that shows this is where "Refresh library" lives, so it is
+/// on screen during exactly the bulk writes that would otherwise re-run it on
+/// every commit. It reads once more when the scan ends.
+final emptyAlbumsProvider = StreamProvider<EmptyAlbums>(
+  (ref) => _unlessIndexing(
+    ref,
+    () => ref.watch(emptyAlbumsRepositoryProvider).watch(),
+  ),
+);
+
+/// Everything the library has to say for itself, as it is right now and kept up
+/// to date -- what the page that handles warnings is drawn from.
+///
+/// Whatever has not arrived yet reads as "nothing wrong": a warning that flashes
+/// up for the instant before a query answers is worse than one that is a moment
+/// late.
+final libraryWarningsProvider = Provider<LibraryWarnings>((ref) {
+  final empty = ref.watch(emptyAlbumsProvider).value ?? EmptyAlbums.none;
+  final missing = ref.watch(missingSummaryProvider).value ?? MissingSummary.none;
+  return LibraryWarnings(
+    emptyAlbums: empty.albums,
+    ignoredEmptyAlbums: empty.ignored,
+    missing: missing,
+  );
+});
+
+/// The check made once, when the app starts.
+///
+/// A plain read rather than a stream: what it decides is whether to say
+/// something now, and a query held open to keep an answer current is exactly
+/// what that does not need. Never fails -- a library health check that could
+/// stop the app starting would be worse than the problems it looks for -- and
+/// answers "nothing" if it cannot tell.
+final startupWarningsProvider = FutureProvider<LibraryWarnings>((ref) async {
+  try {
+    final albums = ref.read(emptyAlbumsRepositoryProvider);
+    // Forgets the albums somebody ignored that have since been filled or
+    // deleted, so one that empties again is a warning again.
+    await albums.pruneIgnored();
+    final empty = await albums.load();
+    final missing = await ref.read(missingFilesRepositoryProvider).summary();
+    return LibraryWarnings(
+      emptyAlbums: empty.albums,
+      ignoredEmptyAlbums: empty.ignored,
+      missing: missing,
+    );
+  } catch (error, stack) {
+    AppLog.instance.error(
+      'the library check at startup failed',
+      tag: 'library',
+      error: error,
+      stack: stack,
+    );
+    return LibraryWarnings.none;
+  }
+});
 
 /// The session log's minimum level, as [LogLevel.name].
 ///

@@ -19,8 +19,20 @@ name you can't type.
 - **Credits model**: artists and groups (with members), per-track roles
   (main / featured / composer / lyricist / remixer / …), and the raw
   "credited as" string preserved alongside the canonical artist
+- **Franchises and characters**: an anime, a game or a series is a *copyright*,
+  with a page and a picture of its own. An artist can be defined as a fictional
+  *character*, played by one or more real artists, so "Madoka Kaname" and the
+  voice actor behind her are linked instead of being two unrelated names. A
+  franchise gathers its characters, albums and songs; a voice actor's page lists
+  the roles they play and the songs and releases of those roles with their own,
+  while a character's page is its own songs and releases only; and a song
+  belongs to a franchise through its own filing, its album's, or a character
+  credited on it. A franchise can be pinned to the
+  home page like an album or an artist
 - **Aliases**: any artist, album, or track can carry extra searchable names —
-  romanizations, native scripts, abbreviations, common misspellings
+  romanizations, native scripts, abbreviations, common misspellings. Choosing
+  *Romanisation* for a title in kana fills the reading in for you; kanji are
+  left for you to type
 - **Tags**: free-form tags grouped into categories. Genres and language from
   file metadata become tag categories automatically
 - **Playlists**: hand-built, or *smart* — defined by search terms so they
@@ -38,8 +50,8 @@ name you can't type.
   follow the music a verse at a time. Translations sit beside the original and
   can be read together. A file can be linked instead of pasted, and then the
   file stays the source of truth
-- **Search**: one field over artists, songs, albums, tags and playlists at
-  once. Prefixes match as you type, diacritics fold (`Bjork` finds `Björk`),
+- **Search**: one field over artists, songs, albums, tags, copyrights and
+  playlists at once. Prefixes match as you type, diacritics fold (`Bjork` finds `Björk`),
   substrings and Japanese work, and a song is found under every artist credited
   on it
 - **Stream Deck**: a local control socket, ready for an Elgato Stream Deck

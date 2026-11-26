@@ -479,4 +479,153 @@ void main() {
       expect(harness.requested, ['https://ototoy.jp/_/default/a/319469', sleeve]);
     });
   });
+
+  /// Amazon Music's artist pages cannot be read by this. To a client that does
+  /// not run the page's JavaScript they are an empty shell -- no `og:image`, no
+  /// `twitter:image`, nothing about the artist -- whose only image is the Amazon
+  /// Music smile, declared as the touch icon. The generic reader treats a touch
+  /// icon as a fair fallback, which for this site would set Amazon's logo as an
+  /// artist's portrait and look like the feature worked. These pin the shell
+  /// exactly as the real page sends it (trimmed from a live response), and that
+  /// the logo is never taken for a picture.
+  group('an Amazon Music artist page', () {
+    const smile =
+        'https://m.media-amazon.com/images/G/01/music/logo/1.0/smile_256x256.png';
+
+    /// The shell, as served: icons and a deep-link path, and no preview tags.
+    const shell = '<!DOCTYPE html><html lang="en"><head>'
+        '<meta charset="UTF-8" />'
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0" />'
+        '<meta name="theme-color" content="#0f1111" />'
+        '<meta name="branch:deeplink:\$deeplink_path" '
+        'content="artists/B0D4LPGLYR/kelly-boesch" />'
+        '<link rel="icon" href="$smile" type="image/ico">'
+        '<link rel="shortcut icon" href="$smile" type="image/x-icon">'
+        '<link rel="apple-touch-icon" href="$smile" type="image/ico">'
+        '<script>window.amznMusic = {ssr: false};</script>'
+        '</head><body><div id="container"></div></body></html>';
+
+    /// Answers any Amazon Music page with [html], and the logo as a real image
+    /// -- so that if the reader did fall back to it, the fetch would succeed
+    /// and the test would see a picture where there must not be one.
+    ({LinkArtworkService service, List<String> requested}) amazon(String html) {
+      final requested = <String>[];
+      final client = MockClient((request) async {
+        requested.add(request.url.toString());
+        if (request.url.host.startsWith('music.amazon.')) {
+          return http.Response(html, 200, headers: {
+            'content-type': 'text/html; charset=utf-8',
+          });
+        }
+        return http.Response.bytes(imageBytes, 200, headers: {
+          'content-type': 'image/png',
+        });
+      });
+      return (service: LinkArtworkService(client: client), requested: requested);
+    }
+
+    const artist = 'https://music.amazon.com/artists/B0D4LPGLYR/kelly-boesch';
+
+    test("does not take Amazon's logo for the artist's picture", () async {
+      final harness = amazon(shell);
+
+      final result = await harness.service.fetch(artist);
+
+      expect(result, isA<LinkArtworkMissing>());
+      // The page, and nothing else: the smile is never even downloaded.
+      expect(harness.requested, [artist]);
+    });
+
+    test('says what to do instead, rather than that nothing was offered',
+        () async {
+      // The picture is on the page the person is looking at, so "does not
+      // offer a picture" would be wrong. What they can do about it is the
+      // useful part.
+      final harness = amazon(shell);
+
+      final result = await harness.service.fetch(artist);
+
+      final reason = (result as LinkArtworkMissing).reason;
+      expect(reason, contains('Amazon Music'));
+      expect(reason, contains('Browse'));
+    });
+
+    test('is the same on every storefront', () async {
+      for (final host in [
+        'music.amazon.co.uk',
+        'music.amazon.co.jp',
+        'music.amazon.de',
+        'music.amazon.com.au',
+      ]) {
+        final harness = amazon(shell);
+
+        final result = await harness.service
+            .fetch('https://$host/artists/B07P3GL4F1/b0');
+
+        expect(result, isA<LinkArtworkMissing>(), reason: host);
+        expect(harness.requested, hasLength(1), reason: '$host: no logo fetched');
+      }
+    });
+
+    test('also for an album, where a sleeve would be the right answer',
+        () async {
+      // The subject changes what a *release* page is allowed to be; it does not
+      // make a platform's logo a sleeve.
+      final harness = amazon(shell);
+
+      final result = await harness.service.fetch(
+        'https://music.amazon.com/albums/B0ABC12345',
+        subject: LinkArtworkSubject.release,
+      );
+
+      expect(result, isA<LinkArtworkMissing>());
+      expect(harness.requested, hasLength(1));
+    });
+
+    test('still takes a picture the page does declare', () async {
+      // If Amazon ever serves its preview tags to this reader, it should just
+      // work: the exception is for the logo, not for the site.
+      const portrait = 'https://m.media-amazon.com/images/I/portrait.jpg';
+      final harness = amazon(
+        page(
+          '<meta property="og:image" content="$portrait">'
+          '<link rel="apple-touch-icon" href="$smile">',
+        ),
+      );
+
+      final result = await harness.service.fetch(artist);
+
+      final found = result as LinkArtworkFound;
+      expect(found.from.toString(), portrait);
+      expect(harness.requested, [artist, portrait]);
+    });
+
+    test('a touch icon is still a fair fallback on a site that is not Amazon',
+        () async {
+      // Pins that the exception is scoped to the platform, not a change to the
+      // fallback for everyone: on a personal site the touch icon is often the
+      // artist's own mark.
+      final harness = serviceFor(
+        page('<link rel="apple-touch-icon" href="https://cdn.test/mark.png">'),
+      );
+
+      final result = await harness.service.fetch('https://artist.test/');
+
+      expect(result, isA<LinkArtworkFound>());
+    });
+
+    test('a page that merely mentions Amazon in its address is not exempt',
+        () async {
+      final harness = serviceFor(
+        page('<link rel="apple-touch-icon" href="https://cdn.test/mark.png">'),
+      );
+
+      // (The path has "artist" in it only because this helper decides what is
+      // the page by that.)
+      final result = await harness.service
+          .fetch('https://artist.test/artist/music.amazon.com');
+
+      expect(result, isA<LinkArtworkFound>());
+    });
+  });
 }

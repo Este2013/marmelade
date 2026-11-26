@@ -39,6 +39,36 @@ class QueueEntry {
   final bool isMissing;
 
   Duration get duration => Duration(milliseconds: durationMs);
+
+  /// This entry, with what is drawn from the track taken from [fresh].
+  ///
+  /// What says *where* the entry is -- its row, its place in the order, where
+  /// it came from -- stays as it was. A refresh answers "what do these tracks
+  /// look like now", not "what is in the queue now": every change to the queue
+  /// itself reloads it on its own, and a refresh that took the order too would
+  /// be racing those.
+  QueueEntry describedBy(QueueEntry fresh) => QueueEntry(
+        itemId: itemId,
+        trackId: trackId,
+        position: position,
+        source: source,
+        sourceRefId: sourceRefId,
+        title: fresh.title,
+        artistLine: fresh.artistLine,
+        durationMs: fresh.durationMs,
+        albumTitle: fresh.albumTitle,
+        imagePath: fresh.imagePath,
+        isMissing: fresh.isMissing,
+      );
+
+  /// Whether [other] draws the same thing from its track as this one does.
+  bool isDescribedLike(QueueEntry other) =>
+      title == other.title &&
+      artistLine == other.artistLine &&
+      durationMs == other.durationMs &&
+      albumTitle == other.albumTitle &&
+      imagePath == other.imagePath &&
+      isMissing == other.isMissing;
 }
 
 /// Reads and writes the persisted play queue.
@@ -100,6 +130,26 @@ class QueueRepository {
   /// stream with a real value type.
   Stream<int> watchChanges() =>
       db.select(db.queueItems).watch().map((rows) => rows.length);
+
+  /// Emits whenever something a queue row is drawn from changes.
+  ///
+  /// A row shows a track's title, its artists, its album, its picture and
+  /// whether its file is there, so those are the tables listened to. Not
+  /// `queue_items` itself: the player already reloads after each change it
+  /// makes to the queue, and what it would learn here it knows.
+  ///
+  /// Carries nothing, and says nothing about *what* changed -- a table-level
+  /// signal cannot -- so a listener has to read the queue again to find out.
+  Stream<void> watchDescriptions() => db
+      .tableUpdates(TableUpdateQuery.onAllTables([
+        db.tracks,
+        db.albums,
+        db.artists,
+        db.trackCredits,
+        db.images,
+        db.mediaFiles,
+      ]))
+      .map<void>((_) {});
 
   /// Replaces the whole queue.
   Future<void> replaceWith(

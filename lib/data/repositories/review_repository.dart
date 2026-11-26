@@ -275,6 +275,9 @@ class ReviewRepository {
     for (final id in touchedArtists) {
       await searchIndexer.reindexEntity(SearchEntity.artist, id);
     }
+    // The tracks whose credit was replaced name the parts in their search text,
+    // not the string they were parked under.
+    await searchIndexer.reindexTracks(group.trackIds);
   }
 
   /// Accepts the credit as a single artist, and stops it being asked again.

@@ -112,6 +112,8 @@ void main() {
           overrides: [
             albumDetailProvider(3).overrideWith((ref) async => album),
             albumTracksProvider(3).overrideWith((ref) => Stream.value(tracks)),
+            albumCopyrightsProvider(3)
+                .overrideWith((ref) => Stream.value(const <CopyrightRef>[])),
           ],
           chrome: const AlbumDetailChrome(albumId: 3, onBack: _noop),
           page: AlbumDetailView(albumId: 3, onOpenArtist: _noopId),
@@ -152,6 +154,10 @@ void main() {
             artistTracksProvider(2).overrideWith((ref) => Stream.value(tracks)),
             artistAlbumsProvider(2)
                 .overrideWith((ref) => Stream.value(const <AlbumCard>[])),
+            // What the page reads about characters, faked like the rest.
+            artistRolesProvider(2)
+                .overrideWith((ref) => Stream.value(const <CharacterRef>[])),
+            characterProvider(2).overrideWith((ref) => Stream.value(null)),
           ],
           chrome: const ArtistDetailChrome(artistId: 2, onBack: _noop),
           page: ArtistDetailView(

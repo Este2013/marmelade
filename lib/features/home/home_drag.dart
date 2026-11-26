@@ -32,8 +32,11 @@ class HomeMove extends HomeDrag {
   final HomeItemView item;
   final int sectionId;
 
+  /// By what the tile shows, so a search nobody named is called by its rule on
+  /// the drag chip and on a section made from it, not by the placeholder
+  /// "Untitled" its row is stored under.
   @override
-  String get title => item.title;
+  String get title => item.displayTitle;
 
   /// Checked in the UI as well as in the repository, which already refuses
   /// the move: refusing silently is the right backstop, but a drop target
@@ -450,12 +453,19 @@ class HomeDragPreview extends StatelessWidget {
 /// something already on the page is moved, something from the library is
 /// inserted. Every drop target calls this rather than branching itself, so a
 /// target cannot handle one kind and quietly ignore the other.
+///
+/// [asTile] is what the target says about a *search* that lands on it: a place
+/// among tiles makes it a tile that opens into what it finds, and a place
+/// between blocks makes it a block listing them in place. Null for a target
+/// that says nothing either way -- dropping onto a collection carries a search
+/// in as whatever it already was.
 Future<void> applyHomeDrop(
   HomeRepository repository,
   HomeDrag dragged, {
   required int sectionId,
   int? parentId,
   int? beforeId,
+  bool? asTile,
 }) async {
   switch (dragged) {
     case HomeMove(:final item):
@@ -464,6 +474,7 @@ Future<void> applyHomeDrop(
         sectionId: sectionId,
         newParentId: parentId,
         beforeId: beforeId,
+        asTile: asTile,
       );
     case HomeAdd(:final kind, :final refId):
       await repository.addItemAt(

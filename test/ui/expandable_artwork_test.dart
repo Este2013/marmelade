@@ -1,16 +1,23 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/edit_repository.dart' show LinkRow;
+import 'package:marmelade/features/edit/crop_picture.dart';
+import 'package:marmelade/features/edit/picture_section.dart' show imageFilePickerProvider;
 import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/art/link_artwork_service.dart';
 import 'package:marmelade/widgets/artwork.dart';
 import 'package:marmelade/widgets/expandable_artwork.dart';
+
+import '../support/recording_pictures.dart';
 
 /// The artwork on a detail page: click to see it big, hover to change it.
 ///
@@ -46,8 +53,11 @@ void main() {
     List<LinkRow> pickFromLinks = const [],
     LinkArtworkService? linkArtwork,
     PictureOwner owner = PictureOwner.album,
+    List<Override> overrides = const [],
+    Size size = const Size(900, 800),
+    double textScale = 1,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(900, 800));
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
@@ -57,8 +67,16 @@ void main() {
           artStoreProvider.overrideWithValue(ArtStore(artRoot)),
           if (linkArtwork != null)
             linkArtworkServiceProvider.overrideWithValue(linkArtwork),
+          ...overrides,
         ],
         child: MaterialApp(
+          // Larger text needs more room for the same words; set here so that
+          // the dialogs, which are not under the page, get it too.
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: Scaffold(
             body: Center(
               child: ExpandableArtwork(
@@ -107,7 +125,7 @@ void main() {
 
     expect(find.text('AD:HOUSE Winter 4'), findsOneWidget);
     expect(find.text('Change the picture'), findsOneWidget);
-    expect(find.text('Close'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -116,10 +134,10 @@ void main() {
 
     await tester.tap(find.byType(ExpandableArtwork));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Close'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Close'), findsNothing);
+    expect(find.byTooltip('Close'), findsNothing);
   });
 
   testWidgets('clicking the empty space around the picture closes it',
@@ -129,13 +147,13 @@ void main() {
     await pump(tester);
     await tester.tap(find.byType(ExpandableArtwork));
     await tester.pumpAndSettle();
-    expect(find.text('Close'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
 
     // Well outside the picture, but inside the dialog.
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
 
-    expect(find.text('Close'), findsNothing);
+    expect(find.byTooltip('Close'), findsNothing);
   });
 
   testWidgets('clicking the picture itself does not close it', (tester) async {
@@ -147,7 +165,197 @@ void main() {
     await tester.tap(find.byType(Artwork).last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Close'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+  });
+
+  group('the row under the big picture', () {
+    /// Opens the preview of a picture that is there to be worked on.
+    Future<void> openPreview(
+      WidgetTester tester, {
+      String? storedPath = 'ab/abcdef.jpg',
+      bool editable = true,
+      Size size = const Size(900, 800),
+      double textScale = 1,
+      PictureOwner owner = PictureOwner.album,
+      List<Override> overrides = const [],
+      List<String> pickFromCovers = const [],
+    }) async {
+      await pump(
+        tester,
+        storedPath: storedPath,
+        editable: editable,
+        size: size,
+        textScale: textScale,
+        owner: owner,
+        overrides: overrides,
+        pickFromCovers: pickFromCovers,
+      );
+      await tester.tap(find.byType(ExpandableArtwork));
+      await tester.pumpAndSettle();
+    }
+
+    Rect pictureRect(WidgetTester tester) =>
+        tester.getRect(find.byType(Artwork).last);
+
+    // The buttons themselves, not the tooltips inside them, which are a few
+    // pixels smaller than the target they sit in.
+    final changeButton = find.widgetWithText(FilledButton, 'Change the picture');
+    final cropButton = find.widgetWithIcon(IconButton, Icons.crop);
+    final removeButton = find.widgetWithIcon(IconButton, Icons.hide_image_outlined);
+    final closeButton = find.widgetWithIcon(IconButton, Icons.close);
+
+    testWidgets('holds the name and every button, as wide as the picture is',
+        (tester) async {
+      await openPreview(tester);
+
+      final picture = pictureRect(tester);
+      final title = tester.getRect(find.text('AD:HOUSE Winter 4'));
+
+      // The name starts where the picture does and the last button ends where it
+      // does: the row is the picture's width, not the dialog's.
+      expect(title.left, closeTo(picture.left, 0.5));
+      expect(tester.getRect(closeButton).right, closeTo(picture.right, 0.5));
+
+      // Beneath the picture, all in the one row.
+      for (final control in [changeButton, cropButton, removeButton, closeButton]) {
+        final rect = tester.getRect(control);
+        expect(rect.top, greaterThanOrEqualTo(picture.bottom), reason: '$control');
+        expect(rect.center.dy, closeTo(title.center.dy, 1), reason: '$control');
+      }
+    });
+
+    testWidgets('puts the name first and the buttons after it, Close last',
+        (tester) async {
+      await openPreview(tester);
+
+      final lefts = [
+        for (final finder in [
+          find.text('AD:HOUSE Winter 4'),
+          changeButton,
+          cropButton,
+          removeButton,
+          closeButton,
+        ])
+          tester.getRect(finder).left,
+      ];
+
+      expect(lefts, orderedEquals([...lefts]..sort()));
+      expect(lefts.toSet(), hasLength(5), reason: 'side by side, not stacked');
+    });
+
+    testWidgets('changing the picture is a filled button in it, not a floating '
+        'one over the picture', (tester) async {
+      await openPreview(tester);
+
+      expect(changeButton, findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(tester.getRect(changeButton).top,
+          greaterThanOrEqualTo(pictureRect(tester).bottom));
+    });
+
+    testWidgets('removing, cropping and closing are icon buttons, with no words '
+        'of their own', (tester) async {
+      await openPreview(tester);
+
+      expect(removeButton, findsOneWidget);
+      expect(cropButton, findsOneWidget);
+      expect(closeButton, findsOneWidget);
+      // Switched on: the click-anywhere-to-close surface behind them would hide
+      // a Close that did nothing, and it would still look like a button.
+      for (final button in [cropButton, removeButton, closeButton]) {
+        expect(tester.widget<IconButton>(button).onPressed, isNotNull,
+            reason: '$button');
+      }
+      expect(find.text('Remove it'), findsNothing);
+      expect(find.text('Close'), findsNothing);
+      // They still say what they are, to a pointer and to a screen reader.
+      expect(find.byTooltip('Remove it'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsOneWidget);
+    });
+
+    testWidgets('gives the picture the room the second line gave up',
+        (tester) async {
+      await openPreview(tester);
+
+      // 800 high, less the dialog's margins and the one row beneath the picture.
+      // The picture, a name and a row of text buttons used to leave 626.
+      expect(pictureRect(tester).height, greaterThan(650));
+    });
+
+    testWidgets('a long name stays in its row, cut short, and nothing overflows',
+        (tester) async {
+      await pump(
+        tester,
+        storedPath: 'ab/abcdef.jpg',
+        size: const Size(860, 620),
+      );
+      await tester.tap(find.byType(ExpandableArtwork));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('with no room for its words the button keeps its icon and says '
+        'what it is in a tooltip', (tester) async {
+      // Larger text, the same row.
+      await openPreview(tester, textScale: 2);
+
+      expect(find.widgetWithText(FilledButton, 'Change the picture'), findsNothing);
+      expect(find.widgetWithIcon(FilledButton, Icons.image_outlined), findsOneWidget);
+      // The hover button on the page behind has the same tooltip.
+      expect(find.byTooltip('Change the picture'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('and in a small window too', (tester) async {
+      await openPreview(tester, size: const Size(640, 560));
+
+      expect(find.widgetWithText(FilledButton, 'Change the picture'), findsNothing);
+      expect(find.byTooltip('Change the picture'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('with room, the button carries its words', (tester) async {
+      await openPreview(tester);
+
+      expect(find.widgetWithText(FilledButton, 'Change the picture'), findsOneWidget);
+      // Only the hover button on the page behind is a tooltip.
+      expect(find.byTooltip('Change the picture'), findsOneWidget);
+    });
+
+    testWidgets('has only Close when there is nothing to change', (tester) async {
+      await openPreview(tester, editable: false);
+
+      expect(find.byTooltip('Close'), findsOneWidget);
+      expect(find.text('Change the picture'), findsNothing);
+      expect(find.byTooltip('Crop the picture'), findsNothing);
+      expect(find.byTooltip('Remove it'), findsNothing);
+      expect(find.text('AD:HOUSE Winter 4'), findsOneWidget);
+    });
+
+    testWidgets('without a picture there is nothing to crop or remove, only to '
+        'add one to', (tester) async {
+      await openPreview(tester, storedPath: null);
+
+      expect(find.text('Change the picture'), findsOneWidget);
+      expect(find.byTooltip('Crop the picture'), findsNothing);
+      expect(find.byTooltip('Remove it'), findsNothing);
+      expect(find.byTooltip('Close'), findsOneWidget);
+    });
+
+    testWidgets('the change button closes the preview and offers the picker',
+        (tester) async {
+      seedCover('ab/existing.png');
+      await openPreview(tester, pickFromCovers: const ['ab/existing.png']);
+
+      await tester.tap(find.text('Change the picture'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Choose a picture'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsNothing,
+          reason: 'the preview is a window over the page, and the picker is the '
+              "page's");
+    });
   });
 
   testWidgets('the hover button is in the tree even before hovering',
@@ -202,7 +410,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the big FAB in the expanded preview offers it too',
+    testWidgets('the button in the expanded preview offers it too',
         (tester) async {
       seedCover('ab/existing.png');
       await pump(tester, pickFromCovers: const ['ab/existing.png']);
@@ -270,15 +478,543 @@ void main() {
     await pump(tester);
     await tester.tap(find.byType(ExpandableArtwork));
     await tester.pumpAndSettle();
-    expect(find.text('Remove it'), findsNothing);
+    expect(find.byTooltip('Remove it'), findsNothing);
 
-    await tester.tap(find.text('Close'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
     await pump(tester, storedPath: 'ab/abcdef.jpg');
     await tester.tap(find.byType(ExpandableArtwork));
     await tester.pumpAndSettle();
-    expect(find.text('Remove it'), findsOneWidget);
+    expect(find.byTooltip('Remove it'), findsOneWidget);
+  });
+
+  group('with a Modify button under it', () {
+    // For an editor, where the picture is one part of a form: the way to change
+    // it is a button to be found, not a corner to be hovered, and one click on it
+    // is the file picker. The picture itself still opens the preview.
+    //
+    // How many times the picker was opened; it hands nothing back, as if
+    // cancelled.
+    var picks = 0;
+
+    Future<void> pumpModify(
+      WidgetTester tester, {
+      String? storedPath = 'ab/abcdef.jpg',
+      bool editable = true,
+    }) async {
+      picks = 0;
+      await tester.binding.setSurfaceSize(const Size(900, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            artStoreProvider.overrideWithValue(ArtStore(artRoot)),
+            imageFilePickerProvider.overrideWithValue(() async {
+              picks++;
+              return null;
+            }),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: ExpandableArtwork(
+                  storedPath: storedPath,
+                  size: 120,
+                  owner: PictureOwner.artist,
+                  id: 7,
+                  title: 'Madoka Kaname',
+                  editable: editable,
+                  modifyLabel: 'Modify',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+
+    testWidgets('is a button beneath the picture, as wide as it needs', (tester) async {
+      await pumpModify(tester);
+
+      final button = find.widgetWithText(FilledButton, 'Modify');
+      expect(button, findsOneWidget);
+      expect(tester.getRect(button).top,
+          greaterThanOrEqualTo(tester.getRect(find.byType(Artwork)).bottom));
+      expect(tester.getRect(button).center.dx,
+          closeTo(tester.getRect(find.byType(Artwork)).center.dx, 1));
+    });
+
+    testWidgets('and the hover button, being the same thing twice, is gone',
+        (tester) async {
+      await pumpModify(tester);
+
+      expect(find.byTooltip('Change the picture'), findsNothing);
+    });
+
+    testWidgets('goes straight to the file picker, with no preview on the way',
+        (tester) async {
+      await pumpModify(tester);
+
+      await tester.tap(find.text('Modify'));
+      await tester.pumpAndSettle();
+
+      expect(picks, 1);
+      expect(find.byTooltip('Close'), findsNothing);
+      expect(find.text('Change the picture'), findsNothing);
+    });
+
+    testWidgets('while clicking the picture opens the preview, with every way '
+        'to change it', (tester) async {
+      await pumpModify(tester);
+
+      await tester.tap(find.byType(Artwork).first);
+      await tester.pumpAndSettle();
+
+      expect(picks, 0);
+      expect(find.text('Change the picture'), findsOneWidget);
+      expect(find.byTooltip('Crop the picture'), findsOneWidget);
+      expect(find.byTooltip('Remove it'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsOneWidget);
+    });
+
+    testWidgets('is not there for a thing that cannot be changed, and the '
+        'picture can still be looked at', (tester) async {
+      await pumpModify(tester, editable: false);
+
+      expect(find.text('Modify'), findsNothing);
+      await tester.tap(find.byType(Artwork).first);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close'), findsOneWidget);
+      expect(find.text('Change the picture'), findsNothing);
+    });
+
+    testWidgets('is there with no picture yet, to add one', (tester) async {
+      await pumpModify(tester, storedPath: null);
+
+      expect(find.text('Modify'), findsOneWidget);
+      await tester.tap(find.text('Modify'));
+      await tester.pumpAndSettle();
+      expect(picks, 1);
+    });
+
+    testWidgets('without it, the picture is as it always was: just the hover '
+        'button', (tester) async {
+      await pump(tester);
+
+      expect(find.text('Modify'), findsNothing);
+      expect(find.byTooltip('Change the picture'), findsOneWidget);
+    });
+  });
+
+  group('removing the picture', () {
+    late RecordingPictures repository;
+
+    Future<void> openPreview(
+      WidgetTester tester, {
+      PictureOwner owner = PictureOwner.album,
+    }) async {
+      repository = RecordingPictures(db);
+      await pump(
+        tester,
+        storedPath: 'ab/abcdef.jpg',
+        owner: owner,
+        overrides: [editRepositoryProvider.overrideWithValue(repository)],
+      );
+      await tester.tap(find.byType(ExpandableArtwork));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('asks first, and says which picture and what it leaves alone',
+        (tester) async {
+      await openPreview(tester);
+
+      await tester.tap(find.byTooltip('Remove it'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Remove the picture?'), findsOneWidget);
+      expect(find.textContaining('AD:HOUSE Winter 4" stops using this picture'),
+          findsOneWidget);
+      expect(find.textContaining('Your music files are not touched'),
+          findsOneWidget);
+      expect(repository.cleared, isEmpty, reason: 'nothing happens until it is said');
+    });
+
+    testWidgets('asks over the preview, which stays where it was',
+        (tester) async {
+      await openPreview(tester);
+
+      await tester.tap(find.byTooltip('Remove it'));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Close'), findsOneWidget);
+    });
+
+    testWidgets('Cancel leaves the picture, and the preview open',
+        (tester) async {
+      await openPreview(tester);
+      await tester.tap(find.byTooltip('Remove it'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Remove the picture?'), findsNothing);
+      expect(repository.cleared, isEmpty);
+      expect(find.byTooltip('Close'), findsOneWidget);
+    });
+
+    testWidgets('clicking away from the question is not a yes', (tester) async {
+      await openPreview(tester);
+      await tester.tap(find.byTooltip('Remove it'));
+      await tester.pumpAndSettle();
+
+      // On the barrier of the question, which has the preview's own click-to-close
+      // surface beneath it.
+      await tester.tapAt(const Offset(8, 8));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Remove the picture?'), findsNothing);
+      expect(repository.cleared, isEmpty);
+      expect(find.byTooltip('Close'), findsOneWidget);
+    });
+
+    testWidgets('Remove takes the picture off and closes the preview',
+        (tester) async {
+      await openPreview(tester);
+      await tester.tap(find.byTooltip('Remove it'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+
+      expect(repository.cleared, [(owner: 'album', id: 7)]);
+      expect(find.byTooltip('Close'), findsNothing);
+      expect(find.text('Remove the picture?'), findsNothing);
+    });
+
+    for (final owner in PictureOwner.values) {
+      testWidgets('is the ${owner.name}\'s own, whichever kind of thing it is',
+          (tester) async {
+        await openPreview(tester, owner: owner);
+        await tester.tap(find.byTooltip('Remove it'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Remove'));
+        await tester.pumpAndSettle();
+
+        expect(repository.cleared, [(owner: owner.name, id: 7)]);
+      });
+    }
+  });
+
+  group('cropping the picture in use', () {
+    // The Crop button in the preview asks again which part of the picture the
+    // library holds to keep -- whether or not it is square -- and makes what is
+    // chosen the picture. The question and the repository are answered here
+    // without a screen, so what is checked is that the button reaches the
+    // question with the right file and the answer reaches the right setter.
+    final cutBytes = Uint8List.fromList([9, 8, 7]);
+    late RecordingPictures repository;
+    final asked = <File>[];
+
+    Future<void> openPreview(
+      WidgetTester tester, {
+      SquareChoice choice = const NoPicture(),
+      Future<SquareChoice> Function()? choose,
+      PictureOwner owner = PictureOwner.album,
+    }) async {
+      repository = RecordingPictures(db);
+      asked.clear();
+      await pump(
+        tester,
+        storedPath: 'ab/abcdef.jpg',
+        owner: owner,
+        overrides: [
+          editRepositoryProvider.overrideWithValue(repository),
+          recropChooserProvider.overrideWithValue((context, file) {
+            asked.add(file);
+            return choose != null ? choose() : Future.value(choice);
+          }),
+        ],
+      );
+      await tester.tap(find.byType(ExpandableArtwork));
+      await tester.pumpAndSettle();
+    }
+
+    /// Presses Crop and lets what it starts finish. Bounded, not settled: the
+    /// hover button's spinner runs while a write is in flight.
+    Future<void> crop(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Crop the picture'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    testWidgets('asks about the picture the library holds, and stores the part '
+        'kept as the picture, saying what it was cut from', (tester) async {
+      await openPreview(tester, choice: CroppedPicture(cutBytes));
+
+      await crop(tester);
+
+      final held = ArtStore(artRoot).fileFor('ab/abcdef.jpg');
+      expect(asked.map((f) => f.path), [held.path]);
+      expect(repository.stored, hasLength(1));
+      final one = repository.stored.single;
+      expect(one.owner, 'album');
+      expect(one.id, 7);
+      expect(one.bytes, cutBytes);
+      expect(one.file, isNull, reason: 'the part kept, not the whole of it');
+      expect(one.source, cutSource(held.path));
+    });
+
+    for (final owner in PictureOwner.values) {
+      testWidgets('stores it for a ${owner.name} by that kind of thing\'s own '
+          'setter', (tester) async {
+        await openPreview(tester, owner: owner, choice: CroppedPicture(cutBytes));
+
+        await crop(tester);
+
+        expect(repository.stored.single.owner, owner.name);
+        expect(repository.stored.single.id, 7);
+        expect(repository.stored.single.bytes, cutBytes);
+      });
+    }
+
+    testWidgets('closes the preview first: the page is what asks',
+        (tester) async {
+      final question = Completer<SquareChoice>();
+      await openPreview(tester, choose: () => question.future);
+
+      await crop(tester);
+
+      expect(asked, hasLength(1));
+      expect(find.byTooltip('Close'), findsNothing);
+      question.complete(const NoPicture());
+      await tester.pump();
+    });
+
+    testWidgets('keeps the hover button a spinner while the question is open',
+        (tester) async {
+      final question = Completer<SquareChoice>();
+      await openPreview(tester, choose: () => question.future);
+
+      await crop(tester);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      question.complete(CroppedPicture(cutBytes));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('is asked once, however often it is pressed meanwhile',
+        (tester) async {
+      final question = Completer<SquareChoice>();
+      await openPreview(tester, choose: () => question.future);
+      await crop(tester);
+
+      // The preview opened again over the page while the question is open, and
+      // Crop pressed there: a second question on top of the first. Bounded, not
+      // settled: the hover button's spinner runs while the first is open.
+      await tester.tap(find.byType(ExpandableArtwork));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(find.byTooltip('Crop the picture'));
+      await tester.pump();
+
+      expect(asked, hasLength(1));
+      question.complete(CroppedPicture(cutBytes));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(repository.stored, hasLength(1));
+    });
+
+    testWidgets('backing out, or keeping all of it, leaves the picture as it is '
+        'and says nothing', (tester) async {
+      await openPreview(tester, choice: const NoPicture());
+
+      await crop(tester);
+
+      expect(asked, hasLength(1));
+      expect(repository.stored, isEmpty);
+      expect(repository.cleared, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a picture that could not be opened says so and changes nothing',
+        (tester) async {
+      await openPreview(tester, choice: const WholePicture());
+
+      await crop(tester);
+
+      expect(find.text('That picture could not be opened to crop it.'),
+          findsOneWidget);
+      expect(repository.stored, isEmpty);
+    });
+
+    testWidgets('a part that could not be stored says so', (tester) async {
+      await openPreview(tester, choice: CroppedPicture(cutBytes));
+      repository.accept = false;
+
+      await crop(tester);
+
+      expect(find.text('That picture could not be set.'), findsOneWidget);
+    });
+
+    testWidgets('a question that fails says so, and the button is free again',
+        (tester) async {
+      await openPreview(tester, choose: () async => throw StateError('no'));
+
+      await crop(tester);
+
+      expect(find.text('That picture could not be set.'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(repository.stored, isEmpty);
+    });
+
+    group('the real question, with nothing faked but the repository', () {
+      // The file read, the decode, the dialog over the page, the cut -- which
+      // needs real I/O, so the clock is let go in short real steps.
+      Future<Uint8List> pngOf(int width, int height) async {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        const colours = [Color(0xFFFF0000), Color(0xFF00FF00), Color(0xFF0000FF)];
+        final each = width / colours.length;
+        for (var i = 0; i < colours.length; i++) {
+          canvas.drawRect(
+            Rect.fromLTWH(i * each, 0, each, height.toDouble()),
+            Paint()
+              ..color = colours[i]
+              ..isAntiAlias = false,
+          );
+        }
+        final image = await recorder.endRecording().toImage(width, height);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      }
+
+      Future<void> letItRun(WidgetTester tester) async {
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      Future<Color> middleOf(WidgetTester tester, Uint8List png) async {
+        late Color colour;
+        await tester.runAsync(() async {
+          final image = await decodeImageFromList(png);
+          final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+          final at = ((image.height ~/ 2) * image.width + image.width ~/ 2) * 4;
+          colour = Color.fromARGB(
+            data.getUint8(at + 3),
+            data.getUint8(at),
+            data.getUint8(at + 1),
+            data.getUint8(at + 2),
+          );
+        });
+        return colour;
+      }
+
+      /// Puts a picture of [width] by [height] in the store, where the page's
+      /// picture is, and opens the preview of it.
+      Future<File> openOn(WidgetTester tester, int width, int height) async {
+        final file = ArtStore(artRoot).fileFor('ab/abcdef.png');
+        await tester.runAsync(() async {
+          file.parent.createSync(recursive: true);
+          await file.writeAsBytes(await pngOf(width, height));
+        });
+        repository = RecordingPictures(db);
+        await pump(
+          tester,
+          storedPath: 'ab/abcdef.png',
+          overrides: [editRepositoryProvider.overrideWithValue(repository)],
+        );
+        await tester.tap(find.byType(ExpandableArtwork));
+        await tester.pumpAndSettle();
+        return file;
+      }
+
+      testWidgets('opens the dialog on the picture, and what is kept is '
+          'stored', (tester) async {
+        final file = await openOn(tester, 600, 200);
+
+        await tester.tap(find.byTooltip('Crop the picture'));
+        await letItRun(tester);
+        expect(find.text('Choose the part to keep'), findsOneWidget);
+
+        // Untouched, the square is the middle of the picture: the green band.
+        await tester.tap(find.text('Use this part'));
+        await letItRun(tester);
+
+        expect(repository.stored, hasLength(1));
+        final one = repository.stored.single;
+        expect(one.owner, 'album');
+        expect(one.source, cutSource(file.path));
+        expect(await middleOf(tester, one.bytes!), const Color(0xFF00FF00));
+        expect(find.text('Choose the part to keep'), findsNothing);
+      });
+
+      testWidgets('asks about a square picture too, and keeping all of it '
+          'changes nothing', (tester) async {
+        // Not asked about when it was picked; asked about now, because Crop was
+        // pressed.
+        await openOn(tester, 400, 400);
+
+        await tester.tap(find.byTooltip('Crop the picture'));
+        await letItRun(tester);
+        expect(find.text('Choose the part to keep'), findsOneWidget);
+
+        await tester.tap(find.text('Use this part'));
+        await letItRun(tester);
+
+        expect(repository.stored, isEmpty,
+            reason: 'all of it is the picture already in use, and re-encoding it '
+                'smaller would only make it worse');
+        expect(find.byType(SnackBar), findsNothing);
+        expect(find.text('Choose the part to keep'), findsNothing);
+      });
+
+      testWidgets('cancelling it stores nothing', (tester) async {
+        await openOn(tester, 600, 200);
+
+        await tester.tap(find.byTooltip('Crop the picture'));
+        await letItRun(tester);
+        await tester.tap(find.text('Cancel'));
+        await letItRun(tester);
+
+        expect(repository.stored, isEmpty);
+        expect(find.text('Choose the part to keep'), findsNothing);
+      });
+
+      testWidgets('a file that is no longer there is told so, not left '
+          'hanging', (tester) async {
+        // The page still has its path; the file under it has gone.
+        repository = RecordingPictures(db);
+        await pump(
+          tester,
+          storedPath: 'ab/gone.png',
+          overrides: [editRepositoryProvider.overrideWithValue(repository)],
+        );
+        await tester.tap(find.byType(ExpandableArtwork));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Crop the picture'));
+        await letItRun(tester);
+
+        expect(find.text('That picture could not be opened to crop it.'),
+            findsOneWidget);
+        expect(repository.stored, isEmpty);
+      });
+    });
   });
 
   group('taking a picture from a link', () {
@@ -398,6 +1134,438 @@ void main() {
       await tester.pump();
 
       expect(find.text('Choose a picture'), findsNothing);
+    });
+  });
+
+  group('choosing which part of a picture to keep', () {
+    // Whatever way a picture comes in -- browsed for, taken from the covers
+    // already on hand, fetched from a link -- one that is not square is asked
+    // about before it is stored. The file dialog, the question and the
+    // repository are all answered here without a screen, so what is checked is
+    // that each way reaches the question and then the right setter.
+    final picked = File('/pictures/wide.png');
+    final cutBytes = Uint8List.fromList([9, 8, 7]);
+    final fetched = Uint8List.fromList(_onePixelPng);
+    const bandcamp = LinkRow(
+      id: 1,
+      url: 'https://artist.bandcamp.com',
+      kind: LinkKind.bandcamp,
+    );
+    const described = 'from https://artist.bandcamp.com '
+        '(https://cdn.test/photo.png)';
+
+    late RecordingPictures repository;
+    final asked = <File>[];
+    final askedBytes = <Uint8List>[];
+    var opened = 0;
+
+    Future<void> openWith(
+      WidgetTester tester, {
+      SquareChoice choice = const WholePicture(),
+      SquareChoice? ofBytes,
+      Future<SquareChoice> Function()? choose,
+      PictureOwner owner = PictureOwner.album,
+      List<String> pickFromCovers = const [],
+      List<LinkRow> pickFromLinks = const [],
+    }) async {
+      repository = RecordingPictures(db);
+      asked.clear();
+      askedBytes.clear();
+      opened = 0;
+      await pump(
+        tester,
+        owner: owner,
+        pickFromCovers: pickFromCovers,
+        pickFromLinks: pickFromLinks,
+        linkArtwork: _FakeLinkArtwork(
+          LinkArtworkFound(
+            bytes: fetched,
+            from: Uri.parse('https://cdn.test/photo.png'),
+            page: Uri.parse('https://artist.bandcamp.com'),
+          ),
+        ),
+        overrides: [
+          editRepositoryProvider.overrideWithValue(repository),
+          imageFilePickerProvider.overrideWithValue(() async {
+            opened++;
+            return picked;
+          }),
+          squareChooserProvider.overrideWithValue((context, file) {
+            asked.add(file);
+            return choose != null ? choose() : Future.value(choice);
+          }),
+          squareBytesChooserProvider.overrideWithValue((context, bytes) {
+            askedBytes.add(bytes);
+            return Future.value(ofBytes ?? choice);
+          }),
+        ],
+      );
+    }
+
+    /// Presses the hover button and lets what it starts finish. Bounded, not
+    /// settled: the button's spinner runs while a write is in flight.
+    Future<void> press(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Change the picture'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    group('a file browsed for', () {
+      testWidgets('that needs no choosing is stored as it is', (tester) async {
+        await openWith(tester);
+
+        await press(tester);
+
+        expect(repository.stored, hasLength(1));
+        expect(repository.stored.single.file, picked);
+        expect(repository.stored.single.bytes, isNull);
+      });
+
+      testWidgets('that is not square is asked about, and what is kept is '
+          'stored as a picture of its own', (tester) async {
+        await openWith(tester, choice: CroppedPicture(cutBytes));
+
+        await press(tester);
+
+        expect(asked, [picked]);
+        expect(repository.stored, hasLength(1));
+        final one = repository.stored.single;
+        expect(one.bytes, cutBytes);
+        expect(one.file, isNull, reason: 'the whole of it is not stored as well');
+        expect(one.source, cutSource(picked.path),
+            reason: 'so the row says what it was cut from');
+      });
+
+      testWidgets('backing out of the question stores nothing and says '
+          'nothing', (tester) async {
+        await openWith(tester, choice: const NoPicture());
+
+        await press(tester);
+
+        expect(asked, [picked]);
+        expect(repository.stored, isEmpty);
+        expect(find.byType(SnackBar), findsNothing);
+      });
+
+      testWidgets('that could not be stored says so, cut or whole',
+          (tester) async {
+        await openWith(tester, choice: CroppedPicture(cutBytes));
+        repository.accept = false;
+
+        await press(tester);
+
+        expect(find.text('That file could not be read as an image.'),
+            findsOneWidget);
+      });
+
+      for (final owner in PictureOwner.values) {
+        testWidgets('is stored for a ${owner.name} by that kind of thing\'s own '
+            'setter', (tester) async {
+          await openWith(tester, owner: owner);
+
+          await press(tester);
+
+          expect(repository.stored.single.owner, owner.name);
+          expect(repository.stored.single.id, 7);
+          expect(repository.stored.single.file, picked);
+        });
+
+        testWidgets('and so is the part kept of one for a ${owner.name}',
+            (tester) async {
+          await openWith(tester, owner: owner, choice: CroppedPicture(cutBytes));
+
+          await press(tester);
+
+          expect(repository.stored.single.owner, owner.name);
+          expect(repository.stored.single.id, 7);
+          expect(repository.stored.single.bytes, cutBytes);
+        });
+      }
+
+      testWidgets('is asked about once, and the picker is not opened a second '
+          'time meanwhile', (tester) async {
+        final question = Completer<SquareChoice>();
+        await openWith(tester, choose: () => question.future);
+
+        await press(tester);
+        expect(asked, [picked], reason: 'the question is open');
+
+        // Held across the question as well as the file dialog: a second press
+        // would open a second native dialog on top of the first.
+        await tester.tap(find.byTooltip('Change the picture'), warnIfMissed: false);
+        await tester.pump();
+        expect(opened, 1);
+
+        question.complete(CroppedPicture(cutBytes));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(repository.stored, hasLength(1));
+      });
+    });
+
+    group('a cover already on hand', () {
+      testWidgets('is asked about too, from the file the library holds',
+          (tester) async {
+        seedCover('ab/existing.png');
+        await openWith(
+          tester,
+          owner: PictureOwner.playlist,
+          pickFromCovers: const ['ab/existing.png'],
+          choice: CroppedPicture(cutBytes),
+        );
+
+        await tester.tap(find.byTooltip('Change the picture'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(Artwork),
+          ),
+        );
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        final held = ArtStore(artRoot).fileFor('ab/existing.png');
+        expect(asked.single.path, held.path);
+        expect(opened, 0, reason: 'nothing was browsed for');
+        expect(repository.stored.single.bytes, cutBytes);
+        expect(repository.stored.single.source, cutSource(held.path));
+      });
+
+      testWidgets('one that needs no choosing is attached as it was',
+          (tester) async {
+        seedCover('ab/existing.png');
+        await openWith(
+          tester,
+          owner: PictureOwner.playlist,
+          pickFromCovers: const ['ab/existing.png'],
+        );
+
+        await tester.tap(find.byTooltip('Change the picture'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(Artwork),
+          ),
+        );
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(repository.stored.single.file?.path,
+            ArtStore(artRoot).fileFor('ab/existing.png').path);
+        expect(repository.stored.single.bytes, isNull);
+      });
+    });
+
+    group('the real question, with nothing faked but the file dialog', () {
+      // Everything above answers the question from a provider. These two let
+      // the real one run -- the file read, the decode, the dialog over the page,
+      // the cut -- which needs real I/O, so the clock is let go in short real
+      // steps rather than faked.
+      Future<Uint8List> widePng() async {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        const colours = [Color(0xFFFF0000), Color(0xFF00FF00), Color(0xFF0000FF)];
+        for (var i = 0; i < colours.length; i++) {
+          canvas.drawRect(
+            Rect.fromLTWH(i * 200.0, 0, 200, 200),
+            Paint()
+              ..color = colours[i]
+              ..isAntiAlias = false,
+          );
+        }
+        final image = await recorder.endRecording().toImage(600, 200);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      }
+
+      /// Lets real I/O and the engine's own threads make progress, and the page
+      /// catch up with them.
+      Future<void> letItRun(WidgetTester tester) async {
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      /// The colour in the middle of a PNG.
+      Future<Color> middleOf(WidgetTester tester, Uint8List png) async {
+        late Color colour;
+        await tester.runAsync(() async {
+          final image = await decodeImageFromList(png);
+          final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+          final at = ((image.height ~/ 2) * image.width + image.width ~/ 2) * 4;
+          colour = Color.fromARGB(
+            data.getUint8(at + 3),
+            data.getUint8(at),
+            data.getUint8(at + 1),
+            data.getUint8(at + 2),
+          );
+        });
+        return colour;
+      }
+
+      testWidgets('a file that is not square opens the dialog, and what is '
+          'kept is stored', (tester) async {
+        late File wide;
+        await tester.runAsync(() async {
+          wide = File('${artRoot.path}/wide.png');
+          await wide.writeAsBytes(await widePng());
+        });
+        repository = RecordingPictures(db);
+        await pump(tester, overrides: [
+          editRepositoryProvider.overrideWithValue(repository),
+          imageFilePickerProvider.overrideWithValue(() async => wide),
+        ]);
+
+        await tester.tap(find.byTooltip('Change the picture'));
+        await letItRun(tester);
+        expect(find.text('Choose the part to keep'), findsOneWidget);
+
+        // Untouched, the square is the middle of the picture: the green band.
+        await tester.tap(find.text('Use this part'));
+        await letItRun(tester);
+
+        expect(repository.stored, hasLength(1));
+        final one = repository.stored.single;
+        expect(one.file, isNull);
+        expect(one.source, cutSource(wide.path));
+        expect(await middleOf(tester, one.bytes!), const Color(0xFF00FF00));
+        expect(find.text('Choose the part to keep'), findsNothing);
+      });
+
+      testWidgets('a picture fetched from a link that is not square opens it '
+          'too', (tester) async {
+        late Uint8List wide;
+        await tester.runAsync(() async => wide = await widePng());
+        repository = RecordingPictures(db);
+        await pump(
+          tester,
+          pickFromLinks: const [bandcamp],
+          linkArtwork: _FakeLinkArtwork(
+            LinkArtworkFound(
+              bytes: wide,
+              from: Uri.parse('https://cdn.test/photo.png'),
+              page: Uri.parse('https://artist.bandcamp.com'),
+            ),
+          ),
+          overrides: [editRepositoryProvider.overrideWithValue(repository)],
+        );
+
+        await tester.tap(find.byTooltip('Change the picture'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bandcamp'));
+        await letItRun(tester);
+        expect(find.text('Choose the part to keep'), findsOneWidget);
+
+        await tester.tap(find.text('Use this part'));
+        await letItRun(tester);
+
+        expect(repository.stored, hasLength(1));
+        final one = repository.stored.single;
+        expect(one.source, cutSource(described));
+        expect(await middleOf(tester, one.bytes!), const Color(0xFF00FF00));
+      });
+
+      testWidgets('cancelling it stores nothing', (tester) async {
+        late File wide;
+        await tester.runAsync(() async {
+          wide = File('${artRoot.path}/wide.png');
+          await wide.writeAsBytes(await widePng());
+        });
+        repository = RecordingPictures(db);
+        await pump(tester, overrides: [
+          editRepositoryProvider.overrideWithValue(repository),
+          imageFilePickerProvider.overrideWithValue(() async => wide),
+        ]);
+
+        await tester.tap(find.byTooltip('Change the picture'));
+        await letItRun(tester);
+        await tester.tap(find.text('Cancel'));
+        await letItRun(tester);
+
+        expect(repository.stored, isEmpty);
+        expect(find.text('Choose the part to keep'), findsNothing);
+      });
+    });
+
+    group('a picture from a link', () {
+      Future<void> fromBandcamp(WidgetTester tester) async {
+        await tester.tap(find.byTooltip('Change the picture'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bandcamp'));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      testWidgets('that needs no choosing is stored as it was fetched, with '
+          'where it came from', (tester) async {
+        await openWith(tester, pickFromLinks: const [bandcamp]);
+
+        await fromBandcamp(tester);
+
+        expect(askedBytes, [fetched]);
+        expect(asked, isEmpty, reason: 'it was never a file');
+        final one = repository.stored.single;
+        expect(one.bytes, fetched);
+        expect(one.source, described);
+      });
+
+      testWidgets('that is not square is asked about, and what is kept is '
+          'stored with where it came from and that it was cut', (tester) async {
+        await openWith(
+          tester,
+          pickFromLinks: const [bandcamp],
+          ofBytes: CroppedPicture(cutBytes),
+        );
+
+        await fromBandcamp(tester);
+
+        expect(askedBytes, [fetched]);
+        final one = repository.stored.single;
+        expect(one.bytes, cutBytes);
+        expect(one.source, cutSource(described));
+      });
+
+      testWidgets('backing out stores nothing and reports no failure',
+          (tester) async {
+        await openWith(
+          tester,
+          pickFromLinks: const [bandcamp],
+          ofBytes: const NoPicture(),
+        );
+
+        await fromBandcamp(tester);
+
+        expect(askedBytes, [fetched]);
+        expect(repository.stored, isEmpty);
+        expect(find.byType(SnackBar), findsNothing);
+      });
+
+      testWidgets('that could not be stored names the page that offered it',
+          (tester) async {
+        await openWith(
+          tester,
+          pickFromLinks: const [bandcamp],
+          ofBytes: CroppedPicture(cutBytes),
+        );
+        repository.accept = false;
+
+        await fromBandcamp(tester);
+
+        expect(
+          find.text('What artist.bandcamp.com offered could not be read as an image.'),
+          findsOneWidget,
+        );
+      });
     });
   });
 }

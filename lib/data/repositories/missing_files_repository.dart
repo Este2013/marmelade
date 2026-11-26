@@ -28,34 +28,47 @@ class MissingFilesRepository {
                         WHERE mf.track_id = t.id AND mf.status = 'present')
   ''';
 
-  /// Watches how much is missing, so a banner can appear and disappear on its
+  static const _summary = '''
+    SELECT
+      (SELECT COUNT(*) FROM ($_missingTracks)) AS tracks,
+      (SELECT COUNT(*) FROM media_files WHERE status = 'missing')
+        AS files,
+      (SELECT COUNT(*) FROM albums al
+        WHERE EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id)
+          AND NOT EXISTS (
+            SELECT 1 FROM tracks t
+             WHERE t.album_id = al.id
+               AND EXISTS (SELECT 1 FROM media_files mf
+                            WHERE mf.track_id = t.id
+                              AND mf.status = 'present'))) AS albums
+  ''';
+
+  static MissingSummary _summaryOf(QueryRow row) => MissingSummary(
+        tracks: row.read<int>('tracks'),
+        albums: row.read<int>('albums'),
+        files: row.read<int>('files'),
+      );
+
+  /// Watches how much is missing, so a warning can appear and disappear on its
   /// own as drives come and go.
   Stream<MissingSummary> watch() {
     return db
         .customSelect(
-          '''
-          SELECT
-            (SELECT COUNT(*) FROM ($_missingTracks)) AS tracks,
-            (SELECT COUNT(*) FROM media_files WHERE status = 'missing')
-              AS files,
-            (SELECT COUNT(*) FROM albums al
-              WHERE EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id)
-                AND NOT EXISTS (
-                  SELECT 1 FROM tracks t
-                   WHERE t.album_id = al.id
-                     AND EXISTS (SELECT 1 FROM media_files mf
-                                  WHERE mf.track_id = t.id
-                                    AND mf.status = 'present'))) AS albums
-          ''',
+          _summary,
           readsFrom: {db.tracks, db.mediaFiles, db.albums},
         )
         .watchSingle()
-        .map((row) => MissingSummary(
-              tracks: row.read<int>('tracks'),
-              albums: row.read<int>('albums'),
-              files: row.read<int>('files'),
-            ));
+        .map(_summaryOf);
   }
+
+  /// How much is missing right now, once -- for the check made when the app
+  /// starts, which has no use for a stream that would keep a query open.
+  Future<MissingSummary> summary() async => _summaryOf(
+        await db.customSelect(
+          _summary,
+          readsFrom: {db.tracks, db.mediaFiles, db.albums},
+        ).getSingle(),
+      );
 
   /// The tracks themselves, for a list worth looking at before deciding.
   ///

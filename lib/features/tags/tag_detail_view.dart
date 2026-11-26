@@ -4,13 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/db/enums.dart' show QueueSource;
 import '../../domain/models/library_views.dart';
-import '../../widgets/artwork.dart';
 import '../../widgets/collapsing_header.dart';
 import '../../widgets/title_with_actions.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/time_text.dart';
 import '../../widgets/track_list.dart';
 import '../library/bulk_actions.dart';
+import '../library/collection_squares.dart';
 import 'category_dialog.dart';
 import 'tag_visuals.dart';
 
@@ -360,8 +360,6 @@ class _TaggedArtists extends ConsumerWidget {
   final int tagId;
   final void Function(int artistId)? onOpen;
 
-  static const _tile = 132.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final direct = ref.watch(tagArtistsProvider(tagId)).value ?? const [];
@@ -381,12 +379,12 @@ class _TaggedArtists extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: _tile + 46,
+          height: squareRowHeight,
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
               for (final artist in artists)
-                _ArtistSquare(
+                ArtistSquare(
                   artist: artist,
                   onTap: onOpen == null ? null : () => onOpen!(artist.id),
                 ),
@@ -395,111 +393,6 @@ class _TaggedArtists extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
       ],
-    );
-  }
-}
-
-class _ArtistSquare extends ConsumerStatefulWidget {
-  const _ArtistSquare({required this.artist, this.onTap});
-
-  final ArtistCard artist;
-  final VoidCallback? onTap;
-
-  @override
-  ConsumerState<_ArtistSquare> createState() => _ArtistSquareState();
-}
-
-class _ArtistSquareState extends ConsumerState<_ArtistSquare> {
-  var _hovering = false;
-
-  Future<void> _play() async {
-    final tracks =
-        await BulkActions(ref).tracksOfArtists([widget.artist.id]);
-    if (tracks.isEmpty) return;
-    await ref.read(playerProvider.notifier).playAll(
-          tracks,
-          source: QueueSource.artist,
-          sourceRefId: widget.artist.id,
-        );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final artist = widget.artist;
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: SizedBox(
-        width: _TaggedArtists._tile,
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _hovering = true),
-          onExit: (_) => setState(() => _hovering = false),
-          child: InkWell(
-            onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: _TaggedArtists._tile,
-                  height: _TaggedArtists._tile,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Scaled alone, same as every other grid tile in the
-                      // app: the artwork has no semantics of its own, so
-                      // transforming it does not churn the accessibility
-                      // tree the way scaling the whole tile (play button
-                      // included) would.
-                      AnimatedScale(
-                        scale: _hovering ? 1.04 : 1,
-                        duration: const Duration(milliseconds: 160),
-                        curve: Curves.easeOutCubic,
-                        child: Artwork(
-                          storedPath: artist.imagePath,
-                          size: _TaggedArtists._tile,
-                          // Circular, matching every other artist portrait
-                          // in the app.
-                          borderRadius: _TaggedArtists._tile / 2,
-                          fallbackSeed: artist.name,
-                          fallbackIcon: Icons.person_outline,
-                        ),
-                      ),
-                      Positioned(
-                        right: 4,
-                        bottom: 4,
-                        child: AnimatedOpacity(
-                          opacity: _hovering ? 1 : 0,
-                          duration: const Duration(milliseconds: 140),
-                          // Kept in the semantics tree at every opacity --
-                          // see the album grid's own play button for why.
-                          alwaysIncludeSemantics: true,
-                          child: _SquarePlayButton(onPressed: _play),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  artist.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                Text(
-                  pluralize(artist.trackCount, 'track'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -526,8 +419,6 @@ class _TaggedAlbums extends ConsumerWidget {
 
   final void Function(int albumId)? onOpen;
 
-  static const _tile = 132.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final albums = ref.watch(tagAlbumsProvider(tagId)).value ?? const [];
@@ -547,12 +438,12 @@ class _TaggedAlbums extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: _tile + 46,
+          height: squareRowHeight,
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
               for (final album in albums)
-                _AlbumSquare(
+                AlbumSquare(
                   album: album,
                   onTap: onOpen == null ? null : () => onOpen!(album.id),
                 ),
@@ -565,128 +456,6 @@ class _TaggedAlbums extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
       ],
-    );
-  }
-}
-
-class _AlbumSquare extends ConsumerStatefulWidget {
-  const _AlbumSquare({required this.album, this.onTap});
-
-  final AlbumCard album;
-  final VoidCallback? onTap;
-
-  @override
-  ConsumerState<_AlbumSquare> createState() => _AlbumSquareState();
-}
-
-class _AlbumSquareState extends ConsumerState<_AlbumSquare> {
-  var _hovering = false;
-
-  Future<void> _play() async {
-    final tracks = await BulkActions(ref).tracksOfAlbums([widget.album.id]);
-    if (tracks.isEmpty) return;
-    await ref.read(playerProvider.notifier).playAll(
-          tracks,
-          source: QueueSource.album,
-          sourceRefId: widget.album.id,
-        );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final album = widget.album;
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: SizedBox(
-        width: _TaggedAlbums._tile,
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _hovering = true),
-          onExit: (_) => setState(() => _hovering = false),
-          child: InkWell(
-            onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: _TaggedAlbums._tile,
-                  height: _TaggedAlbums._tile,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      AnimatedScale(
-                        scale: _hovering ? 1.04 : 1,
-                        duration: const Duration(milliseconds: 160),
-                        curve: Curves.easeOutCubic,
-                        child: Artwork(
-                          storedPath: album.imagePath,
-                          size: _TaggedAlbums._tile,
-                          borderRadius: 10,
-                          fallbackSeed: album.title,
-                        ),
-                      ),
-                      Positioned(
-                        right: 4,
-                        bottom: 4,
-                        child: AnimatedOpacity(
-                          opacity: _hovering ? 1 : 0,
-                          duration: const Duration(milliseconds: 140),
-                          alwaysIncludeSemantics: true,
-                          child: _SquarePlayButton(onPressed: _play),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  album.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                Text(
-                  album.artistName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The small circular play button revealed over a hovered artist or album
-/// square. Its own tap target, nested inside the square's -- tapping it
-/// plays instead of opening the page underneath.
-class _SquarePlayButton extends StatelessWidget {
-  const _SquarePlayButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.primary,
-      shape: const CircleBorder(),
-      elevation: 4,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onPressed,
-        child: SizedBox(
-          width: 36,
-          height: 36,
-          child: Icon(Icons.play_arrow, color: scheme.onPrimary, size: 20),
-        ),
-      ),
     );
   }
 }
@@ -705,13 +474,13 @@ class _SinglesSquare extends StatelessWidget {
     return Tooltip(
       message: 'Tagged tracks that are not on any album',
       child: SizedBox(
-        width: _TaggedAlbums._tile,
+        width: squareTile,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: _TaggedAlbums._tile,
-              height: _TaggedAlbums._tile,
+              width: squareTile,
+              height: squareTile,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: scheme.outlineVariant),

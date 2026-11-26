@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../domain/search/query_suggestions.dart';
 import '../../domain/search/smart_query.dart';
+import '../../widgets/time_text.dart' show pluralize;
 
 /// A field for a smart playlist's query, with suggestions and what it means.
 ///
@@ -132,6 +133,19 @@ class _SmartQueryFieldState extends ConsumerState<SmartQueryField> {
         if (partial.length < 2) return const [];
         final albums = await ref.read(editRepositoryProvider).findAlbums(partial);
         return [for (final album in albums.take(8)) Suggestion(insert: 'album${request.separator}${quoteIfNeeded(album.title)}', label: album.title, detail: album.artistName ?? 'Unknown artist')];
+      case QueryField.copyright:
+        // Offered with nothing typed, the way tags are: a library has a handful
+        // of franchises, and listing them is how someone finds out which.
+        final found = await ref.read(copyrightRepositoryProvider).find(partial);
+        return [for (final copyright in found.take(8)) Suggestion(insert: 'copyright${request.separator}${quoteIfNeeded(copyright.name)}', label: copyright.name, detail: pluralize(copyright.characterCount, 'character'))];
+      case QueryField.character:
+        if (partial.length < 2) return const [];
+        final found = await ref.read(copyrightRepositoryProvider).findCharacters(partial);
+        return [for (final character in found.take(8)) Suggestion(insert: 'character${request.separator}${quoteIfNeeded(character.name)}', label: character.name, detail: character.copyrightName ?? 'No copyright')];
+      case QueryField.voiced:
+        if (partial.length < 2) return const [];
+        final found = await ref.read(copyrightRepositoryProvider).findVoices(partial);
+        return [for (final voice in found.take(8)) Suggestion(insert: 'voiced${request.separator}${quoteIfNeeded(voice.name)}', label: voice.name, detail: 'plays ${pluralize(voice.roleCount, 'character')}')];
       case QueryField.title:
       case QueryField.tag:
         // Tags are watched in build, not fetched here: they come from a

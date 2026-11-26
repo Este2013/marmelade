@@ -24,8 +24,8 @@ Three rules the format obeys:
 
 - **Nothing machine-local.** No row ids, no absolute paths. An artist is a
   normalised name plus a disambiguation, an album is a name plus its artist
-  and year, a tag is a category slug plus a name, an image is its sha256, a
-  track is the fingerprints of its files.
+  and year, a tag is a category slug plus a name, a copyright is a normalised
+  name, an image is its sha256, a track is the fingerprints of its files.
 - **References are bundle-local.** Inside one bundle, entities point at each
   other by the exporting machine's row id — convenient, self-consistent,
   meaningless elsewhere, and remapped on import. That is why the exporter
@@ -108,13 +108,23 @@ Instead:
 
 | Kind of data | Rule |
 |---|---|
-| Collections — tags, credits, aliases, links, memberships, playlist entries | **Union.** Added if absent, never removed. |
-| Scalars — rating, sort name, description, year, disc/track no. | **Fill blanks.** Where both differ, this machine wins and the disagreement is counted. |
+| Collections — tags, credits, aliases, links, memberships, voices, playlist entries | **Union.** Added if absent, never removed. |
+| Scalars — rating, sort name, description, year, disc/track no., the franchise something is in | **Fill blanks.** Where both differ, this machine wins and the disagreement is counted. |
 | Flags — `is_favorite`, `is_verified`, `never_split` | **Additive.** A yes from either machine is kept: `false` is what a row looks like when nobody was asked. |
 | Counters — play and skip counts | **Larger side.** Adding them would double-count everything from before the two libraries diverged. |
 | `credited_as` on an existing credit | Filled in if missing. It is the whole point of the credit model. |
 | A playlist's query | Adopted only by a playlist that has none. Changing what a playlist means without being asked is worse than not syncing it. |
 | A hand-dragged track order | All or nothing. Merging two arrangements produces one neither machine asked for. |
+
+Franchises follow the same rules. A copyright is matched by its normalised name
+and, failing that, by another title this machine knows it by -- so a franchise
+renamed on one computer and not yet on the other is still the one franchise,
+because the rename kept the old name. Its other titles are unioned, its notes and
+picture fill blanks, and the franchise an artist, an album or a song says it is
+in fills a blank and otherwise leaves this machine's answer and counts the
+disagreement. Who plays a character is a collection: added, listed after the
+voices already here, never removed, and a reference to an artist the bundle did
+not carry is dropped rather than guessed at.
 
 `TransferConflictPolicy.preferTheirs` flips the scalar rules for one run.
 Nothing ever deletes, in either policy.

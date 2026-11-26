@@ -112,6 +112,40 @@ void main() {
       expect(request.separator, '=');
     });
 
+    test('the franchise fields are offered, and ask for names', () {
+      final fields = suggestFields('').map((s) => s.insert);
+      expect(fields, containsAll(['copyright:', 'character:', 'voiced:']));
+
+      for (final (text, field) in [
+        ('copyright:mad', QueryField.copyright),
+        ('character:ho', QueryField.character),
+        ('voiced:ao', QueryField.voiced),
+        ('not:voiced:ao', QueryField.voiced),
+      ]) {
+        final request = suggestionAt(text, text.length);
+        expect(request.kind, SuggestionKind.names, reason: text);
+        expect(request.field, field, reason: text);
+      }
+    });
+
+    test('a letter narrows them with the others that start with it', () {
+      expect(suggestFields('c').map((s) => s.insert),
+          ['copyright:', 'character:']);
+      expect(suggestFields('vo').map((s) => s.insert), ['voiced:']);
+    });
+
+    test('each says what it means', () {
+      for (final field in [
+        QueryField.copyright,
+        QueryField.character,
+        QueryField.voiced,
+      ]) {
+        final suggestion = suggestFields(field.keyword).single;
+        expect(suggestion.detail, isNotEmpty, reason: field.keyword);
+        expect(suggestion.continues, isTrue, reason: field.keyword);
+      }
+    });
+
     test('"is:" offers flags', () {
       final request = suggestionAt('is:Fav', 6);
       expect(request.kind, SuggestionKind.flags);

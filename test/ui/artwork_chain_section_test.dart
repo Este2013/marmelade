@@ -1,15 +1,22 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value, Variable;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/edit_repository.dart';
 import 'package:marmelade/features/edit/artwork_chain_section.dart';
+import 'package:marmelade/features/edit/crop_picture.dart';
+import 'package:marmelade/features/edit/picture_section.dart' show imageFilePickerProvider;
 import 'package:marmelade/services/art/art_store.dart';
+
+import '../support/recording_pictures.dart';
 
 /// The track editor's picture section: three cards for `v_track_artwork`'s
 /// own fallback (artist, then album, then track -- the order the cascade
@@ -31,11 +38,13 @@ void main() {
   Widget wrap(
     Widget child, {
     required TrackArtworkChain? chain,
+    List<Override> overrides = const [],
   }) {
     return ProviderScope(
       overrides: [
         artStoreProvider.overrideWithValue(ArtStore(artRoot)),
         trackArtworkChainProvider.overrideWith((ref, id) => Stream.value(chain)),
+        ...overrides,
       ],
       child: MaterialApp(home: Scaffold(body: child)),
     );
@@ -353,5 +362,138 @@ void main() {
       variables: [Variable(trackId)],
     ).getSingle();
     expect(row.read<int?>('image_id'), isNull);
+  });
+
+  group('choosing the track\'s own picture', () {
+    // The file dialog, the question and the repository are answered without a
+    // screen: what is checked is that the card asks which part of a picture that
+    // is not square to keep, and then asks for the right thing to be stored.
+    final picked = File('/pictures/wide.png');
+    final cutBytes = Uint8List.fromList([4, 5, 6]);
+    late MarmeladeDatabase db;
+    late RecordingPictures repository;
+    final asked = <File>[];
+    var opened = 0;
+
+    setUp(() async {
+      db = MarmeladeDatabase.memory();
+      await db.customSelect('SELECT 1').get();
+      repository = RecordingPictures(db);
+      asked.clear();
+      opened = 0;
+    });
+
+    tearDown(() => db.close());
+
+    Future<void> openWith(
+      WidgetTester tester, {
+      SquareChoice choice = const WholePicture(),
+      Future<SquareChoice> Function()? choose,
+      Future<File?> Function()? picker,
+    }) =>
+        pump(
+          tester,
+          wrap(
+            const TrackArtworkChainSection(trackId: 1, trackTitle: 'Feel Right'),
+            chain: const TrackArtworkChain(),
+            overrides: [
+              editRepositoryProvider.overrideWithValue(repository),
+              imageFilePickerProvider.overrideWithValue(
+                picker ??
+                    () async {
+                      opened++;
+                      return picked;
+                    },
+              ),
+              squareChooserProvider.overrideWithValue((context, file) {
+                asked.add(file);
+                return choose != null ? choose() : Future.value(choice);
+              }),
+            ],
+          ),
+        );
+
+    /// Taps the track's own card, which is what opens the file dialog.
+    Future<void> choose(WidgetTester tester) async {
+      await tester.tap(find.text('Feel Right'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('one that needs no choosing is stored as it is', (tester) async {
+      await openWith(tester);
+
+      await choose(tester);
+
+      expect(repository.stored, hasLength(1));
+      final one = repository.stored.single;
+      expect(one.owner, 'track');
+      expect(one.id, 1);
+      expect(one.file, picked);
+      expect(one.bytes, isNull);
+    });
+
+    testWidgets('one that is not square is asked about, and what is kept is '
+        'stored as a picture of its own', (tester) async {
+      await openWith(tester, choice: CroppedPicture(cutBytes));
+
+      await choose(tester);
+
+      expect(asked, [picked]);
+      expect(repository.stored, hasLength(1));
+      final one = repository.stored.single;
+      expect(one.owner, 'track');
+      expect(one.bytes, cutBytes);
+      expect(one.file, isNull);
+      expect(one.source, cutSource(picked.path));
+    });
+
+    testWidgets('backing out of the question stores nothing and says nothing',
+        (tester) async {
+      await openWith(tester, choice: const NoPicture());
+
+      await choose(tester);
+
+      expect(asked, [picked]);
+      expect(repository.stored, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('not choosing a file asks nothing at all', (tester) async {
+      await openWith(tester, picker: () async => null);
+
+      await choose(tester);
+
+      expect(asked, isEmpty);
+      expect(repository.stored, isEmpty);
+    });
+
+    testWidgets('a picture that cannot be stored says so, cut or whole',
+        (tester) async {
+      await openWith(tester, choice: CroppedPicture(cutBytes));
+      repository.accept = false;
+
+      await choose(tester);
+
+      expect(find.text('That file could not be read as an image.'),
+          findsOneWidget);
+    });
+
+    testWidgets('a second tap while the question is open opens no second file '
+        'dialog', (tester) async {
+      final question = Completer<SquareChoice>();
+      await openWith(tester, choose: () => question.future);
+
+      await tester.tap(find.text('Feel Right'));
+      await tester.pump();
+      expect(asked, [picked], reason: 'the question is open');
+
+      await tester.tap(find.text('Feel Right'), warnIfMissed: false);
+      await tester.pump();
+      expect(opened, 1);
+
+      question.complete(CroppedPicture(cutBytes));
+      await tester.pumpAndSettle();
+      expect(repository.stored, hasLength(1));
+    });
   });
 }

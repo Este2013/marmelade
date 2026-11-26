@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/repositories/lyrics_repository.dart';
 import '../../domain/lyrics/lyrics_document.dart';
+import '../../domain/models/library_views.dart';
 import '../../widgets/time_text.dart';
+import 'search_the_web_button.dart';
 
 /// Opens the lyrics editor for [trackId].
 ///
@@ -30,6 +32,10 @@ Future<void> showLyricsEditorDialog(
 /// its paragraphs up with the music both want room, and both want the rest
 /// of the editor out of the way while they happen. See `lyrics_section.dart`
 /// for the card that opens this from the track editor.
+///
+/// Every language is a draft of its own, and the one Save button writes them
+/// all -- along with the order the translations were put in. Switching
+/// language, or starting a new one, costs nothing that was typed elsewhere.
 class LyricsEditorDialog extends ConsumerStatefulWidget {
   const LyricsEditorDialog({super.key, required this.trackId});
 
@@ -40,39 +46,141 @@ class LyricsEditorDialog extends ConsumerStatefulWidget {
       _LyricsEditorDialogState();
 }
 
+/// One language's text while it is being edited.
+///
+/// The dialog keeps one of these for every language it has opened, so moving
+/// between languages -- or starting a new one -- never costs what was typed in
+/// another. Nothing here is written until Save, and Save writes them all.
+class _Draft {
+  _Draft(this.language, String stored)
+      : controller = TextEditingController(text: stored),
+        baseline = stored;
+
+  /// Null is the original.
+  final String? language;
+  final TextEditingController controller;
+
+  /// What the stored document said when this was last read into [controller]:
+  /// the yardstick for whether anything has changed since.
+  String baseline;
+
+  /// Compared trimmed, because that is how lyrics are stored -- a trailing
+  /// newline is not an edit.
+  bool get dirty => controller.text.trim() != baseline.trim();
+}
+
 class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
-  final _controller = TextEditingController();
   final _textFocus = FocusNode();
+
+  /// Every language opened so far, by tag. Null is the original.
+  final _drafts = <String?, _Draft>{};
+
+  /// Drafts removed while their text field was still on screen.
+  ///
+  /// Disposed with the dialog, not at once: a field that is about to be
+  /// replaced is still listening to its controller for one more frame.
+  final _retired = <_Draft>[];
 
   /// Which document is open for editing. Null is the original.
   String? _language;
 
-  /// What was loaded into the field, so a dirty check is honest.
-  String _loaded = '';
+  /// Translations begun here, in the order they were started.
+  ///
+  /// They are tabs, not rows: a translation only exists in the library once
+  /// it has words and Save has been pressed, but the tab is there from the
+  /// moment it is asked for -- including while still empty.
+  final _begun = <String>[];
+
+  /// The order the translations were put in by hand. Empty until they are.
+  ///
+  /// Held here until Save, like any edit: a tab begun here has no row to
+  /// carry a place until it does. Languages that have since come or gone are
+  /// reconciled in [_translationOrder].
+  var _arranged = <String>[];
+
+  /// Whether the translations have been rearranged since the last save.
+  var _orderTouched = false;
+
   var _busy = false;
 
   @override
-  void initState() {
-    super.initState();
-    _controller.addListener(() => setState(() {}));
-  }
-
-  @override
   void dispose() {
-    _controller.dispose();
+    for (final draft in [..._drafts.values, ..._retired]) {
+      draft.controller.dispose();
+    }
     _textFocus.dispose();
     super.dispose();
   }
 
-  bool get _dirty => _controller.text.trim() != _loaded.trim();
+  void _edited() {
+    if (mounted) setState(() {});
+  }
 
-  /// Puts a document in the field, unless there are unsaved changes in it.
-  void _load(LyricsEntry? entry) {
-    final text = entry?.raw ?? '';
-    if (_dirty) return;
-    if (text == _loaded) return;
-    _loaded = text;
-    _controller.text = text;
+  /// The draft for [language], made from what is stored the first time it is
+  /// asked for.
+  _Draft _draft(String? language, TrackLyrics? stored) {
+    return _drafts.putIfAbsent(language, () {
+      final draft = _Draft(language, stored?.forLanguage(language)?.raw ?? '');
+      draft.controller.addListener(_edited);
+      return draft;
+    });
+  }
+
+  _Draft? get _current => _drafts[_language];
+
+  bool get _dirty => _drafts.values.any((d) => d.dirty) || _orderTouched;
+
+  /// Brings every draft with no edits of its own up to date with what is
+  /// stored, and leaves any with edits exactly as they are.
+  ///
+  /// Called from build because the documents arrive from a stream; the dirty
+  /// check is what stops a late arrival -- linking a file, say -- from
+  /// overwriting typing.
+  void _follow(TrackLyrics? stored) {
+    for (final draft in _drafts.values) {
+      if (draft.dirty) continue;
+      final text = stored?.forLanguage(draft.language)?.raw ?? '';
+      if (text == draft.baseline) continue;
+      draft.baseline = text;
+      draft.controller.text = text;
+    }
+  }
+
+  /// The translations in the order they are shown.
+  ///
+  /// Those arranged by hand come first, where they still exist. Then every
+  /// other: the stored ones in their stored order, then any begun here -- so a
+  /// translation that turns up later, from a linked file, lands at the end
+  /// instead of jumping in among the ones somebody placed.
+  List<String> _translationOrder(TrackLyrics? stored) {
+    final existing = <String>[
+      for (final entry in stored?.translations ?? const <LyricsEntry>[])
+        entry.language!,
+    ];
+    for (final code in _begun) {
+      if (!existing.contains(code)) existing.add(code);
+    }
+    final kept = [
+      for (final code in _arranged)
+        if (existing.contains(code)) code,
+    ];
+    return [
+      ...kept,
+      for (final code in existing)
+        if (!kept.contains(code)) code,
+    ];
+  }
+
+  void _select(String? language) => setState(() => _language = language);
+
+  void _reorder(List<String> shown, int oldIndex, int newIndex) {
+    if (oldIndex == newIndex) return;
+    final next = [...shown];
+    next.insert(newIndex, next.removeAt(oldIndex));
+    setState(() {
+      _arranged = next;
+      _orderTouched = true;
+    });
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -85,13 +193,33 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
     }
   }
 
+  /// Writes everything that has changed, in every language, as one save.
   Future<void> _save() => _run(() async {
-        await ref.read(lyricsRepositoryProvider).save(
+        final stored = ref.read(trackLyricsProvider(widget.trackId)).value;
+        final documents = {
+          for (final draft in _drafts.values)
+            if (draft.dirty) draft.language: draft.controller.text,
+        };
+        final shown = _translationOrder(stored);
+        await ref.read(lyricsRepositoryProvider).saveAll(
               widget.trackId,
-              language: _language,
-              content: _controller.text,
+              documents: documents,
+              // Only when there is an order to keep. A translation saved for
+              // the first time would otherwise slot in alphabetically and its
+              // tab would jump the moment it was saved; one never rearranged
+              // and never added to is left in the order it has always had.
+              translationOrder:
+                  _orderTouched || _begun.isNotEmpty ? shown : null,
             );
-        _loaded = _controller.text.trim();
+        for (final draft in _drafts.values) {
+          if (documents.containsKey(draft.language)) {
+            draft.baseline = draft.controller.text.trim();
+          }
+        }
+        // Frozen as saved, so the tabs hold still while the stream catches up
+        // with what was just written.
+        _arranged = shown;
+        _orderTouched = false;
       });
 
   Future<void> _link() => _run(() async {
@@ -129,25 +257,63 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
         );
       });
 
+  /// Starts a translation, keeping everything already typed.
+  ///
+  /// The tab opens beside the others and nothing in any of them is touched;
+  /// they are all saved together, by the one Save button.
   Future<void> _addTranslation() async {
-    final code = await showDialog<String>(
+    final entered = await showDialog<String>(
       context: context,
       builder: (context) => const _LanguageDialog(),
     );
-    if (code == null || !mounted) return;
+    // Lower case, the way a linked `song.en.md` is read: tags are not case
+    // sensitive, and "EN" beside "en" would be two documents for one language.
+    final code = entered?.trim().toLowerCase();
+    if (code == null || code.isEmpty || !mounted) return;
+
+    final stored = ref.read(trackLyricsProvider(widget.trackId)).value;
     setState(() {
+      // Typing a language that is already here goes to it. Starting it over
+      // would blank a document that has words in it.
+      if (!_translationOrder(stored).contains(code)) _begun.add(code);
       _language = code;
-      _loaded = '';
-      _controller.clear();
     });
   }
+
+  /// Removes the open document: from the library if it is stored, and from the
+  /// dialog too if it is a translation.
+  Future<void> _deleteCurrent() => _run(() async {
+        final language = _language;
+        await ref
+            .read(lyricsRepositoryProvider)
+            .remove(widget.trackId, language: language);
+
+        final draft = _drafts[language];
+        if (draft == null) return;
+        if (language == null) {
+          // The original is always there, just empty.
+          draft.baseline = '';
+          draft.controller.clear();
+          return;
+        }
+        _drafts.remove(language);
+        _retired.add(draft);
+        _begun.remove(language);
+        _arranged = [
+          for (final code in _arranged)
+            if (code != language) code,
+        ];
+        _language = null;
+      });
 
   /// Inserts a `[mm:ss.cc]` stamp at the cursor, then moves the cursor to the
   /// start of the following line so the next line is ready to type straight
   /// after marking when it starts.
   void _insertStamp(Duration at) {
-    final text = _controller.text;
-    final selection = _controller.selection;
+    final controller = _current?.controller;
+    if (controller == null) return;
+    final text = controller.text;
+    final selection = controller.selection;
     final cursor = selection.isValid ? selection.start : text.length;
     final stamp = _formatStamp(at);
 
@@ -156,7 +322,7 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
     final nextCursor =
         nextLineBreak == -1 ? cursor + stamp.length : nextLineBreak + 1;
 
-    _controller.value = TextEditingValue(
+    controller.value = TextEditingValue(
       text: inserted,
       selection: TextSelection.collapsed(offset: nextCursor),
     );
@@ -193,9 +359,10 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Discard unsaved lyrics?'),
+        title: const Text('Discard unsaved changes?'),
         content: const Text(
-          "What's typed here hasn't been saved, and closing now would lose it.",
+          "What's changed here hasn't been saved, in any language, and closing "
+          'now would lose it.',
         ),
         actions: [
           TextButton(
@@ -212,6 +379,16 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
     return result ?? false;
   }
 
+  /// The artist half of a search, worded the way the playing view words it: the
+  /// main artists, joined. Null for a track that credits nobody, rather than
+  /// searching for somebody called "Unknown artist".
+  static String? _searchArtist(TrackRow track) {
+    final credits =
+        track.mainCredits.isNotEmpty ? track.mainCredits : track.credits;
+    final names = [for (final credit in credits) credit.name];
+    return names.isEmpty ? null : names.join(', ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final stored = ref.watch(trackLyricsProvider(widget.trackId)).value;
@@ -220,16 +397,14 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
     final scheme = theme.colorScheme;
     final track = ref.watch(trackRowProvider(widget.trackId)).value;
 
-    // Loading happens in build because the document arrives from a stream,
-    // and is guarded by the dirty check so it can never overwrite typing.
-    _load(entry);
+    // Created before the follow so a draft opened this frame is in step with
+    // what is stored, then kept in step with it as that changes.
+    final current = _draft(_language, stored);
+    _follow(stored);
 
-    final parsed = LyricsDocument.parse(_controller.text);
-    final languages = <String?>{
-      null,
-      ...?stored?.translations.map((t) => t.language),
-      _language,
-    }.toList();
+    final parsed = LyricsDocument.parse(current.controller.text);
+    final translations = _translationOrder(stored);
+    final dirty = _dirty;
 
     return CallbackShortcuts(
       bindings: {
@@ -237,7 +412,7 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
             _stampFromKeyboard,
       },
       child: PopScope(
-      canPop: !_dirty,
+      canPop: !dirty,
       onPopInvokedWithResult: (didPop, _) {
         // Reuses _requestClose rather than repeating its confirm-then-pop
         // logic here: this closure captures build's own `context` parameter,
@@ -265,7 +440,7 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (_dirty)
+                    if (dirty)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: Text(
@@ -293,48 +468,39 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
               const Divider(height: 1),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                // As wide as what is in it, which the column then centres --
+                // the same as the buttons along the bottom, and as this row
+                // was when it was a Wrap.
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (languages.length > 1)
-                      SegmentedButton<String?>(
-                        showSelectedIcon: false,
-                        segments: [
-                          for (final code in languages)
-                            ButtonSegment(
-                              value: code,
-                              label: Text(code ?? 'Original'),
-                            ),
-                        ],
-                        selected: {_language},
-                        onSelectionChanged: _dirty
-                            ? null
-                            : (selection) => setState(() {
-                                  _language = selection.first;
-                                  _loaded = '';
-                                  _controller.clear();
-                                }),
+                    if (translations.isNotEmpty) ...[
+                      Flexible(
+                        child: _LanguageTabs(
+                          translations: translations,
+                          selected: _language,
+                          isDirty: (language) =>
+                              _drafts[language]?.dirty ?? false,
+                          onSelected: _select,
+                          onReorder: (from, to) =>
+                              _reorder(translations, from, to),
+                        ),
                       ),
+                      const SizedBox(width: 12),
+                    ],
                     OutlinedButton.icon(
                       onPressed: _busy ? null : _addTranslation,
                       icon: const Icon(Icons.translate, size: 18),
                       label: const Text('Add a translation'),
                     ),
-                    if (entry != null)
+                    // For anything there is to get rid of: a stored document,
+                    // or a translation tab that never got as far as one.
+                    if (entry != null || _language != null)
                       IconButton(
-                        tooltip: 'Delete these lyrics',
-                        onPressed: _busy
-                            ? null
-                            : () => _run(() async {
-                                  await ref
-                                      .read(lyricsRepositoryProvider)
-                                      .remove(widget.trackId,
-                                          language: _language);
-                                  _loaded = '';
-                                  _controller.clear();
-                                }),
+                        tooltip: entry != null
+                            ? 'Delete these lyrics'
+                            : 'Discard this translation',
+                        onPressed: _busy ? null : _deleteCurrent,
                         icon: const Icon(Icons.delete_outline),
                       ),
                   ],
@@ -350,7 +516,10 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: TextField(
-                    controller: _controller,
+                    // One field per language, so each keeps its own caret and
+                    // scroll position as the tabs are switched.
+                    key: ValueKey(_language),
+                    controller: current.controller,
                     focusNode: _textFocus,
                     expands: true,
                     maxLines: null,
@@ -379,7 +548,7 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     FilledButton.icon(
-                      onPressed: _busy || !_dirty ? null : _save,
+                      onPressed: _busy || !dirty ? null : _save,
                       icon: const Icon(Icons.check, size: 18),
                       label: const Text('Save lyrics'),
                     ),
@@ -393,6 +562,13 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                       icon: const Icon(Icons.folder_open_outlined, size: 18),
                       label: const Text('Look next to the file'),
                     ),
+                    // The same menu the lyrics pane offers: this is the other
+                    // place somebody ends up when the words are somewhere else.
+                    if (track != null)
+                      SearchTheWebButton(
+                        title: track.title,
+                        artist: _searchArtist(track),
+                      ),
                   ],
                 ),
               ),
@@ -400,6 +576,134 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
           ),
         ),
       ),
+      ),
+    );
+  }
+}
+
+/// The languages of a track's lyrics as tabs: the original, always first and
+/// fixed, then the translations, which can be dragged into any order.
+///
+/// A drag starts on the chip itself rather than on a handle, and a plain click
+/// still selects it: a drag only begins once the pointer has moved.
+class _LanguageTabs extends StatelessWidget {
+  const _LanguageTabs({
+    required this.translations,
+    required this.selected,
+    required this.isDirty,
+    required this.onSelected,
+    required this.onReorder,
+  });
+
+  final List<String> translations;
+
+  /// The open language; null is the original.
+  final String? selected;
+
+  /// Whether a language has changes not yet saved.
+  final bool Function(String? language) isDirty;
+
+  final ValueChanged<String?> onSelected;
+
+  /// Already adjusted for the dragged chip's removal, like the queue's.
+  final void Function(int oldIndex, int newIndex) onReorder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _LanguageChip(
+          label: 'Original',
+          selected: selected == null,
+          dirty: isDirty(null),
+          onTap: () => onSelected(null),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: SizedBox(
+            height: 40,
+            child: ReorderableListView.builder(
+              scrollDirection: Axis.horizontal,
+              shrinkWrap: true,
+              // The default handles are drawn over the end of every item.
+              // The whole chip is the handle here.
+              buildDefaultDragHandles: false,
+              itemCount: translations.length,
+              onReorderItem: onReorder,
+              // The default lifts the chip on a rectangular shadow, which
+              // looks wrong on something pill-shaped.
+              proxyDecorator: (child, index, animation) =>
+                  Material(type: MaterialType.transparency, child: child),
+              itemBuilder: (context, index) {
+                final code = translations[index];
+                final chip = _LanguageChip(
+                  label: code,
+                  selected: selected == code,
+                  dirty: isDirty(code),
+                  onTap: () => onSelected(code),
+                );
+                return ReorderableDragStartListener(
+                  key: ValueKey(code),
+                  index: index,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: translations.length > 1
+                          ? Tooltip(message: 'Drag to reorder', child: chip)
+                          : chip,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One language tab, with a dot when it has something not yet saved.
+///
+/// Several languages can be mid-edit at once, and a single "Unsaved" in the
+/// header cannot say which of them.
+class _LanguageChip extends StatelessWidget {
+  const _LanguageChip({
+    required this.label,
+    required this.selected,
+    required this.dirty,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool dirty;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return ChoiceChip(
+      showCheckmark: false,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      selected: selected,
+      onSelected: (_) => onTap(),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          if (dirty) ...[
+            const SizedBox(width: 6),
+            Icon(
+              Icons.circle,
+              size: 8,
+              color: scheme.tertiary,
+              semanticLabel: 'Unsaved changes',
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -566,9 +870,23 @@ class _LanguageDialogState extends State<_LanguageDialog> {
   static const _common = ['en', 'ja', 'fr', 'de', 'es', 'ko', 'zh'];
 
   @override
+  void initState() {
+    super.initState();
+    // So "Add" can say whether there is anything to add.
+    _controller.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  /// An empty tag is not a language, and adding one would make a tab nobody
+  /// could name.
+  void _submit() {
+    final code = _controller.text.trim();
+    if (code.isNotEmpty) Navigator.of(context).pop(code);
   }
 
   @override
@@ -598,7 +916,7 @@ class _LanguageDialogState extends State<_LanguageDialog> {
               hintText: 'pt-br',
               border: OutlineInputBorder(),
             ),
-            onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+            onSubmitted: (_) => _submit(),
           ),
         ],
       ),
@@ -608,7 +926,7 @@ class _LanguageDialogState extends State<_LanguageDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          onPressed: _controller.text.trim().isEmpty ? null : _submit,
           child: const Text('Add'),
         ),
       ],

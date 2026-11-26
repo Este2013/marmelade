@@ -33,6 +33,7 @@ class LibraryDraggable extends ConsumerWidget {
   static IconData _iconFor(HomeItemKind kind) => switch (kind) {
         HomeItemKind.album => Icons.album_outlined,
         HomeItemKind.artist => Icons.person_outline,
+        HomeItemKind.copyright => Icons.copyright_outlined,
         HomeItemKind.playlist => Icons.queue_music_outlined,
         HomeItemKind.track => Icons.music_note_outlined,
         HomeItemKind.collection => Icons.grid_view_outlined,

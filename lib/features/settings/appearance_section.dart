@@ -179,7 +179,12 @@ class _ArtworkRenderingTile extends ConsumerWidget {
         SwitchListTile(
           secondary: const Icon(Icons.hd_outlined),
           title: const Text('Decode artwork at full resolution'),
-          subtitle: const Text('Images will look sharper at the cost of using more memory.'),
+          subtitle: const Text(
+            'Loads every cover at the size it is stored at, not the size it is shown at. '
+            'A page of large covers can then use several gigabytes of memory, video memory '
+            'included, and slow the whole computer down. Leave it off unless you are '
+            'comparing how sharp covers look.',
+          ),
           value: settings.decodeAtFullResolution,
           onChanged: notifier.setFullResolution,
         ),

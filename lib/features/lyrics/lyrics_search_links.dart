@@ -59,10 +59,14 @@ final lyricsSites = <LyricsSite>[
   LyricsSite(
     label: 'Vocaloid Lyrics Wiki',
     note: 'Vocaloid and doujin, usually with a translation',
+    // It left Fandom for Miraheze, and the old address is a dead page. The
+    // move changed more than the host: Fandom's search box takes `query`, a
+    // stock MediaWiki one takes `search`, so swapping the host alone would
+    // open the right site with an empty search.
     build: (q) => Uri.https(
-      'vocaloidlyrics.fandom.com',
+      'vocaloidlyrics.miraheze.org',
       '/wiki/Special:Search',
-      {'query': q},
+      {'search': q, 'fulltext': '1'},
     ),
   ),
   LyricsSite(

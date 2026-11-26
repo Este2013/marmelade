@@ -2,19 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../data/db/enums.dart';
 import '../../domain/models/home_views.dart';
 import 'add_home_item.dart';
 import '../../widgets/selection.dart';
 import 'collection_picture.dart';
 import 'detail_overlay.dart';
 import 'drag_scroll.dart';
+import 'edit_search.dart';
+import 'editable_picture.dart';
 import 'home_drag.dart';
 import 'home_overlay.dart';
-import 'query_fields.dart';
 import 'home_actions.dart';
-import 'home_artwork.dart';
 import 'home_tile.dart';
+import 'item_menu.dart';
+import 'search_results.dart';
 
 /// Expands a collection tile into a panel showing what is inside it.
 ///
@@ -22,6 +23,11 @@ import 'home_tile.dart';
 /// the middle of the screen, so the thing that opened and the thing that was
 /// pressed are visibly the same object. [from] is the tile's own context,
 /// which is how the growth point is found.
+///
+/// A collection with a negative number is one a search made up -- the group of
+/// songs found on one album, say -- and is shown as it is rather than looked up
+/// on the page, with nothing in the panel that would change it: there is no row
+/// to add to, to repicture, or to drop anything onto.
 ///
 /// Recursive: a collection inside a collection opens another one of these on top, and
 /// closing them walks back out the way it came in. That is the whole of
@@ -69,12 +75,9 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
   /// re-runs it rather than showing what the old one found.
   final _resolvedFor = <int, String>{};
 
-  /// All three parts of a rule, so changing the type or the order re-runs it
-  /// too -- the query text alone would call "albums where X" and "artists
-  /// where X, by name" the same question.
-  static String _ruleOf(HomeItemView search) =>
-      '${search.queryType.name}/${search.querySort.name}'
-      '/${search.queryInverted}:${search.query ?? ''}';
+  /// Whether this shows a collection a search made up, which nothing in the
+  /// panel may change -- see [showHomeCollection].
+  bool get _readOnly => widget.collection.isComputed;
 
   final _scroll = ScrollController();
   var _running = false;
@@ -83,23 +86,10 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
   /// loop below takes another pass instead of dropping that change.
   var _again = false;
 
-  /// The actions this panel hands to its tiles.
-  ///
-  /// Everything except the three kinds with a page of their own is passed
-  /// straight through; those open on top instead, so clicking an album
-  /// inside a collection does not bury it under the collection.
-  ///
-  /// A panel opened from here hands the same rule on by itself -- the detail
-  /// panel's own links call back into [showHomeDetail] -- so this needs no
-  /// recursion of its own.
-  HomeActions get _actions => widget.actions.copyWith(
-        openAlbum: (id) =>
-            showHomeDetail(context, kind: HomeItemKind.album, refId: id),
-        openArtist: (id) =>
-            showHomeDetail(context, kind: HomeItemKind.artist, refId: id),
-        openPlaylist: (id) =>
-            showHomeDetail(context, kind: HomeItemKind.playlist, refId: id),
-      );
+  /// The actions this panel hands to its tiles: albums, artists and playlists
+  /// open on top of it rather than behind, and the editors close it first. See
+  /// [overlayActions].
+  HomeActions get _actions => overlayActions(context, widget.actions);
 
   @override
   void dispose() {
@@ -113,6 +103,10 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
     Future<void>.delayed(const Duration(milliseconds: 330), () {
       if (mounted) setState(() => _settled = true);
     });
+
+    // Nothing to run for a collection a search made up: everything in it is
+    // an answer already.
+    if (_readOnly) return;
 
     // fireImmediately, because the page almost certainly already has its
     // data by the time this panel opens -- waiting for a *change* would mean
@@ -130,27 +124,15 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
   /// changes, so holding the [HomeItemView] it was handed meant a search
   /// added from in here was written to the database and never shown. Looking
   /// the collection up by id on every build is what makes the panel live.
-  HomeItemView? _lookUp(List<HomeSectionView>? page) {
-    if (page == null) return null;
-    HomeItemView? walk(List<HomeItemView> items, int depth) {
-      if (depth > 8) return null;
-      for (final item in items) {
-        if (item.id == widget.collection.id) return item;
-        final found = walk(item.children, depth + 1);
-        if (found != null) return found;
-      }
-      return null;
-    }
-
-    for (final section in page) {
-      final found = walk(section.items, 0);
-      if (found != null) return found;
-    }
-    return null;
-  }
+  HomeItemView? _lookUp(List<HomeSectionView>? page) =>
+      page?.itemById(widget.collection.id);
 
   /// Runs any search whose results are missing or were found for an older
   /// version of its query, and forgets the ones whose rule has been deleted.
+  ///
+  /// Only the searches that list their answers here need running: one that is
+  /// a tile shows nothing of what it finds until it is opened, and its own
+  /// panel does the asking then.
   ///
   /// Driven from a listen on the page rather than from [initState]: a rule
   /// can be added, rewritten or removed while the panel is open, and each of
@@ -178,79 +160,17 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
 
       final stale = [
         for (final child in collection.children)
-          if (child.kind == HomeItemKind.query &&
-              _resolvedFor[child.id] != _ruleOf(child))
+          if (child.isSearchBlock &&
+              _resolvedFor[child.id] != child.keyAmong(collection.children))
             child,
       ];
       for (final child in stale) {
         _resolved[child.id] = await ref.read(homeQueryItemsProvider)(child);
-        _resolvedFor[child.id] = _ruleOf(child);
+        _resolvedFor[child.id] = child.keyAmong(collection.children);
       }
     } while (_again && mounted);
     _running = false;
     if (mounted) setState(() {});
-  }
-
-  /// Rewrites one search: what it looks for, what makes a match, and how it
-  /// is ordered.
-  ///
-  /// Lives on the panel now that the rule has a block of its own -- it used
-  /// to hang off a chip in the header, which is the thing that had to go.
-  Future<void> _edit(HomeItemView search) async {
-    final controller = TextEditingController(text: search.query ?? '');
-    final titleController = TextEditingController(text: search.label ?? '');
-    var type = search.queryType;
-    var sort = search.querySort;
-    var inverted = search.queryInverted;
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Edit the search'),
-          content: SizedBox(
-            width: 460,
-            child: QueryFields(
-              controller: controller,
-              titleController: titleController,
-              type: type,
-              sort: sort,
-              onTypeChanged: (chosen) => setState(() => type = chosen),
-              onSortChanged: (chosen) => setState(() => sort = chosen),
-              inverted: inverted,
-              onInvertedChanged: (chosen) =>
-                  setState(() => inverted = chosen),
-              autofocus: true,
-              onSubmitted: () => Navigator.of(context).pop(true),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (saved != true || controller.text.trim().isEmpty) return;
-    final repository = ref.read(homeRepositoryProvider);
-    await repository.setItemQuery(
-      search.id,
-      controller.text.trim(),
-      type: type,
-      sort: sort,
-      inverted: inverted,
-    );
-    // Emptied means "go back to showing the rule", which is a different
-    // answer from leaving it alone -- so it is written either way.
-    final title = titleController.text.trim();
-    await repository.renameItem(search.id, title.isEmpty ? null : title);
   }
 
   /// Drops something after the last item of a run.
@@ -258,21 +178,25 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
   /// "After this run" is "before whatever follows it", which is how the rest
   /// of the ordering already works -- and when nothing follows, it is the
   /// end of the collection and needs no anchor at all.
+  ///
+  /// A search dropped here becomes a tile: this is the end of a run of tiles,
+  /// and what lands among tiles is one of them.
   void _afterRun(HomeDrag dragged, HomeItemView collection, _Block run) {
     final children = collection.children;
     final last = run.items.isEmpty ? null : run.items.last;
     final at = last == null ? -1 : children.indexWhere((c) => c.id == last.id);
     final next = at >= 0 && at + 1 < children.length ? children[at + 1] : null;
-    _move(dragged, parentId: collection.id, beforeId: next?.id);
+    _move(dragged, parentId: collection.id, beforeId: next?.id, asTile: true);
   }
 
   /// The collection's contents, broken into the blocks that make it up.
   ///
-  /// A run of hand-picked items is one block; each search is a block of its
-  /// own, headed by the rule and filled with what it currently finds. That is
-  /// what makes a search movable: it is a thing on the page with a handle,
-  /// rather than a chip in the header describing something spliced invisibly
-  /// into a flat grid.
+  /// A run of tiles is one block -- hand-picked things, and searches that are
+  /// tiles -- and each search that is not a tile is a block of its own, headed
+  /// by the rule and filled with what it currently finds. That is what makes
+  /// a search movable: it is a thing on the page with a handle, rather than a
+  /// chip in the header describing something spliced invisibly into a flat
+  /// grid.
   ///
   /// Order comes straight from the children, so moving a search among them is
   /// an ordinary reorder and needs no separate notion of where blocks sit.
@@ -287,7 +211,7 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
     }
 
     for (final child in collection.children) {
-      if (child.kind == HomeItemKind.query) {
+      if (child.isSearchBlock) {
         flush();
         blocks.add((search: child, items: _resolved[child.id] ?? const []));
       } else {
@@ -328,13 +252,21 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
                 search: search,
                 results: block.items,
                 actions: _actions,
-                onEdit: () => _edit(search),
+                // The dialog lives beside the menu that offers it, so a search
+                // tile on the page itself edits the same way.
+                onEdit: () => editHomeSearch(context, ref, search),
                 onRemove: () =>
                     ref.read(homeRepositoryProvider).removeItem(search.id),
+                onShowAsTile: () =>
+                    ref.read(homeRepositoryProvider).setQueryAsTile(search.id, true),
+                // The gap before a block is a place between blocks, so what
+                // lands there is one: a search dropped on it stops being a
+                // tile.
                 onDropBefore: (dragged) => _move(
                   dragged,
                   parentId: collection.id,
                   beforeId: search.id,
+                  asTile: false,
                 ),
                 onToggleCollapsed: () => ref
                     .read(homeRepositoryProvider)
@@ -345,28 +277,36 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
                 items: block.items,
                 collection: collection,
                 dragging: dragging,
+                readOnly: _readOnly,
                 actions: _actions,
                 onOpenMenu: _menuForChild,
+                // Among tiles, so a search dropped before one is a tile.
                 onBefore: (dragged, before) => _move(
                   dragged,
                   parentId: collection.id,
                   beforeId: before.id,
+                  asTile: true,
                 ),
+                // Into a collection says nothing about how a search should
+                // show: it goes in as whatever it already was.
                 onInto: (dragged, target) =>
                     _move(dragged, parentId: target.id),
                 onCombine: _combine,
                 onAfterLast: (dragged) => _afterRun(dragged, collection, block),
               ),
           // The way to put something at the very end, which every other
-          // target's "before this one" leaves unreachable.
-          if (dragging)
+          // target's "before this one" leaves unreachable. A new section's
+          // worth of room, as it were: what a search is dropped on here ends
+          // up on a line of its own, listing what it finds, rather than as a
+          // tile in a run.
+          if (dragging && !_readOnly)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: HomeDropEnd(
                 enabled: true,
                 axis: Axis.vertical,
                 onDrop: (dragged) =>
-                    _move(dragged, parentId: collection.id),
+                    _move(dragged, parentId: collection.id, asTile: false),
               ),
             ),
         ],
@@ -375,18 +315,30 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
     );
   }
 
-  void _move(HomeDrag dragged, {required int parentId, int? beforeId}) {
+  /// [asTile] is what the place dropped on says about how a search should show:
+  /// a place among tiles makes it one, a place between blocks makes it a block.
+  /// Null says nothing -- see [applyHomeDrop].
+  void _move(
+    HomeDrag dragged, {
+    required int parentId,
+    int? beforeId,
+    bool? asTile,
+  }) {
     applyHomeDrop(
       ref.read(homeRepositoryProvider),
       dragged,
       sectionId: widget.collection.sectionId,
       parentId: parentId,
       beforeId: beforeId,
+      asTile: asTile,
     );
   }
 
   /// Wraps a tile inside this collection and the dropped thing in a new
   /// collection of their own, nested one level deeper.
+  ///
+  /// Two tiles being made into a collection, so a search that is one of them is
+  /// a tile in it.
   Future<void> _combine(HomeDrag dragged, HomeItemView target) async {
     final sectionId = widget.collection.sectionId;
     final repository = ref.read(homeRepositoryProvider);
@@ -400,37 +352,18 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
       dragged,
       sectionId: sectionId,
       parentId: collectionId,
+      asTile: true,
     );
   }
 
   /// The right-click menu on a tile inside this panel.
   ///
-  /// The same offers a tile on the page gets -- a collection two levels down
-  /// is still a collection, and having to close the panel to rename its
-  /// picture would be a rule with no reason behind it.
-  List<MenuAction> _menuForChild(HomeItemView child) => [
-        MenuAction(
-          label: 'Play',
-          icon: Icons.play_arrow,
-          onSelected: () => _actions.play(child),
-        ),
-        if (child.isCollection) ...[
-          const MenuAction.separator(),
-          MenuAction(
-            label: 'Change picture',
-            icon: Icons.image_outlined,
-            onSelected: () => pickCollectionPicture(context, ref, child),
-          ),
-        ],
-        const MenuAction.separator(),
-        MenuAction(
-          label: 'Remove from home',
-          icon: Icons.close,
-          isDestructive: true,
-          onSelected: () =>
-              ref.read(homeRepositoryProvider).removeItem(child.id),
-        ),
-      ];
+  /// The same offers a tile on the page gets, because it is the same menu --
+  /// a collection two levels down is still a collection, and having to close
+  /// the panel to rename its picture would be a rule with no reason behind it.
+  /// Plus, for a search that is a tile here, the way back to a block.
+  List<MenuAction> _menuForChild(HomeItemView child) =>
+      homeItemMenu(context, ref, _actions, child, inCollection: !_readOnly);
 
   /// Puts something new straight into this collection.
   ///
@@ -447,6 +380,7 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
         context,
         ref,
         title: 'Add to "${widget.collection.title}"',
+        inCollection: true,
       );
       if (chosen == null) return;
       await repository.addItem(
@@ -459,6 +393,9 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
         queryType: chosen.queryType,
         querySort: chosen.querySort,
         queryInverted: chosen.queryInverted,
+        queryGroup: chosen.queryGroup,
+        queryExcludeDuplicates: chosen.queryExcludeDuplicates,
+        queryAsTile: chosen.queryAsTile,
       );
     }
   }
@@ -466,11 +403,12 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final page = ref.watch(homeProvider).value;
-    final collection = _lookUp(page) ?? widget.collection;
+    // A collection a search made up is not on the page to be looked up, and
+    // nothing about it changes while it is open.
+    final collection = _readOnly
+        ? widget.collection
+        : _lookUp(ref.watch(homeProvider).value) ?? widget.collection;
     final dragging = ref.watch(homeDragProvider) != null;
-
-
 
     return HomeOverlayCard(
       child: Column(
@@ -479,9 +417,12 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
           _Header(
             collection: collection,
             actions: _actions,
-            onAddItems: _addItems,
-            onPickPicture: () =>
-                pickCollectionPicture(context, ref, collection),
+            // Both absent for a collection a search made up, which has no row
+            // to put things in or to keep a picture on.
+            onAddItems: _readOnly ? null : _addItems,
+            onPickPicture: _readOnly
+                ? null
+                : () => pickCollectionPicture(context, ref, collection),
           ),
           const Divider(height: 1),
           Flexible(child: _body(theme, collection, dragging)),
@@ -502,8 +443,8 @@ class _Header extends StatelessWidget {
   final HomeItemView collection;
   final HomeActions actions;
 
-  final VoidCallback onAddItems;
-  final VoidCallback onPickPicture;
+  final VoidCallback? onAddItems;
+  final VoidCallback? onPickPicture;
 
   @override
   Widget build(BuildContext context) {
@@ -512,8 +453,8 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
       child: Row(
         children: [
-          _EditablePicture(
-            collection: collection,
+          EditablePicture(
+            item: collection,
             onPressed: onPickPicture,
           ),
           const SizedBox(width: 16),
@@ -533,12 +474,14 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
-          OutlinedButton.icon(
-            onPressed: onAddItems,
-            icon: const Icon(Icons.add),
-            label: const Text('Add items'),
-          ),
-          const SizedBox(width: 8),
+          if (onAddItems != null) ...[
+            OutlinedButton.icon(
+              onPressed: onAddItems,
+              icon: const Icon(Icons.add),
+              label: const Text('Add items'),
+            ),
+            const SizedBox(width: 8),
+          ],
           FilledButton.icon(
             onPressed: () => actions.play(collection),
             icon: const Icon(Icons.play_arrow),
@@ -556,83 +499,17 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// The collection's picture, with the way to change it laid over it.
-///
-/// On the artwork rather than beside it, the way the album grid puts play on
-/// a cover and the editors put their camera button on a portrait: the thing
-/// being changed is the thing you point at, and a button in the row would be
-/// one more control competing with Add items and Play all for the eye.
-class _EditablePicture extends StatefulWidget {
-  const _EditablePicture({required this.collection, required this.onPressed});
-
-  final HomeItemView collection;
-  final VoidCallback onPressed;
-
-  @override
-  State<_EditablePicture> createState() => _EditablePictureState();
-}
-
-class _EditablePictureState extends State<_EditablePicture> {
-  var _hovering = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
-      cursor: SystemMouseCursors.click,
-      child: SizedBox(
-        width: 56,
-        height: 56,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            HomeArtwork(item: widget.collection, radius: 10),
-            // Opacity rather than presence, and never `onPressed: null`:
-            // adding and removing a button rewrites its semantics node
-            // instead of updating it, which is what floods the Windows
-            // accessibility bridge. alwaysIncludeSemantics keeps it
-            // reachable without a pointer at all.
-            AnimatedOpacity(
-              opacity: _hovering ? 1 : 0,
-              duration: const Duration(milliseconds: 140),
-              alwaysIncludeSemantics: true,
-              child: Material(
-                color: Colors.black.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: widget.onPressed,
-                  child: Tooltip(
-                    message: 'Change picture',
-                    child: Icon(
-                      Icons.edit_outlined,
-                      size: 20,
-                      color: scheme.onPrimary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// One run of a collection's contents: either hand-picked items, or a search
 /// and what it found.
 typedef _Block = ({HomeItemView? search, List<HomeItemView> items});
 
-/// A run of hand-picked items, as a grid.
+/// A run of tiles, as a grid: hand-picked things, and searches that are tiles.
 class _PickedBlock extends StatelessWidget {
   const _PickedBlock({
     required this.items,
     required this.collection,
     required this.dragging,
+    required this.readOnly,
     required this.actions,
     required this.onOpenMenu,
     required this.onBefore,
@@ -647,6 +524,10 @@ class _PickedBlock extends StatelessWidget {
   /// Whether something is in flight, which is the only time the trailing
   /// slot is worth the space it takes.
   final bool dragging;
+
+  /// Whether these are the answers a search made up, which nobody placed and
+  /// nothing can be dropped among.
+  final bool readOnly;
 
   final HomeActions actions;
   final List<MenuAction> Function(HomeItemView) onOpenMenu;
@@ -673,7 +554,7 @@ class _PickedBlock extends StatelessWidget {
       // One extra cell while dragging, so the position *after* the last item
       // is reachable -- every other target means "before this one", which
       // leaves the end of a run with nothing to aim at.
-      itemCount: items.length + (dragging ? 1 : 0),
+      itemCount: items.length + (dragging && !readOnly ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == items.length) {
           return Center(
@@ -689,10 +570,11 @@ class _PickedBlock extends StatelessWidget {
           item: child,
           sectionId: collection.sectionId,
           // Live regardless of anything: a drag arriving from the library has
-          // to be able to land in here.
-          enabled: true,
+          // to be able to land in here. Except among a search's own answers,
+          // which are not rows anybody placed.
+          enabled: !readOnly,
           axis: Axis.horizontal,
-          preview: HomeDragPreview(title: child.title),
+          preview: HomeDragPreview(title: child.displayTitle),
           onBefore: (dragged) => onBefore(dragged, child),
           onInto: (dragged) => onInto(dragged, child),
           onCombine: (dragged) => onCombine(dragged, child),
@@ -715,7 +597,12 @@ class _PickedBlock extends StatelessWidget {
 /// Shaped after a section on the home page, and for the same reason: it is a
 /// run of things with a title that says where they came from, and it has to
 /// be movable among its neighbours. Holding the header picks the whole block
-/// up; right-clicking it offers the two things a rule can have done to it.
+/// up; right-clicking it offers the things a rule can have done to it.
+///
+/// A search is shown this way, as a section of its own, or as a tile that opens
+/// into what it finds -- and dragging it among the tiles of a run is what turns
+/// the first into the second, as dragging a tile out to a line of its own turns
+/// it back.
 class _SearchBlock extends ConsumerStatefulWidget {
   const _SearchBlock({
     required this.search,
@@ -723,6 +610,7 @@ class _SearchBlock extends ConsumerStatefulWidget {
     required this.actions,
     required this.onEdit,
     required this.onRemove,
+    required this.onShowAsTile,
     required this.onDropBefore,
     required this.onToggleCollapsed,
   });
@@ -732,6 +620,7 @@ class _SearchBlock extends ConsumerStatefulWidget {
   final HomeActions actions;
   final VoidCallback onEdit;
   final VoidCallback onRemove;
+  final VoidCallback onShowAsTile;
   final void Function(HomeDrag dragged) onDropBefore;
   final VoidCallback onToggleCollapsed;
 
@@ -753,6 +642,11 @@ class _SearchBlockState extends ConsumerState<_SearchBlock> {
           label: 'Edit the search',
           icon: Icons.edit_outlined,
           onSelected: widget.onEdit,
+        ),
+        MenuAction(
+          label: 'Show as a tile',
+          icon: Icons.grid_view_outlined,
+          onSelected: widget.onShowAsTile,
         ),
         MenuAction(
           label: 'Remove the search',
@@ -846,7 +740,12 @@ class _SearchBlockState extends ConsumerState<_SearchBlock> {
                         color: scheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 10),
-                      Flexible(
+                      // Expanded, not a Flexible beside a Spacer: those two
+                      // split the row evenly, which cut a rule off at half the
+                      // width with room to spare. Now that a rule can also say
+                      // how it is grouped and that it leaves out duplicates,
+                      // its sentence is long enough for that to show.
+                      Expanded(
                         child: Text(
                           // Its own name when it has one, otherwise the rule
                           // -- which is the only honest thing to call a
@@ -857,7 +756,6 @@ class _SearchBlockState extends ConsumerState<_SearchBlock> {
                           style: theme.textTheme.titleSmall,
                         ),
                       ),
-                      const Spacer(),
                     ],
                   ),
                 ),
@@ -877,30 +775,10 @@ class _SearchBlockState extends ConsumerState<_SearchBlock> {
               ),
             )
           else
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: EdgeInsets.zero,
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 180,
-                childAspectRatio: 0.78,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-              ),
-              itemCount: widget.results.length,
-              itemBuilder: (context, index) {
-                final found = widget.results[index];
-                // Not draggable: these are not rows anybody placed, they are
-                // what the rule above currently says. Moving one would be
-                // undone by the next time it ran.
-                return Builder(
-                  builder: (tileContext) => HomeTile(
-                    item: found,
-                    onOpen: () => widget.actions.open(tileContext, found),
-                    onPlay: () => widget.actions.play(found),
-                  ),
-                );
-              },
+            SearchResults(
+              search: search,
+              results: widget.results,
+              actions: widget.actions,
             ),
         ],
       ),

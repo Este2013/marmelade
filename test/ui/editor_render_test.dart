@@ -130,6 +130,19 @@ void main() {
   /// widget tree -- would be enabled, per the bridge that drives it.
   bool saveEnabled(EditorSaveState state) => state.onSave != null;
 
+  /// Chooses Romanisation for the empty alias field labelled [label], the way a
+  /// person does, and returns what the field then holds.
+  Future<String> chooseRomanisation(WidgetTester tester, String label) async {
+    await tester.tap(find.byType(DropdownButtonFormField<AliasKind>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Romanisation').last);
+    await tester.pumpAndSettle();
+    return tester
+        .widget<TextField>(find.widgetWithText(TextField, label))
+        .controller!
+        .text;
+  }
+
   group('artist editor', () {
     testWidgets('shows every part of the artist', (tester) async {
       final saveState = EditorSaveState();
@@ -150,16 +163,63 @@ void main() {
 
       expect(find.text('Other names'), findsOne);
       expect(find.text('ピノキオピー'), findsOne);
-      expect(find.text('Part of'), findsOne);
+      // Nothing recorded, so two small cards offer the things that could be
+      // rather than a list of none: see "a group and a character" in
+      // artist_character_editor_test.dart.
+      expect(find.byKey(const Key('groups-compact')), findsOne);
+      expect(find.byKey(const Key('character-compact')), findsOne);
+      expect(find.byKey(const Key('groups-card')), findsNothing);
       // Links moved out to their own dialog, reached from the artist page --
       // see artist_links_dialog_test.dart.
       expect(find.text('Links'), findsNothing);
-      expect(find.text('Split or merge'), findsOne);
-      // Both structural operations are offered, and both are explained.
+      // Both structural operations are offered, side by side, each with the one
+      // button that does it.
+      expect(find.text('Split into several artists'), findsOne);
+      expect(find.text('Merge another artist into this one'), findsOne);
       expect(find.text('Split'), findsOne);
       expect(find.text('Merge'), findsOne);
       // Save is inert until something actually changes.
       expect(saveEnabled(saveState), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('romanises the name as it is in the form, not as stored',
+        (tester) async {
+      // The artist editor used to carry its own copy of the add-a-name row.
+      // It shares the one the album and track editors use now, so a name
+      // being corrected here is what a romanisation follows.
+      await open(
+        tester,
+        wrap(
+          ArtistEditorView(
+              artistId: 1, onBack: _noop, saveState: EditorSaveState()),
+          artist: artistEdit(name: 'Koiflower,Bangler'),
+        ),
+        size: const Size(1200, 1800),
+      );
+
+      await tester.enterText(find.widgetWithText(TextField, 'Name'), 'ピノキオピー');
+      await tester.pump();
+
+      expect(await chooseRomanisation(tester, 'Add a name'), 'Pinokiopii');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('adding a name still works from the shared row', (tester) async {
+      // Nothing is stored here (the repository is not wired up in this file),
+      // so this only checks the row is there and takes input.
+      await open(
+        tester,
+        wrap(
+          ArtistEditorView(
+              artistId: 1, onBack: _noop, saveState: EditorSaveState()),
+          artist: artistEdit(),
+        ),
+        size: const Size(1200, 1800),
+      );
+
+      expect(find.widgetWithText(TextField, 'Add a name'), findsOne);
+      expect(find.byTooltip('Add'), findsOne);
       expect(tester.takeException(), isNull);
     });
 
@@ -284,6 +344,54 @@ void main() {
         ),
         size: const Size(860, 620),
       );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('alias suggestions in the other editors', () {
+    testWidgets('an album romanises its title', (tester) async {
+      await open(
+        tester,
+        wrap(
+          AlbumEditorView(
+              albumId: 1, onBack: _noop, saveState: EditorSaveState()),
+          album: const AlbumEdit(
+            id: 1,
+            title: 'ようこそジャパリパークへ',
+            isVariousArtists: false,
+            isVerified: false,
+            trackCount: 8,
+            aliases: [],
+          ),
+        ),
+        size: const Size(1200, 1800),
+      );
+
+      expect(
+        await chooseRomanisation(tester, 'Add a title'),
+        'Youkosojaparipaaku e',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a track romanises its title', (tester) async {
+      await open(
+        tester,
+        wrap(
+          TrackEditorView(
+              trackId: 1, onBack: _noop, saveState: EditorSaveState()),
+          track: const TrackEdit(
+            id: 1,
+            title: 'メルト',
+            isVerified: false,
+            credits: [],
+            aliases: [],
+          ),
+        ),
+        size: const Size(1200, 2400),
+      );
+
+      expect(await chooseRomanisation(tester, 'Add a title'), 'Meruto');
       expect(tester.takeException(), isNull);
     });
   });

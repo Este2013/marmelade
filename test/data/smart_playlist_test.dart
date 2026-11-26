@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/indexer/search_indexer.dart';
+import 'package:marmelade/data/repositories/copyright_repository.dart';
 import 'package:marmelade/data/repositories/library_repository.dart';
 import 'package:marmelade/data/repositories/playlist_repository.dart';
 import 'package:marmelade/data/repositories/search_repository.dart';
@@ -18,6 +19,7 @@ void main() {
   late MarmeladeDatabase db;
   late PlaylistRepository playlists;
   late SmartPlaylistResolver resolver;
+  late CopyrightRepository copyrights;
   int? cachedFolderId;
   var fileCounter = 0;
 
@@ -27,11 +29,13 @@ void main() {
     fileCounter = 0;
     await db.customSelect('SELECT 1').get();
     final indexer = SearchIndexer(db);
+    copyrights = CopyrightRepository(db: db, searchIndexer: indexer);
     final search = SearchRepository(
       db: db,
       library: LibraryRepository(db),
       tags: TagRepository(db: db, searchIndexer: indexer),
       playlists: PlaylistRepository(db: db, searchIndexer: indexer),
+      copyrights: copyrights,
     );
     resolver = SmartPlaylistResolver(
       db: db,
@@ -147,6 +151,207 @@ void main() {
     }
     return tagId;
   }
+
+  /// A franchise, with another title it goes by when [alias] is given.
+  Future<int> franchise(String name, {String? alias}) async {
+    final id = (await copyrights.create(name))!;
+    if (alias != null) await copyrights.addAlias(id, alias);
+    return id;
+  }
+
+  /// A fictional character, in [inFranchise] when one is given.
+  Future<int> character(
+    String name, {
+    int? inFranchise,
+    String? alias,
+  }) async {
+    final id = await artist(name, alias: alias);
+    await copyrights.defineCharacter(id);
+    if (inFranchise != null) {
+      await copyrights.setCharacterCopyright(id, inFranchise);
+    }
+    return id;
+  }
+
+  group('franchises and characters', () {
+    test('copyright: finds a song by every way it can belong to one',
+        () async {
+      final madoka = await franchise('Puella Magi Madoka Magica');
+      final soundtrack = await album('Soundtrack');
+      await copyrights.setAlbumCopyright(soundtrack, madoka);
+      final kaname = await character('Madoka Kaname', inFranchise: madoka);
+
+      final onAlbum = await track('On The Album', albumId: soundtrack);
+      final ownWord = await track('Own Word');
+      await copyrights.setTrackCopyright(ownWord, madoka);
+      final bySinger = await track('By The Character', credits: [kaname]);
+      await track('Elsewhere');
+
+      expect(
+        (await resolver.resolve('copyright:madoka')).toSet(),
+        {onAlbum, ownWord, bySinger},
+      );
+    });
+
+    test('a song is in each franchise it belongs to, once', () async {
+      final madoka = await franchise('Madoka');
+      final fate = await franchise('Fate');
+      final soundtrack = await album('Soundtrack');
+      await copyrights.setAlbumCopyright(soundtrack, madoka);
+      final kiara = await character('Kiara', inFranchise: fate);
+      final crossover = await track('Crossover',
+          albumId: soundtrack, credits: [kiara]);
+
+      expect(await resolver.resolve('copyright:madoka'), [crossover]);
+      expect(await resolver.resolve('copyright:fate'), [crossover]);
+      expect(await resolver.resolve('copyright:madoka copyright:fate'),
+          [crossover]);
+    });
+
+    test('copyright: matches the name as contains, exact or a pattern, and '
+        'another title', () async {
+      final madoka =
+          await franchise('Puella Magi Madoka Magica', alias: 'Mahou Shoujo');
+      final song = await track('Song');
+      await copyrights.setTrackCopyright(song, madoka);
+      await franchise('Fate/stay night');
+
+      expect(await resolver.resolve('copyright:magi'), [song]);
+      expect(await resolver.resolve('copyright="Puella Magi Madoka Magica"'),
+          [song]);
+      expect(await resolver.resolve('copyright="Puella Magi"'), isEmpty);
+      expect(await resolver.resolve(r'copyright:r"^Puella\s+Magi"'), [song]);
+      expect(await resolver.resolve('copyright:shoujo'), [song]);
+      expect(await resolver.resolve('copyright=mahou'), isEmpty);
+    });
+
+    test('-copyright: leaves out what belongs to it', () async {
+      final madoka = await franchise('Madoka');
+      final inIt = await track('In It');
+      await copyrights.setTrackCopyright(inIt, madoka);
+      final outside = await track('Outside');
+
+      expect(await resolver.resolve('-copyright:madoka'), [outside]);
+      expect(await resolver.resolve('not:copyright:madoka'), [outside]);
+    });
+
+    test('a franchise left on an artist that is no longer a character brings '
+        'nothing to its songs', () async {
+      final madoka = await franchise('Madoka');
+      final kaname = await character('Madoka Kaname', inFranchise: madoka);
+      final song = await track('Song', credits: [kaname]);
+      expect(await resolver.resolve('copyright:madoka'), [song]);
+
+      await copyrights.setArtistKind(kaname, ArtistKind.person);
+
+      expect(await resolver.resolve('copyright:madoka'), isEmpty);
+    });
+
+    test('character: finds a song a character is credited on, in any role, by '
+        'name or another name', () async {
+      final kaname = await character('Madoka Kaname', alias: 'Kaname Madoka');
+      final homura = await character('Homura Akemi');
+      await db.into(db.trackCredits).insert(TrackCreditsCompanion.insert(
+            trackId: await track('Solo'),
+            artistId: kaname,
+          ));
+      final guest = await track('Duet', credits: [homura]);
+      await db.into(db.trackCredits).insert(TrackCreditsCompanion.insert(
+            trackId: guest,
+            artistId: kaname,
+            role: const Value(CreditRole.featured),
+          ));
+      await track('Neither');
+
+      expect((await resolver.resolve('character:kaname')).length, 2);
+      expect(await resolver.resolve('character="Kaname Madoka"'),
+          hasLength(2));
+      expect(await resolver.resolve('character=homura'), isEmpty);
+      expect(await resolver.resolve('character="Homura Akemi"'), [guest]);
+    });
+
+    test('character: is not an artist: that happens to share a name',
+        () async {
+      // A real person with a character's name is not the character.
+      final person = await artist('Madoka');
+      final song = await track('By The Person', credits: [person]);
+
+      expect(await resolver.resolve('character:madoka'), isEmpty);
+      expect(await resolver.resolve('artist:madoka'), [song]);
+    });
+
+    test('voiced: finds the songs of the characters somebody plays, and not '
+        'their own', () async {
+      final aoi = await artist('Aoi Yuki', alias: 'Yuki Aoi');
+      final kaname = await character('Madoka Kaname');
+      final homura = await character('Homura Akemi');
+      await copyrights.addVoice(kaname, aoi);
+      final asKaname = await track('As Kaname', credits: [kaname]);
+      await track('As Homura', credits: [homura]);
+      final herOwn = await track('Her Own', credits: [aoi]);
+
+      expect(await resolver.resolve('voiced:aoi'), [asKaname]);
+      expect(await resolver.resolve('voiced:"Yuki Aoi"'), [asKaname]);
+      expect(await resolver.resolve('voiced=aoi'), isEmpty);
+      // Her own songs are what artist: is for, and the two together are all of
+      // hers.
+      expect(await resolver.resolve('artist:aoi'), [herOwn]);
+      expect(
+        (await resolver.resolve('artist:aoi OR voiced:aoi')).toSet(),
+        {herOwn, asKaname},
+      );
+    });
+
+    test('voiced: counts each character they play, and nobody else',
+        () async {
+      final aoi = await artist('Aoi Yuki');
+      final other = await artist('Someone Else');
+      final kaname = await character('Madoka Kaname');
+      final haruka = await character('Haruka Amami');
+      await copyrights.addVoice(kaname, aoi);
+      await copyrights.addVoice(haruka, aoi);
+      await copyrights.addVoice(haruka, other);
+      final a = await track('A', credits: [kaname]);
+      final b = await track('B', credits: [haruka]);
+
+      expect((await resolver.resolve('voiced:aoi')).toSet(), {a, b});
+      expect(await resolver.resolve('voiced:"someone else"'), [b]);
+    });
+
+    test('voiced: does not follow a link kept on an artist that is no longer a '
+        'character', () async {
+      final aoi = await artist('Aoi Yuki');
+      final kaname = await character('Madoka Kaname');
+      await copyrights.addVoice(kaname, aoi);
+      await track('As Kaname', credits: [kaname]);
+      expect(await resolver.resolve('voiced:aoi'), hasLength(1));
+
+      await copyrights.setArtistKind(kaname, ArtistKind.person);
+
+      expect(await resolver.resolve('voiced:aoi'), isEmpty);
+    });
+
+    test('all three work together, and in a smart playlist', () async {
+      final madoka = await franchise('Madoka');
+      final aoi = await artist('Aoi Yuki');
+      final kaname = await character('Madoka Kaname', inFranchise: madoka);
+      await copyrights.addVoice(kaname, aoi);
+      final song = await track('Magia', credits: [kaname]);
+      await track('Unrelated');
+
+      expect(
+        await resolver.resolve('copyright:madoka character:kaname voiced:aoi'),
+        [song],
+      );
+
+      final id = await playlists.create(
+        'Her roles',
+        kind: PlaylistKind.smart,
+      );
+      await playlists.saveQuery(id!, query: 'voiced:"Aoi Yuki"');
+      expect(await playlists.resolveContents(id), [song]);
+    });
+  });
 
   group('resolving a query', () {
     test('an artist clause finds every credit, not just the first', () async {

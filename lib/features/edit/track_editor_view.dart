@@ -7,6 +7,7 @@ import '../../data/repositories/edit_repository.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/empty_state.dart';
 import 'artwork_chain_section.dart';
+import 'copyright_field.dart';
 import 'edit_widgets.dart';
 import 'editor_save_state.dart';
 import 'lyrics_section.dart';
@@ -183,6 +184,11 @@ class _EditorState extends ConsumerState<_Editor> {
   late int? _albumId;
   late String? _albumTitle;
 
+  /// The franchise the form has the song filed under itself, which may differ
+  /// from what is stored until Save. Null for a song that follows its album.
+  late int? _copyrightId;
+  late String? _copyrightName;
+
   var _saving = false;
 
   @override
@@ -197,6 +203,8 @@ class _EditorState extends ConsumerState<_Editor> {
     _credits = [...edit.credits];
     _albumId = edit.albumId;
     _albumTitle = edit.albumTitle;
+    _copyrightId = edit.copyrightId;
+    _copyrightName = edit.copyrightName;
     for (final controller in [
       _title,
       _sortTitle,
@@ -246,6 +254,7 @@ class _EditorState extends ConsumerState<_Editor> {
         _discNo.text.trim() != (edit.discNo?.toString() ?? '') ||
         _year.text.trim() != (edit.releaseYear?.toString() ?? '') ||
         _albumId != edit.albumId ||
+        _copyrightId != edit.copyrightId ||
         _creditsChanged;
   }
 
@@ -264,6 +273,11 @@ class _EditorState extends ConsumerState<_Editor> {
       );
       if (_albumId != widget.edit.albumId) {
         await repository.setTrackAlbum(widget.edit.id, _albumId);
+      }
+      if (_copyrightId != widget.edit.copyrightId) {
+        await ref
+            .read(copyrightRepositoryProvider)
+            .setTrackCopyright(widget.edit.id, _copyrightId);
       }
       if (_creditsChanged) {
         await repository.setTrackCredits(widget.edit.id, [
@@ -349,6 +363,24 @@ class _EditorState extends ConsumerState<_Editor> {
                     ),
                   ),
                   _albumSection(),
+                  CopyrightFieldSection(
+                    subtitle: 'The anime, game or series this song is from, '
+                        'when that is not its album\'s. A character credited '
+                        'on it counts as well, without anything being set '
+                        'here.',
+                    name: _copyrightName,
+                    // What it follows meanwhile. Only while it has none of its
+                    // own, and only the album as the form has it: moving the
+                    // song to another album unsaved leaves this a guess.
+                    followedName:
+                        _albumId == edit.albumId ? edit.albumCopyrightName : null,
+                    enabled: !_saving,
+                    onChoose: _pickCopyright,
+                    onClear: () => setState(() {
+                      _copyrightId = null;
+                      _copyrightName = null;
+                    }),
+                  ),
                   TrackArtworkChainSection(
                     trackId: edit.id,
                     trackTitle: edit.title,
@@ -364,6 +396,7 @@ class _EditorState extends ConsumerState<_Editor> {
                     emptyMessage: 'No other titles yet.',
                     addLabel: 'Add a title',
                     enabled: !_saving,
+                    sourceName: _title.text,
                     onAdd: (alias, kind) => ref
                         .read(editRepositoryProvider)
                         .addTrackAlias(edit.id, alias, kind: kind),
@@ -502,6 +535,19 @@ class _EditorState extends ConsumerState<_Editor> {
         ],
       ),
     );
+  }
+
+  Future<void> _pickCopyright() async {
+    final picked = await pickCopyright(
+      context,
+      ref,
+      title: 'Copyright for ${widget.edit.title}',
+    );
+    if (picked == null) return;
+    setState(() {
+      _copyrightId = picked.id;
+      _copyrightName = picked.name;
+    });
   }
 
   Future<void> _pickAlbum() async {

@@ -1,7 +1,8 @@
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show Value, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/data/db/database.dart';
+import 'package:marmelade/data/repositories/lyrics_repository.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
 /// The upgrade path, which runs against a real library rather than a fresh one.
@@ -16,8 +17,37 @@ import 'package:sqlite3/sqlite3.dart' as sqlite3;
 /// every schema ever shipped. Each step below therefore has to undo exactly
 /// what its migration does.
 void main() {
+  /// Undoes what the v15 migration added -- franchises, the people who play a
+  /// character, and the franchise link on artists, albums and songs.
+  ///
+  /// Always first, before a test's own winding: the newest migration is undone
+  /// before the one under it, and the views that read these columns have to go
+  /// before the columns do, or SQLite refuses every ALTER TABLE after.
+  Future<void> undoV15(MarmeladeDatabase db) async {
+    // Reads character_voices and the artists' kind, so it goes first too.
+    await db.customStatement('DROP VIEW IF EXISTS v_artist_albums');
+    await db.customStatement('DROP VIEW IF EXISTS v_artist_tracks');
+    await db.customStatement('DROP VIEW IF EXISTS v_track_copyrights');
+    await db.customStatement('DROP VIEW IF EXISTS v_album_copyrights');
+    for (final index in [
+      'idx_artists_copyright',
+      'idx_albums_copyright',
+      'idx_tracks_copyright',
+    ]) {
+      await db.customStatement('DROP INDEX $index');
+    }
+    for (final table in ['artists', 'albums', 'tracks']) {
+      await db.customStatement('ALTER TABLE $table DROP COLUMN copyright_id');
+    }
+    await db.customStatement('DROP TABLE character_voices');
+    await db.customStatement('DROP TABLE copyright_aliases');
+    await db.customStatement('DROP TABLE copyrights');
+  }
+
   /// Opens [file] with the current schema, runs [wind] to make it look older,
   /// then reopens it so `onUpgrade` runs.
+  ///
+  /// [wind] finds the database already wound back to v14: see [undoV15].
   Future<MarmeladeDatabase> reopenAfter(
     sqlite3.Database file,
     Future<void> Function(MarmeladeDatabase db) wind,
@@ -26,6 +56,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV15(db);
     await wind(db);
     await db.close();
 
@@ -71,6 +102,9 @@ void main() {
             TagsCompanion.insert(name: 'Workout', nameKey: 'workout'),
           );
 
+      // Undo v12 first: dropping playlist_tags below breaks a view that reads
+      // it, and SQLite refuses every ALTER TABLE while the schema is broken.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       // Undo v3, then v2.
       await db.customStatement('DROP TABLE playlist_track_order');
       await db.customStatement('ALTER TABLE playlists DROP COLUMN group_by');
@@ -86,7 +120,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
     expect(await hasTable(db, 'playlist_tags'), isTrue);
     expect(await hasTable(db, 'playlist_track_order'), isTrue);
     expect(await hasTable(db, 'home_sections'), isTrue);
@@ -142,11 +176,13 @@ void main() {
       await db.customStatement('ALTER TABLE playlists DROP COLUMN display_sort');
       await db.customStatement('DROP TABLE home_items');
       await db.customStatement('DROP TABLE home_sections');
+      // Undo v12.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       await db.customStatement('PRAGMA user_version = 2');
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
     expect(await hasTable(db, 'playlist_track_order'), isTrue);
 
     final rows = await db
@@ -175,11 +211,13 @@ void main() {
     final db = await reopenAfter(file, (db) async {
       await db.customStatement('DROP TABLE home_items');
       await db.customStatement('DROP TABLE home_sections');
+      // Undo v12.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       await db.customStatement('PRAGMA user_version = 3');
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
 
     final sections = await db
         .customSelect('SELECT title, source, layout FROM home_sections')
@@ -268,11 +306,23 @@ void main() {
       await db.customStatement(
         'ALTER TABLE home_items DROP COLUMN query_inverted',
       );
+      // Undo v13: the home page's search columns.
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_group',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_exclude_duplicates',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      // Undo v12.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       await db.customStatement('PRAGMA user_version = 4');
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
     final items =
         await db.customSelect('SELECT kind, label FROM home_items').get();
     expect(items.single.read<String>('kind'), 'collection');
@@ -302,11 +352,23 @@ void main() {
       await db.customStatement(
         'ALTER TABLE home_items DROP COLUMN query_inverted',
       );
+      // Undo v13: the home page's search columns.
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_group',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_exclude_duplicates',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      // Undo v12.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       await db.customStatement('PRAGMA user_version = 5');
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
     expect(
       await columnsOf(db, 'home_sections'),
       containsAll(['collapsed', 'icon']),
@@ -364,11 +426,23 @@ void main() {
       await db.customStatement(
         'ALTER TABLE home_items DROP COLUMN query_inverted',
       );
+      // Undo v13: the home page's search columns.
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_group',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_exclude_duplicates',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      // Undo v12.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       await db.customStatement('PRAGMA user_version = 6');
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
     final rows = await db
         .customSelect('SELECT kind, query_type FROM home_items ORDER BY position')
         .get();
@@ -403,11 +477,23 @@ void main() {
       await db.customStatement(
         'ALTER TABLE home_items DROP COLUMN query_inverted',
       );
+      // Undo v13: the home page's search columns.
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_group',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_exclude_duplicates',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      // Undo v12.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       await db.customStatement('PRAGMA user_version = 7');
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
     // "As found" is what every search did before there was a choice.
     final row = await db
         .customSelect('SELECT query_sort FROM home_items')
@@ -463,11 +549,23 @@ void main() {
       await db.customStatement(
         'ALTER TABLE home_items DROP COLUMN query_inverted',
       );
+      // Undo v13: the home page's search columns.
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_group',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_exclude_duplicates',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      // Undo v12.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       await db.customStatement('PRAGMA user_version = 8');
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
     final rows = await db
         .customSelect(
           'SELECT label, artwork_mode FROM home_items ORDER BY position',
@@ -498,11 +596,23 @@ void main() {
       await db.customStatement(
         'ALTER TABLE home_items DROP COLUMN query_inverted',
       );
+      // Undo v13: the home page's search columns.
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_group',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_exclude_duplicates',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      // Undo v12.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       await db.customStatement('PRAGMA user_version = 9');
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
     // Open is what every block already was.
     final row =
         await db.customSelect('SELECT collapsed FROM home_items').getSingle();
@@ -550,11 +660,23 @@ void main() {
       await db.customStatement(
         'ALTER TABLE home_items DROP COLUMN query_inverted',
       );
+      // Undo v13: the home page's search columns.
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_group',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_exclude_duplicates',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      // Undo v12.
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
       await db.customStatement('PRAGMA user_version = 10');
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 11);
+    expect(await versionOf(db), 15);
     final rows = await db
         .customSelect(
           'SELECT query_sort, query_inverted FROM home_items ORDER BY position',
@@ -565,6 +687,271 @@ void main() {
     // Every other order is left alone, facing the way it always faced.
     expect(rows.last.read<String>('query_sort'), 'releaseYear');
     expect(rows.last.read<bool>('query_inverted'), isFalse);
+  });
+
+  test("v11 gains somewhere to keep a track's translations in order",
+      () async {
+    // Nothing is backfilled: a translation nobody has arranged has no place of
+    // its own, and has to keep reading back in the language order it always
+    // did -- otherwise upgrading would reshuffle lyrics nobody touched.
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    late int trackId;
+    final db = await reopenAfter(file, (db) async {
+      trackId = await db.into(db.tracks).insert(
+            TracksCompanion.insert(title: 'Song', nameKey: 'song'),
+          );
+      // Inserted out of order on purpose, so the order read back is the
+      // query's doing and not the insert's.
+      for (final language in ['ja', null, 'fr', 'en']) {
+        await db.into(db.lyrics).insert(
+              LyricsCompanion.insert(
+                trackId: trackId,
+                language: Value(language),
+                content: Value('words in ${language ?? 'the original'}'),
+              ),
+            );
+      }
+      // Undo v13: the home page's search columns.
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_group',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_exclude_duplicates',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      await db.customStatement('ALTER TABLE lyrics DROP COLUMN position');
+      await db.customStatement('PRAGMA user_version = 11');
+    });
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 15);
+    expect(await columnsOf(db, 'lyrics'), contains('position'));
+
+    final stored = await LyricsRepository(db).watch(trackId).first;
+    expect(stored.original!.raw, 'words in the original');
+    expect(stored.translations.map((t) => t.language), ['en', 'fr', 'ja']);
+
+    final arranged = await db
+        .customSelect('SELECT COUNT(*) AS n FROM lyrics WHERE position IS NOT NULL')
+        .getSingle();
+    expect(arranged.read<int>('n'), 0);
+  });
+
+  test('v12 gains somewhere to say how a search is grouped and what it leaves out',
+      () async {
+    // Both start off, which is what every search already did: one run, with
+    // nothing removed. A search somebody wrote before these existed has to come
+    // back showing exactly what it showed, on a page they never touched.
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    final db = await reopenAfter(file, (db) async {
+      final sectionId = await db.into(db.homeSections).insert(
+            HomeSectionsCompanion.insert(title: 'Mine', position: 1000),
+          );
+      await db.into(db.homeItems).insert(
+            HomeItemsCompanion.insert(
+              sectionId: sectionId,
+              position: 1000,
+              kind: HomeItemKind.query,
+              query: const Value('tag:hardcore'),
+              queryType: const Value(HomeQueryType.track),
+              querySort: const Value(HomeQuerySort.name),
+            ),
+          );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_group',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_exclude_duplicates',
+      );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      await db.customStatement('PRAGMA user_version = 12');
+    });
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 15);
+    expect(
+      await columnsOf(db, 'home_items'),
+      containsAll(['query_group', 'query_exclude_duplicates']),
+    );
+
+    final row = await db
+        .customSelect(
+          'SELECT query, query_type, query_sort, query_group, '
+          'query_exclude_duplicates FROM home_items',
+        )
+        .getSingle();
+    // What was there survived...
+    expect(row.read<String>('query'), 'tag:hardcore');
+    expect(row.read<String>('query_type'), 'track');
+    expect(row.read<String>('query_sort'), 'name');
+    // ...and the additions read as "off" rather than arriving null.
+    expect(row.read<String>('query_group'), 'none');
+    expect(row.read<bool>('query_exclude_duplicates'), isFalse);
+  });
+
+  test('v13 lets a search be a tile, and marks the ones on the page as tiles',
+      () async {
+    // A search at the top of a section has only ever been a tile -- it is
+    // the one place there is no inline listing to be had -- so those are marked
+    // as one. A search inside a collection has only ever been a block, which is
+    // what the column's default says, and nothing else is a search at all.
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    late int topId;
+    late int insideId;
+    late int collectionId;
+    final db = await reopenAfter(file, (db) async {
+      final sectionId = await db.into(db.homeSections).insert(
+            HomeSectionsCompanion.insert(title: 'Mine', position: 1000),
+          );
+      collectionId = await db.into(db.homeItems).insert(
+            HomeItemsCompanion.insert(
+              sectionId: sectionId,
+              position: 1000,
+              kind: HomeItemKind.collection,
+            ),
+          );
+      topId = await db.into(db.homeItems).insert(
+            HomeItemsCompanion.insert(
+              sectionId: sectionId,
+              position: 2000,
+              kind: HomeItemKind.query,
+              query: const Value('tag:hardcore'),
+            ),
+          );
+      insideId = await db.into(db.homeItems).insert(
+            HomeItemsCompanion.insert(
+              sectionId: sectionId,
+              parentId: Value(collectionId),
+              position: 1000,
+              kind: HomeItemKind.query,
+              query: const Value('tag:hardcore'),
+            ),
+          );
+      await db.customStatement(
+        'ALTER TABLE home_items DROP COLUMN query_as_tile',
+      );
+      await db.customStatement('PRAGMA user_version = 13');
+    });
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 15);
+    expect(await columnsOf(db, 'home_items'), contains('query_as_tile'));
+
+    Future<bool> asTile(int id) async => (await db
+            .customSelect('SELECT query_as_tile AS t FROM home_items WHERE id = ?1',
+                variables: [Variable(id)])
+            .getSingle())
+        .read<bool>('t');
+
+    expect(await asTile(topId), isTrue);
+    expect(await asTile(insideId), isFalse);
+    // A collection is not a search, so there is nothing for it to be a tile of.
+    expect(await asTile(collectionId), isFalse);
+  });
+
+  test('v14 gains franchises, characters and who plays them, keeping every '
+      'artist, album and song as it was', () async {
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    late int artistId;
+    late int albumId;
+    late int trackId;
+    final db = await reopenAfter(file, (db) async {
+      // What a library of this version already holds. It has to come through
+      // with nothing filed under a franchise, rather than arriving with a link
+      // that points nowhere.
+      artistId = await db.into(db.artists).insert(
+            ArtistsCompanion.insert(
+              name: 'Aoi Yuki',
+              nameKey: 'aoi yuki',
+              kind: const Value(ArtistKind.person),
+            ),
+          );
+      albumId = await db.into(db.albums).insert(
+            AlbumsCompanion.insert(
+              title: 'Soundtrack',
+              nameKey: 'soundtrack',
+              albumArtistId: Value(artistId),
+            ),
+          );
+      trackId = await db.into(db.tracks).insert(
+            TracksCompanion.insert(
+              title: 'Theme',
+              nameKey: 'theme',
+              albumId: Value(albumId),
+            ),
+          );
+      await db.customStatement('PRAGMA user_version = 14');
+    });
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 15);
+    for (final table in ['copyrights', 'copyright_aliases', 'character_voices']) {
+      expect(await hasTable(db, table), isTrue, reason: table);
+    }
+    for (final table in ['artists', 'albums', 'tracks']) {
+      expect(await columnsOf(db, table), contains('copyright_id'), reason: table);
+    }
+    expect(await hasTable(db, 'v_track_copyrights'), isTrue);
+    expect(await hasTable(db, 'v_album_copyrights'), isTrue);
+    // The indexes a franchise's lists are read through: without them every one
+    // of those is a scan of the whole library.
+    for (final index in [
+      'idx_artists_copyright',
+      'idx_albums_copyright',
+      'idx_tracks_copyright',
+      'idx_copyright_aliases_key',
+      'idx_character_voices_actor',
+    ]) {
+      expect(await hasTable(db, index), isTrue, reason: index);
+    }
+
+    // Nothing that was there was lost, and nothing is in a franchise.
+    final artist = await (db.select(db.artists)
+          ..where((a) => a.id.equals(artistId)))
+        .getSingle();
+    expect(artist.name, 'Aoi Yuki');
+    expect(artist.copyrightId, isNull);
+    final album = await (db.select(db.albums)
+          ..where((a) => a.id.equals(albumId)))
+        .getSingle();
+    expect(album.albumArtistId, artistId);
+    expect(album.copyrightId, isNull);
+    final track = await (db.select(db.tracks)
+          ..where((t) => t.id.equals(trackId)))
+        .getSingle();
+    expect(track.copyrightId, isNull);
+    expect(
+      (await db.customSelect('SELECT COUNT(*) AS n FROM v_track_copyrights')
+              .getSingle())
+          .read<int>('n'),
+      0,
+    );
+
+    // Usable, not merely present: file the album, and its song follows it, which
+    // is the whole reason for the view.
+    final franchise = await db.into(db.copyrights).insert(
+          CopyrightsCompanion.insert(name: 'Madoka', nameKey: 'madoka'),
+        );
+    await (db.update(db.albums)..where((a) => a.id.equals(albumId)))
+        .write(AlbumsCompanion(copyrightId: Value(franchise)));
+    final routes = await db
+        .customSelect('SELECT track_id, copyright_id, source FROM v_track_copyrights')
+        .get();
+    expect(routes.single.read<int>('track_id'), trackId);
+    expect(routes.single.read<int>('copyright_id'), franchise);
+    expect(routes.single.read<String>('source'), 'album');
   });
 
   test('the cascade view is rebuilt on an existing database', () async {

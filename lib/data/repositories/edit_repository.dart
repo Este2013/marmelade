@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 
+import '../../domain/models/library_views.dart' show ArtistRef;
 import '../../domain/text/normalize.dart';
 import '../db/database.dart';
 import '../../services/art/art_store.dart';
@@ -74,6 +75,9 @@ class ArtistEdit {
     required this.aliases,
     required this.members,
     required this.memberOf,
+    this.voices = const [],
+    this.copyrightId,
+    this.copyrightName,
     this.sortName,
     this.disambiguation,
     this.description,
@@ -83,6 +87,14 @@ class ArtistEdit {
   final int id;
   final String name;
   final ArtistKind kind;
+
+  /// For a character: the real artists who play them, in the order added.
+  final List<ArtistRef> voices;
+
+  /// For a character: the franchise they belong to. Kept on the row when the
+  /// kind is changed away from character, but only meaningful for one.
+  final int? copyrightId;
+  final String? copyrightName;
 
   /// Whether the credit splitter must leave this name alone.
   final bool neverSplit;
@@ -121,6 +133,8 @@ class AlbumEdit {
     this.releaseYear,
     this.albumArtistId,
     this.albumArtistName,
+    this.copyrightId,
+    this.copyrightName,
     this.imagePath,
   });
 
@@ -134,6 +148,10 @@ class AlbumEdit {
   final int? releaseYear;
   final int? albumArtistId;
   final String? albumArtistName;
+
+  /// The franchise the album was filed under, if it was.
+  final int? copyrightId;
+  final String? copyrightName;
   final String? imagePath;
 }
 
@@ -175,6 +193,9 @@ class TrackEdit {
     this.releaseYear,
     this.albumId,
     this.albumTitle,
+    this.copyrightId,
+    this.copyrightName,
+    this.albumCopyrightName,
     this.imagePath,
   });
 
@@ -189,6 +210,15 @@ class TrackEdit {
   final int? releaseYear;
   final int? albumId;
   final String? albumTitle;
+
+  /// The franchise this song was filed under itself. Null for a song that
+  /// follows its album, which is nearly all of them.
+  final int? copyrightId;
+  final String? copyrightName;
+
+  /// The franchise of its album, which the song follows while it has none of its
+  /// own -- so the editor can say where an unfiled song already is.
+  final String? albumCopyrightName;
   final String? imagePath;
 }
 
@@ -267,10 +297,12 @@ class EditRepository {
         a.disambiguation AS disambiguation, a.description AS description,
         a.never_split AS never_split, a.is_verified AS is_verified,
         im.stored_path AS image_path,
+        a.copyright_id AS copyright_id, c.name AS copyright_name,
         (SELECT COUNT(DISTINCT tc.track_id) FROM track_credits tc
           WHERE tc.artist_id = a.id) AS track_count
       FROM artists a
       LEFT JOIN images im ON im.id = a.image_id
+      LEFT JOIN copyrights c ON c.id = a.copyright_id
       WHERE a.id = ?1
       ''',
           variables: [Variable(artistId)],
@@ -281,6 +313,8 @@ class EditRepository {
             db.artistAliases,
             db.artistLinks,
             db.artistMemberships,
+            db.copyrights,
+            db.characterVoices,
           },
         )
         .watchSingleOrNull()
@@ -300,8 +334,37 @@ class EditRepository {
         aliases: await _aliasesOf(artistId),
         members: await _membersOf(artistId),
         memberOf: await _groupsOf(artistId),
+        voices: await _voicesOf(artistId),
+        copyrightId: row.read<int?>('copyright_id'),
+        copyrightName: row.read<String?>('copyright_name'),
       );
     });
+  }
+
+  /// The real artists who play a character, in the order they were added.
+  Future<List<ArtistRef>> _voicesOf(int characterId) async {
+    final rows = await db
+        .customSelect(
+          '''
+      SELECT a.id AS id, a.name AS name, im.stored_path AS image_path
+      FROM character_voices cv
+      JOIN artists a ON a.id = cv.actor_id
+      LEFT JOIN images im ON im.id = a.image_id
+      WHERE cv.character_id = ?1
+      ORDER BY cv.sort_order, cv.id
+      ''',
+          variables: [Variable(characterId)],
+          readsFrom: {db.characterVoices, db.artists, db.images},
+        )
+        .get();
+    return [
+      for (final row in rows)
+        ArtistRef(
+          id: row.read<int>('id'),
+          name: row.read<String>('name'),
+          imagePath: row.read<String?>('image_path'),
+        ),
+    ];
   }
 
   Future<List<AliasRow>> _aliasesOf(int artistId) async {
@@ -578,10 +641,12 @@ class EditRepository {
         al.is_various_artists AS is_various_artists,
         al.is_verified AS is_verified,
         ar.name AS album_artist_name,
+        al.copyright_id AS copyright_id, cp.name AS copyright_name,
         im.stored_path AS image_path,
         (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS track_count
       FROM albums al
       LEFT JOIN artists ar ON ar.id = al.album_artist_id
+      LEFT JOIN copyrights cp ON cp.id = al.copyright_id
       LEFT JOIN v_album_artwork va ON va.album_id = al.id
       LEFT JOIN images im ON im.id = va.image_id
       WHERE al.id = ?1
@@ -590,6 +655,7 @@ class EditRepository {
           readsFrom: {
             db.albums,
             db.artists,
+            db.copyrights,
             db.images,
             db.tracks,
             db.albumAliases,
@@ -605,6 +671,8 @@ class EditRepository {
         releaseYear: row.read<int?>('release_year'),
         albumArtistId: row.read<int?>('album_artist_id'),
         albumArtistName: row.read<String?>('album_artist_name'),
+        copyrightId: row.read<int?>('copyright_id'),
+        copyrightName: row.read<String?>('copyright_name'),
         isVariousArtists: row.read<int>('is_various_artists') == 1,
         isVerified: row.read<int>('is_verified') == 1,
         trackCount: row.read<int>('track_count'),
@@ -625,9 +693,13 @@ class EditRepository {
         t.release_year AS release_year, t.album_id AS album_id,
         t.is_verified AS is_verified,
         alb.title AS album_title,
+        t.copyright_id AS copyright_id, cp.name AS copyright_name,
+        acp.name AS album_copyright_name,
         im.stored_path AS image_path
       FROM tracks t
       LEFT JOIN albums alb ON alb.id = t.album_id
+      LEFT JOIN copyrights cp ON cp.id = t.copyright_id
+      LEFT JOIN copyrights acp ON acp.id = alb.copyright_id
       LEFT JOIN v_track_artwork vt ON vt.track_id = t.id
       LEFT JOIN images im ON im.id = vt.image_id
       WHERE t.id = ?1
@@ -636,6 +708,7 @@ class EditRepository {
           readsFrom: {
             db.tracks,
             db.albums,
+            db.copyrights,
             db.images,
             db.trackCredits,
             db.trackAliases,
@@ -653,6 +726,9 @@ class EditRepository {
         releaseYear: row.read<int?>('release_year'),
         albumId: row.read<int?>('album_id'),
         albumTitle: row.read<String?>('album_title'),
+        copyrightId: row.read<int?>('copyright_id'),
+        copyrightName: row.read<String?>('copyright_name'),
+        albumCopyrightName: row.read<String?>('album_copyright_name'),
         isVerified: row.read<int>('is_verified') == 1,
         imagePath: row.read<String?>('image_path'),
         credits: await _creditsOf(trackId),
@@ -754,24 +830,88 @@ class EditRepository {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
 
-    await (db.update(db.artists)..where((t) => t.id.equals(artistId))).write(
-      ArtistsCompanion(
-        name: Value(trimmed),
-        // The matching key has to move with the name, or the artist stops
-        // matching its own files on the next scan.
-        nameKey: Value(normalizeKey(trimmed)),
-        sortName: Value(_orNull(sortName)),
-        kind: kind == null ? const Value.absent() : Value(kind),
-        disambiguation: Value(_orNull(disambiguation)),
-        description: Value(_orNull(description)),
-        neverSplit:
-            neverSplit == null ? const Value.absent() : Value(neverSplit),
-        // Touched by hand, so a rescan leaves it alone from here on.
-        isVerified: const Value(true),
-        updatedAt: Value(DateTime.now().toUtc()),
-      ),
-    );
+    final key = normalizeKey(trimmed);
+    var renamed = false;
+    // Together, so that a rename is never saved without the name it replaced
+    // having been kept: that is what lets a scan go on finding the artist.
+    await db.transaction(() async {
+      final before = await (db.select(db.artists)
+            ..where((t) => t.id.equals(artistId)))
+          .getSingleOrNull();
+      renamed = before != null && before.name != trimmed;
+
+      await (db.update(db.artists)..where((t) => t.id.equals(artistId))).write(
+        ArtistsCompanion(
+          name: Value(trimmed),
+          // The key is what a file's artist is matched against, so it moves
+          // with the name. The name it moves away from is kept below, because
+          // the files still say it.
+          nameKey: Value(key),
+          sortName: Value(_orNull(sortName)),
+          kind: kind == null ? const Value.absent() : Value(kind),
+          disambiguation: Value(_orNull(disambiguation)),
+          description: Value(_orNull(description)),
+          neverSplit:
+              neverSplit == null ? const Value.absent() : Value(neverSplit),
+          // Touched by hand, so a rescan leaves it alone from here on.
+          isVerified: const Value(true),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+
+      if (before != null) await _keepFormerName(artistId, before.name, key);
+    });
     await searchIndexer.reindexEntity(SearchEntity.artist, artistId);
+    // A character's name is in its franchise's text and in its voices', and a
+    // voice's name in the character's: a rename or a change of kind reaches them.
+    await searchIndexer.reindexArtistNeighbours(artistId);
+    // And a track's text names everyone credited on it, an album's its album
+    // artist: the new name has to reach those too, or searching it finds the
+    // artist and none of their songs until the next scan. Only for a new name --
+    // saving a description should not read through a few thousand songs.
+    if (renamed) await searchIndexer.reindexWorkOf([artistId]);
+  }
+
+  /// Keeps the name an artist had as one of their other names.
+  ///
+  /// The files still say it. Renaming an artist changes the library and nothing
+  /// in the files, so without this the next scan to read one of them would find
+  /// nobody called that, make a new artist, move the credits to them and leave
+  /// this one with nothing. Kept, a scan finds the artist by what its files say.
+  ///
+  /// The old name then resolves to this artist exactly, the way the first rule
+  /// of the credit resolver has it for any name an artist is known by -- so a
+  /// name that was one artist stays one, and is not split when it turns up again.
+  ///
+  /// A name that is only the same name written differently -- other case, other
+  /// punctuation -- is found already, and is not listed as another; and one that
+  /// folds to nothing has no key to find anybody by. A name the artist has just
+  /// been given back is no longer an *other* name, so it is not listed twice.
+  Future<void> _keepFormerName(
+    int artistId,
+    String formerName,
+    String newKey,
+  ) async {
+    final formerKey = normalizeKey(formerName);
+    if (formerKey == newKey) return;
+
+    await (db.delete(db.artistAliases)
+          ..where((a) => a.artistId.equals(artistId) & a.aliasKey.equals(newKey)))
+        .go();
+    if (formerKey.isEmpty) return;
+
+    await db.into(db.artistAliases).insert(
+          ArtistAliasesCompanion.insert(
+            artistId: artistId,
+            alias: formerName,
+            aliasKey: formerKey,
+            kind: const Value(AliasKind.formerName),
+            source: const Value(DataSource.user),
+          ),
+          // The unique key is (artist_id, alias_key): a name that is already
+          // there, added by hand and perhaps given a kind, is left as it was.
+          mode: InsertMode.insertOrIgnore,
+        );
   }
 
   static String? _orNull(String? value) {
@@ -803,6 +943,60 @@ class EditRepository {
           mode: InsertMode.insertOrIgnore,
         );
     await searchIndexer.reindexEntity(SearchEntity.artist, artistId);
+  }
+
+  /// Rewrites one of an artist's other names where it stands: what it says and
+  /// what kind of name it is.
+  ///
+  /// In place, rather than remove-and-add, so that it is the same row afterwards
+  /// -- the editor is holding that row open, and a name that changed its
+  /// spelling is still the same name.
+  ///
+  /// Nothing happens for a name with nothing in it, or for one that is gone.
+  ///
+  /// An artist has one row for any name that folds to the same key, which is what
+  /// the unique key (artist_id, alias_key) says. So when what was typed is a name
+  /// the artist already has under another row -- "Pinokiopii" typed over
+  /// "ぴのきおぴー" while "pinokiopii" is there -- the other row is the one that
+  /// goes: the person edited *this* one, and what they chose for it, kind
+  /// included, is what they meant to be left with.
+  Future<void> updateArtistAlias(
+    int aliasId, {
+    required String alias,
+    required AliasKind kind,
+  }) async {
+    final trimmed = alias.trim();
+    if (trimmed.isEmpty) return;
+    final key = normalizeKey(trimmed);
+
+    int? artistId;
+    await db.transaction(() async {
+      final row = await (db.select(db.artistAliases)
+            ..where((t) => t.id.equals(aliasId)))
+          .getSingleOrNull();
+      if (row == null) return;
+      artistId = row.artistId;
+
+      await (db.delete(db.artistAliases)
+            ..where((t) =>
+                t.artistId.equals(row.artistId) &
+                t.aliasKey.equals(key) &
+                t.id.equals(aliasId).not()))
+          .go();
+      await (db.update(db.artistAliases)..where((t) => t.id.equals(aliasId)))
+          .write(
+        ArtistAliasesCompanion(
+          alias: Value(trimmed),
+          aliasKey: Value(key),
+          kind: Value(kind),
+          // Touched by hand, whoever wrote it first.
+          source: const Value(DataSource.user),
+        ),
+      );
+    });
+    if (artistId != null) {
+      await searchIndexer.reindexEntity(SearchEntity.artist, artistId!);
+    }
   }
 
   Future<void> removeArtistAlias(int aliasId) async {
@@ -1009,19 +1203,59 @@ class EditRepository {
     for (final id in created) {
       await searchIndexer.reindexEntity(SearchEntity.artist, id);
     }
+    // Every credit was moved to them, and the albums that were the composite's
+    // with it: what their search text says is what they were called.
+    await searchIndexer.reindexWorkOf(created);
     return created;
   }
 
-  /// Folds [mergeIds] into [keepId], keeping the old names as aliases.
+  /// Folds [mergeIds] into [keepId]: their credits, their names, their tags,
+  /// their links, their picture and what they knew about themselves, and then
+  /// they go.
   ///
   /// The counterpart to splitting, and what makes a wrong split recoverable:
   /// the tracks come back together and searching the discarded spelling still
-  /// finds them.
+  /// finds them. It is also the way back from a duplicate -- an artist a scan
+  /// made again under a name they no longer go by -- so it has to bring
+  /// everything across, or the recovery quietly costs something. The names are
+  /// kept as aliases, the name of each artist that goes and every other name it
+  /// had, so a later scan that meets one of them finds the artist that stayed
+  /// instead of making the duplicate a second time.
+  ///
+  /// The same rules as [mergeAlbums]. Nothing [keepId] already has is
+  /// overwritten: a picture, a description and a kind are taken only where it
+  /// has none, a favourite stays a favourite from either side, and tags, links,
+  /// credits and names are added to. Home page tiles that stood for an artist
+  /// that goes stand for [keepId] instead -- except where [keepId] already has
+  /// one in the same place, which would be the same artist twice (see
+  /// [_foldHomeTiles]).
+  ///
+  /// A character's franchise follows the same rule as a picture -- taken only
+  /// where [keepId] has none -- and who plays whom is carried both ways: the
+  /// people who play a character that goes now play [keepId], and the characters
+  /// a person that goes played are now played by [keepId].
+  ///
+  /// Not carried: the sort name, which is usually derived from the spelling that
+  /// is being discarded, and the disambiguation, which says which of several
+  /// same-named artists it was and is part of a unique key.
   Future<void> mergeArtists(int keepId, List<int> mergeIds) async {
     final others = mergeIds.where((id) => id != keepId).toList();
     if (others.isEmpty) return;
 
+    // The search rows whose text carries these artists' names -- their
+    // franchises, the people who play them, the characters they play -- read
+    // now, while the links that find them are still there.
+    final around = [
+      for (final id in [keepId, ...others])
+        await searchIndexer.neighboursOfArtist(id),
+    ];
+
     await db.transaction(() async {
+      final keeperKey = (await (db.select(db.artists)
+                ..where((t) => t.id.equals(keepId)))
+              .getSingleOrNull())
+          ?.nameKey;
+
       for (final id in others) {
         final row = await db
             .customSelect(
@@ -1055,11 +1289,27 @@ class EditRepository {
           updates: {db.artistMemberships},
         );
 
+        // What the artist was credited with on albums, and the tiles somebody
+        // put on the home page for them. Both would go with the artist
+        // otherwise: the credits by cascade, the tiles because a reference to
+        // an artist that is not there is dropped when the page is read.
+        await db.customUpdate(
+          'UPDATE OR IGNORE album_credits SET artist_id = ?1 '
+          'WHERE artist_id = ?2',
+          variables: [Variable(keepId), Variable(id)],
+          updates: {db.albumCredits},
+        );
+        await _foldHomeTiles(HomeItemKind.artist, from: id, into: keepId);
+
         // The discarded name survives as an alias, so the spelling that was in
         // the files still matches.
         if (row != null) {
           await addArtistAlias(keepId, row.read<String>('name'));
         }
+        // And the other names it had, while there is still an artist to read
+        // them from: they go with the artist when it is deleted.
+        await _carryOtherNames(from: id, into: keepId, intoKey: keeperKey);
+        await _carryWhatItHad(from: id, into: keepId);
         await (db.delete(db.artists)..where((t) => t.id.equals(id))).go();
       }
 
@@ -1081,6 +1331,216 @@ class EditRepository {
       await searchIndexer.removeEntity(SearchEntity.artist, id);
     }
     await searchIndexer.reindexEntity(SearchEntity.artist, keepId);
+    for (final neighbours in around) {
+      await searchIndexer.reindexNeighbours(neighbours);
+    }
+    // The songs and albums that were theirs carry the name of the artist that
+    // went in their search text, and must carry the one that stayed -- as the
+    // next scan's rebuild would have it, rather than only after it. (The old
+    // spelling is an alias of the artist now, and finds the artist.)
+    await searchIndexer.reindexWorkOf([keepId]);
+  }
+
+  /// Copies the other names of the artist [from] onto [into], before [from]
+  /// goes.
+  ///
+  /// They are what the files of its tracks may still say: a romanisation, a
+  /// spelling somebody added, the name it had before it was renamed. Left behind
+  /// they would be deleted with it -- the rows belong to the artist -- and the
+  /// next scan to meet one of them would make that artist again.
+  ///
+  /// A name [into] already has is left as it is, kind and all. The name [into]
+  /// goes by itself ([intoKey]) is not one of its *other* names, and one that
+  /// folds to nothing has no key to find anybody by.
+  Future<void> _carryOtherNames({
+    required int from,
+    required int into,
+    required String? intoKey,
+  }) async {
+    final names = await (db.select(db.artistAliases)
+          ..where((a) => a.artistId.equals(from))
+          ..orderBy([(a) => OrderingTerm.asc(a.id)]))
+        .get();
+
+    for (final name in names) {
+      if (name.aliasKey.isEmpty || name.aliasKey == intoKey) continue;
+      await db.into(db.artistAliases).insert(
+            ArtistAliasesCompanion.insert(
+              artistId: into,
+              alias: name.alias,
+              aliasKey: name.aliasKey,
+              kind: Value(name.kind),
+              locale: Value(name.locale),
+              source: Value(name.source),
+              createdAt: Value(name.createdAt),
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
+    }
+  }
+
+  /// Copies what the artist [from] has collected and knows about itself onto
+  /// [into], before [from] goes: its tags, its links, who plays whom, a picture,
+  /// a description, what kind of artist it is, the franchise it is from, and
+  /// whether it is a favourite.
+  ///
+  /// All of it is deleted with the artist otherwise, and the tags are the one
+  /// that does damage past the artist: a tag on an artist is a tag on every song
+  /// credited to them, so a song whose credit moved would quietly lose it.
+  ///
+  /// Nothing [into] already has is overwritten, as when albums are merged. A
+  /// picture, a description and a kind are taken only where [into] has none -- a
+  /// description of nothing but space is none -- and only from an artist that has
+  /// one to give; a favourite stays a favourite from either side; and tags and
+  /// links are added to, with what [into] already has left as it is.
+  Future<void> _carryWhatItHad({required int from, required int into}) async {
+    // The unique key (artist, tag) does the de-duplicating.
+    await db.customUpdate(
+      'INSERT OR IGNORE INTO artist_tags (artist_id, tag_id, source, added_at) '
+      'SELECT ?1, tag_id, source, added_at FROM artist_tags '
+      'WHERE artist_id = ?2',
+      variables: [Variable(into), Variable(from)],
+      updates: {db.artistTags},
+    );
+    await _carryLinks(from: from, into: into);
+    await _carryVoices(from: from, into: into);
+
+    final theirs = await (db.select(db.artists)
+          ..where((t) => t.id.equals(from)))
+        .getSingleOrNull();
+    final mine = await (db.select(db.artists)..where((t) => t.id.equals(into)))
+        .getSingleOrNull();
+    if (theirs == null || mine == null) return;
+
+    await (db.update(db.artists)..where((t) => t.id.equals(into))).write(
+      ArtistsCompanion(
+        imageId: mine.imageId == null && theirs.imageId != null
+            ? Value(theirs.imageId)
+            : const Value.absent(),
+        copyrightId: mine.copyrightId == null && theirs.copyrightId != null
+            ? Value(theirs.copyrightId)
+            : const Value.absent(),
+        description: _blank(mine.description) && !_blank(theirs.description)
+            ? Value(theirs.description)
+            : const Value.absent(),
+        kind: mine.kind == ArtistKind.unknown && theirs.kind != ArtistKind.unknown
+            ? Value(theirs.kind)
+            : const Value.absent(),
+        isFavorite: Value(mine.isFavorite || theirs.isFavorite),
+      ),
+    );
+  }
+
+  /// Copies the links of the artist [from] onto [into], after the ones [into]
+  /// has, in the order [from] had them.
+  ///
+  /// A link [into] already has is not added again; see [_sameLink] for what
+  /// counts as the same. They go after what is there whatever its own order
+  /// says, so merging never shuffles a list somebody arranged.
+  Future<void> _carryLinks({required int from, required int into}) async {
+    final theirs = await (db.select(db.artistLinks)
+          ..where((l) => l.artistId.equals(from))
+          ..orderBy([
+            (l) => OrderingTerm.asc(l.sortOrder),
+            (l) => OrderingTerm.asc(l.id),
+          ]))
+        .get();
+    if (theirs.isEmpty) return;
+
+    final mine = await (db.select(db.artistLinks)
+          ..where((l) => l.artistId.equals(into)))
+        .get();
+    final have = {for (final link in mine) _sameLink(link.url)};
+    var next = 0;
+    for (final link in mine) {
+      if (link.sortOrder >= next) next = link.sortOrder + 1;
+    }
+
+    for (final link in theirs) {
+      if (!have.add(_sameLink(link.url))) continue;
+      await db.into(db.artistLinks).insert(
+            ArtistLinksCompanion.insert(
+              artistId: into,
+              url: link.url,
+              label: Value(link.label),
+              kind: Value(link.kind),
+              sortOrder: Value(next++),
+            ),
+          );
+    }
+  }
+
+  /// Moves who plays whom from the artist [from] onto [into], before [from]
+  /// goes: the people who play it when it is a character, and the characters it
+  /// plays when it is a person.
+  ///
+  /// The links belong to the artist and go with it otherwise, which would take a
+  /// voice actor's roles with them. What [into] already has is left as it is, and
+  /// an artist is not their own voice, which is what merging a character with
+  /// the person who plays it would otherwise make.
+  ///
+  /// A character [from] played keeps its place in each character's list of
+  /// voices; the people who played [from] go after the ones [into] already has.
+  Future<void> _carryVoices({required int from, required int into}) async {
+    // The roles it played: only whose they are changes, so each stays where it
+    // was in its character's list. A character that [into] already plays is
+    // left, and goes with [from].
+    await db.customUpdate(
+      'UPDATE OR IGNORE character_voices SET actor_id = ?1 '
+      'WHERE actor_id = ?2',
+      variables: [Variable(into), Variable(from)],
+      updates: {db.characterVoices},
+    );
+
+    // The people who played it, after the ones [into] already has.
+    final theirs = await (db.select(db.characterVoices)
+          ..where((v) => v.characterId.equals(from))
+          ..orderBy([
+            (v) => OrderingTerm.asc(v.sortOrder),
+            (v) => OrderingTerm.asc(v.id),
+          ]))
+        .get();
+    if (theirs.isNotEmpty) {
+      final last = await db
+          .customSelect(
+            'SELECT COALESCE(MAX(sort_order), -1) AS n FROM character_voices '
+            'WHERE character_id = ?1',
+            variables: [Variable(into)],
+            readsFrom: {db.characterVoices},
+          )
+          .getSingle();
+      var next = last.read<int>('n') + 1;
+      for (final voice in theirs) {
+        if (voice.actorId == into) continue;
+        await db.into(db.characterVoices).insert(
+              CharacterVoicesCompanion.insert(
+                characterId: into,
+                actorId: voice.actorId,
+                sortOrder: Value(next++),
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+    }
+
+    // [from] played [into], or the other way round: now the same artist.
+    await db.customUpdate(
+      'DELETE FROM character_voices WHERE character_id = actor_id',
+      updates: {db.characterVoices},
+    );
+  }
+
+  /// What makes two links the same: the address, without space around it or a
+  /// slash on the end.
+  ///
+  /// Not the case. An address is case-sensitive after the host -- a video id, an
+  /// artist id -- so two that differ by case can be two different pages, and
+  /// treating them as one would throw a link away.
+  static String _sameLink(String url) {
+    final trimmed = url.trim();
+    return trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
   }
 
   Future<int> _findOrCreateArtist(String name) async {
@@ -1113,16 +1573,24 @@ class EditRepository {
         EXISTS (SELECT 1 FROM track_credits WHERE artist_id = ?1) AS credits,
         EXISTS (SELECT 1 FROM albums WHERE album_artist_id = ?1) AS albums,
         EXISTS (SELECT 1 FROM artist_memberships
-                 WHERE group_id = ?1 OR member_id = ?1) AS memberships
+                 WHERE group_id = ?1 OR member_id = ?1) AS memberships,
+        EXISTS (SELECT 1 FROM character_voices
+                 WHERE character_id = ?1 OR actor_id = ?1) AS voices
       ''',
           variables: [Variable(artistId)],
-          readsFrom: {db.trackCredits, db.albums, db.artistMemberships},
+          readsFrom: {
+            db.trackCredits,
+            db.albums,
+            db.artistMemberships,
+            db.characterVoices,
+          },
         )
         .getSingle();
 
     final inUse = referenced.read<int>('credits') == 1 ||
         referenced.read<int>('albums') == 1 ||
-        referenced.read<int>('memberships') == 1;
+        referenced.read<int>('memberships') == 1 ||
+        referenced.read<int>('voices') == 1;
     if (inUse) return;
 
     await (db.delete(db.artists)..where((t) => t.id.equals(artistId))).go();
@@ -1143,6 +1611,30 @@ class EditRepository {
   static const _trackPicture = ('tracks', ImageRole.front, SearchEntity.track);
   static const _playlistPicture =
       ('playlists', ImageRole.front, SearchEntity.playlist);
+  static const _copyrightPicture =
+      ('copyrights', ImageRole.front, SearchEntity.copyright);
+
+  /// Tables whose rows have no `is_verified` to set: nothing reads a playlist's
+  /// or a copyright's files, so there is no rescan to guard a picture from.
+  static const _withoutVerified = {'playlists', 'copyrights'};
+
+  Future<bool> setCopyrightPicture(int copyrightId, File file) =>
+      _setPicture(_copyrightPicture, copyrightId, file);
+
+  Future<bool> setCopyrightPictureFromBytes(
+    int copyrightId,
+    Uint8List bytes, {
+    required String source,
+  }) =>
+      _storePicture(
+        _copyrightPicture,
+        copyrightId,
+        () => artStore.putBytes(bytes),
+        source,
+      );
+
+  Future<void> clearCopyrightPicture(int copyrightId) =>
+      _clearPicture(_copyrightPicture, copyrightId);
 
   Future<bool> setArtistPicture(int artistId, File file) =>
       _setPicture(_artistPicture, artistId, file);
@@ -1276,11 +1768,11 @@ class EditRepository {
     // file's embedded art says next time -- and a playlist has no file to
     // rescan in the first place, so nothing was ever there to guard.
     await db.customUpdate(
-      table == 'playlists'
+      _withoutVerified.contains(table)
           ? 'UPDATE $table SET image_id = ?1 WHERE id = ?2'
           : 'UPDATE $table SET image_id = ?1, is_verified = 1 WHERE id = ?2',
       variables: [Variable(imageId), Variable(id)],
-      updates: {db.artists, db.albums, db.tracks, db.playlists},
+      updates: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights},
     );
     await searchIndexer.reindexEntity(entity, id);
     return true;
@@ -1296,11 +1788,11 @@ class EditRepository {
   ) async {
     final (table, _, entity) = target;
     await db.customUpdate(
-      table == 'playlists'
+      _withoutVerified.contains(table)
           ? 'UPDATE $table SET image_id = NULL WHERE id = ?1'
           : 'UPDATE $table SET image_id = NULL, is_verified = 1 WHERE id = ?1',
       variables: [Variable(id)],
-      updates: {db.artists, db.albums, db.tracks, db.playlists},
+      updates: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights},
     );
     await searchIndexer.reindexEntity(entity, id);
   }
@@ -1319,22 +1811,77 @@ class EditRepository {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return;
 
-    await (db.update(db.albums)..where((t) => t.id.equals(albumId))).write(
-      AlbumsCompanion(
-        title: Value(trimmed),
-        nameKey: Value(normalizeKey(trimmed)),
-        sortTitle: Value(_orNull(sortTitle)),
-        releaseYear: Value(releaseYear),
-        albumArtistId:
-            clearAlbumArtist ? const Value(null) : Value.absentIfNull(albumArtistId),
-        isVariousArtists: isVariousArtists == null
-            ? const Value.absent()
-            : Value(isVariousArtists),
-        isVerified: const Value(true),
-        updatedAt: Value(DateTime.now().toUtc()),
-      ),
-    );
+    final key = normalizeKey(trimmed);
+    var renamed = false;
+    // Together, so that a rename is never saved without the title it replaced
+    // having been kept: that is what lets a scan go on finding the album.
+    await db.transaction(() async {
+      final before = await (db.select(db.albums)
+            ..where((t) => t.id.equals(albumId)))
+          .getSingleOrNull();
+      renamed = before != null && before.title != trimmed;
+
+      await (db.update(db.albums)..where((t) => t.id.equals(albumId))).write(
+        AlbumsCompanion(
+          title: Value(trimmed),
+          nameKey: Value(key),
+          sortTitle: Value(_orNull(sortTitle)),
+          releaseYear: Value(releaseYear),
+          albumArtistId: clearAlbumArtist
+              ? const Value(null)
+              : Value.absentIfNull(albumArtistId),
+          isVariousArtists: isVariousArtists == null
+              ? const Value.absent()
+              : Value(isVariousArtists),
+          isVerified: const Value(true),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+
+      if (before != null) await _keepFormerTitle(albumId, before.title, key);
+    });
     await searchIndexer.reindexEntity(SearchEntity.album, albumId);
+    // A track's search text carries the title of its album, so a new title has
+    // to reach the songs on it as well as the album.
+    if (renamed) await searchIndexer.reindexTracksOfAlbum(albumId);
+  }
+
+  /// Keeps the title an album had as one of its other titles.
+  ///
+  /// The files still say it. Renaming an album changes the library and nothing
+  /// in the files, so without this the next scan to read one of them would find
+  /// no album called that, make a new one, move the songs into it and leave this
+  /// one empty. Kept, a scan finds the album by what its files say.
+  ///
+  /// A title that is only the same name written differently -- other case, other
+  /// punctuation -- is found already, and is not listed as another; and one that
+  /// folds to nothing has no key to find an album by. A title the album has just
+  /// been given back is no longer an *other* title, so it is not listed twice.
+  Future<void> _keepFormerTitle(
+    int albumId,
+    String formerTitle,
+    String newKey,
+  ) async {
+    final formerKey = normalizeKey(formerTitle);
+    if (formerKey == newKey) return;
+
+    await (db.delete(db.albumAliases)
+          ..where((a) => a.albumId.equals(albumId) & a.aliasKey.equals(newKey)))
+        .go();
+    if (formerKey.isEmpty) return;
+
+    await db.into(db.albumAliases).insert(
+          AlbumAliasesCompanion.insert(
+            albumId: albumId,
+            alias: formerTitle,
+            aliasKey: formerKey,
+            kind: const Value(AliasKind.formerName),
+            source: const Value(DataSource.user),
+          ),
+          // The unique key is (album_id, alias_key): a title that is already
+          // there, added by hand and perhaps given a kind, is left as it was.
+          mode: InsertMode.insertOrIgnore,
+        );
   }
 
 
@@ -1372,6 +1919,210 @@ class EditRepository {
     await (db.delete(db.albumAliases)..where((t) => t.id.equals(aliasId))).go();
     if (albumId != null) await searchIndexer.reindexEntity(SearchEntity.album, albumId);
   }
+
+  /// Deletes albums that have no songs in them, and says how many went.
+  ///
+  /// An album with songs is skipped rather than deleted, however it is asked
+  /// for: the reference from a song to its album is cleared, not followed, so
+  /// deleting a full one would quietly leave its songs with no album at all. That
+  /// is the one mistake this has to make impossible, so it is checked here and not
+  /// left to whoever calls it.
+  ///
+  /// What an album carried goes with it -- its other titles, tags and credits by
+  /// cascade -- and so do the home page tiles that pointed at it, which would
+  /// otherwise stay behind as rows that are read as nothing.
+  Future<int> deleteEmptyAlbums(Iterable<int> albumIds) async {
+    final deleted = <int>[];
+    await db.transaction(() async {
+      for (final id in albumIds.toSet()) {
+        final songs = await _scalar(
+          'SELECT COUNT(*) FROM tracks WHERE album_id = ?1',
+          id,
+        );
+        final exists = await _scalar(
+          'SELECT COUNT(*) FROM albums WHERE id = ?1',
+          id,
+        );
+        if (exists != 1 || (songs ?? 0) > 0) continue;
+
+        await db.customUpdate(
+          "DELETE FROM home_items WHERE kind = 'album' AND ref_id = ?1",
+          variables: [Variable(id)],
+          updates: {db.homeItems},
+          updateKind: UpdateKind.delete,
+        );
+        await (db.delete(db.albums)..where((t) => t.id.equals(id))).go();
+        deleted.add(id);
+      }
+    });
+
+    for (final id in deleted) {
+      await searchIndexer.removeEntity(SearchEntity.album, id);
+    }
+    return deleted.length;
+  }
+
+  /// Folds one album into another: its songs, its other titles, its tags, its
+  /// credits, its picture and what it knows about itself, and then it goes.
+  ///
+  /// The counterpart to [mergeArtists], for the same reason -- it is what makes
+  /// a release that was split in two recoverable -- and with the same promise:
+  /// the title that is being discarded survives as an alias of the album it was
+  /// folded into, so searching for it still finds the release.
+  ///
+  /// Nothing the target already has is overwritten. A picture, a description, a
+  /// release date, an album artist, a label and a catalogue number are taken from
+  /// [fromId] only where [intoId] has none; a favourite stays a favourite from
+  /// either side. Tags, credits and other titles are added to, with anything the
+  /// target already has left as it is.
+  ///
+  /// Home page tiles that pointed at [fromId] point at [intoId] instead, so
+  /// something somebody put on the home page does not vanish when the album it
+  /// stood for is folded away -- except where [intoId] already has one in the
+  /// same place, which would be the same album twice (see [_foldHomeTiles]).
+  ///
+  /// The target is marked as checked by hand, as [mergeArtists] does: what was
+  /// just done to it is a decision, and a later scan should not undo it.
+  Future<bool> mergeAlbums({required int fromId, required int intoId}) async {
+    if (fromId == intoId) return false;
+
+    final moved = <int>[];
+    var merged = false;
+    await db.transaction(() async {
+      final from = await (db.select(db.albums)
+            ..where((t) => t.id.equals(fromId)))
+          .getSingleOrNull();
+      final into = await (db.select(db.albums)
+            ..where((t) => t.id.equals(intoId)))
+          .getSingleOrNull();
+      if (from == null || into == null) return;
+
+      moved.addAll(
+        (await db.customSelect(
+          'SELECT id FROM tracks WHERE album_id = ?1',
+          variables: [Variable(fromId)],
+          readsFrom: {db.tracks},
+        ).get())
+            .map((row) => row.read<int>('id')),
+      );
+      await db.customUpdate(
+        'UPDATE tracks SET album_id = ?1 WHERE album_id = ?2',
+        variables: [Variable(intoId), Variable(fromId)],
+        updates: {db.tracks},
+      );
+
+      // The unique keys do the de-duplicating: a name, a tag or a credit the
+      // target already has is quietly skipped rather than failing the merge.
+      await db.customUpdate(
+        'INSERT OR IGNORE INTO album_aliases '
+        '(album_id, alias, alias_key, kind, locale, source) '
+        'SELECT ?1, alias, alias_key, kind, locale, source '
+        'FROM album_aliases WHERE album_id = ?2',
+        variables: [Variable(intoId), Variable(fromId)],
+        updates: {db.albumAliases},
+      );
+      if (from.nameKey != into.nameKey) {
+        await db.into(db.albumAliases).insert(
+              AlbumAliasesCompanion.insert(
+                albumId: intoId,
+                alias: from.title,
+                aliasKey: from.nameKey,
+                source: const Value(DataSource.user),
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+      await db.customUpdate(
+        'INSERT OR IGNORE INTO album_tags (album_id, tag_id, source, added_at) '
+        'SELECT ?1, tag_id, source, added_at FROM album_tags '
+        'WHERE album_id = ?2',
+        variables: [Variable(intoId), Variable(fromId)],
+        updates: {db.albumTags},
+      );
+      await db.customUpdate(
+        'INSERT OR IGNORE INTO album_credits '
+        '(album_id, artist_id, role, sort_order, credited_as, source) '
+        'SELECT ?1, artist_id, role, sort_order, credited_as, source '
+        'FROM album_credits WHERE album_id = ?2',
+        variables: [Variable(intoId), Variable(fromId)],
+        updates: {db.albumCredits},
+      );
+
+      // A release date travels as a whole or not at all: a year from one album
+      // with the month of another would be a date nobody released anything on.
+      final takeDate = into.releaseYear == null && from.releaseYear != null;
+      await (db.update(db.albums)..where((t) => t.id.equals(intoId))).write(
+        AlbumsCompanion(
+          imageId: into.imageId == null ? Value(from.imageId) : const Value.absent(),
+          description: _blank(into.description) ? Value(from.description) : const Value.absent(),
+          sortTitle: into.sortTitle == null ? Value(from.sortTitle) : const Value.absent(),
+          albumArtistId: into.albumArtistId == null ? Value(from.albumArtistId) : const Value.absent(),
+          label: _blank(into.label) ? Value(from.label) : const Value.absent(),
+          catalogNumber: _blank(into.catalogNumber) ? Value(from.catalogNumber) : const Value.absent(),
+          kind: into.kind == AlbumKind.unknown ? Value(from.kind) : const Value.absent(),
+          releaseYear: takeDate ? Value(from.releaseYear) : const Value.absent(),
+          releaseMonth: takeDate ? Value(from.releaseMonth) : const Value.absent(),
+          releaseDay: takeDate ? Value(from.releaseDay) : const Value.absent(),
+          isFavorite: Value(into.isFavorite || from.isFavorite),
+          isVerified: const Value(true),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+
+      await _foldHomeTiles(HomeItemKind.album, from: fromId, into: intoId);
+
+      await (db.delete(db.albums)..where((t) => t.id.equals(fromId))).go();
+      merged = true;
+    });
+    if (!merged) return false;
+
+    await searchIndexer.removeEntity(SearchEntity.album, fromId);
+    await searchIndexer.reindexEntity(SearchEntity.album, intoId);
+    for (final trackId in moved) {
+      await searchIndexer.reindexEntity(SearchEntity.track, trackId);
+    }
+    return true;
+  }
+
+  /// Makes the home page tiles that stood for [from] stand for [into], which is
+  /// what a merge does to the thing a tile pointed at -- and drops the ones that
+  /// would then sit beside a tile for [into] in the very same place.
+  ///
+  /// The same artist or album twice in one section, or twice in one collection,
+  /// is not a layout anybody chose: it is what two tiles for two things become
+  /// once the two things are one. So where [into] already has a tile in the
+  /// place a tile of [from] is, that tile goes and the one that was there stays
+  /// where it was. Where it has none, the tile simply moves across and keeps its
+  /// place. Tiles in different sections, or in different collections, are left
+  /// as they are -- that is somebody arranging a page, not a duplicate -- and so
+  /// is a pair of tiles [into] had on its own before the merge.
+  ///
+  /// The kind matters: an album's tile can share its number with an artist's.
+  Future<void> _foldHomeTiles(
+    HomeItemKind kind, {
+    required int from,
+    required int into,
+  }) async {
+    final variables = [Variable(kind.name), Variable(from), Variable(into)];
+    // `IS`, not `=`: a tile in no collection has no parent, and null is never
+    // equal to null.
+    await db.customUpdate(
+      'DELETE FROM home_items WHERE kind = ?1 AND ref_id = ?2 AND EXISTS ('
+      'SELECT 1 FROM home_items kept '
+      'WHERE kept.kind = ?1 AND kept.ref_id = ?3 '
+      'AND kept.section_id = home_items.section_id '
+      'AND kept.parent_id IS home_items.parent_id)',
+      variables: variables,
+      updates: {db.homeItems},
+    );
+    await db.customUpdate(
+      'UPDATE home_items SET ref_id = ?3 WHERE kind = ?1 AND ref_id = ?2',
+      variables: variables,
+      updates: {db.homeItems},
+    );
+  }
+
+  static bool _blank(String? text) => text == null || text.trim().isEmpty;
 
   Future<void> addTrackAlias(
     int trackId,

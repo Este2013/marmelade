@@ -104,6 +104,34 @@ class HomeItems extends Table {
   /// where it reverses the order the rule itself found things in.
   BoolColumn get queryInverted => boolean().withDefault(const Constant(false))();
 
+  /// What a search gathers its answers under -- see [HomeQueryGroup].
+  ///
+  /// `none` by default, which is every search that existed before the column
+  /// did: one run, in the order the sort gave.
+  TextColumn get queryGroup =>
+      textEnum<HomeQueryGroup>().withDefault(const Constant('none'))();
+
+  /// Whether a search leaves out what is already beside it.
+  ///
+  /// "Beside it" is whatever shares its container -- the collection it is in,
+  /// or the section when it sits at the top level -- and is either placed
+  /// there by hand or found by a search above this one. A flag rather than a
+  /// kind of search: it changes what the rule *shows*, not what the rule
+  /// asks, so the sentence stays the rule's and this only adds a clause.
+  BoolColumn get queryExcludeDuplicates =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Whether a search shows as a tile that opens into what it finds, rather
+  /// than as a block of its own listing the results where it stands.
+  ///
+  /// Only a collection's panel has a choice to make: it lists a search's
+  /// answers inline unless this is set. At the top of a section there is no
+  /// inline listing to be had -- a section is a grid of tiles -- so a search
+  /// there is always a tile, and [HomeRepository] keeps this true for it. That
+  /// is what lets a search carried from the page into a collection arrive as
+  /// the tile it was, rather than quietly turning into a block.
+  BoolColumn get queryAsTile => boolean().withDefault(const Constant(false))();
+
   /// The smart query, for [HomeItemKind.query]. Stored as typed, in the same
   /// grammar as a smart playlist.
   TextColumn get query => text().nullable()();

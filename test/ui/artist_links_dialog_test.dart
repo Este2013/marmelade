@@ -92,7 +92,10 @@ void main() {
   });
 
   tearDown(() async {
-    await repository.controller.close();
+    // Not awaited, for the reason given in the artist editor tests: a controller
+    // that nothing listened to never completes its close, and a test that failed
+    // before listening would hang the run instead of reporting the failure.
+    unawaited(repository.controller.close());
     await db.close();
   });
 

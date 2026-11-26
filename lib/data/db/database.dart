@@ -54,7 +54,8 @@ enum SearchEntity {
   album('alb'),
   artist('art'),
   tag('tag'),
-  playlist('pls');
+  playlist('pls'),
+  copyright('cpr');
 
   const SearchEntity(this.key);
 
@@ -89,6 +90,27 @@ class WalCheckpoint {
       : 'the log was emptied';
 }
 
+/// What a [MarmeladeDatabase.optimize] changed.
+class OptimizeResult {
+  const OptimizeResult({required this.tables, required this.elapsed});
+
+  /// The tables whose statistics were gathered or brought up to date, by name
+  /// and in order. Empty when there was nothing to do.
+  final List<String> tables;
+
+  /// How long it took, which is the part worth knowing before pressing it
+  /// again on a big library.
+  final Duration elapsed;
+
+  /// True when every table already had statistics worth having.
+  bool get wasUpToDate => tables.isEmpty;
+
+  @override
+  String toString() => wasUpToDate
+      ? 'nothing to do'
+      : '${tables.length} tables in ${elapsed.inMilliseconds} ms';
+}
+
 @DriftDatabase(
   tables: [
     // Physical layer
@@ -107,6 +129,10 @@ class WalCheckpoint {
     TrackAliases,
     TrackCredits,
     AlbumCredits,
+    // Franchises, and the characters that belong to them
+    Copyrights,
+    CopyrightAliases,
+    CharacterVoices,
     // Tagging
     TagCategories,
     Tags,
@@ -191,7 +217,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   }
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 15;
 
   /// Set when the `trigram` FTS5 tokenizer is unavailable in the linked
   /// SQLite build. Search then falls back to token and prefix matching only,
@@ -293,6 +319,63 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
               "UPDATE home_items SET query_sort = 'name', query_inverted = 1 "
               "WHERE query_sort = 'nameDescending'",
             );
+          }
+          // v12 let a track's translations be put in an order of their own.
+          // The lyrics table has been there since the first version, so unlike
+          // the home page's columns this one needs no `from` guard -- and no
+          // backfill: null means "not arranged", which reads back in the
+          // alphabetical order every translation has always had.
+          if (from < 12) {
+            await m.addColumn(lyrics, lyrics.position);
+          }
+          // v13 let a search gather its answers under headings and leave out
+          // what is already beside it. Both default to "off", which is what
+          // every existing search already did, so there is nothing to
+          // backfill. Guarded like the other home columns: `createTable`
+          // above builds today's shape, so adding them again would be a
+          // duplicate-column error rather than a no-op.
+          if (from >= 4 && from < 13) {
+            await m.addColumn(homeItems, homeItems.queryGroup);
+            await m.addColumn(homeItems, homeItems.queryExcludeDuplicates);
+          }
+          // v14 let a search be a tile that opens into its results. A search
+          // at the top of a section has only ever been a tile, so those are
+          // marked as one -- the flag then says what the page shows, and a
+          // search carried from there into a collection arrives as the tile it
+          // was. One inside a collection has only ever been a block, which is
+          // what the default says.
+          if (from >= 4 && from < 14) {
+            await m.addColumn(homeItems, homeItems.queryAsTile);
+            await customStatement(
+              "UPDATE home_items SET query_as_tile = 1 "
+              "WHERE kind = 'query' AND parent_id IS NULL",
+            );
+            // A search's picture is one whole image rather than four quarters
+            // -- it has no contents to quarter -- and nothing has read the
+            // mode of a search until now, so it is safe to set.
+            await customStatement(
+              "UPDATE home_items SET artwork_mode = 'single' "
+              "WHERE kind = 'query'",
+            );
+          }
+          // v15 added copyrights -- the franchise a character, an album or a
+          // song belongs to -- and the voices behind a character. All of it is
+          // new: three tables, and a nullable link on the three that can belong
+          // to one, so there is nothing to backfill. An artist is not turned into
+          // a character by the upgrade, whatever it is called -- that is a
+          // decision for the person who knows which "Madoka" is a person.
+          if (from < 15) {
+            await m.createTable(copyrights);
+            await m.createTable(copyrightAliases);
+            await m.createTable(characterVoices);
+            await m.addColumn(artists, artists.copyrightId);
+            await m.addColumn(albums, albums.copyrightId);
+            await m.addColumn(tracks, tracks.copyrightId);
+            await m.createIndex(idxArtistsCopyright);
+            await m.createIndex(idxAlbumsCopyright);
+            await m.createIndex(idxTracksCopyright);
+            await m.createIndex(idxCopyrightAliasesKey);
+            await m.createIndex(idxCharacterVoicesActor);
           }
         },
         beforeOpen: (details) async {
@@ -426,6 +509,67 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
     );
   }
 
+  /// Lets SQLite gather the statistics it plans queries by.
+  ///
+  /// Nothing in the app ever asked for them, and without them SQLite plans from
+  /// guesses. On a large library a guess can be badly wrong: on a synthetic
+  /// library of twenty thousand songs the page of one artist took seconds to
+  /// build, because the planner read every "main artist" credit in the library
+  /// to find each song's picture, and about a millisecond once the statistics
+  /// existed. The statistics are the database's own bookkeeping -- nothing a
+  /// person entered is read or changed -- and cost a few milliseconds to gather.
+  ///
+  /// `PRAGMA optimize` is the cheap way to ask for them. It analyses only what
+  /// needs it: a table with no statistics yet, or one that has grown to 25 times
+  /// what the last analysis saw. And it reads a bounded sample of a big table
+  /// rather than all of it. The mask is SQLite's own idiom for a connection that
+  /// was not opened to run queries first: `0x02` runs the analyses and `0x10000`
+  /// looks at every table, not only the ones this connection has already planned
+  /// a query over -- which is the question a button asks.
+  ///
+  /// What comes back is a difference, not what the pragma says it would have
+  /// done. A table with no rows never gets a statistics row, so SQLite offers to
+  /// analyse it again every time and could never say "nothing to do"; comparing
+  /// the statistics before and after can.
+  Future<OptimizeResult> optimize() async {
+    final watch = Stopwatch()..start();
+    final before = await _statistics();
+    await customStatement('PRAGMA optimize(0x10002)');
+    final after = await _statistics();
+
+    final changed = <String>{
+      for (final key in {...before.keys, ...after.keys})
+        if (before[key] != after[key]) key.$1,
+    }.toList()..sort();
+    final result = OptimizeResult(tables: changed, elapsed: watch.elapsed);
+    AppLog.instance.info(
+      'optimised the database',
+      tag: 'database',
+      fields: {
+        'tables': changed.length,
+        'ms': result.elapsed.inMilliseconds,
+        if (changed.isNotEmpty) 'names': changed.join(','),
+      },
+    );
+    return result;
+  }
+
+  /// What `ANALYZE` has recorded, by table and index.
+  ///
+  /// Empty before the first analysis ever ran: `sqlite_stat1` does not exist
+  /// until something creates it.
+  Future<Map<(String, String), String>> _statistics() async {
+    final exists = await customSelect(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_stat1'",
+    ).get();
+    if (exists.isEmpty) return const {};
+    final rows = await customSelect('SELECT tbl, idx, stat FROM sqlite_stat1').get();
+    return {
+      for (final row in rows)
+        (row.read<String>('tbl'), row.read<String?>('idx') ?? ''): row.read<String>('stat'),
+    };
+  }
+
   /// Creates the artwork-resolution views.
   ///
   /// These encode the fallback chain in one place so every grid, list and
@@ -539,6 +683,110 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
           FROM track_credits tc
           JOIN artist_tags art ON art.artist_id = tc.artist_id
       )
+    ''');
+
+    // The franchises a song belongs to, from the three places that can say so.
+    // A song says it itself, or else its album does -- the song's own word wins,
+    // since a crossover track on a compilation is not that compilation's
+    // franchise -- and a fictional character credited on it says it as well,
+    // in any role: that is what lets a character's songs be in their franchise
+    // without anybody tagging each of them by hand.
+    //
+    // More than one row for a song is normal (its album's franchise and a
+    // character from another), and the same franchise can arrive by two routes,
+    // so anything that counts songs counts DISTINCT track_id.
+    await customStatement('DROP VIEW IF EXISTS v_track_copyrights');
+    await customStatement('''
+      CREATE VIEW v_track_copyrights AS
+      SELECT t.id AS track_id,
+             COALESCE(t.copyright_id, al.copyright_id) AS copyright_id,
+             CASE WHEN t.copyright_id IS NOT NULL THEN 'track' ELSE 'album' END
+               AS source
+        FROM tracks t
+        LEFT JOIN albums al ON al.id = t.album_id
+       WHERE COALESCE(t.copyright_id, al.copyright_id) IS NOT NULL
+      UNION
+      SELECT tc.track_id AS track_id, ar.copyright_id AS copyright_id,
+             'character' AS source
+        FROM track_credits tc
+        JOIN artists ar ON ar.id = tc.artist_id
+       WHERE ar.kind = 'character' AND ar.copyright_id IS NOT NULL
+    ''');
+
+    // The franchises an album belongs to: the one it was filed under, and the
+    // one of the character it is credited to -- a character's single is that
+    // franchise's whether or not anybody filed it. The grid's counts, the
+    // editor's counts and the list of a franchise's albums all read this, so
+    // they cannot disagree about what is in it. Count DISTINCT album_id: an album
+    // filed under a franchise *and* credited to its character has two rows.
+    await customStatement('DROP VIEW IF EXISTS v_album_copyrights');
+    await customStatement('''
+      CREATE VIEW v_album_copyrights AS
+      SELECT al.id AS album_id, al.copyright_id AS copyright_id,
+             'album' AS source
+        FROM albums al
+       WHERE al.copyright_id IS NOT NULL
+      UNION
+      SELECT al.id AS album_id, ar.copyright_id AS copyright_id,
+             'character' AS source
+        FROM albums al
+        JOIN artists ar ON ar.id = al.album_artist_id
+       WHERE ar.kind = 'character' AND ar.copyright_id IS NOT NULL
+    ''');
+
+    // The songs of an artist: the ones they are credited on, in any role, and the
+    // ones of the fictional characters they play -- so that "all tracks" on a
+    // voice actor's page is all of them. The page's list, the count beside the
+    // name and what a Home tile plays all read this, so they cannot disagree.
+    //
+    // One way only. A character is not given the songs of whoever plays it: the
+    // link runs from a character to its voice and not back, and a character that
+    // has stopped being one (its kind was changed away, the voice link kept) is no
+    // longer anybody's role. One step only, too: a character's own characters, if
+    // it had any, are not the voice's.
+    //
+    // One row for a song however it arrives -- credited to the voice *and* to the
+    // character is still one song -- which is what UNION is for, so a count can be
+    // a plain COUNT(*).
+    await customStatement('DROP VIEW IF EXISTS v_artist_tracks');
+    await customStatement('''
+      CREATE VIEW v_artist_tracks AS
+      SELECT tc.artist_id AS artist_id, tc.track_id AS track_id
+        FROM track_credits tc
+      UNION
+      SELECT cv.actor_id AS artist_id, tc.track_id AS track_id
+        FROM character_voices cv
+        JOIN artists ch ON ch.id = cv.character_id AND ch.kind = 'character'
+        JOIN track_credits tc ON tc.artist_id = cv.character_id
+    ''');
+
+    // The releases of an artist, the album twin of the view above: the ones they
+    // are the album artist of, the ones with one of the songs on their page on
+    // it -- which is what v_artist_tracks says, so a voice actor is on the album a
+    // character's single came out on -- and the ones credited to a character
+    // they play, whose songs may be credited to somebody else. A voice actor's
+    // Releases row, the headline count on their page and the release count in a
+    // search all read it, so none of them can disagree about what is in it.
+    //
+    // The same two rules as the songs, because it is the same idea: one way only
+    // (a character's releases are its own and never its voice's) and one step
+    // only. One row for an album however it arrives, which is what UNION is for.
+    await customStatement('DROP VIEW IF EXISTS v_artist_albums');
+    await customStatement('''
+      CREATE VIEW v_artist_albums AS
+      SELECT al.album_artist_id AS artist_id, al.id AS album_id
+        FROM albums al
+       WHERE al.album_artist_id IS NOT NULL
+      UNION
+      SELECT vt.artist_id AS artist_id, t.album_id AS album_id
+        FROM v_artist_tracks vt
+        JOIN tracks t ON t.id = vt.track_id
+       WHERE t.album_id IS NOT NULL
+      UNION
+      SELECT cv.actor_id AS artist_id, al.id AS album_id
+        FROM character_voices cv
+        JOIN artists ch ON ch.id = cv.character_id AND ch.kind = 'character'
+        JOIN albums al ON al.album_artist_id = cv.character_id
     ''');
   }
 

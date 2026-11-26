@@ -59,6 +59,7 @@ enum LinkKind {
   soundcloud,
   spotify,
   appleMusic,
+  amazonMusic,
   ototoy,
   niconico,
   pixiv,
@@ -258,6 +259,9 @@ enum QueueSource {
   playlist,
   artist,
   tag,
+
+  /// Played from a franchise's page.
+  copyright,
   shuffle,
   search,
 
@@ -313,7 +317,18 @@ enum HomeSectionSource {
   curated,
 
   /// Computed from listening history rather than stored.
-  recentlyPlayed;
+  recentlyPlayed,
+
+  /// Whatever has been marked as a favourite, one section per kind.
+  ///
+  /// Three values rather than one mixed list because a favourite is a flag
+  /// on a song, an album or an artist separately, and a section capped at a
+  /// few dozen tiles cannot show all three fairly: the first kind alphabetically
+  /// would take every slot. Picking one also keeps the tiles all the same
+  /// shape, which is how a grid reads best.
+  favouriteTracks,
+  favouriteAlbums,
+  favouriteArtists;
 
   /// Whether the section's contents can be edited item by item.
   ///
@@ -322,9 +337,20 @@ enum HomeSectionSource {
   /// the next play would silently undo.
   bool get isCurated => this == HomeSectionSource.curated;
 
+  /// What a favourites section is made of, or null for every other source.
+  HomeItemKind? get favouriteKind => switch (this) {
+        HomeSectionSource.favouriteTracks => HomeItemKind.track,
+        HomeSectionSource.favouriteAlbums => HomeItemKind.album,
+        HomeSectionSource.favouriteArtists => HomeItemKind.artist,
+        HomeSectionSource.curated || HomeSectionSource.recentlyPlayed => null,
+      };
+
   String get label => switch (this) {
         HomeSectionSource.curated => 'Chosen by hand',
         HomeSectionSource.recentlyPlayed => 'Recently played',
+        HomeSectionSource.favouriteTracks => 'Favourite songs',
+        HomeSectionSource.favouriteAlbums => 'Favourite albums',
+        HomeSectionSource.favouriteArtists => 'Favourite artists',
       };
 }
 
@@ -337,6 +363,13 @@ enum HomeSectionSource {
 enum HomeItemKind {
   album,
   artist,
+
+  /// A franchise -- an anime, a game, a series -- pinned as a tile that opens
+  /// its page and plays everything that belongs to it.
+  ///
+  /// Stored by name like every other kind, so it needed no migration: a page
+  /// written before it existed reads exactly as it did.
+  copyright,
   playlist,
   track,
 
@@ -360,6 +393,7 @@ enum HomeItemKind {
   String get label => switch (this) {
         HomeItemKind.album => 'Album',
         HomeItemKind.artist => 'Artist',
+        HomeItemKind.copyright => 'Copyright',
         HomeItemKind.playlist => 'Playlist',
         HomeItemKind.track => 'Song',
         HomeItemKind.collection => 'Collection',
@@ -522,6 +556,57 @@ enum HomeQuerySort {
         // A mixed answer holds albums, artists and songs at once, so only
         // what all three have can order it.
         HomeQueryType.any => const [matched, name, random],
+      };
+}
+
+/// What a home-page search gathers its answers under.
+///
+/// The same idea, and the same three headings, as a playlist's grouping: one
+/// heading per album, artist or year, with everything that belongs to it
+/// beneath. It exists for the song searches that happen to find a whole album
+/// in one go -- twelve loose tiles with the same cover become one labelled run.
+///
+/// Its own enum rather than a reuse of [PlaylistGrouping], for the reason
+/// [HomeQuerySort] is not [PlaylistSort]: what can be grouped depends on what
+/// was asked for. Songs can sit under an album, an artist or a year; an album
+/// can sit under an artist or a year but not under itself; and an artist or a
+/// playlist has nothing to be gathered by. See [HomeQueryGroup.forType].
+enum HomeQueryGroup {
+  /// One run, in whatever order the sort gave.
+  none,
+  album,
+  artist,
+  releaseYear;
+
+  /// What the menu calls it, under the label "Group by".
+  String get label => switch (this) {
+        HomeQueryGroup.none => 'No groups',
+        HomeQueryGroup.album => 'Album',
+        HomeQueryGroup.artist => 'Artist',
+        HomeQueryGroup.releaseYear => 'Year',
+      };
+
+  /// How a search's sentence says it: "grouped by album".
+  String get phrase => switch (this) {
+        HomeQueryGroup.none => '',
+        HomeQueryGroup.album => 'by album',
+        HomeQueryGroup.artist => 'by artist',
+        HomeQueryGroup.releaseYear => 'by year',
+      };
+
+  /// The groupings that mean something for [type].
+  ///
+  /// Listed per type, like [HomeQuerySort.forType], so the menu never offers
+  /// one the answer cannot be gathered by. A mixed answer is already gathered
+  /// by what it is -- the albums, then the artists, then the songs -- and
+  /// cutting that a second way would be one heading inside another.
+  static List<HomeQueryGroup> forType(HomeQueryType type) => switch (type) {
+        HomeQueryType.track => const [none, album, artist, releaseYear],
+        HomeQueryType.album => const [none, artist, releaseYear],
+        HomeQueryType.artist ||
+        HomeQueryType.playlist ||
+        HomeQueryType.any =>
+          const [none],
       };
 }
 

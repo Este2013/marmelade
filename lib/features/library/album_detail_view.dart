@@ -16,6 +16,7 @@ import '../../widgets/title_with_actions.dart';
 import '../../features/playlists/playlist_pickers.dart';
 import '../../widgets/track_list.dart';
 import 'bulk_actions.dart';
+import 'relation_chips.dart';
 
 /// One album: large artwork, its details, and its tracks.
 class AlbumDetailView extends ConsumerWidget {
@@ -24,6 +25,7 @@ class AlbumDetailView extends ConsumerWidget {
     required this.albumId,
     required this.onOpenArtist,
     this.onOpenTag,
+    this.onOpenCopyright,
     this.onEditAlbum,
     this.onEditTrack,
     this.topInset = 0,
@@ -34,6 +36,9 @@ class AlbumDetailView extends ConsumerWidget {
 
   /// Opens a tag's page, when there is somewhere to open it.
   final void Function(int tagId)? onOpenTag;
+
+  /// Opens a franchise's page, from the chip that says the album is in one.
+  final void Function(int copyrightId)? onOpenCopyright;
 
   /// Opens the album editor. Reaches the page rather than the window's
   /// caption strip now, because the button sits beside the album's title.
@@ -108,6 +113,7 @@ class AlbumDetailView extends ConsumerWidget {
                     tracks: items,
                     onOpenArtist: onOpenArtist,
                     onOpenTag: onOpenTag,
+                    onOpenCopyright: onOpenCopyright,
                     onEdit: onEditAlbum == null
                         ? null
                         : () => onEditAlbum!(albumId),
@@ -239,6 +245,7 @@ class _AlbumHeader extends ConsumerWidget {
     required this.tracks,
     required this.onOpenArtist,
     this.onOpenTag,
+    this.onOpenCopyright,
     this.onEdit,
     this.topInset = 0,
   });
@@ -247,6 +254,7 @@ class _AlbumHeader extends ConsumerWidget {
   final List<TrackRow> tracks;
   final void Function(int artistId) onOpenArtist;
   final void Function(int tagId)? onOpenTag;
+  final void Function(int copyrightId)? onOpenCopyright;
 
   /// Opens the album editor.
   final VoidCallback? onEdit;
@@ -264,6 +272,12 @@ class _AlbumHeader extends ConsumerWidget {
             .watch(attachedTagsProvider((target: TagTarget.album, id: album.id)))
             .value ??
         const <AttachedTag>[];
+    // The franchise it is from, if any: a chip in the same line as the tags.
+    // Not for a synthetic single, which has no row of its own to be filed.
+    final franchises = album.id > 0
+        ? ref.watch(albumCopyrightsProvider(album.id)).value ??
+            const <CopyrightRef>[]
+        : const <CopyrightRef>[];
     // Synthetic single cards carry a negative id and are not rows anything
     // can be written to.
     final canEdit = onEdit != null && album.id > 0;
@@ -355,12 +369,22 @@ class _AlbumHeader extends ConsumerWidget {
                     // and nothing at all when it is untagged, since an empty
                     // row is a line of header spent saying nothing. Adding
                     // the first one happens beside the title instead.
-                    if (tags.isNotEmpty) ...[
+                    if (tags.isNotEmpty || franchises.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       TagLine(
                         target: TagTarget.album,
                         id: album.id,
                         onOpenTag: onOpenTag,
+                        leading: [
+                          for (final franchise in franchises)
+                            CopyrightChip(
+                              name: franchise.name,
+                              imagePath: franchise.imagePath,
+                              onTap: onOpenCopyright == null
+                                  ? null
+                                  : () => onOpenCopyright!(franchise.id),
+                            ),
+                        ],
                       ),
                     ],
                     const SizedBox(height: 14),

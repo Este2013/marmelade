@@ -6,19 +6,30 @@ import 'dart:ui' show ImageByteFormat;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/core/logging/app_log.dart';
+import 'package:marmelade/data/repositories/empty_albums_repository.dart';
+import 'package:marmelade/data/repositories/library_warnings.dart';
 import 'package:marmelade/data/repositories/missing_files_repository.dart';
 import 'package:marmelade/app/shell.dart';
 import 'package:marmelade/app/window_chrome.dart';
 import 'package:marmelade/widgets/expandable_artwork.dart';
 import 'package:marmelade/app/theme/app_theme.dart';
 import 'package:marmelade/data/db/database.dart';
+import 'package:marmelade/data/repositories/copyright_repository.dart'
+    show CopyrightEdit;
 import 'package:marmelade/data/repositories/edit_repository.dart' show LinkRow;
+import 'package:marmelade/features/edit/copyright_editor_view.dart'
+    show CopyrightEditorChrome, CopyrightEditorView;
+import 'package:marmelade/features/library/copyright_detail_view.dart'
+    show CopyrightDetailChrome, CopyrightDetailView;
+import 'package:marmelade/features/library/copyrights_view.dart'
+    show CopyrightsToolbar, CopyrightsView;
 import 'package:marmelade/data/repositories/library_repository.dart';
 import 'package:marmelade/data/repositories/playlist_repository.dart'
     show PlaylistInclusion;
@@ -584,7 +595,8 @@ void main() {
     SearchResults? searchResults,
     List<LinkRow> artistLinks = const [],
     List<AttachedTag> attachedTags = const [],
-    MissingSummary missing = MissingSummary.none,
+    List<CopyrightCard> copyrights = const [],
+    LibraryWarnings warnings = LibraryWarnings.none,
   }) {
     return ProviderScope(
       overrides: [
@@ -596,7 +608,17 @@ void main() {
         // posted after the tree is gone and the binding fails the test with
         // "a Timer is still pending". The real app never sees it -- the scope
         // outlives everything and the timer fires during ordinary use.
-        missingSummaryProvider.overrideWith((ref) => Stream.value(missing)),
+        missingSummaryProvider.overrideWith((ref) => Stream.value(warnings.missing)),
+        // Same reason, for the empty albums the Library tab lists; and the check
+        // made once as the app opens, which is a plain read but is answered here
+        // so what a test says is wrong is what it is told.
+        emptyAlbumsProvider.overrideWith(
+          (ref) => Stream.value(EmptyAlbums(
+            albums: warnings.emptyAlbums,
+            ignored: warnings.ignoredEmptyAlbums,
+          )),
+        ),
+        startupWarningsProvider.overrideWith((ref) async => warnings),
         // Same reason, and the home page is now the view that opens first, so
         // leaving this live hangs every test in the file rather than failing
         // one of them.
@@ -664,6 +686,46 @@ void main() {
         artistLinksProvider.overrideWith(
           (ref, artistId) => Stream.value(artistLinks),
         ),
+        // The franchises: the grid, and what an album's and an artist's page
+        // read about them. All live drift queries otherwise, for the reason
+        // given above.
+        copyrightsProvider.overrideWith((ref) => Stream.value(copyrights)),
+        copyrightProvider.overrideWith(
+          (ref, id) =>
+              Stream.value(copyrights.where((c) => c.id == id).firstOrNull),
+        ),
+        copyrightEditProvider.overrideWith(
+          (ref, id) => Stream.value(
+            copyrights
+                .where((c) => c.id == id)
+                .map((c) => CopyrightEdit(
+                      id: c.id,
+                      name: c.name,
+                      aliases: const [],
+                      characters: const [],
+                    ))
+                .firstOrNull,
+          ),
+        ),
+        copyrightTracksProvider.overrideWith(
+          (ref, id) => Stream.value(const <TrackRow>[]),
+        ),
+        copyrightCharactersProvider.overrideWith(
+          (ref, id) => Stream.value(const <CharacterRef>[]),
+        ),
+        copyrightArtistsProvider.overrideWith(
+          (ref, id) => Stream.value(const <ArtistCard>[]),
+        ),
+        copyrightAlbumsProvider.overrideWith(
+          (ref, id) => Stream.value(const <AlbumCard>[]),
+        ),
+        albumCopyrightsProvider.overrideWith(
+          (ref, albumId) => Stream.value(const <CopyrightRef>[]),
+        ),
+        artistRolesProvider.overrideWith(
+          (ref, artistId) => Stream.value(const <CharacterRef>[]),
+        ),
+        characterProvider.overrideWith((ref, artistId) => Stream.value(null)),
         albumTracksProvider.overrideWith(
           (ref, albumId) =>
               Stream.value(tracks.where((t) => t.albumId == albumId).toList()),
@@ -2340,6 +2402,228 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('copyrights', () {
+    const madoka = CopyrightCard(
+      id: 40,
+      name: 'Puella Magi Madoka Magica',
+      characterCount: 5,
+      albumCount: 3,
+      trackCount: 42,
+    );
+    const fate = CopyrightCard(id: 41, name: 'Fate/stay night', trackCount: 1);
+
+    testWidgets('are a rail destination, between artists and tags',
+        (tester) async {
+      await open(tester);
+
+      double top(IconData icon) => tester
+          .getTopLeft(find.descendant(
+            of: find.byType(NavigationRail),
+            matching: find.byIcon(icon),
+          ))
+          .dy;
+      expect(top(Icons.people_outline), lessThan(top(Icons.copyright_outlined)));
+      expect(top(Icons.copyright_outlined), lessThan(top(Icons.label_outline)));
+    });
+
+    testWidgets('open from the rail onto a grid, with their own toolbar',
+        (tester) async {
+      await open(
+        tester,
+        app: buildApp(copyrights: const [madoka, fate]),
+        section: LibrarySection.copyrights,
+      );
+      expect(tester.takeException(), isNull);
+
+      expect(
+        find.descendant(
+          of: find.byType(WindowChrome),
+          matching: find.byType(CopyrightsToolbar),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(CopyrightsView), findsOneWidget);
+      expect(find.text('Puella Magi Madoka Magica'), findsOneWidget);
+      expect(find.text('5 characters · 42 tracks'), findsOneWidget);
+      expect(find.text('Fate/stay night'), findsOneWidget);
+      expect(find.text('2 copyrights'), findsOneWidget);
+
+      await capture(tester, '14-copyrights');
+    });
+
+    testWidgets('say what they are when there are none', (tester) async {
+      await open(tester, section: LibrarySection.copyrights);
+
+      expect(find.text('No copyrights yet'), findsOneWidget);
+      expect(find.text('New copyright'), findsWidgets);
+    });
+
+    testWidgets('fit the narrowest allowed window, toolbar and all',
+        (tester) async {
+      // A title, a count, a filter, a sort menu and a button, in the least room
+      // the window permits and beside the caption buttons.
+      await open(
+        tester,
+        app: buildApp(copyrights: const [madoka, fate]),
+        section: LibrarySection.copyrights,
+        size: const Size(860, 620),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(CopyrightsToolbar), findsOneWidget);
+      // The button is there, as an icon: the label is what the strip cannot
+      // afford beside a filter, a sort menu and the caption buttons.
+      expect(find.byTooltip('New copyright'), findsOneWidget);
+      expect(find.text('New copyright'), findsNothing);
+      expect(find.byTooltip('Sort'), findsOneWidget);
+      expect(find.text('Puella Magi Madoka Magica'), findsOneWidget);
+
+      await capture(tester, '15-copyrights-narrow');
+    });
+
+    testWidgets('open a page from a tile, and back again', (tester) async {
+      await open(
+        tester,
+        app: buildApp(copyrights: const [madoka, fate]),
+        section: LibrarySection.copyrights,
+      );
+
+      await tester.tap(find.text('Fate/stay night'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+
+      expect(find.byType(CopyrightDetailView), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(WindowChrome),
+          matching: find.byType(CopyrightDetailChrome),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Play'), findsOneWidget);
+      expect(find.text('Shuffle'), findsOneWidget);
+      expect(find.byTooltip('Edit this copyright'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await settle(tester);
+
+      expect(find.byType(CopyrightsView), findsOneWidget);
+      expect(find.byType(CopyrightDetailView), findsNothing);
+    });
+
+    testWidgets('can be edited from their page', (tester) async {
+      await open(
+        tester,
+        app: buildApp(copyrights: const [fate]),
+        section: LibrarySection.copyrights,
+      );
+      await tester.tap(find.text('Fate/stay night'));
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Edit this copyright'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+
+      expect(find.byType(CopyrightEditorView), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(WindowChrome),
+          matching: find.byType(CopyrightEditorChrome),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Save'), findsOneWidget);
+    });
+
+    testWidgets('can be edited from the right-click menu on their tile',
+        (tester) async {
+      await open(
+        tester,
+        app: buildApp(copyrights: const [fate]),
+        section: LibrarySection.copyrights,
+      );
+
+      await tester.tap(find.text('Fate/stay night'),
+          buttons: kSecondaryMouseButton);
+      await settle(tester);
+      await tester.tap(find.text('Edit'));
+      await settle(tester);
+
+      expect(find.byType(CopyrightEditorView), findsOneWidget);
+    });
+
+    testWidgets("are in a search's results, and its \"N more\" opens the "
+        'list with the query in its filter', (tester) async {
+      await open(
+        tester,
+        app: buildApp(
+          copyrights: const [madoka, fate],
+          searchResults: const SearchResults(
+            query: 'madoka',
+            artists: [],
+            albums: [],
+            tracks: [],
+            tags: [],
+            playlists: [],
+            copyrights: [madoka],
+            totals: {SearchEntity.copyright: 4},
+            truncated: false,
+            best: null,
+          ),
+        ),
+      );
+      await tester.tap(railItem('Search'));
+      await settle(tester);
+
+      expect(find.text('Copyrights'), findsWidgets);
+      expect(find.text('3 more'), findsOneWidget);
+
+      await tester.tap(find.text('3 more'));
+      await settle(tester);
+
+      expect(
+        find.descendant(
+          of: find.byType(WindowChrome),
+          matching: find.byType(CopyrightsToolbar),
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextField, 'madoka'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('open from a search result, staying inside search',
+        (tester) async {
+      await open(
+        tester,
+        app: buildApp(
+          copyrights: const [madoka],
+          searchResults: const SearchResults(
+            query: 'madoka',
+            artists: [],
+            albums: [],
+            tracks: [],
+            tags: [],
+            playlists: [],
+            copyrights: [madoka],
+            totals: {SearchEntity.copyright: 1},
+            truncated: false,
+            best: null,
+          ),
+        ),
+      );
+      await tester.tap(railItem('Search'));
+      await settle(tester);
+
+      await tester.tap(find.text('Puella Magi Madoka Magica').first);
+      await settle(tester);
+
+      expect(find.byType(CopyrightDetailView), findsOneWidget);
+      expect(find.byType(SearchView, skipOffstage: false), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('search fits the narrowest allowed window', (tester) async {
     // Result rows carry art, a name, a context line and a chevron. That is a
     // lot of fixed width to fit beside a rail in 860 pixels.
@@ -2755,6 +3039,40 @@ void main() {
       expect(find.text('Remove from the queue'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('a queue row can open its track in the editor',
+        (tester) async {
+      // Every other list of songs offers this; the queue was the one place
+      // that showed a track and had no way to fix its tags.
+      await open(tester, app: buildApp(playing: true));
+      await tester.tap(find.byTooltip('Open now playing'));
+      await settle(tester);
+      expect(find.byTooltip('Back'), findsNothing);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Kanraku').last),
+        buttons: 2,
+      );
+      await gesture.up();
+      await settle(tester);
+      expect(find.text('Edit track'), findsOneWidget);
+
+      await tester.tap(find.text('Edit track'));
+      await settle(tester);
+
+      // The shade comes down -- the editor is a page like any other, and
+      // would open behind it where nobody could see it -- and the editor is
+      // up, with its Back button in the caption strip.
+      expect(find.text('Play queue'), findsNothing);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Unmounted while the test can still pump: the editor watches live
+      // drift streams, whose cancellation leaves a timer the binding would
+      // otherwise find still pending.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    });
   });
 
   testWidgets(
@@ -2869,46 +3187,111 @@ void main() {
     });
   });
 
-  group('files that have gone missing', () {
-    testWidgets('says so on launch, without being asked', (tester) async {
+  group('the check on launch', () {
+    const sick = LibraryWarnings(
+      emptyAlbums: [
+        EmptyAlbum(id: 1, title: 'Antenna'),
+        EmptyAlbum(id: 2, title: 'Dream of the Wind'),
+      ],
+      missing: MissingSummary(tracks: 7, albums: 1, files: 7),
+    );
+
+    testWidgets('says what is wrong, without being asked', (tester) async {
       // The alternative is finding out by clicking a song and hearing
       // nothing, which is both the worst moment to learn it and the moment
       // the usual cause -- a drive not plugged in -- is least obvious.
+      await open(tester, app: buildApp(warnings: sick));
+
+      expect(
+        find.text('Your library has 2 empty albums and 7 songs missing their files.'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(SnackBarAction, 'Review'), findsOneWidget);
+    });
+
+    testWidgets('names only the kind of thing that is wrong', (tester) async {
       await open(
         tester,
         app: buildApp(
-          missing: const MissingSummary(tracks: 7, albums: 1, files: 7),
+          warnings: const LibraryWarnings(
+            missing: MissingSummary(tracks: 2, albums: 0, files: 2),
+          ),
         ),
       );
 
-      expect(find.textContaining('7 songs are missing their files'),
+      expect(find.text('Your library has 2 songs missing their files.'),
           findsOneWidget);
-      expect(find.text('What to do'), findsOneWidget);
     });
 
     testWidgets('stays quiet when everything is where it should be',
         (tester) async {
       await open(tester);
 
-      expect(find.textContaining('missing their files'), findsNothing);
-      expect(find.text('What to do'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
     });
 
-    testWidgets('can be put away for now', (tester) async {
-      // Dismissible, because it is not urgent and a warning that cannot be
-      // put away is one people learn to look past. Settings keeps it until
-      // it is actually resolved.
-      await open(
-        tester,
-        app: buildApp(
-          missing: const MissingSummary(tracks: 2, albums: 0, files: 2),
-        ),
-      );
+    testWidgets('can be closed', (tester) async {
+      // Closable, because it is not urgent and a warning that cannot be put
+      // away is one people learn to look past.
+      await open(tester, app: buildApp(warnings: sick));
+      expect(find.byType(SnackBar), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Not now'));
+      await tester.tap(find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.byIcon(Icons.close),
+      ));
       await settle(tester);
 
-      expect(find.textContaining('missing their files'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('goes away by itself, so it never stands in front of the '
+        'next thing the app has to say', (tester) async {
+      await open(tester, app: buildApp(warnings: sick));
+      expect(find.byType(SnackBar), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 16));
+      await settle(tester);
+
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a song that will not play is shown at once, not queued behind '
+        'it', (tester) async {
+      // The likeliest thing to do after hearing that files are missing is to
+      // press play on one. Snack bars are shown one at a time, in the order they
+      // were asked for, so without this the reason would wait its turn.
+      await open(tester, app: buildApp(warnings: sick));
+      expect(find.textContaining('Your library has'), findsOneWidget);
+
+      await ProviderScope.containerOf(tester.element(find.byType(AppShell)))
+          .read(playerProvider.notifier)
+          .playTrack(_allTracks.first.id);
+      await settle(tester);
+
+      expect(find.textContaining('No playable file'), findsOneWidget);
+      expect(find.textContaining('Your library has'), findsNothing);
+    });
+
+    testWidgets('Review goes to the Library tab of settings, where the '
+        'warnings are handled', (tester) async {
+      await open(tester, app: buildApp(warnings: sick));
+
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Review'));
+      await settle(tester);
+
+      expect(find.text('Handle warnings'), findsOneWidget);
+      expect(find.text('2 empty albums'), findsOneWidget);
+      expect(find.text('Music folders'), findsOneWidget,
+          reason: 'the Library tab, not whichever tab settings opened on');
+    });
+
+    testWidgets('does not stay on top of the pages it appears over: no banner '
+        'any more', (tester) async {
+      await open(tester, app: buildApp(warnings: sick));
+
+      expect(find.text('What to do'), findsNothing);
+      expect(find.byTooltip('Not now'), findsNothing);
     });
   });
 
@@ -3008,6 +3391,93 @@ void main() {
 
       // Four items were there before and four are there after.
       expect(find.text('Soundtracks'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    // A franchise pinned to the page, and the franchise itself in the library:
+    // the page is fed a fixed list, the pages it opens are fed by the fakes.
+    const fate = CopyrightCard(id: 41, name: 'Fate/stay night', trackCount: 1);
+    final franchiseHome = <HomeSectionView>[
+      HomeSectionView(
+        id: 1,
+        title: 'Pinned',
+        layout: HomeLayout.grid,
+        source: HomeSectionSource.curated,
+        items: const [
+          HomeItemView(
+            id: 1,
+            kind: HomeItemKind.copyright,
+            title: 'Fate/stay night',
+            subtitle: '1 track',
+            refId: 41,
+          ),
+        ],
+      ),
+    ];
+
+    testWidgets('a franchise tile opens its page, and Back returns to home',
+        (tester) async {
+      await open(
+        tester,
+        app: buildApp(home: franchiseHome, copyrights: const [fate]),
+        section: LibrarySection.home,
+      );
+
+      await tester.tap(find.text('Fate/stay night'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+
+      expect(find.byType(CopyrightDetailView), findsOneWidget);
+      expect(find.byTooltip('Edit this copyright'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await settle(tester);
+
+      expect(find.byType(CopyrightDetailView), findsNothing);
+      expect(find.text('Pinned'), findsOneWidget,
+          reason: 'back on the home page it was opened from');
+    });
+
+    testWidgets('its right-click Edit opens the franchise editor',
+        (tester) async {
+      await open(
+        tester,
+        app: buildApp(home: franchiseHome, copyrights: const [fate]),
+        section: LibrarySection.home,
+      );
+
+      await tester.tap(find.text('Fate/stay night'),
+          buttons: kSecondaryMouseButton);
+      await settle(tester);
+      await tester.tap(find.text('Edit copyright'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+
+      expect(find.byType(CopyrightEditorView), findsOneWidget);
+    });
+
+    testWidgets('a franchise can be carried to the home page from its grid',
+        (tester) async {
+      // The same journey an album makes: hold it in Copyrights, take it to the
+      // logo, which springs open onto Home mid-gesture, and let go.
+      await open(
+        tester,
+        app: buildApp(home: franchiseHome, copyrights: const [fate]),
+        section: LibrarySection.copyrights,
+      );
+      expect(find.byType(CopyrightsView), findsOneWidget);
+
+      final gesture =
+          await tester.startGesture(tester.getCenter(find.text('Fate/stay night')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.moveTo(tester.getCenter(find.text('m')));
+      await settle(tester);
+
+      expect(find.text('Pinned'), findsOneWidget,
+          reason: 'the logo sprang open onto Home mid-drag');
+
+      await gesture.up();
+      await settle(tester);
       expect(tester.takeException(), isNull);
     });
 

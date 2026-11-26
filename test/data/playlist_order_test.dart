@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/indexer/search_indexer.dart';
+import 'package:marmelade/data/repositories/copyright_repository.dart';
 import 'package:marmelade/data/repositories/library_repository.dart';
 import 'package:marmelade/data/repositories/playlist_repository.dart';
 import 'package:marmelade/data/repositories/search_repository.dart';
@@ -27,6 +28,7 @@ void main() {
       library: LibraryRepository(db),
       tags: TagRepository(db: db, searchIndexer: indexer),
       playlists: PlaylistRepository(db: db, searchIndexer: indexer),
+      copyrights: CopyrightRepository(db: db, searchIndexer: indexer),
     );
     playlists = PlaylistRepository(
       db: db,

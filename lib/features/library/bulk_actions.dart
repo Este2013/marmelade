@@ -63,6 +63,16 @@ class BulkActions {
     return ids;
   }
 
+  /// The songs of one franchise, in the order its page shows them: by any of the
+  /// three routes a song can belong to one.
+  Future<List<int>> tracksOfCopyright(int copyrightId) async {
+    final tracks = await ref
+        .read(libraryRepositoryProvider)
+        .watchTracks(copyrightId: copyrightId, sort: LibrarySort.albumThenTrack)
+        .first;
+    return [for (final track in tracks) track.id];
+  }
+
   /// The tracks of several artists, in the order their pages show them.
   Future<List<int>> tracksOfArtists(Iterable<int> artistIds) async {
     final library = ref.read(libraryRepositoryProvider);

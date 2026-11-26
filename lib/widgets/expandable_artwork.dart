@@ -1,18 +1,21 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
 import '../core/logging/app_log.dart';
-import '../data/repositories/edit_repository.dart' show LinkRow;
+import '../data/repositories/edit_repository.dart' show EditRepository, LinkRow;
+import '../features/edit/crop_picture.dart';
 import '../features/edit/link_visuals.dart';
+import '../features/edit/picture_section.dart' show imageFilePickerProvider;
 import '../services/art/link_artwork_service.dart';
 import 'artwork.dart';
 
 /// What a picture belongs to.
-enum PictureOwner { artist, album, track, playlist }
+enum PictureOwner { artist, album, track, playlist, copyright }
 
 /// The artwork on a detail page: click to see it big, hover to change it.
 ///
@@ -32,6 +35,7 @@ class ExpandableArtwork extends ConsumerStatefulWidget {
     this.fallbackIcon = Icons.album_outlined,
     this.heroTag,
     this.editable = true,
+    this.modifyLabel,
     this.pickFromCovers = const [],
     this.pickFromLinks = const [],
   });
@@ -51,6 +55,16 @@ class ExpandableArtwork extends ConsumerStatefulWidget {
 
   /// False where there is nothing to change -- a synthetic single, say.
   final bool editable;
+
+  /// When set, a button of this name under the picture that changes it in one
+  /// click -- straight to the picker, as the hover button does -- and the hover
+  /// button over the picture's corner goes, being the same thing twice. The
+  /// picture itself still opens the preview, where it can also be cropped or
+  /// taken off.
+  ///
+  /// For an editor, where the picture is one part of a form and the way to
+  /// change it should be a button to be found, not a corner to be hovered.
+  final String? modifyLabel;
 
   /// Covers already on hand to choose from instead of browsing for a file --
   /// a playlist's own tracks' album art, say. Offered as a grid ahead of the
@@ -108,17 +122,22 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
   /// decide whether to try another link or go and find a file.
   Future<void> _pickFromLink(LinkRow link) async {
     if (_busy) return;
+    // Read before anything is waited for: the page can be taken down while a
+    // site is being asked or a crop is being chosen, and a ref is no use then.
+    final repository = ref.read(editRepositoryProvider);
+    final service = ref.read(linkArtworkServiceProvider);
+    final chooser = ref.read(squareBytesChooserProvider);
     setState(() => _busy = true);
     try {
-      final result = await ref.read(linkArtworkServiceProvider).fetch(
-            link.url,
-            // An artist's link can land on one of their releases, where the
-            // picture on offer is a sleeve; anywhere else, a sleeve is
-            // exactly what is being asked for.
-            subject: widget.owner == PictureOwner.artist
-                ? LinkArtworkSubject.artist
-                : LinkArtworkSubject.release,
-          );
+      final result = await service.fetch(
+        link.url,
+        // An artist's link can land on one of their releases, where the
+        // picture on offer is a sleeve; anywhere else, a sleeve is
+        // exactly what is being asked for.
+        subject: widget.owner == PictureOwner.artist
+            ? LinkArtworkSubject.artist
+            : LinkArtworkSubject.release,
+      );
       if (!mounted) return;
 
       switch (result) {
@@ -126,23 +145,28 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(reason)));
         case LinkArtworkFound(:final bytes, :final page):
-          final repository = ref.read(editRepositoryProvider);
           final source = result.describe();
-          final ok = switch (widget.owner) {
-            PictureOwner.artist => await repository.setArtistPictureFromBytes(
-                widget.id, bytes, source: source),
-            PictureOwner.album => await repository.setAlbumPictureFromBytes(
-                widget.id, bytes, source: source),
-            PictureOwner.track => await repository.setTrackPictureFromBytes(
-                widget.id, bytes, source: source),
-            PictureOwner.playlist =>
-              await repository.setPlaylistPictureFromBytes(
-                  widget.id, bytes, source: source),
-          };
+          // A photo off a page is as likely as a file to be wider than a tile:
+          // asked about the same way, before anything is stored.
+          final choice = await chooser(context, bytes);
+          final bool ok;
+          switch (choice) {
+            case NoPicture():
+              AppLog.instance.info('picture from a link cancelled', fields: {
+                ..._where,
+                'page': '$page',
+              });
+              return;
+            case WholePicture():
+              ok = await _storeBytes(repository, bytes, source: source);
+            case CroppedPicture(:final png):
+              ok = await _storeBytes(repository, png, source: cutSource(source));
+          }
           AppLog.instance.info('picture set from a link', fields: {
             ..._where,
             'page': '$page',
             'accepted': ok,
+            'cut': choice is CroppedPicture,
           });
           if (!mounted) return;
           if (!ok) {
@@ -183,6 +207,9 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
       AppLog.instance.warn('picture picker already open', fields: _where);
       return;
     }
+    // Read before the dialog is opened, for the same reason as everywhere a
+    // ref is wanted after something is waited for.
+    final pickFile = ref.read(imageFilePickerProvider);
     setState(() => _busy = true);
 
     try {
@@ -190,20 +217,13 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
       // The filter is a convenience, not a guarantee: the store rejects
       // whatever it cannot decode, and that is what actually protects the
       // library.
-      final file = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(
-            label: 'Images',
-            extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
-          ),
-        ],
-      );
+      final file = await pickFile();
       AppLog.instance.info('picture picker closed', fields: {
         ..._where,
         'picked': file?.path,
       });
-      if (file == null) return;
-      await _apply(File(file.path));
+      if (file == null || !mounted) return;
+      await _apply(file);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -229,24 +249,35 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
     }
   }
 
-  /// Writes [path] as this thing's picture. Assumes [_busy] is already set by
-  /// the caller, which is what keeps a second picker from opening mid-write.
-  Future<void> _apply(File path) async {
+  /// Writes [file] as this thing's picture, asking first which part of it to
+  /// keep when it is not square. Assumes [_busy] is already set by the caller,
+  /// which is what keeps a second picker from opening mid-write.
+  ///
+  /// A picture that is cut is stored as a picture of its own and [file] is left
+  /// as it was -- which matters most for one taken from the library's own
+  /// store, where it may be somebody else's picture too.
+  Future<void> _apply(File file) async {
     try {
       final repository = ref.read(editRepositoryProvider);
-      final ok = switch (widget.owner) {
-        PictureOwner.artist => await repository.setArtistPicture(
-            widget.id,
-            path,
-          ),
-        PictureOwner.album => await repository.setAlbumPicture(widget.id, path),
-        PictureOwner.track => await repository.setTrackPicture(widget.id, path),
-        PictureOwner.playlist => await repository.setPlaylistPicture(
-            widget.id,
-            path,
-          ),
-      };
-      AppLog.instance.info('picture set', fields: {..._where, 'accepted': ok});
+      final chooser = ref.read(squareChooserProvider);
+
+      final choice = await chooser(context, file);
+      final bool ok;
+      switch (choice) {
+        case NoPicture():
+          // Backed out of choosing the part: no picture, and nothing to report.
+          AppLog.instance.info('picture crop cancelled', fields: _where);
+          return;
+        case WholePicture():
+          ok = await _storeFile(repository, file);
+        case CroppedPicture(:final png):
+          ok = await _storeBytes(repository, png, source: cutSource(file.path));
+      }
+      AppLog.instance.info('picture set', fields: {
+        ..._where,
+        'accepted': ok,
+        'cut': choice is CroppedPicture,
+      });
       if (!mounted) return;
       if (!ok) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -273,12 +304,110 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
     }
   }
 
+  /// Points this thing at [file], whole, as the picture it was chosen as.
+  Future<bool> _storeFile(EditRepository repository, File file) =>
+      switch (widget.owner) {
+        PictureOwner.artist => repository.setArtistPicture(widget.id, file),
+        PictureOwner.album => repository.setAlbumPicture(widget.id, file),
+        PictureOwner.track => repository.setTrackPicture(widget.id, file),
+        PictureOwner.playlist => repository.setPlaylistPicture(widget.id, file),
+        PictureOwner.copyright =>
+          repository.setCopyrightPicture(widget.id, file),
+      };
+
+  /// Points this thing at [bytes] that never were a file here: fetched from a
+  /// page, or the part somebody kept of a picture. [source] is what the image
+  /// row will say about where they came from.
+  Future<bool> _storeBytes(
+    EditRepository repository,
+    Uint8List bytes, {
+    required String source,
+  }) =>
+      switch (widget.owner) {
+        PictureOwner.artist => repository.setArtistPictureFromBytes(
+            widget.id, bytes, source: source),
+        PictureOwner.album => repository.setAlbumPictureFromBytes(
+            widget.id, bytes, source: source),
+        PictureOwner.track => repository.setTrackPictureFromBytes(
+            widget.id, bytes, source: source),
+        PictureOwner.playlist => repository.setPlaylistPictureFromBytes(
+            widget.id, bytes, source: source),
+        PictureOwner.copyright => repository.setCopyrightPictureFromBytes(
+            widget.id, bytes, source: source),
+      };
+
   /// What the log lines are about, so a freeze names its own button.
   Map<String, Object?> get _where => {
         'owner': widget.owner.name,
         'id': widget.id,
         'title': widget.title,
       };
+
+  /// Asks again which part of the picture in use to keep, and makes what is
+  /// chosen the picture.
+  ///
+  /// It is cut from the picture as the library holds it, which is all there is:
+  /// one that was cut before is only the part that was kept, so there is no more
+  /// of it to choose from than that. To start again from the whole of it, change
+  /// the picture and choose the file.
+  ///
+  /// Holds [_busy] across the question, like every other way in: the hover button
+  /// is a spinner meanwhile, and a second press cannot open a second dialog.
+  Future<void> _crop() async {
+    final path = widget.storedPath;
+    if (path == null) return;
+    if (_busy) {
+      AppLog.instance.warn('picture crop already open', fields: _where);
+      return;
+    }
+    // Read before anything is waited for, as everywhere a ref is wanted after
+    // something is.
+    final repository = ref.read(editRepositoryProvider);
+    final chooser = ref.read(recropChooserProvider);
+    final file = ref.read(artStoreProvider).fileFor(path);
+    setState(() => _busy = true);
+
+    try {
+      final choice = await chooser(context, file);
+      switch (choice) {
+        case NoPicture():
+          // Backed out, or kept all of it: the picture stays as it is.
+          AppLog.instance.info('picture crop left as it was', fields: _where);
+        case WholePicture():
+          AppLog.instance.warn('picture could not be opened to crop',
+              fields: {..._where, 'file': file.path});
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('That picture could not be opened to crop it.'),
+              ),
+            );
+          }
+        case CroppedPicture(:final png):
+          final ok = await _storeBytes(repository, png, source: cutSource(file.path));
+          AppLog.instance.info('picture cropped', fields: {..._where, 'accepted': ok});
+          if (mounted && !ok) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('That picture could not be set.')),
+            );
+          }
+      }
+    } catch (error, stack) {
+      AppLog.instance.error(
+        'picture crop failed',
+        error: error,
+        stack: stack,
+        fields: _where,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('That picture could not be set.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _clear() async {
     final repository = ref.read(editRepositoryProvider);
@@ -291,6 +420,8 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
         await repository.clearTrackPicture(widget.id);
       case PictureOwner.playlist:
         await repository.clearPlaylistPicture(widget.id);
+      case PictureOwner.copyright:
+        await repository.clearCopyrightPicture(widget.id);
     }
   }
 
@@ -305,6 +436,9 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
         title: widget.title,
         fallbackIcon: widget.fallbackIcon,
         onChange: widget.editable ? _openPicker : null,
+        // Both need a picture to work on, and neither is for a thing that
+        // cannot be changed.
+        onCrop: widget.editable && widget.storedPath != null ? _crop : null,
         onClear: widget.editable && widget.storedPath != null ? _clear : null,
       ),
     );
@@ -313,8 +447,9 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final modify = widget.modifyLabel;
 
-    return MouseRegion(
+    final picture = MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       cursor: SystemMouseCursors.click,
@@ -331,7 +466,7 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
               heroTag: widget.heroTag,
             ),
           ),
-          if (widget.editable)
+          if (widget.editable && modify == null)
             Positioned(
               right: 8,
               bottom: 8,
@@ -377,16 +512,45 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
         ],
       ),
     );
+
+    if (modify == null || !widget.editable) return picture;
+
+    // The picture, which opens the preview, and under it the button that
+    // changes it without one.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        picture,
+        const SizedBox(height: 10),
+        FilledButton.tonalIcon(
+          onPressed: _busy ? null : _openPicker,
+          icon: _busy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.edit_outlined, size: 18),
+          label: Text(modify),
+        ),
+      ],
+    );
   }
 }
 
-/// The picture, as big as the window allows.
+/// The picture, as big as the window allows, with its name and what can be done
+/// to it on one row beneath, exactly as wide as the picture is.
+///
+/// One row because that is where the eye already is: the controls used to be a
+/// button floating over a corner of the picture, hiding the part of it somebody
+/// was looking at, and a second line of text buttons under a centred name.
 class _PreviewOverlay extends StatelessWidget {
   const _PreviewOverlay({
     required this.storedPath,
     required this.title,
     required this.fallbackIcon,
     this.onChange,
+    this.onCrop,
     this.onClear,
   });
 
@@ -394,7 +558,49 @@ class _PreviewOverlay extends StatelessWidget {
   final String title;
   final IconData fallbackIcon;
   final VoidCallback? onChange;
+  final VoidCallback? onCrop;
   final VoidCallback? onClear;
+
+  /// The gap between the picture and the row.
+  static const _gap = 12.0;
+
+  /// How tall the row is at the normal text size: a button, which a name of two
+  /// lines is as tall as. Larger text makes the name, and so the row, taller.
+  static const _rowHeight = 48.0;
+
+  /// How wide the row has to be, at the normal text size, for the button that
+  /// changes the picture to carry its words as well as its icon. Narrower, the
+  /// name would be left with a few letters.
+  static const _roomForWords = 440.0;
+
+  /// Asks before the picture is taken off, then closes the preview and does it.
+  ///
+  /// Remove sits a finger's width from Close, and there is no undo -- so it asks.
+  Future<void> _confirmRemove(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove the picture?'),
+        content: Text(
+          '"$title" stops using this picture. Your music files are not '
+          'touched, and you can choose a picture again at any time.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    Navigator.of(context).pop();
+    onClear!();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -408,90 +614,112 @@ class _PreviewOverlay extends StatelessWidget {
       onTap: () => Navigator.of(context).pop(),
       behavior: HitTestBehavior.opaque,
       child: Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(32),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Square, bounded by whichever axis runs out first, and never
-          // enlarged past what the window can show.
-          final side = (constraints.maxHeight - 110)
-              .clamp(160.0, constraints.maxWidth)
-              .toDouble();
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(32),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Larger text needs more room for the same words, both across the
+            // row and down it.
+            final textScale = MediaQuery.textScalerOf(context).scale(1);
+            final below = _gap + math.max(_rowHeight, _rowHeight * textScale);
 
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Stack(
-                children: [
-                  // Absorbs the tap: clicking the picture is looking at it, not
-                  // dismissing it.
-                  GestureDetector(
-                    onTap: () {},
-                    child: Artwork(
-                      storedPath: storedPath,
-                      size: side,
-                      borderRadius: 18,
-                      fallbackSeed: title,
-                      fallbackIcon: fallbackIcon,
-                    ),
+            // Square, bounded by whichever axis runs out first, and never
+            // enlarged past what the window can show. The row beneath it is
+            // taken off the height first, with a little over.
+            final side = (constraints.maxHeight - below - 8)
+                .clamp(160.0, constraints.maxWidth)
+                .toDouble();
+            final compact = side < _roomForWords * textScale;
+
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Absorbs the tap: clicking the picture is looking at it, not
+                // dismissing it.
+                GestureDetector(
+                  onTap: () {},
+                  child: Artwork(
+                    storedPath: storedPath,
+                    size: side,
+                    borderRadius: 18,
+                    fallbackSeed: title,
+                    fallbackIcon: fallbackIcon,
                   ),
-                  if (onChange != null)
-                    Positioned(
-                      right: 16,
-                      bottom: 16,
-                      child: FloatingActionButton.extended(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          onChange!();
-                        },
-                        icon: const Icon(Icons.image_outlined),
-                        label: const Text('Change the picture'),
+                ),
+                const SizedBox(height: _gap),
+                SizedBox(
+                  width: side,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium
+                              ?.copyWith(color: Colors.white),
+                        ),
                       ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge
-                    ?.copyWith(color: Colors.white),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (onClear != null)
-                    TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        onClear!();
-                      },
-                      icon: const Icon(Icons.hide_image_outlined, size: 18),
-                      label: const Text('Remove it'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white70,
+                      const SizedBox(width: 12),
+                      if (onChange != null) ...[
+                        _changeButton(context, compact: compact),
+                        const SizedBox(width: 4),
+                      ],
+                      if (onCrop != null)
+                        IconButton(
+                          tooltip: 'Crop the picture',
+                          color: Colors.white70,
+                          icon: const Icon(Icons.crop),
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            onCrop!();
+                          },
+                        ),
+                      if (onClear != null)
+                        IconButton(
+                          tooltip: 'Remove it',
+                          color: Colors.white70,
+                          icon: const Icon(Icons.hide_image_outlined),
+                          onPressed: () => _confirmRemove(context),
+                        ),
+                      IconButton(
+                        tooltip: 'Close',
+                        color: Colors.white70,
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.of(context).pop(),
                       ),
-                    ),
-                  const SizedBox(width: 12),
-                  TextButton.icon(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close, size: 18),
-                    label: const Text('Close'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white70,
-                    ),
+                    ],
                   ),
-                ],
-              ),
-            ],
-          );
-        },
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
+  }
+
+  /// The button that opens the picker, closing the preview first: the picker is
+  /// a page's business, and the preview is only a window over it.
+  Widget _changeButton(BuildContext context, {required bool compact}) {
+    void change() {
+      Navigator.of(context).pop();
+      onChange!();
+    }
+
+    const icon = Icon(Icons.image_outlined, size: 18);
+    // The words are the point of the button, so they go last and only when
+    // there is no room: an icon alone says it with a tooltip.
+    return compact
+        ? Tooltip(
+            message: 'Change the picture',
+            child: FilledButton(onPressed: change, child: icon),
+          )
+        : FilledButton.icon(
+            onPressed: change,
+            icon: icon,
+            label: const Text('Change the picture'),
+          );
   }
 }
 

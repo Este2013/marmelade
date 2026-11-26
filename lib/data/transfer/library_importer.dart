@@ -179,6 +179,7 @@ class _ImportRun {
   final _tags = <int, int>{};
   final _categories = <int, int>{};
   final _playlists = <int, int>{};
+  final _copyrights = <int, int>{};
   final _images = <int, int>{};
 
   /// Artwork copied into the store before the transaction, by bundle image id.
@@ -235,6 +236,8 @@ class _ImportRun {
     await _applyImages();
     await _applyTagCategories();
     await _applyTags();
+    // Before the artists, albums and tracks that point at them.
+    await _applyCopyrights();
     await _applyArtists();
     await _applyAlbums();
     await _applyTracks();
@@ -457,13 +460,131 @@ class _ImportRun {
     return local[id] = row;
   }
 
+  // --------------------------------------------------------------- copyrights
+
+  /// Brings the franchises across.
+  ///
+  /// Matched by name key, which the schema keeps unique, and -- failing that --
+  /// by another title this machine knows one by: a franchise renamed on one
+  /// computer and not yet on the other is the same franchise, and the old name
+  /// it kept is exactly what recognises it. Nothing is ever merged by guessing
+  /// more loosely than that.
+  Future<void> _applyCopyrights() async {
+    if (bundle.copyrights.isEmpty) return;
+
+    final rows = await db
+        .customSelect(
+          'SELECT id, name_key, description, image_id FROM copyrights',
+          readsFrom: {db.copyrights},
+        )
+        .get();
+    final local = {for (final row in rows) row.read<int>('id'): row};
+    final byKey = {
+      for (final row in rows) row.read<String>('name_key'): row.read<int>('id'),
+    };
+    final byAlias = <String, int>{};
+    for (final row in await db
+        .customSelect(
+          'SELECT copyright_id, alias_key FROM copyright_aliases '
+          'ORDER BY id',
+          readsFrom: {db.copyrightAliases},
+        )
+        .get()) {
+      byAlias.putIfAbsent(
+        row.read<String>('alias_key'),
+        () => row.read<int>('copyright_id'),
+      );
+    }
+
+    for (final copyright in bundle.copyrights) {
+      // A name with nothing in it has no key to be found by, here or anywhere.
+      if (copyright.nameKey.isEmpty) continue;
+
+      final match = byKey[copyright.nameKey] ?? byAlias[copyright.nameKey];
+      final String ownKey;
+      if (match != null) {
+        _copyrights[copyright.id] = match;
+        ownKey = local[match]!.read<String>('name_key');
+        await _mergeCopyright(match, local[match]!, copyright);
+      } else {
+        final id = await db.into(db.copyrights).insert(
+              CopyrightsCompanion.insert(
+                name: copyright.name,
+                nameKey: copyright.nameKey,
+                description: Value(copyright.description),
+                imageId: Value(
+                  options.importArtwork ? _images[copyright.imageId] : null,
+                ),
+              ),
+            );
+        _copyrights[copyright.id] = id;
+        ownKey = copyright.nameKey;
+        // Unlike an artist or an album, the name is unique: the next entry with
+        // this key is this one, not another that happens to share it.
+        byKey[copyright.nameKey] = id;
+        report.copyrightsCreated += 1;
+      }
+
+      final localId = _copyrights[copyright.id]!;
+      for (final alias in copyright.aliases) {
+        final key = normalizeKey(alias.alias);
+        // Not an other title when it is the title: the same rule the editor
+        // keeps, so an import cannot make what the editor would refuse.
+        if (key.isEmpty || key == ownKey) continue;
+        report.aliasesAdded += await _insertOrIgnore(
+          'INSERT OR IGNORE INTO copyright_aliases '
+          '(copyright_id, alias, alias_key, kind, locale, source) '
+          'VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
+          [
+            Variable(localId),
+            Variable(alias.alias),
+            Variable(key),
+            Variable(alias.kind),
+            Variable(alias.locale),
+            Variable(alias.source),
+          ],
+          {db.copyrightAliases},
+        );
+      }
+    }
+  }
+
+  Future<void> _mergeCopyright(
+    int id,
+    QueryRow row,
+    TransferCopyright copyright,
+  ) async {
+    final update = CopyrightsCompanion(
+      description: _fill(
+        row.readNullable<String>('description'),
+        copyright.description,
+      ),
+      imageId: _fill(
+        row.readNullable<int>('image_id'),
+        options.importArtwork ? _images[copyright.imageId] : null,
+      ),
+    );
+    if (!_hasWrites(update)) return;
+
+    await (db.update(db.copyrights)..where((t) => t.id.equals(id))).write(
+      update.copyWith(updatedAt: Value(DateTime.now().toUtc())),
+    );
+    report.copyrightsUpdated += 1;
+  }
+
+  /// The local copyright a bundle's id stands for, or null for none -- or for a
+  /// reference to one the bundle did not carry.
+  int? _copyrightFor(int? bundleId) =>
+      bundleId == null ? null : _copyrights[bundleId];
+
   // ------------------------------------------------------------------ artists
 
   Future<void> _applyArtists() async {
     final rows = await db
         .customSelect(
           'SELECT id, name_key, disambiguation, sort_name, kind, description, '
-          'never_split, is_verified, is_favorite, image_id FROM artists',
+          'never_split, is_verified, is_favorite, image_id, copyright_id '
+          'FROM artists',
           readsFrom: {db.artists},
         )
         .get();
@@ -510,6 +631,7 @@ class _ImportRun {
               imageId: Value(
                 options.importArtwork ? _images[artist.imageId] : null,
               ),
+              copyrightId: Value(_copyrightFor(artist.copyrightId)),
             ));
         _artists[artist.id] = id;
         // Deliberately not offered as a match candidate to the entries
@@ -593,6 +715,40 @@ class _ImportRun {
         report.tagLinksAdded += await _tagLink('artist_tags', 'artist_id', groupId, localTag);
       }
     }
+
+    // Who plays whom, the same way: once every artist on both sides has an id.
+    // Added to what is here and never taken away -- a voice somebody recorded on
+    // this machine is not undone by a bundle that has not heard of it -- and
+    // after the voices already listed, so an order somebody arranged holds.
+    for (final character in bundle.artists) {
+      final characterId = _artists[character.id];
+      if (characterId == null || character.voices.isEmpty) continue;
+
+      final last = await db
+          .customSelect(
+            'SELECT COALESCE(MAX(sort_order), -1) AS n FROM character_voices '
+            'WHERE character_id = ?1',
+            variables: [Variable(characterId)],
+            readsFrom: {db.characterVoices},
+          )
+          .getSingle();
+      var order = last.read<int>('n') + 1;
+
+      for (final voice in character.voices) {
+        final actorId = _artists[voice];
+        // Nobody is their own voice, and a reference to an artist the bundle
+        // did not carry has nobody to point at.
+        if (actorId == null || actorId == characterId) continue;
+        final added = await _insertOrIgnore(
+          'INSERT OR IGNORE INTO character_voices '
+          '(character_id, actor_id, sort_order) VALUES (?1, ?2, ?3)',
+          [Variable(characterId), Variable(actorId), Variable(order)],
+          {db.characterVoices},
+        );
+        if (added > 0) order += 1;
+        report.voicesAdded += added;
+      }
+    }
   }
 
   Future<void> _mergeArtist(int id, QueryRow row, TransferArtist artist) async {
@@ -622,6 +778,10 @@ class _ImportRun {
         row.readNullable<int>('image_id'),
         options.importArtwork ? _images[artist.imageId] : null,
       ),
+      copyrightId: _fill(
+        row.readNullable<int>('copyright_id'),
+        _copyrightFor(artist.copyrightId),
+      ),
     );
     if (!_hasWrites(update)) return;
 
@@ -638,8 +798,8 @@ class _ImportRun {
         .customSelect(
           'SELECT id, name_key, album_artist_id, release_year, sort_title, '
           'kind, description, label, catalog_number, total_tracks, '
-          'total_discs, is_various_artists, is_verified, is_favorite, image_id '
-          'FROM albums',
+          'total_discs, is_various_artists, is_verified, is_favorite, image_id, '
+          'copyright_id FROM albums',
           readsFrom: {db.albums},
         )
         .get();
@@ -699,6 +859,7 @@ class _ImportRun {
               imageId: Value(
                 options.importArtwork ? _images[album.imageId] : null,
               ),
+              copyrightId: Value(_copyrightFor(album.copyrightId)),
             ));
         _albums[album.id] = id;
         // Deliberately not offered as a match candidate to the entries
@@ -792,6 +953,10 @@ class _ImportRun {
       imageId: _fill(
         row.readNullable<int>('image_id'),
         options.importArtwork ? _images[album.imageId] : null,
+      ),
+      copyrightId: _fill(
+        row.readNullable<int>('copyright_id'),
+        _copyrightFor(album.copyrightId),
       ),
     );
     if (!_hasWrites(update)) return;
@@ -896,6 +1061,10 @@ class _ImportRun {
       imageId: _fill(
         row.readNullable<int>('image_id'),
         options.importArtwork ? _images[track.imageId] : null,
+      ),
+      copyrightId: _fill(
+        row.readNullable<int>('copyright_id'),
+        _copyrightFor(track.copyrightId),
       ),
     );
 
@@ -1009,20 +1178,46 @@ class _ImportRun {
           if (mine.trim() != lyrics.content.trim()) report.conflictsKept += 1;
           continue;
         }
-        await db.into(db.lyrics).insertOnConflictUpdate(LyricsCompanion.insert(
-              trackId: id,
-              language: Value(lyrics.language),
-              format: Value(
-                _enumOf(LyricsFormat.values, lyrics.format, LyricsFormat.markdown),
-              ),
-              content: Value(lyrics.content),
-              isSynced: Value(lyrics.isSynced),
-              offsetMs: Value(lyrics.offsetMs),
-              source: Value(
-                _enumOf(DataSource.values, lyrics.source, DataSource.user),
-              ),
-              updatedAt: Value(DateTime.now().toUtc()),
-            ));
+        final document = LyricsCompanion(
+          trackId: Value(id),
+          language: Value(lyrics.language),
+          format: Value(
+            _enumOf(LyricsFormat.values, lyrics.format, LyricsFormat.markdown),
+          ),
+          content: Value(lyrics.content),
+          // The bundle carries text, not a file: whatever was linked here is
+          // let go, as typing over a linked document would.
+          filePath: const Value<String?>(null),
+          isSynced: Value(lyrics.isSynced),
+          offsetMs: Value(lyrics.offsetMs),
+          // Left alone when the bundle has none, so a bundle from before
+          // translations could be arranged does not undo an arrangement made
+          // here.
+          position: lyrics.position == null
+              ? const Value.absent()
+              : Value(lyrics.position),
+          source: Value(
+            _enumOf(DataSource.values, lyrics.source, DataSource.user),
+          ),
+          updatedAt: Value(DateTime.now().toUtc()),
+        );
+        if (existing.containsKey(key)) {
+          // A row for this language is already here -- blank, or about to be
+          // overwritten on request. The table's unique key is (track,
+          // language), not the id, so an upsert on the id was a plain insert
+          // that failed on that key and took the whole import with it.
+          await (db.update(db.lyrics)
+                ..where(
+                  (l) =>
+                      l.trackId.equals(id) &
+                      (lyrics.language == null
+                          ? l.language.isNull()
+                          : l.language.equals(lyrics.language!)),
+                ))
+              .write(document);
+        } else {
+          await db.into(db.lyrics).insert(document);
+        }
         existing[key] = lyrics.content;
         report.lyricsAdded += 1;
         changed = true;
@@ -1161,6 +1356,14 @@ class _ImportRun {
                 queryType: Value(_homeQueryType(item.queryType)),
                 querySort: Value(sort),
                 queryInverted: Value(inverted),
+                queryGroup: Value(_homeQueryGroup(item.queryGroup)),
+                queryExcludeDuplicates: Value(item.queryExcludeDuplicates),
+                // A search at the top of a section is a tile, which a bundle
+                // from before the flag existed does not say.
+                queryAsTile: Value(
+                  item.queryAsTile ||
+                      (parentBundleId == null && item.kind == 'query'),
+                ),
                 imageId: Value(
                   options.importArtwork ? _images[item.imageId] : null,
                 ),
@@ -1183,6 +1386,7 @@ class _ImportRun {
   int? _homeRef(TransferHomeItem item) => switch (item.kind) {
         'album' => _albums[item.refId],
         'artist' => _artists[item.refId],
+        'copyright' => _copyrights[item.refId],
         'playlist' => _playlists[item.refId],
         'track' => _tracks[item.refId],
         _ => null,
@@ -1220,6 +1424,10 @@ class _ImportRun {
   static HomeQueryType _homeQueryType(String name) =>
       HomeQueryType.values.where((v) => v.name == name).firstOrNull ??
       HomeQueryType.album;
+
+  static HomeQueryGroup _homeQueryGroup(String name) =>
+      HomeQueryGroup.values.where((v) => v.name == name).firstOrNull ??
+      HomeQueryGroup.none;
 
   /// The order a bundled search asked for, and whether it runs backwards.
   ///
@@ -1632,7 +1840,8 @@ class _TrackIndex {
           't.notes AS notes, t.rating AS rating, '
           't.is_favorite AS is_favorite, t.play_count AS play_count, '
           't.skip_count AS skip_count, t.last_played_at AS last_played_at, '
-          't.is_verified AS is_verified, t.image_id AS image_id '
+          't.is_verified AS is_verified, t.image_id AS image_id, '
+          't.copyright_id AS copyright_id '
           'FROM tracks t',
           readsFrom: {db.tracks},
         )

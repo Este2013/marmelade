@@ -65,6 +65,53 @@ void main() {
     });
   });
 
+  group('franchises and characters', () {
+    NameClause only(String text) =>
+        SmartQuery.parse(text).clauses.single as NameClause;
+
+    test('copyright:, character: and voiced: are name fields', () {
+      for (final (text, field) in [
+        ('copyright:Madoka', QueryField.copyright),
+        ('character:Homura', QueryField.character),
+        ('voiced:Aoi', QueryField.voiced),
+      ]) {
+        final clause = only(text);
+        expect(clause.field, field, reason: text);
+        expect(clause.field.isName, isTrue, reason: text);
+        expect(clause.mode, QueryMode.contains, reason: text);
+      }
+    });
+
+    test('are read in every mode, with spaces kept and a dash negating', () {
+      expect(only('copyright:"Puella Magi Madoka Magica"').value,
+          'Puella Magi Madoka Magica');
+      expect(only('character=Homura Akemi').mode, QueryMode.exact);
+      expect(only('voiced:r"^Aoi"').mode, QueryMode.regex);
+      expect(only('voiced:r"^Aoi"').value, '^Aoi');
+      expect(only('-copyright:Fate').negated, isTrue);
+      expect(only('not:character:Kyubey').negated, isTrue);
+    });
+
+    test('a word that merely starts like one stays a word', () {
+      // "copyrighted" is not "copyright" followed by a separator.
+      final query = SmartQuery.parse('copyrighted characters voicedover');
+      expect(query.clauses, isEmpty);
+      expect(query.terms, ['copyrighted', 'characters', 'voicedover']);
+    });
+
+    test('read as a phrase', () {
+      expect(
+        SmartQuery.parse('copyright:Madoka -character:Kyubey voiced:"Aoi Yuki"')
+            .describe(),
+        'Tracks from Madoka, not of the character Kyubey and voiced by Aoi Yuki',
+      );
+      expect(
+        SmartQuery.parse('character=Homura').describe(),
+        'Tracks of the character exactly Homura',
+      );
+    });
+  });
+
   group('numbers', () {
     test('a plain number compares for equality', () {
       final clause = SmartQuery.parse('rating:5').clauses.single;

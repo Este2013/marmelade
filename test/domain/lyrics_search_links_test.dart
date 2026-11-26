@@ -62,6 +62,32 @@ void main() {
       expect(url.query, isEmpty);
     });
 
+    test('the Vocaloid Lyrics Wiki is searched where it lives now', () {
+      // It moved from Fandom to Miraheze; the Fandom address is a dead page.
+      final wiki =
+          lyricsSites.firstWhere((s) => s.label == 'Vocaloid Lyrics Wiki');
+      final url = wiki.urlFor(title: 'Senbonzakura', artist: 'Kurousa-P');
+
+      expect(url.host, 'vocaloidlyrics.miraheze.org');
+      expect(url.path, '/wiki/Special:Search');
+      // MediaWiki's own parameter. Fandom's was `query`, and sending that to a
+      // stock MediaWiki lands on a search page with nothing in the box.
+      expect(url.queryParameters['search'], 'Kurousa-P Senbonzakura');
+      expect(url.queryParameters, isNot(contains('query')));
+      // Results, not a jump to whichever page happens to share the title.
+      expect(url.queryParameters['fulltext'], '1');
+    });
+
+    test('no site still points at Fandom', () {
+      for (final site in lyricsSites) {
+        expect(
+          site.urlFor(title: 'Idol', artist: 'YOASOBI').host,
+          isNot(contains('fandom')),
+          reason: site.label,
+        );
+      }
+    });
+
     test('a title with characters that break a URL is escaped', () {
       // Half this library is titled in Japanese, and plenty of it has & and
       // ? and # in it.

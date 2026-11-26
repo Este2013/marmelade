@@ -252,6 +252,156 @@ void main() {
     });
   });
 
+  group('putting translations in order', () {
+    Future<List<String?>> order(int id) async => [
+          for (final e in (await lyrics.watch(id).first).all) e.language,
+        ];
+
+    Future<int> withTranslations(List<String> languages) async {
+      final id = await track('Song');
+      await lyrics.save(id, content: 'original');
+      for (final language in languages) {
+        await lyrics.save(id, language: language, content: 'in $language');
+      }
+      return id;
+    }
+
+    test('nobody has arranged them, so they read by language', () async {
+      // What every translation did before there was a choice -- and what
+      // every one already stored still does.
+      final id = await withTranslations(['ja', 'fr', 'en']);
+      expect(await order(id), [null, 'en', 'fr', 'ja']);
+    });
+
+    test('an arrangement is what comes back', () async {
+      final id = await withTranslations(['ja', 'fr', 'en']);
+      await lyrics.setTranslationOrder(id, ['ja', 'en', 'fr']);
+
+      expect(await order(id), [null, 'ja', 'en', 'fr']);
+    });
+
+    test('the original stays first however they are arranged', () async {
+      final id = await withTranslations(['ja', 'en']);
+      await lyrics.setTranslationOrder(id, ['ja', 'en']);
+
+      expect((await order(id)).first, isNull);
+    });
+
+    test('one added later goes after the ones somebody arranged', () async {
+      // "de" would sort first by language. After an arrangement it is a
+      // newcomer, and arriving ahead of what was deliberately placed would
+      // undo the arrangement the first time a file was linked.
+      final id = await withTranslations(['ja', 'fr']);
+      await lyrics.setTranslationOrder(id, ['ja', 'fr']);
+      await lyrics.save(id, language: 'de', content: 'auf deutsch');
+
+      expect(await order(id), [null, 'ja', 'fr', 'de']);
+    });
+
+    test('a translation left out of an arrangement loses its place', () async {
+      // The list is the whole order. Leaving a document with a number from an
+      // earlier arrangement would have it tie with one just placed.
+      final id = await withTranslations(['en', 'fr', 'ja']);
+      await lyrics.setTranslationOrder(id, ['fr', 'ja', 'en']);
+      await lyrics.setTranslationOrder(id, ['ja']);
+
+      expect(await order(id), [null, 'ja', 'en', 'fr']);
+    });
+
+    test('a language with no document is skipped, not invented', () async {
+      final id = await withTranslations(['en']);
+      await lyrics.setTranslationOrder(id, ['ko', 'en']);
+
+      expect(await order(id), [null, 'en']);
+    });
+
+    test("one track's arrangement leaves another's alone", () async {
+      final mine = await withTranslations(['en', 'ja']);
+      final other = await withTranslations(['en', 'ja']);
+      await lyrics.setTranslationOrder(mine, ['ja', 'en']);
+
+      expect(await order(mine), [null, 'ja', 'en']);
+      expect(await order(other), [null, 'en', 'ja']);
+    });
+
+    test('saving a document again does not lose its place', () async {
+      final id = await withTranslations(['en', 'ja']);
+      await lyrics.setTranslationOrder(id, ['ja', 'en']);
+      await lyrics.save(id, language: 'en', content: 'reworded');
+
+      expect(await order(id), [null, 'ja', 'en']);
+    });
+  });
+
+  group('saving several documents at once', () {
+    test('writes every language it is given', () async {
+      final id = await track('Song');
+      await lyrics.saveAll(id, documents: {
+        null: '星',
+        'en': 'star',
+        'fr': 'étoile',
+      });
+
+      final stored = await lyrics.watch(id).first;
+      expect(stored.original!.raw, '星');
+      expect(stored.forLanguage('en')!.raw, 'star');
+      expect(stored.forLanguage('fr')!.raw, 'étoile');
+    });
+
+    test('leaves a language it was not given alone', () async {
+      final id = await track('Song');
+      await lyrics.save(id, language: 'en', content: 'star');
+      await lyrics.saveAll(id, documents: {'fr': 'étoile'});
+
+      expect((await lyrics.watch(id).first).forLanguage('en')!.raw, 'star');
+    });
+
+    test('an empty text removes that document, as saving one does', () async {
+      final id = await track('Song');
+      await lyrics.save(id, content: 'original');
+      await lyrics.save(id, language: 'en', content: 'star');
+      await lyrics.saveAll(id, documents: {'en': '   ', null: 'changed'});
+
+      final stored = await lyrics.watch(id).first;
+      expect(stored.translations, isEmpty);
+      expect(stored.original!.raw, 'changed');
+    });
+
+    test('a translation written here can be placed in the same save',
+        () async {
+      // The order is applied after the writes, so a language that did not
+      // exist until this call is not skipped for having no document yet.
+      final id = await track('Song');
+      await lyrics.save(id, language: 'en', content: 'star');
+      await lyrics.saveAll(
+        id,
+        documents: {'ja': '星'},
+        translationOrder: ['ja', 'en'],
+      );
+
+      expect(
+        [for (final e in (await lyrics.watch(id).first).translations) e.language],
+        ['ja', 'en'],
+      );
+    });
+
+    test('whatever is watching hears about it once, whole', () async {
+      // Two languages written one at a time would announce the English with
+      // no Japanese beside it, and a screen would flash that half-state.
+      final id = await track('Song');
+      final seen = <int>[];
+      final sub = lyrics.watch(id).listen((s) => seen.add(s.all.length));
+      await pumpEventQueue();
+      expect(seen, [0]);
+
+      await lyrics.saveAll(id, documents: {null: 'a', 'en': 'b', 'ja': 'c'});
+      await pumpEventQueue();
+      await sub.cancel();
+
+      expect(seen, [0, 3], reason: 'never one or two of the three');
+    });
+  });
+
   group('timing', () {
     test('the stored offset is what the viewer applies', () async {
       final id = await track('Song');
