@@ -99,6 +99,21 @@ class FakeBackend implements ControlBackend {
   Future<void> setRepeat(String mode) async => _unused();
   @override
   Future<void> setShuffle(bool on) async => _unused();
+  final changeController = StreamController<ChangeDto>.broadcast(sync: true);
+
+  @override
+  Stream<ChangeDto> get changeUpdates => changeController.stream;
+  @override
+  List<OperationInfo> get operations => const [];
+  @override
+  Future<ChangeDto> submitChange(ChangeRequest request, {required String client}) async => _unused();
+  @override
+  Future<PageDto<ChangeDto>> changes({ChangeStatus? status, required int offset, required int limit}) async => _unused();
+  @override
+  Future<ChangeDto?> change(int id) async => _unused();
+  @override
+  Future<ChangeDto> withdrawChange(int id, {required String client}) async => _unused();
+
   @override
   Future<void> play(List<Ref> items,
           {required PlayMode mode, int start = 0}) async =>

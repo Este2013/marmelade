@@ -23,6 +23,7 @@ class EventHub {
       _backend.playerChanges.listen((_) => _schedulePlayer()),
       _backend.queueChanges.listen((_) => _scheduleQueue()),
       _backend.libraryChanges.listen(_onLibrary),
+      _backend.changeUpdates.listen(_onChange),
     ];
   }
 
@@ -140,6 +141,18 @@ class EventHub {
       if (changed.isNotEmpty) {
         _broadcast(EventTypes.libraryChanged, {'kinds': changed});
       }
+    });
+  }
+
+  /// A change was created or moved on. Small on purpose: a client that
+  /// wants the whole change reads `/v1/changes/{id}`.
+  void _onChange(ChangeDto change) {
+    if (_closed) return;
+    _broadcast(EventTypes.changeUpdated, {
+      'id': change.id,
+      'status': change.status.name,
+      'client': change.client,
+      'summary': ?change.summary,
     });
   }
 

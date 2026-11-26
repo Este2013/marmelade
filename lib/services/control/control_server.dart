@@ -9,6 +9,7 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_web_socket/shelf_web_socket.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'client_names.dart';
 import 'control_backend.dart';
 import 'control_handler.dart';
 import 'event_hub.dart';
@@ -117,10 +118,8 @@ class ControlServer {
     return byName.values.toList()..sort((a, b) => a.name.compareTo(b.name));
   }
 
-  static String _displayName(String? header) {
-    final name = header?.split('/').first.trim();
-    return name == null || name.isEmpty ? 'Unnamed client' : name;
-  }
+  static String _displayName(String? header) => clientDisplayName(header);
+
 
   /// Binds, then writes the discovery file. Returns the port.
   Future<int> start() async {

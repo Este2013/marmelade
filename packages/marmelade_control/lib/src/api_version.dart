@@ -71,6 +71,10 @@ abstract final class ErrorCodes {
   static const notFound = 'not_found';
   static const policyDenied = 'policy_denied';
 
+  /// The thing is not in a state that allows it: withdrawing a change that
+  /// was already decided, say. Revision 1.
+  static const conflict = 'conflict';
+
   /// The app is closing, or the player is not ready yet.
   static const unavailable = 'unavailable';
   static const internal = 'internal';

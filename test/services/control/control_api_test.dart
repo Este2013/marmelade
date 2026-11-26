@@ -12,6 +12,8 @@ import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
 import 'package:marmelade/services/audio/player_controller.dart';
 import 'package:marmelade/services/control/control_handler.dart';
+import 'package:marmelade/services/control/edits/change_service.dart';
+import 'package:marmelade/services/control/edits/registry.dart';
 import 'package:marmelade/services/control/repository_backend.dart';
 import 'package:marmelade_control/marmelade_control.dart';
 import 'package:shelf/shelf.dart';
@@ -32,7 +34,8 @@ void main() {
   late ProviderContainer container;
   late RepositoryControlBackend backend;
   late Handler handler;
-  var playback = TierPolicy.apply;
+  late Map<PolicyTier, TierPolicy> policy;
+  late ChangeService edits;
   var closing = false;
   final clients = <String?>[];
 
@@ -55,18 +58,25 @@ void main() {
     // Built, so the restore of the (empty) queue has run before a test
     // starts asking about it.
     container.read(playerProvider);
-    playback = TierPolicy.apply;
+    policy = {
+      for (final tier in PolicyTier.values)
+        tier: tier == PolicyTier.mergeSplitDelete ? TierPolicy.off : TierPolicy.apply,
+    };
+    edits = ChangeService(
+      container: container,
+      registry: OperationRegistry.standard(),
+      policy: (tier) => policy[tier]!,
+    );
     closing = false;
     clients.clear();
     backend = RepositoryControlBackend(container,
-        appVersion: '0.5.3-test', buildMode: 'debug');
+        appVersion: '0.5.3-test', buildMode: 'debug', changeService: edits);
     handler = buildControlHandler(
       backend,
       ControlGate(
         token: () => token,
         port: () => port,
-        policy: (tier) =>
-            tier == PolicyTier.playback ? playback : TierPolicy.off,
+        policy: (tier) => policy[tier]!,
         isClosing: () => closing,
         onRequest: clients.add,
       ),
@@ -75,6 +85,7 @@ void main() {
 
   tearDown(() async {
     await backend.dispose();
+    await edits.dispose();
     container.dispose();
     await db.close();
   });
@@ -430,7 +441,7 @@ void main() {
 
     test('with playback turned off, nothing moves', () async {
       final id = await track('Song');
-      playback = TierPolicy.off;
+      policy[PolicyTier.playback] = TierPolicy.off;
       final (status, body) = await call('/v1/player/play',
           method: 'POST', body: {'items': ['track:$id']});
       expect(status, 403);
@@ -482,6 +493,157 @@ void main() {
       expect(asMap(repeat)['repeat'], 'one');
       expect(asMap(repeat)['queueLength'], 2);
       expect(container.read(playerProvider).status, PlaybackStatus.playing);
+    });
+  });
+
+  // --------------------------------------------------------------- edits
+
+  group('edits', () {
+    Future<int> playlist(String name) => db.into(db.playlists).insert(
+        PlaylistsCompanion.insert(name: name, nameKey: name.toLowerCase()));
+
+    test('info advertises edits; the catalogue lists operations by tier', () async {
+      final (_, info) = await call('/v1/info');
+      expect(InfoDto.fromJson(asMap(info)).capabilities, contains(Capabilities.edits));
+      expect(asMap(info)['policy'], containsPair('collections', 'apply'));
+
+      final (status, body) = await call('/v1/operations');
+      expect(status, 200);
+      final ops = [
+        for (final op in asMap(body)['operations']! as List) OperationInfo.tryParse(op)!,
+      ];
+      expect(ops.map((o) => o.name), contains('playlist.rename'));
+      final rename = ops.firstWhere((o) => o.name == 'playlist.rename');
+      expect(rename.tier, PolicyTier.collections);
+      expect((rename.arguments['required']! as List), ['playlist', 'name']);
+    });
+
+    test('an applied change is 200, a change for review is 202', () async {
+      final id = await playlist('Mix');
+      final (status, body) = await call('/v1/changes', method: 'POST', body: {
+        'summary': 'Tidy the playlist name',
+        'ops': [
+          {'op': 'playlist.rename', 'playlist': 'playlist:$id', 'name': 'Night mix'},
+        ],
+      }, headers: {clientHeader: 'claude-ai/0.1.0 via marmelade-mcp'});
+      expect(status, 200);
+      final applied = ChangeDto.fromJson(asMap(asMap(body)['change']));
+      expect(applied.status, ChangeStatus.applied);
+      expect(applied.client, 'Claude', reason: 'the header becomes a readable name');
+      expect(applied.summary, 'Tidy the playlist name');
+
+      policy[PolicyTier.collections] = TierPolicy.ask;
+      final (waiting, pendingBody) = await call('/v1/changes', method: 'POST', body: {
+        'ops': [
+          {'op': 'playlist.rename', 'playlist': 'playlist:$id', 'name': 'Later'},
+        ],
+      });
+      expect(waiting, 202);
+      final pending = ChangeDto.fromJson(asMap(asMap(pendingBody)['change']));
+      expect(pending.status, ChangeStatus.pending);
+
+      final (_, one) = await call('/v1/changes/${pending.id}');
+      expect(ChangeDto.fromJson(asMap(asMap(one)['change'])).status, ChangeStatus.pending);
+      final (_, list) = await call('/v1/changes?status=pending');
+      expect(asMap(list)['total'], 1);
+    });
+
+    test('a preview is 200 with id 0 and writes nothing', () async {
+      final id = await playlist('Mix');
+      policy[PolicyTier.collections] = TierPolicy.ask;
+      final (status, body) = await call('/v1/changes', method: 'POST', body: {
+        'preview': true,
+        'ops': [
+          {'op': 'playlist.rename', 'playlist': 'playlist:$id', 'name': 'B'},
+        ],
+      });
+      expect(status, 200);
+      final preview = ChangeDto.fromJson(asMap(asMap(body)['change']));
+      expect(preview.id, 0);
+      expect(preview.status, ChangeStatus.pending, reason: 'it would wait for review');
+      final (_, list) = await call('/v1/changes');
+      expect(asMap(list)['total'], 0);
+    });
+
+    test('a tier set to Off is 403 naming the tier and the operations', () async {
+      final id = await playlist('Mix');
+      policy[PolicyTier.collections] = TierPolicy.off;
+      final (status, body) = await call('/v1/changes', method: 'POST', body: {
+        'ops': [
+          {'op': 'playlist.rename', 'playlist': 'playlist:$id', 'name': 'B'},
+        ],
+      });
+      expect(status, 403);
+      final error = ErrorDto.tryParse(body)!;
+      expect(error.code, ErrorCodes.policyDenied);
+      expect(error.details, {'tier': 'collections', 'ops': ['playlist.rename']});
+    });
+
+    test('bad operations are 400 with each problem by index', () async {
+      final id = await playlist('Mix');
+      for (final (body, index, message) in [
+        (<String, Object?>{'ops': []}, null, null),
+        (<String, Object?>{'ops': [{'name': 'x'}]}, null, null),
+        (<String, Object?>{'ops': [{'op': 'playlist.explode', 'playlist': 'playlist:$id'}]}, 0,
+            'There is no operation called "playlist.explode". See GET /v1/operations.'),
+        (<String, Object?>{'ops': [{'op': 'playlist.rename', 'playlist': 'album:$id', 'name': 'B'}]}, 0, null),
+        (<String, Object?>{
+          'ops': [
+            {'op': 'playlist.rename', 'playlist': 'playlist:$id', 'name': 'B'},
+            {'op': 'playlist.rename', 'playlist': 'playlist:999', 'name': 'C'},
+          ],
+        }, 1, 'There is no playlist:999.'),
+      ]) {
+        final (status, json) = await call('/v1/changes', method: 'POST', body: body);
+        expect(status, 400, reason: '$body');
+        final error = ErrorDto.tryParse(json)!;
+        expect(error.code, ErrorCodes.badRequest);
+        if (index != null) {
+          final problem = (error.details['ops']! as List).single as Map;
+          expect(problem['index'], index);
+          if (message != null) expect(problem['message'], message);
+        }
+      }
+      final (_, list) = await call('/v1/changes');
+      expect(asMap(list)['total'], 0, reason: 'nothing was recorded');
+    });
+
+    test('there is no route to approve, reject or undo: only the person can', () async {
+      final id = await playlist('Mix');
+      policy[PolicyTier.collections] = TierPolicy.ask;
+      final (_, body) = await call('/v1/changes', method: 'POST', body: {
+        'ops': [
+          {'op': 'playlist.rename', 'playlist': 'playlist:$id', 'name': 'B'},
+        ],
+      });
+      final change = ChangeDto.fromJson(asMap(asMap(body)['change']));
+      for (final verb in ['approve', 'reject', 'undo', 'apply']) {
+        final (status, _) = await call('/v1/changes/${change.id}/$verb', method: 'POST');
+        expect(status, 404, reason: verb);
+      }
+      final (_, after) = await call('/v1/changes/${change.id}');
+      expect(ChangeDto.fromJson(asMap(asMap(after)['change'])).status, ChangeStatus.pending);
+    });
+
+    test('a client withdraws its own pending change, and only that', () async {
+      final id = await playlist('Mix');
+      policy[PolicyTier.collections] = TierPolicy.ask;
+      final (_, body) = await call('/v1/changes', method: 'POST', body: {
+        'ops': [
+          {'op': 'playlist.rename', 'playlist': 'playlist:$id', 'name': 'B'},
+        ],
+      }, headers: {clientHeader: 'claude-ai/1.0'});
+      final change = ChangeDto.fromJson(asMap(asMap(body)['change']));
+
+      final (other, otherBody) = await call('/v1/changes/${change.id}/withdraw',
+          method: 'POST', headers: {clientHeader: 'codex-mcp-client/1.0'});
+      expect(other, 409);
+      expect(codeOf(otherBody), ErrorCodes.conflict);
+
+      final (status, withdrawn) = await call('/v1/changes/${change.id}/withdraw',
+          method: 'POST', headers: {clientHeader: 'claude-ai/1.0'});
+      expect(status, 200);
+      expect(ChangeDto.fromJson(asMap(asMap(withdrawn)['change'])).status, ChangeStatus.withdrawn);
     });
   });
 }

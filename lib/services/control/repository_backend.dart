@@ -13,6 +13,7 @@ import '../../domain/models/library_views.dart';
 import '../audio/playback_engine.dart';
 import '../audio/player_controller.dart';
 import 'control_backend.dart';
+import 'edits/change_service.dart';
 
 /// The [ControlBackend] the app runs: the API's types, built from the same
 /// repositories and the same player the screens use.
@@ -27,7 +28,11 @@ class RepositoryControlBackend implements ControlBackend {
     this._container, {
     required this.appVersion,
     required this.buildMode,
+    this.changeService,
   }) {
+    _changeSubscription = changeService?.events.listen((event) {
+      if (!_changeUpdates.isClosed) _changeUpdates.add(event.change);
+    });
     _playerSubscription = _container.listen<PlayerSnapshot>(
       playerProvider,
       _onPlayer,
@@ -38,6 +43,12 @@ class RepositoryControlBackend implements ControlBackend {
   }
 
   final ProviderContainer _container;
+
+  /// Runs edits. Without one, the API is read-and-play only and does not
+  /// advertise edits.
+  final ChangeService? changeService;
+  StreamSubscription<ChangeEvent>? _changeSubscription;
+  final _changeUpdates = StreamController<ChangeDto>.broadcast(sync: true);
 
   @override
   final String appVersion;
@@ -64,6 +75,8 @@ class RepositoryControlBackend implements ControlBackend {
     await _playerChanges.close();
     await _queueChanges.close();
     await _libraryChanges.close();
+    await _changeSubscription?.cancel();
+    await _changeUpdates.close();
   }
 
   // ---------------------------------------------------------------- changes
@@ -145,6 +158,70 @@ class RepositoryControlBackend implements ControlBackend {
 
   @override
   Stream<Set<String>> get libraryChanges => _libraryChanges.stream;
+
+  @override
+  Stream<ChangeDto> get changeUpdates => _changeUpdates.stream;
+
+  // ---------------------------------------------------------------- edits
+
+  ChangeService get _edits => changeService ??
+      (throw const ControlError.unavailable('Edits are not available.'));
+
+  @override
+  List<OperationInfo> get operations => changeService?.registry.catalogue ?? const [];
+
+  @override
+  Future<ChangeDto> submitChange(ChangeRequest request, {required String client}) async {
+    try {
+      return await _edits.submit(request, client: client);
+    } on PolicyRefused catch (e) {
+      throw ControlError(
+        403,
+        ErrorCodes.policyDenied,
+        '${_tierLabel(e.tier)} is turned off. It can be changed in marmelade, '
+        'under Settings > Connections > What apps may do.',
+        details: {'tier': e.tier.name, 'ops': e.ops},
+      );
+    } on ChangeProblems catch (e) {
+      throw ControlError.badRequest(
+        e.problems.length == 1
+            ? e.problems.single.message
+            : 'Some operations could not be done as asked; nothing was changed.',
+        details: operationProblemsJson(e.problems),
+      );
+    }
+  }
+
+  static String _tierLabel(PolicyTier tier) => switch (tier) {
+        PolicyTier.playback => 'Playback control',
+        PolicyTier.collections => 'Editing playlists, tags and favourites',
+        PolicyTier.notesNamesLinks => 'Editing notes, other names, links and lyrics',
+        PolicyTier.renameKindCredits => 'Renaming and editing credits',
+        PolicyTier.mergeSplitDelete => 'Merging, splitting and deleting',
+      };
+
+  @override
+  Future<PageDto<ChangeDto>> changes({ChangeStatus? status, required int offset, required int limit}) async {
+    final edits = _edits;
+    return PageDto(
+      items: await edits.list(status: status, limit: limit, offset: offset),
+      offset: offset,
+      limit: limit,
+      total: await edits.count(status: status),
+    );
+  }
+
+  @override
+  Future<ChangeDto?> change(int id) => _edits.get(id);
+
+  @override
+  Future<ChangeDto> withdrawChange(int id, {required String client}) async {
+    try {
+      return await _edits.withdraw(id, client: client);
+    } on ChangeProblems catch (e) {
+      throw ControlError(409, ErrorCodes.conflict, e.problems.single.message);
+    }
+  }
 
   // ---------------------------------------------------------------- search
 

@@ -83,4 +83,23 @@ abstract interface class ControlBackend {
 
   /// The playhead, read now. Cheap; polled for `player.position`.
   ({int positionMs, int durationMs, bool playing}) get position;
+
+  // ---------------------------------------------------------------- edits
+
+  /// What a client may send in a change.
+  List<OperationInfo> get operations;
+
+  /// Applies, proposes or previews a change from [client], as the policy
+  /// decides. Throws [ControlError]: 403 `policy_denied`, or 400 with the
+  /// problem operations in `details.ops`.
+  Future<ChangeDto> submitChange(ChangeRequest request, {required String client});
+
+  Future<PageDto<ChangeDto>> changes({ChangeStatus? status, required int offset, required int limit});
+  Future<ChangeDto?> change(int id);
+
+  /// A client takes back its own pending change.
+  Future<ChangeDto> withdrawChange(int id, {required String client});
+
+  /// Every change created or moved on.
+  Stream<ChangeDto> get changeUpdates;
 }

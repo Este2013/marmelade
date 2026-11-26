@@ -5,6 +5,7 @@ import 'package:marmelade_control/marmelade_control.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
+import 'client_names.dart';
 import 'control_backend.dart';
 
 /// Who may call, and what they may do -- everything the handler needs to
@@ -71,6 +72,11 @@ Handler buildControlHandler(
   router.post('$apiPrefix/player/repeat', api.repeat);
   router.post('$apiPrefix/player/shuffle', api.shuffle);
   router.post('$apiPrefix/player/<command>', api.command);
+  router.get('$apiPrefix/operations', api.operations);
+  router.post('$apiPrefix/changes', api.submitChange);
+  router.get('$apiPrefix/changes', api.changes);
+  router.get('$apiPrefix/changes/<id|[0-9]+>', api.change);
+  router.post('$apiPrefix/changes/<id|[0-9]+>/withdraw', api.withdrawChange);
   if (events != null) router.get('$apiPrefix/events', events);
 
   return const Pipeline()
@@ -163,10 +169,11 @@ class _Api {
   Future<Response> info(Request request) async => _json(InfoDto(
         appVersion: backend.appVersion,
         mode: backend.buildMode,
-        capabilities: const [
+        capabilities: [
           Capabilities.libraryRead,
           Capabilities.playerControl,
           Capabilities.events,
+          if (backend.operations.isNotEmpty) Capabilities.edits,
         ],
         policy: {for (final tier in PolicyTier.values) tier: gate.policy(tier)},
       ).toJson());
@@ -250,6 +257,49 @@ class _Api {
   }
 
   Future<Response> _afterwards() async => _json((await backend.player()).toJson());
+
+  // Edits. Whether one is applied, kept for review or refused is decided in
+  // the backend, against the policy; nothing here can change that policy, and
+  // there is no route that approves a change -- only the person can, in the
+  // app.
+
+  Future<Response> operations(Request request) async => _json({
+        'operations': [for (final op in backend.operations) op.toJson()],
+      });
+
+  Future<Response> submitChange(Request request) async {
+    final body = await _body(request);
+    final change = await backend.submitChange(
+      ChangeRequest.parse(body),
+      client: clientDisplayName(request.headers[clientHeader]),
+    );
+    // 202 for a change waiting on the person; a preview is a plain answer.
+    final waiting = change.status == ChangeStatus.pending && change.id != 0;
+    return _json({'change': change.toJson()}, status: waiting ? 202 : 200);
+  }
+
+  Future<Response> changes(Request request) async {
+    final (offset, limit) = _paging(request);
+    final statusText = request.url.queryParameters['status'];
+    final status = statusText == null ? null : ChangeStatus.tryParse(statusText);
+    if (statusText != null && status == null) {
+      throw ControlError.badRequest('status must be one of '
+          '${ChangeStatus.values.map((s) => s.name).join(', ')}');
+    }
+    final page = await backend.changes(status: status, offset: offset, limit: limit);
+    return _json(page.toJson((c) => c.toJson()));
+  }
+
+  Future<Response> change(Request request, String id) async =>
+      _found(await backend.change(int.parse(id)), 'change $id', (c) => {'change': c.toJson()});
+
+  Future<Response> withdrawChange(Request request, String id) async {
+    final change = await backend.withdrawChange(
+      int.parse(id),
+      client: clientDisplayName(request.headers[clientHeader]),
+    );
+    return _json({'change': change.toJson()});
+  }
 
   Future<Response> command(Request request, String name) async {
     final command =

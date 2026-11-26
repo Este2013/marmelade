@@ -53,8 +53,15 @@ class ChangeRepository {
     return query.get();
   }
 
-  /// The list the Activity section shows: pending first (oldest first, the
-  /// order they arrived in), then everything else newest first.
+  Future<int> count({String? status}) async {
+    final count = db.controlChanges.id.count();
+    final query = db.selectOnly(db.controlChanges)..addColumns([count]);
+    if (status != null) query.where(db.controlChanges.status.equals(status));
+    return (await query.getSingle()).read(count) ?? 0;
+  }
+
+  /// The list the Activity section shows: whatever is pending first, then the
+  /// rest; newest first within each.
   Stream<List<ControlChange>> watchActivity({int limit = 50}) {
     final query = db.select(db.controlChanges)
       ..orderBy([

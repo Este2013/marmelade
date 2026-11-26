@@ -12,6 +12,8 @@ import '../../app/providers.dart';
 import '../../core/logging/app_log.dart';
 import '../../data/repositories/settings_repository.dart';
 import 'control_server.dart';
+import 'edits/change_service.dart';
+import 'edits/registry.dart';
 import 'repository_backend.dart';
 
 /// Where the discovery files go: `<data>/control`.
@@ -93,6 +95,20 @@ class ControlState {
         discoveryPath: discoveryPath ?? this.discoveryPath,
       );
 }
+
+/// Runs the edits outside apps send, under the policy the person set here.
+///
+/// Lives as long as the app, not the server: the Activity list, approving a
+/// proposal and undoing a change all work with the API switched off.
+final changeServiceProvider = Provider<ChangeService>((ref) {
+  final service = ChangeService(
+    container: ref.container,
+    registry: OperationRegistry.standard(),
+    policy: (tier) => ref.read(controlServiceProvider).policyOf(tier),
+  );
+  ref.onDispose(service.dispose);
+  return service;
+});
 
 final controlServiceProvider =
     NotifierProvider<ControlService, ControlState>(ControlService.new);
@@ -240,6 +256,7 @@ class ControlService extends Notifier<ControlState> {
       ref.container,
       appVersion: version,
       buildMode: kDebugMode ? 'debug' : (kProfileMode ? 'profile' : 'release'),
+      changeService: ref.read(changeServiceProvider),
     );
     final lastPort = await _settings.get<int>(ControlKeys.lastPort, 0);
     final server = ControlServer(

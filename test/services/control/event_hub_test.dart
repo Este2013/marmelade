@@ -166,6 +166,31 @@ void main() {
     });
   });
 
+  test('a change moving on is announced, small, to whoever follows changes', () {
+    fakeAsync((async) {
+      final hub = EventHub(backend);
+      final following = open(hub);
+      final notFollowing = open(hub);
+      async.flushMicrotasks();
+      notFollowing.connection.receive(jsonEncode({'type': 'subscribe', 'topics': ['player']}));
+
+      backend.changeController.add(ChangeDto(
+        id: 7,
+        client: 'Claude',
+        summary: 'Rename a playlist',
+        status: ChangeStatus.pending,
+        tier: PolicyTier.collections,
+        createdAt: DateTime.utc(2026, 11, 26),
+        ops: const [],
+      ));
+      final event = following.got.last;
+      expect(event.type, EventTypes.changeUpdated);
+      expect(event.data, {'id': 7, 'status': 'pending', 'client': 'Claude', 'summary': 'Rename a playlist'});
+      expect(notFollowing.got.map((e) => e.type), [EventTypes.hello]);
+      hub.close('test');
+    });
+  });
+
   test('a new token disconnects everyone but keeps the hub', () {
     fakeAsync((async) {
       final hub = EventHub(backend);
