@@ -30,6 +30,11 @@ abstract final class EventTypes {
   /// The server is going away: the app closing, the switch turned off, or the
   /// token regenerated. Data: `{"reason": "..."}`.
   static const serverClosing = 'server.closing';
+
+  /// A change was created or moved on: applied, approved, rejected, undone.
+  /// Data: `{"id": 42, "status": "applied", "client": "Claude Desktop"}`.
+  /// Added in API revision 1.
+  static const changeUpdated = 'change.updated';
 }
 
 /// What a client can subscribe to.
@@ -38,12 +43,13 @@ abstract final class Topics {
   static const position = 'position';
   static const queue = 'queue';
   static const library = 'library';
+  static const changes = 'changes';
 
-  static const all = {player, position, queue, library};
+  static const all = {player, position, queue, library, changes};
 
   /// What a connection gets before it says otherwise. Position is opt-in:
   /// a message a second is noise for anything not drawing a playhead.
-  static const defaults = {player, queue, library};
+  static const defaults = {player, queue, library, changes};
 
   /// The topic an event type belongs to, or null for ones every client gets.
   static String? of(String eventType) => switch (eventType) {
@@ -51,6 +57,7 @@ abstract final class Topics {
         EventTypes.playerPosition => position,
         EventTypes.queueChanged => queue,
         EventTypes.libraryChanged => library,
+        EventTypes.changeUpdated => changes,
         _ => null,
       };
 }

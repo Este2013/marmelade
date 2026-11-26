@@ -156,6 +156,7 @@ class OptimizeResult {
     SeparatorTokens,
     CreditSplitRules,
     PendingCredits,
+    ControlChanges,
     // Home
     HomeSections,
     HomeItems,
@@ -217,7 +218,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   }
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   /// Set when the `trigram` FTS5 tokenizer is unavailable in the linked
   /// SQLite build. Search then falls back to token and prefix matching only,
@@ -376,6 +377,13 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
             await m.createIndex(idxTracksCopyright);
             await m.createIndex(idxCopyrightAliasesKey);
             await m.createIndex(idxCharacterVoicesActor);
+          }
+          // v16 added the control API's journal: what outside apps asked to
+          // change, so it can be reviewed first and undone after. A new table
+          // with nothing to backfill -- no app could edit anything before it.
+          if (from < 16) {
+            await m.createTable(controlChanges);
+            await m.createIndex(idxControlChangesStatus);
           }
         },
         beforeOpen: (details) async {

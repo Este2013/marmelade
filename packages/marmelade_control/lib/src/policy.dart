@@ -7,10 +7,15 @@ enum PolicyTier {
   /// Transport and queue.
   playback,
 
-  /// Notes, other names, links. Reserved: no edits exist yet.
+  /// Playlists, tags and favourites: the person's own collections rather than
+  /// facts about the music. Added in API revision 1.
+  collections,
+
+  /// Notes, other names, links and lyrics.
   notesNamesLinks,
 
-  /// Renaming, changing an artist's kind, changing credits. Reserved.
+  /// Renaming, changing an artist's kind, credits, and filing (album,
+  /// franchise, group members, character voices).
   renameKindCredits,
 
   /// Merging, splitting, deleting. Reserved, and never [TierPolicy.apply].

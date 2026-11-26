@@ -39,7 +39,7 @@ void main() {
       expect(client.got.map((e) => e.seq), [1, 2]);
       final hello = client.got.first.data;
       expect(hello['api'], {'version': apiVersion, 'revision': apiRevision});
-      expect(hello['topics'], ['library', 'player', 'queue']);
+      expect(hello['topics'], ['changes', 'library', 'player', 'queue']);
       expect((hello['player']! as Map)['status'], 'idle');
       hub.close('test');
     });

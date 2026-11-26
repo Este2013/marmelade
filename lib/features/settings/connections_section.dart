@@ -496,13 +496,15 @@ class _PolicyTile extends ConsumerWidget {
 
   static String _label(PolicyTier tier) => switch (tier) {
     PolicyTier.playback => 'Playback',
-    PolicyTier.notesNamesLinks => 'Notes, other names, links',
+    PolicyTier.collections => 'Playlists, tags and favourites',
+    PolicyTier.notesNamesLinks => 'Notes, other names, links, lyrics',
     PolicyTier.renameKindCredits => 'Rename, kind, credits',
     PolicyTier.mergeSplitDelete => 'Merge, split, delete',
   };
 
   static String _detail(PolicyTier tier) => switch (tier) {
     PolicyTier.playback => 'Play, pause, skip, seek, volume and the queue.',
+    PolicyTier.collections => 'Your own collections, not facts about the music.',
     PolicyTier.notesNamesLinks => 'Additions that change no name the library is organised by.',
     PolicyTier.renameKindCredits => 'Changes to who is who, and who is credited where.',
     PolicyTier.mergeSplitDelete => 'Lossy, so never applied without your review.',

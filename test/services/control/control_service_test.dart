@@ -57,13 +57,15 @@ void main() {
       jsonDecode(await File(state().discoveryPath!).readAsString())
           as Map<String, Object?>;
 
-  test('off by default, with playback the only thing a client may do', () async {
+  test('off by default; once on, playback and collections are allowed', () async {
     await service().ready;
     expect(state().loaded, isTrue);
     expect(state().enabled, isFalse);
     expect(state().phase, ControlPhase.off);
     expect(state().policyOf(PolicyTier.playback), TierPolicy.apply);
-    for (final tier in PolicyTier.values.where((t) => t != PolicyTier.playback)) {
+    expect(state().policyOf(PolicyTier.collections), TierPolicy.apply,
+        reason: "playlists, tags and favourites are the person's own");
+    for (final tier in PolicyTier.values.where((t) => t != PolicyTier.playback && t != PolicyTier.collections)) {
       expect(state().policyOf(tier), TierPolicy.off, reason: tier.name);
     }
     expect(Directory('${folder.path}/control').existsSync(), isFalse,

@@ -8,6 +8,7 @@ library;
 export 'src/api_version.dart';
 export 'src/discovery.dart';
 export 'src/dto.dart';
+export 'src/edits.dart';
 export 'src/events.dart';
 export 'src/policy.dart';
 export 'src/refs.dart';

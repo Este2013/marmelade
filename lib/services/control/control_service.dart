@@ -113,8 +113,13 @@ class ControlService extends Notifier<ControlState> {
   /// quickly cannot leave two servers or none.
   Future<void> _pending = Future<void>.value();
 
-  static TierPolicy defaultPolicy(PolicyTier tier) =>
-      tier == PolicyTier.playback ? TierPolicy.apply : TierPolicy.off;
+  /// Playback and the person's own collections (playlists, tags,
+  /// favourites) are on once the API is; anything that changes facts about
+  /// the music starts off.
+  static TierPolicy defaultPolicy(PolicyTier tier) => switch (tier) {
+        PolicyTier.playback || PolicyTier.collections => TierPolicy.apply,
+        _ => TierPolicy.off,
+      };
 
   SettingsRepository get _settings => ref.read(settingsRepositoryProvider);
 

@@ -172,3 +172,48 @@ class PendingCredits extends Table {
       dateTime().clientDefault(() => DateTime.now().toUtc())();
   DateTimeColumn get resolvedAt => dateTime().nullable()();
 }
+
+/// A change an outside app asked for through the control API, kept so it can
+/// be reviewed before it happens ("Ask me") and undone after it has.
+///
+/// Rows are marked, never deleted, the way [PendingCredits] are: the list is
+/// the record of what other programs did to the library. Local to this
+/// machine on purpose -- it is not part of a transfer bundle, because an undo
+/// only means something against the library it was taken from.
+@TableIndex(name: 'idx_control_changes_status', columns: {#status})
+class ControlChanges extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// What the app called itself, e.g. "Claude Desktop".
+  TextColumn get client => text()();
+
+  /// The client's own one-line account of the change, if it gave one.
+  TextColumn get summary => text().nullable()();
+
+  /// A `ChangeStatus` name: pending, applied, rejected, failed, undone,
+  /// withdrawn.
+  TextColumn get status => text()();
+
+  /// The strictest `PolicyTier` among its operations.
+  TextColumn get tier => text()();
+
+  /// The operations as asked for: a JSON array of `{op, ...args}`.
+  TextColumn get opsJson => text()();
+
+  /// What each operation did and found: descriptions, before and after
+  /// states, created refs. JSON, written when the change is applied (or
+  /// previewed into a proposal).
+  TextColumn get detailJson => text().nullable()();
+
+  /// The operations that undo it, worked out when it was applied.
+  TextColumn get inverseJson => text().nullable()();
+
+  /// Why it failed, or what undoing it could not put back.
+  TextColumn get error => text().nullable()();
+
+  DateTimeColumn get createdAt =>
+      dateTime().clientDefault(() => DateTime.now().toUtc())();
+  DateTimeColumn get decidedAt => dateTime().nullable()();
+  DateTimeColumn get appliedAt => dateTime().nullable()();
+  DateTimeColumn get undoneAt => dateTime().nullable()();
+}

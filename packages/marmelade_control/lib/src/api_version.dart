@@ -19,7 +19,10 @@ library;
 const int apiVersion = 1;
 
 /// Additions made within [apiVersion]. Bumped with each one.
-const int apiRevision = 0;
+///
+/// - 1: edits (`/changes`, `/operations`), playlists, tags and lyrics reads,
+///   queue editing, the `collections` tier, `change.updated` events.
+const int apiRevision = 1;
 
 /// The path every route sits under.
 const String apiPrefix = '/v$apiVersion';
@@ -36,10 +39,18 @@ abstract final class Capabilities {
   /// The `/v1/events` WebSocket.
   static const events = 'events';
 
+  /// `POST /v1/changes`: edits, applied or proposed according to the policy
+  /// tiers, and the `/v1/operations` catalogue that describes them.
+  static const edits = 'edits';
+
+  /// Remove, move and clear on the play queue.
+  static const queueEdit = 'queue.edit';
+
   // Reserved: named here so no one reuses them for something else. Not
   // advertised until they exist.
 
-  /// Edits proposed by a client and reviewed in the app.
+  /// Superseded by [edits], which covers proposals. Kept so the name is
+  /// never reused for something else.
   static const proposals = 'proposals';
 
   /// Picture bytes at `/v1/artwork/{ref}`.
