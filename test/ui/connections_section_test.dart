@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Ref;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/features/settings/connections_section.dart';
+import 'package:marmelade/services/control/client_setup.dart';
 import 'package:marmelade/services/control/connect_snippets.dart';
 import 'package:marmelade/services/control/control_server.dart';
 import 'package:marmelade/services/control/control_service.dart';
@@ -41,8 +42,35 @@ class _FakeControl extends ControlService {
   }
 }
 
+/// Client setup that runs nothing and answers from a script.
+class _FakeSetup extends ClientSetup {
+  _FakeSetup() : super(environment: const {});
+
+  final calls = <String>[];
+  final answers = <SetupOutcome>[];
+
+  @override
+  String? claudeOnPath() => null;
+
+  @override
+  Future<String?> findClaudeCode() async => null;
+
+  @override
+  Future<SetupOutcome> addToClaudeCode({required String adapterPath, required String instance, bool replace = false}) async {
+    calls.add(replace ? 'code:replace' : 'code');
+    return answers.removeAt(0);
+  }
+
+  @override
+  Future<SetupOutcome> addToClaudeDesktop({required String adapterPath, required String instance}) async {
+    calls.add('desktop');
+    return answers.removeAt(0);
+  }
+}
+
 void main() {
   const adapter = r'C:\Program Files\marmelade\marmelade_mcp.exe';
+  late _FakeSetup setup;
 
   Future<_FakeControl> pump(
     WidgetTester tester, {
@@ -50,6 +78,7 @@ void main() {
     double width = 1200,
   }) async {
     final fake = _FakeControl(state);
+    setup = _FakeSetup();
     await tester.binding.setSurfaceSize(Size(width, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -57,6 +86,7 @@ void main() {
         overrides: [
           controlServiceProvider.overrideWith(() => fake),
           mcpAdapterPathProvider.overrideWithValue(adapter),
+          clientSetupProvider.overrideWithValue(setup),
         ],
         child: const MaterialApp(
           home: Scaffold(
@@ -152,6 +182,53 @@ void main() {
       expect(find.text(snippet.text), findsOne, reason: client.name);
       expect(find.text(snippet.where), findsOne, reason: client.name);
     }
+  });
+
+  testWidgets('Run adds to Claude Code, and offers to replace an existing entry', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text(McpClient.claudeCode.label));
+    await tester.pump();
+
+    setup.answers.add(const SetupOutcome.problem(
+      SetupProblem.alreadyExists,
+      'Claude Code already has a server called marmelade. Replace it with this one?',
+      output: 'MCP server marmelade already exists in user config',
+    ));
+    await tester.tap(find.text('Run'));
+    await tester.pump();
+    expect(find.textContaining('already has a server'), findsOne);
+    expect(find.text('MCP server marmelade already exists in user config'), findsOne,
+        reason: 'what Claude Code printed is shown');
+
+    setup.answers.add(const SetupOutcome.done('Added to Claude Code.', output: 'Added stdio MCP server marmelade'));
+    await tester.tap(find.text('Replace it'));
+    await tester.pump();
+    expect(setup.calls, ['code', 'code:replace']);
+    expect(find.text('Added to Claude Code.'), findsOne);
+    expect(find.text('Replace it'), findsNothing);
+  });
+
+  testWidgets('Claude Desktop is asked to be quit first, then added', (tester) async {
+    await pump(tester);
+    setup.answers.add(const SetupOutcome.problem(SetupProblem.clientRunning, 'Claude Desktop is running. Quit it completely.'));
+    await tester.tap(find.text('Add to Claude Desktop'));
+    await tester.pump();
+    expect(find.textContaining('Quit it completely'), findsOne);
+
+    setup.answers.add(const SetupOutcome.done('Added to Claude Desktop.'));
+    await tester.tap(find.text('I quit it, add now'));
+    await tester.pump();
+    expect(setup.calls, ['desktop', 'desktop']);
+    expect(find.text('Added to Claude Desktop.'), findsOne);
+    expect(find.text('Open config file'), findsOne);
+  });
+
+  testWidgets('Codex gets a button that opens its config', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text(McpClient.codex.label));
+    await tester.pump();
+    expect(find.text('Open config.toml'), findsOne);
+    expect(find.text('Run'), findsNothing);
   });
 
   testWidgets('lays out at the narrowest window without overflowing', (tester) async {

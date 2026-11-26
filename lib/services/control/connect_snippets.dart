@@ -31,10 +31,15 @@ typedef ConnectSnippet = ({String text, String where, String language});
 
 /// Builds the snippet for [client], pointing at the adapter at [adapterPath]
 /// and, for a debug build, at the debug instance's discovery file.
+///
+/// [claudeExecutable] is the Claude Code to name in its command when `claude`
+/// is not on PATH -- the copy bundled with Claude Desktop, say. Null means
+/// plain `claude`.
 ConnectSnippet connectSnippet(
   McpClient client, {
   required String adapterPath,
   required String instance,
+  String? claudeExecutable,
 }) {
   final args = instance == DiscoveryInfo.release
       ? const <String>[]
@@ -52,18 +57,25 @@ ConnectSnippet connectSnippet(
       return (
         text: text,
         language: 'json',
-        where: 'In Claude Desktop: Settings > Developer > Edit Config, which '
-            'opens claude_desktop_config.json. Merge this into it (keep any '
-            'servers already there), save, and restart Claude Desktop.',
+        where: 'Quit Claude Desktop completely first (its tray icon > Quit): '
+            'while it runs it keeps its own copy of this file and writes it '
+            'back, dropping what was added. Then merge this into '
+            'claude_desktop_config.json (keep any servers already there), save, '
+            'and start Claude Desktop again. Add to Claude Desktop does all of '
+            'that but the quitting.',
       );
     case McpClient.claudeCode:
-      final quoted = adapterPath.contains(' ') ? '"$adapterPath"' : adapterPath;
+      String quote(String path) => path.contains(' ') ? '"$path"' : path;
+      // PowerShell needs the call operator to run a quoted path.
+      final claude =
+          claudeExecutable == null ? 'claude' : '& "$claudeExecutable"';
       return (
-        text: 'claude mcp add $mcpServerName --scope user -- '
-            '$quoted${args.isEmpty ? '' : ' ${args.join(' ')}'}',
+        text: '$claude mcp add $mcpServerName --scope user -- '
+            '${quote(adapterPath)}${args.isEmpty ? '' : ' ${args.join(' ')}'}',
         language: 'shell',
-        where: 'Run this once in a terminal. --scope user makes marmelade '
-            'available in every project.',
+        where: 'Run does this for you; or run it once in PowerShell. '
+            '--scope user makes marmelade available in every project. Start a '
+            'new Claude Code session afterwards.',
       );
     case McpClient.codex:
       // A TOML literal string: single quotes keep the backslashes of a
@@ -77,8 +89,9 @@ ConnectSnippet connectSnippet(
       return (
         text: lines.join('\n'),
         language: 'toml',
-        where: 'Add this to %USERPROFILE%\\.codex\\config.toml (shared by the '
-            'Codex CLI and ChatGPT desktop\'s Codex), then restart it.',
+        where: 'Add this to config.toml in your .codex folder (shared by the '
+            'Codex CLI and ChatGPT desktop\'s Codex) -- Open config.toml opens '
+            'it -- then restart Codex or ChatGPT.',
       );
   }
 }

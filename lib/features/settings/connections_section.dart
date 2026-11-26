@@ -7,12 +7,25 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:marmelade_control/marmelade_control.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../services/control/client_setup.dart';
 import '../../services/control/connect_snippets.dart';
 import '../../services/control/control_server.dart';
 import '../../services/control/control_service.dart';
 
 /// Where the MCP adapter is, for the snippets. Overridden in tests.
 final mcpAdapterPathProvider = Provider<String>((ref) => defaultMcpAdapterPath());
+
+/// What connects clients for the person. Overridden in tests.
+final clientSetupProvider = Provider<ClientSetup>((ref) => ClientSetup());
+
+/// The Claude Code executable to name in the snippet, when a terminal would
+/// not find `claude` by itself -- the copy inside Claude Desktop, typically.
+/// Null when `claude` is on PATH, or when there is none.
+final claudeCodeExecutableProvider = FutureProvider<String?>((ref) async {
+  final setup = ref.watch(clientSetupProvider);
+  if (setup.claudeOnPath() != null) return null;
+  return setup.findClaudeCode();
+});
 
 /// Settings > Connections: the control API that lets other programs on this
 /// computer read the library and drive playback.
@@ -262,11 +275,116 @@ class _SnippetPicker extends ConsumerStatefulWidget {
 class _SnippetPickerState extends ConsumerState<_SnippetPicker> {
   var _client = McpClient.claudeDesktop;
 
+  /// What the last button press on this client did, shown under the snippet.
+  SetupOutcome? _outcome;
+  var _busy = false;
+
+  void _pick(McpClient client) => setState(() {
+    _client = client;
+    _outcome = null;
+  });
+
+  Future<void> _do(Future<SetupOutcome> Function(ClientSetup setup) step) async {
+    setState(() {
+      _busy = true;
+      _outcome = null;
+    });
+    SetupOutcome outcome;
+    try {
+      outcome = await step(ref.read(clientSetupProvider));
+    } catch (e) {
+      outcome = SetupOutcome.problem(SetupProblem.failed, 'That did not work: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _outcome = outcome;
+    });
+  }
+
+  Future<void> _addToClaudeCode({bool replace = false}) => _do(
+    (setup) => setup.addToClaudeCode(adapterPath: ref.read(mcpAdapterPathProvider), instance: controlInstance, replace: replace),
+  );
+
+  Future<void> _addToClaudeDesktop() =>
+      _do((setup) => setup.addToClaudeDesktop(adapterPath: ref.read(mcpAdapterPathProvider), instance: controlInstance));
+
+  /// Opens the client's config in whatever opens that kind of file, or in
+  /// Notepad when nothing does (a .toml has no default app on most PCs).
+  Future<void> _openConfig() => _do((setup) async {
+    final file = await setup.configFileFor(_client);
+    if (file == null) return const SetupOutcome.problem(SetupProblem.notFound, 'Cannot tell where that file goes on this PC.');
+    final opened = await launchUrl(Uri.file(file.path));
+    if (!opened) await Process.start('notepad.exe', [file.path]);
+    return SetupOutcome.done('Opened ${file.path}');
+  });
+
+  List<Widget> _actions() => switch (_client) {
+    McpClient.claudeDesktop => [
+      FilledButton.icon(onPressed: _busy ? null : _addToClaudeDesktop, icon: const Icon(Icons.add_link), label: const Text('Add to Claude Desktop')),
+      OutlinedButton.icon(onPressed: _busy ? null : _openConfig, icon: const Icon(Icons.open_in_new), label: const Text('Open config file')),
+    ],
+    McpClient.claudeCode => [
+      FilledButton.icon(onPressed: _busy ? null : _addToClaudeCode, icon: const Icon(Icons.play_arrow), label: const Text('Run')),
+    ],
+    McpClient.codex => [
+      OutlinedButton.icon(onPressed: _busy ? null : _openConfig, icon: const Icon(Icons.open_in_new), label: const Text('Open config.toml')),
+    ],
+  };
+
+  Widget _result(ThemeData theme) {
+    final outcome = _outcome;
+    if (_busy) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Row(children: [SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 8), Text('Working…')]),
+      );
+    }
+    if (outcome == null) return const SizedBox.shrink();
+    final colour = outcome.ok ? theme.colorScheme.primary : theme.colorScheme.error;
+    final output = outcome.output;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      // Announced when it appears: it is the only thing that changes after a
+      // press, and a screen reader would otherwise say nothing.
+      child: Semantics(
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(outcome.message, style: theme.textTheme.bodyMedium?.copyWith(color: colour)),
+            if (output != null && output.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(6)),
+                padding: const EdgeInsets.all(8),
+                child: SelectableText(output, style: const TextStyle(fontFamily: 'Consolas', fontSize: 12)),
+              ),
+            ],
+            if (outcome.problem == SetupProblem.alreadyExists)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: OutlinedButton(onPressed: () => _addToClaudeCode(replace: true), child: const Text('Replace it')),
+              ),
+            if (outcome.problem == SetupProblem.clientRunning)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: OutlinedButton(onPressed: _addToClaudeDesktop, child: const Text('I quit it, add now')),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final adapterPath = ref.watch(mcpAdapterPathProvider);
-    final snippet = connectSnippet(_client, adapterPath: adapterPath, instance: controlInstance);
+    // Named in the command only when a terminal would not find `claude`.
+    final claudeExecutable = _client == McpClient.claudeCode ? ref.watch(claudeCodeExecutableProvider).value : null;
+    final snippet = connectSnippet(_client, adapterPath: adapterPath, instance: controlInstance, claudeExecutable: claudeExecutable);
     final adapterThere = File(adapterPath).existsSync();
 
     return Padding(
@@ -278,7 +396,7 @@ class _SnippetPickerState extends ConsumerState<_SnippetPicker> {
             segments: [for (final client in McpClient.values) ButtonSegment(value: client, label: Text(client.label))],
             selected: {_client},
             showSelectedIcon: false,
-            onSelectionChanged: (picked) => setState(() => _client = picked.first),
+            onSelectionChanged: (picked) => _pick(picked.first),
           ),
           const SizedBox(height: 12),
           Text(snippet.where, style: theme.textTheme.bodyMedium),
@@ -304,7 +422,10 @@ class _SnippetPickerState extends ConsumerState<_SnippetPicker> {
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: _actions()),
+          _result(theme),
+          const SizedBox(height: 10),
           Text(
             adapterThere
                 ? 'Close these apps before updating marmelade: while one is running, Windows will not let the adapter be replaced.'
