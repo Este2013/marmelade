@@ -716,3 +716,33 @@ final class TagDto {
         'tracks': tracks.toJson((t) => t.toJson()),
       };
 }
+
+/// One lyrics document of a track. Revision 1.
+final class LyricsDocumentDto {
+  const LyricsDocumentDto({
+    required this.format,
+    required this.text,
+    this.language,
+    this.linked = false,
+    this.offsetMs = 0,
+  });
+
+  /// Null for the original; a language code for a translation.
+  final String? language;
+
+  /// `markdown`, `lrc` or `plainText`.
+  final String format;
+  final UntrustedText text;
+
+  /// Read from a file next to the audio, which the app follows.
+  final bool linked;
+  final int offsetMs;
+
+  Map<String, Object?> toJson() => _compact({
+        'language': language,
+        'format': format,
+        'linked': linked,
+        'offsetMs': offsetMs == 0 ? null : offsetMs,
+        'text': text.toJson(),
+      });
+}

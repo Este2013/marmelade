@@ -539,6 +539,23 @@ class RepositoryControlBackend implements ControlBackend {
     );
   }
 
+  @override
+  Future<List<LyricsDocumentDto>?> lyrics(int trackId) async {
+    final rows = await _container.read(libraryRepositoryProvider).tracksByIds([trackId]);
+    if (rows.isEmpty) return null;
+    final lyrics = await _container.read(lyricsRepositoryProvider).watch(trackId).first;
+    return [
+      for (final entry in lyrics.all)
+        LyricsDocumentDto(
+          language: entry.language,
+          format: entry.format.name,
+          text: UntrustedText(entry.raw ?? ''),
+          linked: entry.filePath != null,
+          offsetMs: entry.offset.inMilliseconds,
+        ),
+    ];
+  }
+
   // -------------------------------------------------------- playlists, tags
 
   static PlaylistSummaryDto _playlistSummary(PlaylistCard p) => PlaylistSummaryDto(

@@ -55,6 +55,10 @@ abstract interface class ControlBackend {
       {required int offset, required int limit});
   Future<AlbumDto?> album(int id);
   Future<TrackDto?> track(int id);
+
+  /// A track's lyrics, original first, then translations in their order.
+  /// Null for no such track.
+  Future<List<LyricsDocumentDto>?> lyrics(int trackId);
   Future<CopyrightDto?> copyright(int id);
 
   /// Every playlist, folders included, in the sidebar's order.

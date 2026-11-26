@@ -84,6 +84,8 @@ class FakeBackend implements ControlBackend {
   @override
   Future<TrackDto?> track(int id) async => _unused();
   @override
+  Future<List<LyricsDocumentDto>?> lyrics(int trackId) async => _unused();
+  @override
   Future<CopyrightDto?> copyright(int id) async => _unused();
   @override
   Future<List<PlaylistSummaryDto>> playlists() async => _unused();
