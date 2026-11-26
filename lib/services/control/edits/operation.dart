@@ -11,6 +11,8 @@ import '../../../data/repositories/playlist_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/snapshot_repository.dart';
 import '../../../data/repositories/tag_repository.dart';
+import '../../art/art_store.dart';
+import '../../art/remote_pictures.dart';
 
 /// A problem with one operation that the client can fix: a missing argument,
 /// a ref to nothing, a name that is already taken.
@@ -66,6 +68,8 @@ class EditContext {
       _container.read(copyrightRepositoryProvider);
   LyricsRepository get lyrics => _container.read(lyricsRepositoryProvider);
   SnapshotRepository get snapshots => _container.read(snapshotRepositoryProvider);
+  ArtStore get artStore => _container.read(artStoreProvider);
+  RemotePictures get remotePictures => _container.read(remotePicturesProvider);
 }
 
 /// One kind of edit a client may ask for, like `artist.addOtherName`.
@@ -95,6 +99,13 @@ abstract class Operation {
   /// a playlist an app made, removing an artist it created. Not listed in the
   /// catalogue and refused if a client sends it.
   bool get internal => false;
+
+  /// Work done once, when a client sends the change, outside any transaction:
+  /// fetching a picture, which can take seconds the library should not be
+  /// locked for. Returns [op] with what it found added under keys starting
+  /// with `_`, which a client cannot send and which are kept with a proposal,
+  /// so approving it later uses the same result. Throws [OperationError].
+  Future<Map<String, Object?>> resolve(EditContext context, Map<String, Object?> op) async => op;
 
   /// Reads the arguments and the current state. Throws [OperationError] for
   /// anything wrong with them.

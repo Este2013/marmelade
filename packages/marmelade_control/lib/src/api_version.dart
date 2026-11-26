@@ -22,7 +22,9 @@ const int apiVersion = 1;
 ///
 /// - 1: edits (`/changes`, `/operations`), playlists, tags and lyrics reads,
 ///   queue editing, the `collections` tier, `change.updated` events.
-const int apiRevision = 1;
+/// - 2: merges and deletes (always proposals), franchises made, pictures set
+///   from a web address, and [OperationDetail.picture].
+const int apiRevision = 2;
 
 /// The path every route sits under.
 const String apiPrefix = '/v$apiVersion';

@@ -51,6 +51,7 @@ import 'theme/theme_settings.dart';
 import '../services/art/art_store.dart';
 import '../widgets/artwork.dart' show ArtworkFilterQuality, ArtworkRenderSettings;
 import '../services/art/link_artwork_service.dart';
+import '../services/art/remote_pictures.dart';
 import '../core/changelog/changelog.dart';
 import '../services/updates/changelog_service.dart';
 import '../services/updates/update_service.dart';
@@ -516,6 +517,14 @@ final linkArtworkServiceProvider = Provider<LinkArtworkService>((ref) {
   final service = LinkArtworkService();
   ref.onDispose(service.dispose);
   return service;
+});
+
+/// Fetches and squares pictures for apps' changes, guarded against local
+/// addresses. A provider so tests can hand back pictures without a network.
+final remotePicturesProvider = Provider<RemotePictures>((ref) {
+  final pictures = RemotePictures();
+  ref.onDispose(pictures.close);
+  return pictures;
 });
 
 /// Resolves an artwork path from the store into a file.

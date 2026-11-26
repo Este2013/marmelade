@@ -56,6 +56,7 @@ final class OperationDetail {
     this.noop = false,
     this.before,
     this.after,
+    this.picture,
   });
 
   /// The operation's name, e.g. `artist.addOtherName`.
@@ -79,6 +80,10 @@ final class OperationDetail {
   final Map<String, Object?>? before;
   final Map<String, Object?>? after;
 
+  /// The picture an operation sets, as it will be stored: what a review
+  /// screen shows before it is approved. Revision 2.
+  final PictureDetail? picture;
+
   Map<String, Object?> toJson() => _compact({
         'op': op,
         'description': description,
@@ -87,6 +92,7 @@ final class OperationDetail {
         'noop': noop ? true : null,
         'before': before,
         'after': after,
+        'picture': picture?.toJson(),
       });
 
   static OperationDetail fromJson(Map<String, Object?> json) => OperationDetail(
@@ -101,6 +107,48 @@ final class OperationDetail {
         after: json['after'] is Map
             ? Map<String, Object?>.from(json['after'] as Map)
             : null,
+        picture: json['picture'] is Map
+            ? PictureDetail.fromJson(Map<String, Object?>.from(json['picture'] as Map))
+            : null,
+      );
+}
+
+/// A picture an operation sets.
+final class PictureDetail {
+  const PictureDetail({
+    required this.storedPath,
+    required this.width,
+    required this.height,
+    this.shaping,
+    this.from,
+  });
+
+  /// Where it is in the app's art store. The app's own business; a client
+  /// shows nothing from it.
+  final String storedPath;
+  final int width;
+  final int height;
+
+  /// What was done to make it square: `asIs`, `cropped` or `padded`.
+  final String? shaping;
+
+  /// The address it was fetched from.
+  final String? from;
+
+  Map<String, Object?> toJson() => _compact({
+        'storedPath': storedPath,
+        'width': width,
+        'height': height,
+        'shaping': shaping,
+        'from': from,
+      });
+
+  static PictureDetail fromJson(Map<String, Object?> json) => PictureDetail(
+        storedPath: '${json['storedPath'] ?? ''}',
+        width: json['width'] is int ? json['width'] as int : 0,
+        height: json['height'] is int ? json['height'] as int : 0,
+        shaping: json['shaping'] as String?,
+        from: json['from'] as String?,
       );
 }
 

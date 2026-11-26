@@ -4,6 +4,7 @@ import 'operation.dart';
 import 'ops_deletes.dart';
 import 'ops_identity.dart';
 import 'ops_merges.dart';
+import 'ops_pictures.dart';
 import 'ops_names.dart';
 import 'ops_notes.dart';
 import 'ops_playlists.dart';
@@ -23,6 +24,7 @@ class OperationRegistry {
         ...identityOperations,
         ...deleteOperations,
         ...mergeOperations,
+        ...pictureOperations,
       ]);
 
   final Map<String, Operation> _byName;

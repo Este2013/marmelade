@@ -120,6 +120,17 @@ class ChangeService {
     // set it to Apply, and this does not rely on that.
     final ask = operations.any((o) => policy(o.tier) == TierPolicy.ask || !o.tier.allowsApply);
 
+    // What has to happen outside the change's transaction -- fetching a
+    // picture -- happens once, here; what it found travels with the change.
+    final outside = EditContext(container);
+    for (var i = 0; i < ops.length; i++) {
+      try {
+        ops[i] = await operations[i].resolve(outside, ops[i]);
+      } on OperationError catch (e) {
+        throw ChangeProblems([(index: i, op: operations[i].name, message: e.message)]);
+      }
+    }
+
     // Checked and described against the library as it is, then rolled back.
     final dryRun = await _run(ops);
     final details = [for (final a in dryRun) a.detail];
@@ -325,6 +336,7 @@ class ChangeService {
                       noop: result.detail.noop,
                       before: result.detail.before,
                       after: result.detail.after,
+                      picture: result.detail.picture,
                     ),
                     inverse: result.inverse,
                   ));
