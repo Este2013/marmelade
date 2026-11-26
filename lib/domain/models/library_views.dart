@@ -160,10 +160,15 @@ class ArtistCard {
     this.tags = const [],
     this.memberCount = 0,
     this.isFavorite = false,
+    this.disambiguation,
   });
 
   final int id;
   final String name;
+
+  /// What tells this artist apart from another of the same name, when someone
+  /// wrote one down.
+  final String? disambiguation;
 
   /// An [ArtistKind] name; `group` and `orchestra` render differently.
   final String kind;

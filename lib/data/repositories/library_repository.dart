@@ -450,6 +450,7 @@ class LibraryRepository {
       '''
       SELECT
         a.id AS id, a.name AS name, a.kind AS kind,
+        a.disambiguation AS disambiguation,
         a.is_favorite AS is_favorite,
         im.stored_path AS image_path,
         -- The songs on their page: their own and those of the characters they
@@ -492,6 +493,7 @@ class LibraryRepository {
               id: row.read<int>('id'),
               name: row.read<String>('name'),
               kind: row.read<String>('kind'),
+              disambiguation: row.read<String?>('disambiguation'),
               trackCount: row.read<int>('track_count'),
               albumCount: row.read<int>('album_count'),
               imagePath: row.read<String?>('image_path'),
