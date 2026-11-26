@@ -1,0 +1,404 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter_riverpod/flutter_riverpod.dart' hide Ref;
+import 'package:intl/intl.dart' show DateFormat;
+import 'package:marmelade_control/marmelade_control.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../services/control/connect_snippets.dart';
+import '../../services/control/control_server.dart';
+import '../../services/control/control_service.dart';
+
+/// Where the MCP adapter is, for the snippets. Overridden in tests.
+final mcpAdapterPathProvider = Provider<String>((ref) => defaultMcpAdapterPath());
+
+/// Settings > Connections: the control API that lets other programs on this
+/// computer read the library and drive playback.
+///
+/// Everything a client is allowed to do is decided here, and only here: the
+/// API has no route that changes any of it.
+class ConnectionsSection extends ConsumerWidget {
+  const ConnectionsSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(controlServiceProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Section(
+          title: 'Control API',
+          subtitle:
+              'Lets apps on this computer -- Claude, ChatGPT, later a Stream '
+              'Deck -- search your library and control playback. Only programs '
+              'running on this PC can connect, and only with the token below.',
+          children: [
+            _SwitchTile(state: state),
+            if (state.phase == ControlPhase.listening) _ClientsTile(clients: state.clients),
+          ],
+        ),
+        const SizedBox(height: 28),
+        _Section(
+          title: 'Access token',
+          subtitle: 'Clients read it, with the port, from the discovery file; you rarely need to copy it yourself.',
+          children: [_TokenTile(state: state), _DiscoveryTile(state: state)],
+        ),
+        const SizedBox(height: 28),
+        const _Section(
+          title: 'Connect a client',
+          subtitle: 'Each client starts marmelade\'s MCP adapter, which talks to this app while it is running.',
+          children: [_SnippetPicker()],
+        ),
+        const SizedBox(height: 28),
+        _Section(
+          title: 'What apps may do',
+          subtitle: 'Enforced by marmelade itself, whatever a client asks. Reading the library is always allowed while the API is on.',
+          children: [
+            for (final tier in PolicyTier.values) _PolicyTile(tier: tier, state: state),
+            const ListTile(
+              dense: true,
+              leading: Icon(Icons.info_outline),
+              title: Text('Edits arrive in a later version.'),
+              subtitle: Text('Until then, apps can read and play, nothing else. "Ask me" will show each change here for you to approve.'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 28),
+        const _Section(
+          title: 'Activity',
+          children: [
+            ListTile(
+              leading: Icon(Icons.history),
+              title: Text('Nothing yet'),
+              subtitle: Text(
+                'Edits made by apps will be listed here, each with the restore point taken before it, so any of them can be undone.',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ------------------------------------------------------------------ switch
+
+class _SwitchTile extends ConsumerWidget {
+  const _SwitchTile({required this.state});
+
+  final ControlState state;
+
+  String get _status => switch (state.phase) {
+    ControlPhase.off => state.enabled ? 'Stopped' : 'Off',
+    ControlPhase.starting => 'Starting…',
+    ControlPhase.listening => 'Listening on 127.0.0.1:${state.port} · API v$apiVersion · ${controlInstance == DiscoveryInfo.debug ? 'debug instance' : 'release instance'}',
+    ControlPhase.failed => 'Could not start: ${state.error ?? 'unknown error'}',
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final failed = state.phase == ControlPhase.failed;
+    return Column(
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.hub_outlined),
+          title: const Text('Let apps control marmelade'),
+          subtitle: Semantics(
+            liveRegion: true,
+            child: Text(_status, style: failed ? TextStyle(color: theme.colorScheme.error) : null),
+          ),
+          value: state.enabled,
+          onChanged: !state.loaded || state.phase == ControlPhase.starting
+              ? null
+              : (on) => ref.read(controlServiceProvider.notifier).setEnabled(on),
+        ),
+        if (failed)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: () => ref.read(controlServiceProvider.notifier).retry(),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Try again'),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ClientsTile extends StatelessWidget {
+  const _ClientsTile({required this.clients});
+
+  final List<ConnectedClient> clients;
+
+  @override
+  Widget build(BuildContext context) {
+    if (clients.isEmpty) {
+      return const ListTile(
+        leading: Icon(Icons.devices_other_outlined),
+        title: Text('No apps connected'),
+        subtitle: Text('An app shows here while it has events open, or for ten minutes after its last request.'),
+      );
+    }
+    final time = DateFormat.Hm();
+    return Column(
+      children: [
+        for (final client in clients)
+          ListTile(
+            leading: Icon(client.listening ? Icons.sensors : Icons.devices_other_outlined),
+            title: Text(client.name),
+            subtitle: Text(
+              [
+                'since ${time.format(client.since)}',
+                if (client.lastSeen.isAfter(client.since)) 'last request ${time.format(client.lastSeen)}',
+                if (client.listening) 'listening for events',
+              ].join(' · '),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// ------------------------------------------------------------------- token
+
+class _TokenTile extends ConsumerWidget {
+  const _TokenTile({required this.state});
+
+  final ControlState state;
+
+  Future<void> _regenerate(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Make a new token?'),
+        content: const Text(
+          'Apps connected now are disconnected. Most pick up the new token by themselves the next time they '
+          'connect; anything you set up by hand with the old one stops working.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Make a new token')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(controlServiceProvider.notifier).regenerateToken();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('New token made')));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final token = state.token;
+    final shown = token.isEmpty ? 'Made the first time the API is switched on' : '${'•' * 20} ${token.substring(token.length - 4)}';
+    return ListTile(
+      leading: const Icon(Icons.key_outlined),
+      title: const Text('Token'),
+      subtitle: Text(shown, style: token.isEmpty ? null : const TextStyle(fontFamily: 'Consolas', letterSpacing: 1)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Copy token',
+            onPressed: token.isEmpty
+                ? null
+                : () async {
+                    await Clipboard.setData(ClipboardData(text: token));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Token copied')));
+                  },
+            icon: const Icon(Icons.copy_all_outlined),
+          ),
+          const SizedBox(width: 4),
+          OutlinedButton(onPressed: token.isEmpty ? null : () => _regenerate(context, ref), child: const Text('Regenerate…')),
+        ],
+      ),
+    );
+  }
+}
+
+class _DiscoveryTile extends StatelessWidget {
+  const _DiscoveryTile({required this.state});
+
+  final ControlState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final path = state.discoveryPath;
+    final exists = path != null && File(path).existsSync();
+    return ListTile(
+      leading: const Icon(Icons.description_outlined),
+      title: const Text('Discovery file'),
+      subtitle: Text(
+        path == null ? 'Unknown' : '$path${exists ? '' : '\nWritten while the API is on, removed when it stops.'}',
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: IconButton(
+        tooltip: 'Show in folder',
+        onPressed: path == null || !exists ? null : () => launchUrl(Uri.file(File(path).parent.path)),
+        icon: const Icon(Icons.folder_open_outlined),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- snippets
+
+class _SnippetPicker extends ConsumerStatefulWidget {
+  const _SnippetPicker();
+
+  @override
+  ConsumerState<_SnippetPicker> createState() => _SnippetPickerState();
+}
+
+class _SnippetPickerState extends ConsumerState<_SnippetPicker> {
+  var _client = McpClient.claudeDesktop;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final adapterPath = ref.watch(mcpAdapterPathProvider);
+    final snippet = connectSnippet(_client, adapterPath: adapterPath, instance: controlInstance);
+    final adapterThere = File(adapterPath).existsSync();
+
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SegmentedButton<McpClient>(
+            segments: [for (final client in McpClient.values) ButtonSegment(value: client, label: Text(client.label))],
+            selected: {_client},
+            showSelectedIcon: false,
+            onSelectionChanged: (picked) => setState(() => _client = picked.first),
+          ),
+          const SizedBox(height: 12),
+          Text(snippet.where, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: SelectableText(snippet.text, style: const TextStyle(fontFamily: 'Consolas', fontSize: 13)),
+                ),
+                IconButton(
+                  tooltip: 'Copy',
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: snippet.text));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${_client.label} snippet copied')));
+                  },
+                  icon: const Icon(Icons.copy_all_outlined),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            adapterThere
+                ? 'Close these apps before updating marmelade: while one is running, Windows will not let the adapter be replaced.'
+                : '$mcpAdapterFileName is not next to marmelade.exe in this build. Release downloads include it; '
+                      'from source, build it with: dart compile exe mcp/bin/marmelade_mcp.dart -o "$adapterPath"',
+            style: theme.textTheme.bodySmall?.copyWith(color: adapterThere ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ policy
+
+class _PolicyTile extends ConsumerWidget {
+  const _PolicyTile({required this.tier, required this.state});
+
+  final PolicyTier tier;
+  final ControlState state;
+
+  static String _label(PolicyTier tier) => switch (tier) {
+    PolicyTier.playback => 'Playback',
+    PolicyTier.notesNamesLinks => 'Notes, other names, links',
+    PolicyTier.renameKindCredits => 'Rename, kind, credits',
+    PolicyTier.mergeSplitDelete => 'Merge, split, delete',
+  };
+
+  static String _detail(PolicyTier tier) => switch (tier) {
+    PolicyTier.playback => 'Play, pause, skip, seek, volume and the queue.',
+    PolicyTier.notesNamesLinks => 'Additions that change no name the library is organised by.',
+    PolicyTier.renameKindCredits => 'Changes to who is who, and who is credited where.',
+    PolicyTier.mergeSplitDelete => 'Lossy, so never applied without your review.',
+  };
+
+  static String _policyLabel(TierPolicy policy) => switch (policy) {
+    TierPolicy.off => 'Off',
+    TierPolicy.ask => 'Ask me',
+    TierPolicy.apply => 'Apply',
+  };
+
+  /// Only playback exists yet, and for it only Off and Apply: there is
+  /// nothing to review a play request against.
+  bool _offered(TierPolicy policy) => switch (tier) {
+    PolicyTier.playback => policy != TierPolicy.ask,
+    _ => false,
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = state.policyOf(tier);
+    final live = tier == PolicyTier.playback && state.loaded;
+    return ListTile(
+      title: Text(_label(tier)),
+      subtitle: Text(_detail(tier)),
+      trailing: SegmentedButton<TierPolicy>(
+        segments: [
+          for (final policy in TierPolicy.values)
+            if (policy != TierPolicy.apply || tier.allowsApply)
+              ButtonSegment(value: policy, label: Text(_policyLabel(policy)), enabled: live && _offered(policy)),
+        ],
+        selected: {current},
+        showSelectedIcon: false,
+        onSelectionChanged: live ? (picked) => ref.read(controlServiceProvider.notifier).setPolicy(tier, picked.first) : null,
+      ),
+    );
+  }
+}
+
+/// A titled group of settings, the same shape as the other tabs' sections.
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.children, this.subtitle});
+
+  final String title;
+  final String? subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: theme.textTheme.titleMedium),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(subtitle!, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        ],
+        const SizedBox(height: 12),
+        Card(
+          color: theme.colorScheme.surfaceContainer,
+          child: Column(children: children),
+        ),
+      ],
+    );
+  }
+}

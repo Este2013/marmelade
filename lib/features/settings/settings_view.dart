@@ -12,6 +12,7 @@ import '../../data/indexer/library_indexer.dart';
 import '../library/add_music_folder.dart';
 import '../../widgets/time_text.dart';
 import 'appearance_section.dart';
+import 'connections_section.dart';
 import 'handle_warnings_section.dart';
 import 'transfer_section.dart';
 import 'updates_tile.dart';
@@ -22,13 +23,14 @@ const repositoryUrl = 'https://github.com/Este2013/marmelade';
 /// One of settings' tabs, stable enough for another page to ask for by name
 /// -- the "add a folder" empty state wants Library specifically, not
 /// whichever tab settings happened to open on last.
-enum SettingsTab { appearance, library, transfer, diagnostics, about }
+enum SettingsTab { appearance, library, transfer, connections, diagnostics, about }
 
 /// One tab of the settings page.
 typedef _SettingsTabInfo = ({SettingsTab id, IconData icon, String label, List<Widget> sections});
 
 /// Grouped so each tab answers one question -- how does it look, what is in
-/// my library, how do I move it, is anything wrong, what version is this --
+/// my library, how do I move it, what else may touch it, is anything wrong,
+/// what version is this --
 /// rather than being one long scroll nobody remembers the order of.
 ///
 /// Appearance leads because it is what most people touch first and most
@@ -37,6 +39,7 @@ final _tabs = <_SettingsTabInfo>[
   (id: SettingsTab.appearance, icon: Icons.palette_outlined, label: 'Appearance', sections: const [AppearanceSection()]),
   (id: SettingsTab.library, icon: Icons.library_music_outlined, label: 'Library', sections: const [_LibraryTab()]),
   (id: SettingsTab.transfer, icon: Icons.sync_outlined, label: 'Transfer', sections: const [TransferSection()]),
+  (id: SettingsTab.connections, icon: Icons.hub_outlined, label: 'Connections', sections: const [ConnectionsSection()]),
   (id: SettingsTab.diagnostics, icon: Icons.bug_report_outlined, label: 'Diagnostics', sections: const [_DiagnosticsSection(), _ToolsSection()]),
   (id: SettingsTab.about, icon: Icons.info_outline, label: 'About', sections: const [_AboutSection()]),
 ];

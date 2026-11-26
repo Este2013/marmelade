@@ -1,0 +1,189 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' hide Ref;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:marmelade/features/settings/connections_section.dart';
+import 'package:marmelade/services/control/connect_snippets.dart';
+import 'package:marmelade/services/control/control_server.dart';
+import 'package:marmelade/services/control/control_service.dart';
+import 'package:marmelade_control/marmelade_control.dart';
+
+/// A control service with no server behind it: the page's wiring is what is
+/// under test here; the service itself has its own tests.
+class _FakeControl extends ControlService {
+  _FakeControl(this.initial);
+
+  final ControlState initial;
+  final switched = <bool>[];
+  final policies = <(PolicyTier, TierPolicy)>[];
+
+  @override
+  ControlState build() => initial;
+
+  @override
+  Future<void> get ready async {}
+
+  @override
+  Future<void> setEnabled(bool on) async {
+    switched.add(on);
+    state = state.copyWith(
+      enabled: on,
+      phase: on ? ControlPhase.listening : ControlPhase.off,
+      port: on ? 50123 : null,
+      clearPort: !on,
+      token: 'abcdefghijklmnopqrstuvwxyz0123456789-_AB',
+    );
+  }
+
+  @override
+  Future<void> setPolicy(PolicyTier tier, TierPolicy policy) async {
+    policies.add((tier, policy));
+    state = state.copyWith(policy: {...state.policy, tier: policy});
+  }
+}
+
+void main() {
+  const adapter = r'C:\Program Files\marmelade\marmelade_mcp.exe';
+
+  Future<_FakeControl> pump(
+    WidgetTester tester, {
+    ControlState state = const ControlState(loaded: true),
+    double width = 1200,
+  }) async {
+    final fake = _FakeControl(state);
+    await tester.binding.setSurfaceSize(Size(width, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          controlServiceProvider.overrideWith(() => fake),
+          mcpAdapterPathProvider.overrideWithValue(adapter),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: EdgeInsets.all(24),
+              child: ConnectionsSection(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    return fake;
+  }
+
+  testWidgets('off by default, and the switch turns it on', (tester) async {
+    final fake = await pump(tester);
+    expect(find.text('Off'), findsWidgets);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(fake.switched, [true]);
+    expect(find.textContaining('Listening on 127.0.0.1:50123'), findsOne);
+    expect(find.text('No apps connected'), findsOne);
+    expect(find.textContaining('-_AB'), findsOne,
+        reason: 'the token is masked down to its last four characters');
+    expect(find.textContaining('abcdefgh'), findsNothing);
+  });
+
+  testWidgets('connected apps are listed by the name they gave', (tester) async {
+    final now = DateTime.now();
+    await pump(tester,
+        state: ControlState(
+          loaded: true,
+          enabled: true,
+          phase: ControlPhase.listening,
+          port: 50123,
+          token: 'abcdefghijklmnopqrstuvwxyz',
+          clients: [
+            ConnectedClient(name: 'Claude Desktop', since: now, lastSeen: now, listening: false),
+            ConnectedClient(name: 'Stream Deck', since: now, lastSeen: now, listening: true),
+          ],
+        ));
+    expect(find.text('Claude Desktop'), findsWidgets);
+    expect(find.text('Stream Deck'), findsOne);
+    expect(find.textContaining('listening for events'), findsOne);
+  });
+
+  testWidgets('a failed start says why and offers to try again', (tester) async {
+    await pump(tester,
+        state: const ControlState(
+            loaded: true, enabled: true, phase: ControlPhase.failed, error: 'port in use'));
+    expect(find.textContaining('Could not start: port in use'), findsOne);
+    expect(find.text('Try again'), findsOne);
+  });
+
+  testWidgets('only playback can be changed, and never to "ask"', (tester) async {
+    final fake = await pump(tester);
+
+    List<ButtonSegment<TierPolicy>> segmentsOf(String label) {
+      final tile = find.ancestor(of: find.text(label), matching: find.byType(ListTile));
+      final button = tester.widget<SegmentedButton<TierPolicy>>(
+          find.descendant(of: tile, matching: find.byType(SegmentedButton<TierPolicy>)));
+      return button.segments;
+    }
+
+    final playback = segmentsOf('Playback');
+    expect({for (final s in playback) s.value: s.enabled},
+        {TierPolicy.off: true, TierPolicy.ask: false, TierPolicy.apply: true});
+
+    for (final label in ['Notes, other names, links', 'Rename, kind, credits', 'Merge, split, delete']) {
+      expect(segmentsOf(label).every((s) => !s.enabled), isTrue, reason: label);
+    }
+    expect(segmentsOf('Merge, split, delete').map((s) => s.value),
+        isNot(contains(TierPolicy.apply)),
+        reason: 'not even offered, greyed or not');
+
+    final off = find.descendant(
+      of: find.ancestor(of: find.text('Playback'), matching: find.byType(ListTile)),
+      matching: find.text('Off'),
+    );
+    await tester.tap(off);
+    await tester.pump();
+    expect(fake.policies, [(PolicyTier.playback, TierPolicy.off)]);
+  });
+
+  testWidgets('every client gets a snippet pointing at the adapter', (tester) async {
+    await pump(tester);
+    for (final client in McpClient.values) {
+      await tester.tap(find.text(client.label));
+      await tester.pump();
+      final snippet = connectSnippet(client, adapterPath: adapter, instance: controlInstance);
+      expect(find.text(snippet.text), findsOne, reason: client.name);
+      expect(find.text(snippet.where), findsOne, reason: client.name);
+    }
+  });
+
+  testWidgets('lays out at the narrowest window without overflowing', (tester) async {
+    // The window's minimum is 860 logical pixels, less the navigation rail.
+    await pump(tester,
+        width: 760,
+        state: const ControlState(
+            loaded: true, enabled: true, phase: ControlPhase.listening, port: 50123, token: 'abcdefghijklmnop'));
+    expect(tester.takeException(), isNull);
+  });
+
+  group('snippets', () {
+    test('Claude Desktop gets JSON with the path escaped', () {
+      final snippet = connectSnippet(McpClient.claudeDesktop,
+          adapterPath: adapter, instance: DiscoveryInfo.release);
+      expect(snippet.text, contains(r'"command": "C:\\Program Files\\marmelade\\marmelade_mcp.exe"'));
+      expect(snippet.text, isNot(contains('args')));
+    });
+
+    test('a debug build points every snippet at the debug instance', () {
+      for (final client in McpClient.values) {
+        final snippet = connectSnippet(client, adapterPath: adapter, instance: DiscoveryInfo.debug);
+        expect(snippet.text, contains('--instance'), reason: client.name);
+        expect(snippet.text, contains('debug'), reason: client.name);
+      }
+    });
+
+    test('Claude Code quotes a path with spaces; Codex keeps backslashes literal', () {
+      final code = connectSnippet(McpClient.claudeCode, adapterPath: adapter, instance: DiscoveryInfo.release);
+      expect(code.text, 'claude mcp add marmelade --scope user -- "$adapter"');
+      final codex = connectSnippet(McpClient.codex, adapterPath: adapter, instance: DiscoveryInfo.release);
+      expect(codex.text, "[mcp_servers.marmelade]\ncommand = '$adapter'");
+    });
+  });
+}
