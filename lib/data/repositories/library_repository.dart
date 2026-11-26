@@ -13,10 +13,50 @@ import '../db/database.dart';
 List<String> _split(String joined) =>
     joined.isEmpty ? const [] : joined.split('');
 
+/// What can be a favourite.
+enum FavouriteKind {
+  track('tracks'),
+  album('albums'),
+  artist('artists');
+
+  const FavouriteKind(this.table);
+
+  final String table;
+}
+
 class LibraryRepository {
   LibraryRepository(this.db);
 
   final MarmeladeDatabase db;
+
+  /// Makes something a favourite, or not. Setting rather than toggling, so
+  /// two clicks that land together -- or an app and a click -- agree on the
+  /// outcome instead of cancelling each other out.
+  Future<void> setFavourite(FavouriteKind kind, int id, bool on) =>
+      db.customUpdate(
+        'UPDATE ${kind.table} SET is_favorite = ?1 WHERE id = ?2',
+        variables: [Variable(on), Variable(id)],
+        updates: {_favouriteTable(kind)},
+      );
+
+  /// Whether it is a favourite, or null when there is no such thing.
+  Future<bool?> isFavourite(FavouriteKind kind, int id) async {
+    final row = await db
+        .customSelect(
+          'SELECT is_favorite AS f FROM ${kind.table} WHERE id = ?1',
+          variables: [Variable(id)],
+          readsFrom: {_favouriteTable(kind)},
+        )
+        .getSingleOrNull();
+    return row == null ? null : row.read<int>('f') == 1;
+  }
+
+  TableInfo<Table, dynamic> _favouriteTable(FavouriteKind kind) =>
+      switch (kind) {
+        FavouriteKind.track => db.tracks,
+        FavouriteKind.album => db.albums,
+        FavouriteKind.artist => db.artists,
+      };
 
   /// Album artwork joined through the fallback chain, as a path in the store.
   static const _albumArtJoin = '''
@@ -450,6 +490,7 @@ class LibraryRepository {
       '''
       SELECT
         a.id AS id, a.name AS name, a.kind AS kind,
+        a.disambiguation AS disambiguation,
         a.is_favorite AS is_favorite,
         im.stored_path AS image_path,
         -- The songs on their page: their own and those of the characters they
@@ -492,6 +533,7 @@ class LibraryRepository {
               id: row.read<int>('id'),
               name: row.read<String>('name'),
               kind: row.read<String>('kind'),
+              disambiguation: row.read<String?>('disambiguation'),
               trackCount: row.read<int>('track_count'),
               albumCount: row.read<int>('album_count'),
               imagePath: row.read<String?>('image_path'),

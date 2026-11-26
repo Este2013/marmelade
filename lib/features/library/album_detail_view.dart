@@ -1,10 +1,10 @@
-import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../data/db/enums.dart' show QueueSource;
 import '../../data/repositories/tag_repository.dart';
+import '../../data/repositories/library_repository.dart' show FavouriteKind;
 import '../../domain/models/library_views.dart';
 import '../tags/tag_line.dart';
 import '../../widgets/artwork.dart';
@@ -433,15 +433,9 @@ class _AlbumHeader extends ConsumerWidget {
                           tooltip: album.isFavorite
                               ? 'Remove from favourites'
                               : 'Favourite',
-                          onPressed: () {
-                            final db = ref.read(databaseProvider);
-                            db.customUpdate(
-                              'UPDATE albums SET is_favorite = '
-                              'NOT is_favorite WHERE id = ?1',
-                              variables: [Variable(album.id)],
-                              updates: {db.albums},
-                            );
-                          },
+                          onPressed: () => ref
+                              .read(libraryRepositoryProvider)
+                              .setFavourite(FavouriteKind.album, album.id, !album.isFavorite),
                           icon: Icon(
                             album.isFavorite
                                 ? Icons.favorite

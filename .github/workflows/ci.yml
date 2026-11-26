@@ -43,3 +43,13 @@ jobs:
         # A debug build, because the point here is that it compiles for
         # Windows. The release workflow makes the artifact.
         run: flutter build windows --debug
+
+      - name: MCP adapter
+        # Its own package: pure Dart, its own dependencies, its own tests.
+        # Compiled too, since the release ships the executable.
+        working-directory: mcp
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart test
+          dart compile exe bin/marmelade_mcp.dart -o build/marmelade_mcp.exe

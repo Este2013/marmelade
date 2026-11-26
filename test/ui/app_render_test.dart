@@ -57,6 +57,7 @@ import 'package:marmelade/domain/models/library_views.dart';
 import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
 import 'package:marmelade/services/audio/player_controller.dart';
+import 'package:marmelade/services/control/control_service.dart' show changeEventsProvider, pendingChangeCountProvider;
 import 'package:marmelade/widgets/artwork.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:marmelade/widgets/track_list.dart';
@@ -638,6 +639,10 @@ void main() {
         pendingCreditsProvider.overrideWith((ref) => Stream.value(pending)),
         pendingCreditCountProvider
             .overrideWith((ref) => Stream.value(pending.length)),
+        // The shell badges Settings with changes apps are waiting on, and
+        // announces new ones: both read live drift streams otherwise.
+        pendingChangeCountProvider.overrideWith((ref) => Stream.value(0)),
+        changeEventsProvider.overrideWith((ref) => const Stream.empty()),
         trackRowProvider.overrideWith(
           (ref, trackId) => Stream.value(
             tracks.where((t) => t.id == trackId).firstOrNull,

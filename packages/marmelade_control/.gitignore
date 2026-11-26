@@ -1,0 +1,2 @@
+# A library package: the app and the adapter each lock its dependencies.
+pubspec.lock

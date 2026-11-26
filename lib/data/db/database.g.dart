@@ -20544,6 +20544,771 @@ class PendingCreditsCompanion extends UpdateCompanion<PendingCredit> {
   }
 }
 
+class $ControlChangesTable extends ControlChanges
+    with TableInfo<$ControlChangesTable, ControlChange> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ControlChangesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _clientMeta = const VerificationMeta('client');
+  @override
+  late final GeneratedColumn<String> client = GeneratedColumn<String>(
+    'client',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _summaryMeta = const VerificationMeta(
+    'summary',
+  );
+  @override
+  late final GeneratedColumn<String> summary = GeneratedColumn<String>(
+    'summary',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tierMeta = const VerificationMeta('tier');
+  @override
+  late final GeneratedColumn<String> tier = GeneratedColumn<String>(
+    'tier',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _opsJsonMeta = const VerificationMeta(
+    'opsJson',
+  );
+  @override
+  late final GeneratedColumn<String> opsJson = GeneratedColumn<String>(
+    'ops_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _detailJsonMeta = const VerificationMeta(
+    'detailJson',
+  );
+  @override
+  late final GeneratedColumn<String> detailJson = GeneratedColumn<String>(
+    'detail_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _inverseJsonMeta = const VerificationMeta(
+    'inverseJson',
+  );
+  @override
+  late final GeneratedColumn<String> inverseJson = GeneratedColumn<String>(
+    'inverse_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _errorMeta = const VerificationMeta('error');
+  @override
+  late final GeneratedColumn<String> error = GeneratedColumn<String>(
+    'error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  static const VerificationMeta _decidedAtMeta = const VerificationMeta(
+    'decidedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> decidedAt = GeneratedColumn<DateTime>(
+    'decided_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _appliedAtMeta = const VerificationMeta(
+    'appliedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> appliedAt = GeneratedColumn<DateTime>(
+    'applied_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _undoneAtMeta = const VerificationMeta(
+    'undoneAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> undoneAt = GeneratedColumn<DateTime>(
+    'undone_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    client,
+    summary,
+    status,
+    tier,
+    opsJson,
+    detailJson,
+    inverseJson,
+    error,
+    createdAt,
+    decidedAt,
+    appliedAt,
+    undoneAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'control_changes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ControlChange> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('client')) {
+      context.handle(
+        _clientMeta,
+        client.isAcceptableOrUnknown(data['client']!, _clientMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_clientMeta);
+    }
+    if (data.containsKey('summary')) {
+      context.handle(
+        _summaryMeta,
+        summary.isAcceptableOrUnknown(data['summary']!, _summaryMeta),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('tier')) {
+      context.handle(
+        _tierMeta,
+        tier.isAcceptableOrUnknown(data['tier']!, _tierMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tierMeta);
+    }
+    if (data.containsKey('ops_json')) {
+      context.handle(
+        _opsJsonMeta,
+        opsJson.isAcceptableOrUnknown(data['ops_json']!, _opsJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_opsJsonMeta);
+    }
+    if (data.containsKey('detail_json')) {
+      context.handle(
+        _detailJsonMeta,
+        detailJson.isAcceptableOrUnknown(data['detail_json']!, _detailJsonMeta),
+      );
+    }
+    if (data.containsKey('inverse_json')) {
+      context.handle(
+        _inverseJsonMeta,
+        inverseJson.isAcceptableOrUnknown(
+          data['inverse_json']!,
+          _inverseJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('error')) {
+      context.handle(
+        _errorMeta,
+        error.isAcceptableOrUnknown(data['error']!, _errorMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('decided_at')) {
+      context.handle(
+        _decidedAtMeta,
+        decidedAt.isAcceptableOrUnknown(data['decided_at']!, _decidedAtMeta),
+      );
+    }
+    if (data.containsKey('applied_at')) {
+      context.handle(
+        _appliedAtMeta,
+        appliedAt.isAcceptableOrUnknown(data['applied_at']!, _appliedAtMeta),
+      );
+    }
+    if (data.containsKey('undone_at')) {
+      context.handle(
+        _undoneAtMeta,
+        undoneAt.isAcceptableOrUnknown(data['undone_at']!, _undoneAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ControlChange map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ControlChange(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      client: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}client'],
+      )!,
+      summary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary'],
+      ),
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      tier: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tier'],
+      )!,
+      opsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}ops_json'],
+      )!,
+      detailJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}detail_json'],
+      ),
+      inverseJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inverse_json'],
+      ),
+      error: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      decidedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}decided_at'],
+      ),
+      appliedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}applied_at'],
+      ),
+      undoneAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}undone_at'],
+      ),
+    );
+  }
+
+  @override
+  $ControlChangesTable createAlias(String alias) {
+    return $ControlChangesTable(attachedDatabase, alias);
+  }
+}
+
+class ControlChange extends DataClass implements Insertable<ControlChange> {
+  final int id;
+
+  /// What the app called itself, e.g. "Claude Desktop".
+  final String client;
+
+  /// The client's own one-line account of the change, if it gave one.
+  final String? summary;
+
+  /// A `ChangeStatus` name: pending, applied, rejected, failed, undone,
+  /// withdrawn.
+  final String status;
+
+  /// The strictest `PolicyTier` among its operations.
+  final String tier;
+
+  /// The operations as asked for: a JSON array of `{op, ...args}`.
+  final String opsJson;
+
+  /// What each operation did and found: descriptions, before and after
+  /// states, created refs. JSON, written when the change is applied (or
+  /// previewed into a proposal).
+  final String? detailJson;
+
+  /// The operations that undo it, worked out when it was applied.
+  final String? inverseJson;
+
+  /// Why it failed, or what undoing it could not put back.
+  final String? error;
+  final DateTime createdAt;
+  final DateTime? decidedAt;
+  final DateTime? appliedAt;
+  final DateTime? undoneAt;
+  const ControlChange({
+    required this.id,
+    required this.client,
+    this.summary,
+    required this.status,
+    required this.tier,
+    required this.opsJson,
+    this.detailJson,
+    this.inverseJson,
+    this.error,
+    required this.createdAt,
+    this.decidedAt,
+    this.appliedAt,
+    this.undoneAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['client'] = Variable<String>(client);
+    if (!nullToAbsent || summary != null) {
+      map['summary'] = Variable<String>(summary);
+    }
+    map['status'] = Variable<String>(status);
+    map['tier'] = Variable<String>(tier);
+    map['ops_json'] = Variable<String>(opsJson);
+    if (!nullToAbsent || detailJson != null) {
+      map['detail_json'] = Variable<String>(detailJson);
+    }
+    if (!nullToAbsent || inverseJson != null) {
+      map['inverse_json'] = Variable<String>(inverseJson);
+    }
+    if (!nullToAbsent || error != null) {
+      map['error'] = Variable<String>(error);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || decidedAt != null) {
+      map['decided_at'] = Variable<DateTime>(decidedAt);
+    }
+    if (!nullToAbsent || appliedAt != null) {
+      map['applied_at'] = Variable<DateTime>(appliedAt);
+    }
+    if (!nullToAbsent || undoneAt != null) {
+      map['undone_at'] = Variable<DateTime>(undoneAt);
+    }
+    return map;
+  }
+
+  ControlChangesCompanion toCompanion(bool nullToAbsent) {
+    return ControlChangesCompanion(
+      id: Value(id),
+      client: Value(client),
+      summary: summary == null && nullToAbsent
+          ? const Value.absent()
+          : Value(summary),
+      status: Value(status),
+      tier: Value(tier),
+      opsJson: Value(opsJson),
+      detailJson: detailJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(detailJson),
+      inverseJson: inverseJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inverseJson),
+      error: error == null && nullToAbsent
+          ? const Value.absent()
+          : Value(error),
+      createdAt: Value(createdAt),
+      decidedAt: decidedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(decidedAt),
+      appliedAt: appliedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(appliedAt),
+      undoneAt: undoneAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(undoneAt),
+    );
+  }
+
+  factory ControlChange.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ControlChange(
+      id: serializer.fromJson<int>(json['id']),
+      client: serializer.fromJson<String>(json['client']),
+      summary: serializer.fromJson<String?>(json['summary']),
+      status: serializer.fromJson<String>(json['status']),
+      tier: serializer.fromJson<String>(json['tier']),
+      opsJson: serializer.fromJson<String>(json['opsJson']),
+      detailJson: serializer.fromJson<String?>(json['detailJson']),
+      inverseJson: serializer.fromJson<String?>(json['inverseJson']),
+      error: serializer.fromJson<String?>(json['error']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      decidedAt: serializer.fromJson<DateTime?>(json['decidedAt']),
+      appliedAt: serializer.fromJson<DateTime?>(json['appliedAt']),
+      undoneAt: serializer.fromJson<DateTime?>(json['undoneAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'client': serializer.toJson<String>(client),
+      'summary': serializer.toJson<String?>(summary),
+      'status': serializer.toJson<String>(status),
+      'tier': serializer.toJson<String>(tier),
+      'opsJson': serializer.toJson<String>(opsJson),
+      'detailJson': serializer.toJson<String?>(detailJson),
+      'inverseJson': serializer.toJson<String?>(inverseJson),
+      'error': serializer.toJson<String?>(error),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'decidedAt': serializer.toJson<DateTime?>(decidedAt),
+      'appliedAt': serializer.toJson<DateTime?>(appliedAt),
+      'undoneAt': serializer.toJson<DateTime?>(undoneAt),
+    };
+  }
+
+  ControlChange copyWith({
+    int? id,
+    String? client,
+    Value<String?> summary = const Value.absent(),
+    String? status,
+    String? tier,
+    String? opsJson,
+    Value<String?> detailJson = const Value.absent(),
+    Value<String?> inverseJson = const Value.absent(),
+    Value<String?> error = const Value.absent(),
+    DateTime? createdAt,
+    Value<DateTime?> decidedAt = const Value.absent(),
+    Value<DateTime?> appliedAt = const Value.absent(),
+    Value<DateTime?> undoneAt = const Value.absent(),
+  }) => ControlChange(
+    id: id ?? this.id,
+    client: client ?? this.client,
+    summary: summary.present ? summary.value : this.summary,
+    status: status ?? this.status,
+    tier: tier ?? this.tier,
+    opsJson: opsJson ?? this.opsJson,
+    detailJson: detailJson.present ? detailJson.value : this.detailJson,
+    inverseJson: inverseJson.present ? inverseJson.value : this.inverseJson,
+    error: error.present ? error.value : this.error,
+    createdAt: createdAt ?? this.createdAt,
+    decidedAt: decidedAt.present ? decidedAt.value : this.decidedAt,
+    appliedAt: appliedAt.present ? appliedAt.value : this.appliedAt,
+    undoneAt: undoneAt.present ? undoneAt.value : this.undoneAt,
+  );
+  ControlChange copyWithCompanion(ControlChangesCompanion data) {
+    return ControlChange(
+      id: data.id.present ? data.id.value : this.id,
+      client: data.client.present ? data.client.value : this.client,
+      summary: data.summary.present ? data.summary.value : this.summary,
+      status: data.status.present ? data.status.value : this.status,
+      tier: data.tier.present ? data.tier.value : this.tier,
+      opsJson: data.opsJson.present ? data.opsJson.value : this.opsJson,
+      detailJson: data.detailJson.present
+          ? data.detailJson.value
+          : this.detailJson,
+      inverseJson: data.inverseJson.present
+          ? data.inverseJson.value
+          : this.inverseJson,
+      error: data.error.present ? data.error.value : this.error,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      decidedAt: data.decidedAt.present ? data.decidedAt.value : this.decidedAt,
+      appliedAt: data.appliedAt.present ? data.appliedAt.value : this.appliedAt,
+      undoneAt: data.undoneAt.present ? data.undoneAt.value : this.undoneAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ControlChange(')
+          ..write('id: $id, ')
+          ..write('client: $client, ')
+          ..write('summary: $summary, ')
+          ..write('status: $status, ')
+          ..write('tier: $tier, ')
+          ..write('opsJson: $opsJson, ')
+          ..write('detailJson: $detailJson, ')
+          ..write('inverseJson: $inverseJson, ')
+          ..write('error: $error, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('decidedAt: $decidedAt, ')
+          ..write('appliedAt: $appliedAt, ')
+          ..write('undoneAt: $undoneAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    client,
+    summary,
+    status,
+    tier,
+    opsJson,
+    detailJson,
+    inverseJson,
+    error,
+    createdAt,
+    decidedAt,
+    appliedAt,
+    undoneAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ControlChange &&
+          other.id == this.id &&
+          other.client == this.client &&
+          other.summary == this.summary &&
+          other.status == this.status &&
+          other.tier == this.tier &&
+          other.opsJson == this.opsJson &&
+          other.detailJson == this.detailJson &&
+          other.inverseJson == this.inverseJson &&
+          other.error == this.error &&
+          other.createdAt == this.createdAt &&
+          other.decidedAt == this.decidedAt &&
+          other.appliedAt == this.appliedAt &&
+          other.undoneAt == this.undoneAt);
+}
+
+class ControlChangesCompanion extends UpdateCompanion<ControlChange> {
+  final Value<int> id;
+  final Value<String> client;
+  final Value<String?> summary;
+  final Value<String> status;
+  final Value<String> tier;
+  final Value<String> opsJson;
+  final Value<String?> detailJson;
+  final Value<String?> inverseJson;
+  final Value<String?> error;
+  final Value<DateTime> createdAt;
+  final Value<DateTime?> decidedAt;
+  final Value<DateTime?> appliedAt;
+  final Value<DateTime?> undoneAt;
+  const ControlChangesCompanion({
+    this.id = const Value.absent(),
+    this.client = const Value.absent(),
+    this.summary = const Value.absent(),
+    this.status = const Value.absent(),
+    this.tier = const Value.absent(),
+    this.opsJson = const Value.absent(),
+    this.detailJson = const Value.absent(),
+    this.inverseJson = const Value.absent(),
+    this.error = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.decidedAt = const Value.absent(),
+    this.appliedAt = const Value.absent(),
+    this.undoneAt = const Value.absent(),
+  });
+  ControlChangesCompanion.insert({
+    this.id = const Value.absent(),
+    required String client,
+    this.summary = const Value.absent(),
+    required String status,
+    required String tier,
+    required String opsJson,
+    this.detailJson = const Value.absent(),
+    this.inverseJson = const Value.absent(),
+    this.error = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.decidedAt = const Value.absent(),
+    this.appliedAt = const Value.absent(),
+    this.undoneAt = const Value.absent(),
+  }) : client = Value(client),
+       status = Value(status),
+       tier = Value(tier),
+       opsJson = Value(opsJson);
+  static Insertable<ControlChange> custom({
+    Expression<int>? id,
+    Expression<String>? client,
+    Expression<String>? summary,
+    Expression<String>? status,
+    Expression<String>? tier,
+    Expression<String>? opsJson,
+    Expression<String>? detailJson,
+    Expression<String>? inverseJson,
+    Expression<String>? error,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? decidedAt,
+    Expression<DateTime>? appliedAt,
+    Expression<DateTime>? undoneAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (client != null) 'client': client,
+      if (summary != null) 'summary': summary,
+      if (status != null) 'status': status,
+      if (tier != null) 'tier': tier,
+      if (opsJson != null) 'ops_json': opsJson,
+      if (detailJson != null) 'detail_json': detailJson,
+      if (inverseJson != null) 'inverse_json': inverseJson,
+      if (error != null) 'error': error,
+      if (createdAt != null) 'created_at': createdAt,
+      if (decidedAt != null) 'decided_at': decidedAt,
+      if (appliedAt != null) 'applied_at': appliedAt,
+      if (undoneAt != null) 'undone_at': undoneAt,
+    });
+  }
+
+  ControlChangesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? client,
+    Value<String?>? summary,
+    Value<String>? status,
+    Value<String>? tier,
+    Value<String>? opsJson,
+    Value<String?>? detailJson,
+    Value<String?>? inverseJson,
+    Value<String?>? error,
+    Value<DateTime>? createdAt,
+    Value<DateTime?>? decidedAt,
+    Value<DateTime?>? appliedAt,
+    Value<DateTime?>? undoneAt,
+  }) {
+    return ControlChangesCompanion(
+      id: id ?? this.id,
+      client: client ?? this.client,
+      summary: summary ?? this.summary,
+      status: status ?? this.status,
+      tier: tier ?? this.tier,
+      opsJson: opsJson ?? this.opsJson,
+      detailJson: detailJson ?? this.detailJson,
+      inverseJson: inverseJson ?? this.inverseJson,
+      error: error ?? this.error,
+      createdAt: createdAt ?? this.createdAt,
+      decidedAt: decidedAt ?? this.decidedAt,
+      appliedAt: appliedAt ?? this.appliedAt,
+      undoneAt: undoneAt ?? this.undoneAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (client.present) {
+      map['client'] = Variable<String>(client.value);
+    }
+    if (summary.present) {
+      map['summary'] = Variable<String>(summary.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (tier.present) {
+      map['tier'] = Variable<String>(tier.value);
+    }
+    if (opsJson.present) {
+      map['ops_json'] = Variable<String>(opsJson.value);
+    }
+    if (detailJson.present) {
+      map['detail_json'] = Variable<String>(detailJson.value);
+    }
+    if (inverseJson.present) {
+      map['inverse_json'] = Variable<String>(inverseJson.value);
+    }
+    if (error.present) {
+      map['error'] = Variable<String>(error.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (decidedAt.present) {
+      map['decided_at'] = Variable<DateTime>(decidedAt.value);
+    }
+    if (appliedAt.present) {
+      map['applied_at'] = Variable<DateTime>(appliedAt.value);
+    }
+    if (undoneAt.present) {
+      map['undone_at'] = Variable<DateTime>(undoneAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ControlChangesCompanion(')
+          ..write('id: $id, ')
+          ..write('client: $client, ')
+          ..write('summary: $summary, ')
+          ..write('status: $status, ')
+          ..write('tier: $tier, ')
+          ..write('opsJson: $opsJson, ')
+          ..write('detailJson: $detailJson, ')
+          ..write('inverseJson: $inverseJson, ')
+          ..write('error: $error, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('decidedAt: $decidedAt, ')
+          ..write('appliedAt: $appliedAt, ')
+          ..write('undoneAt: $undoneAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $HomeSectionsTable extends HomeSections
     with TableInfo<$HomeSectionsTable, HomeSection> {
   @override
@@ -22311,6 +23076,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     this,
   );
   late final $PendingCreditsTable pendingCredits = $PendingCreditsTable(this);
+  late final $ControlChangesTable controlChanges = $ControlChangesTable(this);
   late final $HomeSectionsTable homeSections = $HomeSectionsTable(this);
   late final $HomeItemsTable homeItems = $HomeItemsTable(this);
   late final Index idxLibraryFoldersEnabled = Index(
@@ -22497,6 +23263,10 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     'idx_pending_credits_track',
     'CREATE INDEX idx_pending_credits_track ON pending_credits (track_id)',
   );
+  late final Index idxControlChangesStatus = Index(
+    'idx_control_changes_status',
+    'CREATE INDEX idx_control_changes_status ON control_changes (status)',
+  );
   late final Index idxHomeSectionsPosition = Index(
     'idx_home_sections_position',
     'CREATE INDEX idx_home_sections_position ON home_sections (position)',
@@ -22549,6 +23319,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     separatorTokens,
     creditSplitRules,
     pendingCredits,
+    controlChanges,
     homeSections,
     homeItems,
     idxLibraryFoldersEnabled,
@@ -22597,6 +23368,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     idxScanIssuesUnresolved,
     idxSplitRulesKey,
     idxPendingCreditsTrack,
+    idxControlChangesStatus,
     idxHomeSectionsPosition,
     idxHomeItemsSection,
     idxHomeItemsParent,
@@ -42895,6 +43667,366 @@ typedef $$PendingCreditsTableProcessedTableManager =
       PendingCredit,
       PrefetchHooks Function({bool trackId})
     >;
+typedef $$ControlChangesTableCreateCompanionBuilder =
+    ControlChangesCompanion Function({
+      Value<int> id,
+      required String client,
+      Value<String?> summary,
+      required String status,
+      required String tier,
+      required String opsJson,
+      Value<String?> detailJson,
+      Value<String?> inverseJson,
+      Value<String?> error,
+      Value<DateTime> createdAt,
+      Value<DateTime?> decidedAt,
+      Value<DateTime?> appliedAt,
+      Value<DateTime?> undoneAt,
+    });
+typedef $$ControlChangesTableUpdateCompanionBuilder =
+    ControlChangesCompanion Function({
+      Value<int> id,
+      Value<String> client,
+      Value<String?> summary,
+      Value<String> status,
+      Value<String> tier,
+      Value<String> opsJson,
+      Value<String?> detailJson,
+      Value<String?> inverseJson,
+      Value<String?> error,
+      Value<DateTime> createdAt,
+      Value<DateTime?> decidedAt,
+      Value<DateTime?> appliedAt,
+      Value<DateTime?> undoneAt,
+    });
+
+class $$ControlChangesTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $ControlChangesTable> {
+  $$ControlChangesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get client => $composableBuilder(
+    column: $table.client,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tier => $composableBuilder(
+    column: $table.tier,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get opsJson => $composableBuilder(
+    column: $table.opsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get detailJson => $composableBuilder(
+    column: $table.detailJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inverseJson => $composableBuilder(
+    column: $table.inverseJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get error => $composableBuilder(
+    column: $table.error,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get decidedAt => $composableBuilder(
+    column: $table.decidedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get appliedAt => $composableBuilder(
+    column: $table.appliedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get undoneAt => $composableBuilder(
+    column: $table.undoneAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ControlChangesTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $ControlChangesTable> {
+  $$ControlChangesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get client => $composableBuilder(
+    column: $table.client,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tier => $composableBuilder(
+    column: $table.tier,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get opsJson => $composableBuilder(
+    column: $table.opsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get detailJson => $composableBuilder(
+    column: $table.detailJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inverseJson => $composableBuilder(
+    column: $table.inverseJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get error => $composableBuilder(
+    column: $table.error,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get decidedAt => $composableBuilder(
+    column: $table.decidedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get appliedAt => $composableBuilder(
+    column: $table.appliedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get undoneAt => $composableBuilder(
+    column: $table.undoneAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ControlChangesTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $ControlChangesTable> {
+  $$ControlChangesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get client =>
+      $composableBuilder(column: $table.client, builder: (column) => column);
+
+  GeneratedColumn<String> get summary =>
+      $composableBuilder(column: $table.summary, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get tier =>
+      $composableBuilder(column: $table.tier, builder: (column) => column);
+
+  GeneratedColumn<String> get opsJson =>
+      $composableBuilder(column: $table.opsJson, builder: (column) => column);
+
+  GeneratedColumn<String> get detailJson => $composableBuilder(
+    column: $table.detailJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get inverseJson => $composableBuilder(
+    column: $table.inverseJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get error =>
+      $composableBuilder(column: $table.error, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get decidedAt =>
+      $composableBuilder(column: $table.decidedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get appliedAt =>
+      $composableBuilder(column: $table.appliedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get undoneAt =>
+      $composableBuilder(column: $table.undoneAt, builder: (column) => column);
+}
+
+class $$ControlChangesTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $ControlChangesTable,
+          ControlChange,
+          $$ControlChangesTableFilterComposer,
+          $$ControlChangesTableOrderingComposer,
+          $$ControlChangesTableAnnotationComposer,
+          $$ControlChangesTableCreateCompanionBuilder,
+          $$ControlChangesTableUpdateCompanionBuilder,
+          (
+            ControlChange,
+            BaseReferences<
+              _$MarmeladeDatabase,
+              $ControlChangesTable,
+              ControlChange
+            >,
+          ),
+          ControlChange,
+          PrefetchHooks Function()
+        > {
+  $$ControlChangesTableTableManager(
+    _$MarmeladeDatabase db,
+    $ControlChangesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ControlChangesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ControlChangesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ControlChangesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> client = const Value.absent(),
+                Value<String?> summary = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String> tier = const Value.absent(),
+                Value<String> opsJson = const Value.absent(),
+                Value<String?> detailJson = const Value.absent(),
+                Value<String?> inverseJson = const Value.absent(),
+                Value<String?> error = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> decidedAt = const Value.absent(),
+                Value<DateTime?> appliedAt = const Value.absent(),
+                Value<DateTime?> undoneAt = const Value.absent(),
+              }) => ControlChangesCompanion(
+                id: id,
+                client: client,
+                summary: summary,
+                status: status,
+                tier: tier,
+                opsJson: opsJson,
+                detailJson: detailJson,
+                inverseJson: inverseJson,
+                error: error,
+                createdAt: createdAt,
+                decidedAt: decidedAt,
+                appliedAt: appliedAt,
+                undoneAt: undoneAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String client,
+                Value<String?> summary = const Value.absent(),
+                required String status,
+                required String tier,
+                required String opsJson,
+                Value<String?> detailJson = const Value.absent(),
+                Value<String?> inverseJson = const Value.absent(),
+                Value<String?> error = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> decidedAt = const Value.absent(),
+                Value<DateTime?> appliedAt = const Value.absent(),
+                Value<DateTime?> undoneAt = const Value.absent(),
+              }) => ControlChangesCompanion.insert(
+                id: id,
+                client: client,
+                summary: summary,
+                status: status,
+                tier: tier,
+                opsJson: opsJson,
+                detailJson: detailJson,
+                inverseJson: inverseJson,
+                error: error,
+                createdAt: createdAt,
+                decidedAt: decidedAt,
+                appliedAt: appliedAt,
+                undoneAt: undoneAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ControlChangesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $ControlChangesTable,
+      ControlChange,
+      $$ControlChangesTableFilterComposer,
+      $$ControlChangesTableOrderingComposer,
+      $$ControlChangesTableAnnotationComposer,
+      $$ControlChangesTableCreateCompanionBuilder,
+      $$ControlChangesTableUpdateCompanionBuilder,
+      (
+        ControlChange,
+        BaseReferences<
+          _$MarmeladeDatabase,
+          $ControlChangesTable,
+          ControlChange
+        >,
+      ),
+      ControlChange,
+      PrefetchHooks Function()
+    >;
 typedef $$HomeSectionsTableCreateCompanionBuilder =
     HomeSectionsCompanion Function({
       Value<int> id,
@@ -44088,6 +45220,8 @@ class $MarmeladeDatabaseManager {
       $$CreditSplitRulesTableTableManager(_db, _db.creditSplitRules);
   $$PendingCreditsTableTableManager get pendingCredits =>
       $$PendingCreditsTableTableManager(_db, _db.pendingCredits);
+  $$ControlChangesTableTableManager get controlChanges =>
+      $$ControlChangesTableTableManager(_db, _db.controlChanges);
   $$HomeSectionsTableTableManager get homeSections =>
       $$HomeSectionsTableTableManager(_db, _db.homeSections);
   $$HomeItemsTableTableManager get homeItems =>

@@ -267,6 +267,9 @@ class TrackArtworkChain {
   }
 }
 
+/// What a picture can be set on.
+enum PictureTable { artist, album, track, playlist, copyright }
+
 /// Reads and writes the corrections a person makes by hand.
 ///
 /// Every write here marks its row verified, which is what stops the next scan
@@ -1564,6 +1567,12 @@ class EditRepository {
         );
   }
 
+  /// Deletes an artist that nothing points at -- no credit, no album, no
+  /// membership, no voice. Used to take back an artist someone just made by
+  /// mistake; an artist anything still refers to is left alone.
+  Future<void> deleteArtistIfUnused(int artistId) =>
+      _deleteArtistIfUnused(artistId);
+
   /// Deletes an artist that nothing points at any more.
   Future<void> _deleteArtistIfUnused(int artistId) async {
     final referenced = await db
@@ -1776,6 +1785,58 @@ class EditRepository {
     );
     await searchIndexer.reindexEntity(entity, id);
     return true;
+  }
+
+  static (String, ImageRole, SearchEntity) _pictureTarget(PictureTable t) => switch (t) {
+        PictureTable.artist => _artistPicture,
+        PictureTable.album => _albumPicture,
+        PictureTable.track => _trackPicture,
+        PictureTable.playlist => _playlistPicture,
+        PictureTable.copyright => _copyrightPicture,
+      };
+
+  /// Points [id] at a picture already in the art store -- one an app's change
+  /// fetched and stored when it was proposed, so what is approved is exactly
+  /// what was shown.
+  Future<bool> setStoredPicture(
+    PictureTable target,
+    int id,
+    StoredImage stored, {
+    required String source,
+  }) =>
+      _storePicture(_pictureTarget(target), id, () async => stored, source);
+
+  /// The picture [id] has now, and whether it is marked verified (null for
+  /// playlists and franchises, which have no such mark). Null when there is
+  /// no such row.
+  Future<({int? imageId, bool? isVerified})?> pictureState(PictureTable target, int id) async {
+    final (table, _, _) = _pictureTarget(target);
+    final verified = !_withoutVerified.contains(table);
+    final row = await db.customSelect(
+      'SELECT image_id${verified ? ', is_verified' : ''} FROM $table WHERE id = ?1',
+      variables: [Variable(id)],
+      readsFrom: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights},
+    ).getSingleOrNull();
+    if (row == null) return null;
+    return (
+      imageId: row.read<int?>('image_id'),
+      isVerified: verified ? row.read<int>('is_verified') == 1 : null,
+    );
+  }
+
+  /// Puts back a picture exactly as [pictureState] read it: the image (or
+  /// none) and the verified mark, which setting a picture always raises.
+  Future<void> restorePicture(PictureTable target, int id, {required int? imageId, bool? isVerified}) async {
+    final (table, _, entity) = _pictureTarget(target);
+    final withVerified = isVerified != null && !_withoutVerified.contains(table);
+    await db.customUpdate(
+      withVerified
+          ? 'UPDATE $table SET image_id = ?1, is_verified = ?3 WHERE id = ?2'
+          : 'UPDATE $table SET image_id = ?1 WHERE id = ?2',
+      variables: [Variable(imageId), Variable(id), if (withVerified) Variable(isVerified ? 1 : 0)],
+      updates: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights},
+    );
+    await searchIndexer.reindexEntity(entity, id);
   }
 
   /// Detaches the picture, leaving the fallback chain to find another.

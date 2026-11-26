@@ -476,6 +476,48 @@ class TagRepository {
     return id;
   }
 
+  /// The tag with this name, matched the way [upsertTag] matches, or null.
+  Future<int?> findTagId(String name) async {
+    final row = await db
+        .customSelect(
+          'SELECT id FROM tags WHERE name_key = ?1 LIMIT 1',
+          variables: [Variable(normalizeKey(name.trim()))],
+          readsFrom: {db.tags},
+        )
+        .getSingleOrNull();
+    return row?.read<int>('id');
+  }
+
+  /// Whether [target] carries [tagId] itself, not through its album or a
+  /// playlist.
+  Future<bool> hasOwn(TagTarget target, int id, int tagId) async {
+    final row = await db
+        .customSelect(
+          'SELECT 1 FROM ${target.table} '
+          'WHERE ${target.column} = ?1 AND tag_id = ?2 LIMIT 1',
+          variables: [Variable(id), Variable(tagId)],
+          readsFrom: {_tableOf(target)},
+        )
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  /// How many things carry [tagId] themselves, across every kind.
+  Future<int> attachmentCount(int tagId) async {
+    var total = 0;
+    for (final target in TagTarget.values) {
+      final row = await db
+          .customSelect(
+            'SELECT COUNT(*) AS n FROM ${target.table} WHERE tag_id = ?1',
+            variables: [Variable(tagId)],
+            readsFrom: {_tableOf(target)},
+          )
+          .getSingle();
+      total += row.read<int>('n');
+    }
+    return total;
+  }
+
   Future<void> renameTag(int tagId, String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;

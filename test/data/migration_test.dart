@@ -17,6 +17,12 @@ import 'package:sqlite3/sqlite3.dart' as sqlite3;
 /// every schema ever shipped. Each step below therefore has to undo exactly
 /// what its migration does.
 void main() {
+  /// Undoes what the v16 migration added: the control API's journal.
+  Future<void> undoV16(MarmeladeDatabase db) async {
+    await db.customStatement('DROP INDEX idx_control_changes_status');
+    await db.customStatement('DROP TABLE control_changes');
+  }
+
   /// Undoes what the v15 migration added -- franchises, the people who play a
   /// character, and the franchise link on artists, albums and songs.
   ///
@@ -56,6 +62,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV16(db);
     await undoV15(db);
     await wind(db);
     await db.close();
@@ -120,7 +127,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     expect(await hasTable(db, 'playlist_tags'), isTrue);
     expect(await hasTable(db, 'playlist_track_order'), isTrue);
     expect(await hasTable(db, 'home_sections'), isTrue);
@@ -182,7 +189,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     expect(await hasTable(db, 'playlist_track_order'), isTrue);
 
     final rows = await db
@@ -217,7 +224,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
 
     final sections = await db
         .customSelect('SELECT title, source, layout FROM home_sections')
@@ -322,7 +329,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     final items =
         await db.customSelect('SELECT kind, label FROM home_items').get();
     expect(items.single.read<String>('kind'), 'collection');
@@ -368,7 +375,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     expect(
       await columnsOf(db, 'home_sections'),
       containsAll(['collapsed', 'icon']),
@@ -442,7 +449,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     final rows = await db
         .customSelect('SELECT kind, query_type FROM home_items ORDER BY position')
         .get();
@@ -493,7 +500,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     // "As found" is what every search did before there was a choice.
     final row = await db
         .customSelect('SELECT query_sort FROM home_items')
@@ -565,7 +572,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     final rows = await db
         .customSelect(
           'SELECT label, artwork_mode FROM home_items ORDER BY position',
@@ -612,7 +619,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     // Open is what every block already was.
     final row =
         await db.customSelect('SELECT collapsed FROM home_items').getSingle();
@@ -676,7 +683,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     final rows = await db
         .customSelect(
           'SELECT query_sort, query_inverted FROM home_items ORDER BY position',
@@ -728,7 +735,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     expect(await columnsOf(db, 'lyrics'), contains('position'));
 
     final stored = await LyricsRepository(db).watch(trackId).first;
@@ -776,7 +783,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     expect(
       await columnsOf(db, 'home_items'),
       containsAll(['query_group', 'query_exclude_duplicates']),
@@ -844,7 +851,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     expect(await columnsOf(db, 'home_items'), contains('query_as_tile'));
 
     Future<bool> asTile(int id) async => (await db
@@ -896,7 +903,7 @@ void main() {
     });
     addTearDown(db.close);
 
-    expect(await versionOf(db), 15);
+    expect(await versionOf(db), db.schemaVersion);
     for (final table in ['copyrights', 'copyright_aliases', 'character_voices']) {
       expect(await hasTable(db, table), isTrue, reason: table);
     }
@@ -952,6 +959,52 @@ void main() {
     expect(routes.single.read<int>('track_id'), trackId);
     expect(routes.single.read<int>('copyright_id'), franchise);
     expect(routes.single.read<String>('source'), 'album');
+  });
+
+  test('v15 gains the control API journal, and nothing else moves', () async {
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    // Only the v16 step is wound back here, by hand: reopenAfter winds v15
+    // back too, and this test is about the one step on top of it.
+    var db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    await undoV16(db);
+    final artistId = await db.into(db.artists).insert(
+          ArtistsCompanion.insert(name: 'Camellia', nameKey: 'camellia'),
+        );
+    await db.customStatement('PRAGMA user_version = 15');
+    await db.close();
+
+    db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 16);
+    expect(await hasTable(db, 'control_changes'), isTrue);
+    expect(await hasTable(db, 'idx_control_changes_status'), isTrue);
+    expect(await columnsOf(db, 'control_changes'), containsAll([
+      'client', 'summary', 'status', 'tier', 'ops_json', 'detail_json',
+      'inverse_json', 'error', 'created_at', 'decided_at', 'applied_at',
+      'undone_at',
+    ]));
+    final artist = await (db.select(db.artists)
+          ..where((a) => a.id.equals(artistId)))
+        .getSingle();
+    expect(artist.name, 'Camellia');
+
+    // Usable: a change can be written and read back.
+    await db.into(db.controlChanges).insert(ControlChangesCompanion.insert(
+          client: 'test',
+          status: 'pending',
+          tier: 'collections',
+          opsJson: '[]',
+        ));
+    expect(await db.select(db.controlChanges).get(), hasLength(1));
   });
 
   test('the cascade view is rebuilt on an existing database', () async {

@@ -31,6 +31,9 @@ import '../features/search/search_view.dart';
 import '../features/settings/changelog_dialog.dart';
 import '../features/settings/handle_warnings_section.dart' show describeWarnings;
 import '../features/settings/settings_view.dart';
+import '../features/settings/connections_activity.dart' show undoChange;
+import '../services/control/control_service.dart';
+import 'package:marmelade_control/marmelade_control.dart' show ChangeDto, ChangeStatus;
 import '../core/debug/screenshotter.dart';
 import '../core/logging/app_log.dart';
 import '../data/db/database.dart' show SearchEntity;
@@ -543,6 +546,48 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     );
   }
 
+  /// A change an app proposed, or made, said in a snack bar.
+  ///
+  /// A proposal is always said: it waits on the person, and nothing else
+  /// would tell them. A change already made is said with its Undo, unless
+  /// they turned that off in Settings > Connections > Activity.
+  void _announceChange(ChangeDto change) {
+    final count = change.ops.length;
+    final first = change.ops.isEmpty ? '' : change.ops.first.description;
+    final more = count > 1 ? ' and ${count - 1} more' : '';
+    switch (change.status) {
+      case ChangeStatus.pending when change.error == null:
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${change.client} wants to make ${count == 1 ? 'a change' : '$count changes'}: $first$more'),
+            showCloseIcon: true,
+            persist: false,
+            duration: const Duration(seconds: 15),
+            action: SnackBarAction(label: 'Review', onPressed: _openActivity),
+          ),
+        );
+      case ChangeStatus.applied when ref.read(announceAppliedChangesProvider):
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${change.client}: $first$more'),
+            showCloseIcon: true,
+            persist: false,
+            duration: const Duration(seconds: 8),
+            action: SnackBarAction(label: 'Undo', onPressed: () => undoChange(context, ref, change.id)),
+          ),
+        );
+      default:
+        break;
+    }
+  }
+
+  /// Opens Settings > Connections and brings its Activity into view.
+  void _openActivity() {
+    ref.read(settingsTabRequestProvider.notifier).set(SettingsTab.connections);
+    _select(LibrarySection.settings);
+    ref.read(showActivityProvider.notifier).set(ref.read(showActivityProvider) + 1);
+  }
+
   /// Opens settings on the Library tab, where the warnings are handled.
   void _openLibraryWarnings() {
     ref.read(settingsTabRequestProvider.notifier).set(SettingsTab.library);
@@ -633,6 +678,12 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     // than a permanent strip saying so.
     ref.listen(playerProvider.select((s) => s.hasTrack || s.hasQueue), (_, canPlay) => _syncBar(canPlay));
 
+    // What apps do to the library, said where the person is looking.
+    ref.listen(changeEventsProvider, (_, next) {
+      final event = next.value;
+      if (event != null && event.fromApp && mounted) _announceChange(event.change);
+    });
+
     // A failed play used to leave nothing on screen at all -- the state
     // carried an errorMessage, but nothing ever read it. Whoever pressed play
     // deserves to see why the track they picked never made a sound, not just
@@ -683,7 +734,13 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
                       children: [
                         // The rail runs to the top edge of the window, which is
                         // the point of drawing our own caption.
-                        _Rail(key: _railKey, selected: _section, onSelect: _select, pendingCredits: ref.watch(pendingCreditCountProvider).value ?? 0),
+                        _Rail(
+                          key: _railKey,
+                          selected: _section,
+                          onSelect: _select,
+                          pendingCredits: ref.watch(pendingCreditCountProvider).value ?? 0,
+                          pendingChanges: ref.watch(pendingChangeCountProvider).value ?? 0,
+                        ),
                         VerticalDivider(width: 1, thickness: 1, color: scheme.outlineVariant.withValues(alpha: 0.4)),
                         Expanded(
                           child: Column(
@@ -1074,13 +1131,16 @@ void _showPlaybackErrorDetails(BuildContext context, String message) {
 
 /// The navigation rail: the app name at the top, Settings at the foot.
 class _Rail extends StatelessWidget {
-  const _Rail({super.key, required this.selected, required this.onSelect, this.pendingCredits = 0});
+  const _Rail({super.key, required this.selected, required this.onSelect, this.pendingCredits = 0, this.pendingChanges = 0});
 
   final LibrarySection selected;
   final ValueChanged<LibrarySection> onSelect;
 
   /// Credits waiting to be reviewed, badged onto Artists.
   final int pendingCredits;
+
+  /// Changes from apps waiting for a decision, badged onto Settings.
+  final int pendingChanges;
 
   @override
   Widget build(BuildContext context) {
@@ -1107,7 +1167,12 @@ class _Rail extends StatelessWidget {
       ),
       trailing: Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: _RailFootButton(section: LibrarySection.settings, selected: selected == LibrarySection.settings, onTap: () => onSelect(LibrarySection.settings)),
+        child: _RailFootButton(
+          section: LibrarySection.settings,
+          selected: selected == LibrarySection.settings,
+          onTap: () => onSelect(LibrarySection.settings),
+          badge: pendingChanges,
+        ),
       ),
       destinations: [
         for (final section in destinations) NavigationRailDestination(icon: _badged(section, section.icon), selectedIcon: _badged(section, section.selectedIcon), label: Text(section.label)),
@@ -1218,11 +1283,14 @@ class _LogoHomeState extends State<_LogoHome> {
 /// indicator, icon, label underneath -- because looking like a different kind
 /// of control would suggest it does a different kind of thing.
 class _RailFootButton extends StatelessWidget {
-  const _RailFootButton({required this.section, required this.selected, required this.onTap});
+  const _RailFootButton({required this.section, required this.selected, required this.onTap, this.badge = 0});
 
   final LibrarySection section;
   final bool selected;
   final VoidCallback onTap;
+
+  /// A count to show on the button; nothing when 0.
+  final int badge;
 
   @override
   Widget build(BuildContext context) {
@@ -1242,7 +1310,13 @@ class _RailFootButton extends StatelessWidget {
 
           height: 32,
           decoration: ShapeDecoration(shape: const StadiumBorder(), color: selected ? scheme.secondaryContainer : Colors.transparent),
-          child: Center(child: Icon(selected ? section.selectedIcon : section.icon, size: 20, color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant)),
+          child: Center(
+            child: Badge(
+              isLabelVisible: badge > 0,
+              label: Text('$badge'),
+              child: Icon(selected ? section.selectedIcon : section.icon, size: 20, color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant),
+            ),
+          ),
         ),
       ),
     );

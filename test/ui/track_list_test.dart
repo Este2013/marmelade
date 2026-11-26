@@ -113,4 +113,37 @@ void main() {
       expect(find.text(title), findsOneWidget, reason: title);
     }
   });
+
+  testWidgets('an artist is shown by their name, not by how a file spelled '
+      'them', (tester) async {
+    // Reported from real use: a group's tracks read "sweet ARMS 野水伊織,
+    // 富樫美鈴, 佐土原かおり, 味里" -- the file's credit text, linked to the
+    // group -- instead of the group's name, right under its own page header.
+    await pump(tester, [
+      const TrackRow(
+        id: 1,
+        title: 'Date a Live',
+        durationMs: 200000,
+        credits: [
+          TrackCreditRef(
+            artistId: 7,
+            name: 'sweet ARMS',
+            role: 'mainArtist',
+            creditedAs: 'sweet ARMS 野水伊織, 富樫美鈴, 佐土原かおり, 味里',
+          ),
+          TrackCreditRef(
+            artistId: 8,
+            name: 'Kotori Itsuka',
+            role: 'featured',
+            creditedAs: '五河琴里 CV:竹達彩奈',
+          ),
+        ],
+      ),
+    ]);
+
+    expect(find.text('sweet ARMS'), findsOneWidget);
+    expect(find.text('Kotori Itsuka'), findsOneWidget);
+    expect(find.textContaining('野水伊織'), findsNothing);
+    expect(find.textContaining('竹達彩奈'), findsNothing);
+  });
 }

@@ -99,7 +99,7 @@ class ReleaseNotes {
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
     version: '0.5.3',
-    headline: 'Copyrights and fictional characters, lyrics in several languages at once, romanisations that fill themselves in, Amazon Music links, a good deal more from the home page, a way to deal with empty albums and missing files, and the Vocaloid wiki at its new address.',
+    headline: 'Copyrights and fictional characters, lyrics in several languages at once, romanisations that fill themselves in, Amazon Music links, a good deal more from the home page, a way to deal with empty albums and missing files, a way for Claude and other apps on this PC to search the library and control playback, and the Vocaloid wiki at its new address.',
     changes: [
       Change.added(
         "A Copyrights section, in the rail between Artists and Tags, lists the "
@@ -321,6 +321,38 @@ const changelog = <ReleaseNotes>[
         "in too. Rearranging counts as a change like any other, and waits for "
         "Save.",
       ),
+      Change.added(
+        "Settings > Connections lets other apps on this computer use "
+        "marmelade: Claude Desktop, Claude Code, and Codex or ChatGPT's "
+        "desktop app can search the library, look up an artist, album or "
+        "song, see what is playing, and play, pause, skip or queue music. It "
+        "is off until you switch it on, only programs on this PC can connect, "
+        "and only with the token the page shows. Each app has a button that "
+        "connects it for you -- or the snippet to paste -- and the page lists "
+        "the apps connected now. Close them before updating marmelade, or "
+        "Windows will not let the connector be replaced.",
+      ),
+      Change.added(
+        "Apps connected this way can also make and fill playlists, tag things, "
+        "favourite them, add other names, links, notes and lyrics, rename "
+        "artists, albums and songs, and fix credits. What each kind of change "
+        "may do is up to you, under What apps may do: off, ask me, or apply. "
+        "Asked, a change waits in Activity -- a message says so, and Settings "
+        "shows how many wait -- until you approve or reject it. Everything an "
+        "app did is listed there with Undo, and undoing a rename puts the other "
+        "names back exactly as they were. If you have changed the same thing "
+        "since, it asks before undoing over it.",
+      ),
+      Change.added(
+        "Apps can also set a picture from a web address -- an image, or a page "
+        "such as an artist's Bandcamp -- make franchises and file albums under "
+        "them, merge duplicate artists and albums, and delete playlists, tags "
+        "and franchises. A picture that is not square is kept whole, with black "
+        "bands, unless the app says which part to keep; a proposal shows the "
+        "picture before you approve it. Merging and deleting have their own "
+        "line in What apps may do and always ask you first, and undoing one "
+        "puts everything back exactly as it was.",
+      ),
       Change.changed(
         "In the search dialog, Find and the search's title share the first "
         "row, and each kind of thing -- albums, artists, playlists, songs, "
@@ -391,10 +423,21 @@ const changelog = <ReleaseNotes>[
         "left off.",
       ),
       Change.fixed(
-        "Now Playing showed an artist under the artwork as the file spelled "
+        "Track lists and Now Playing showed an artist as the file spelled "
         "them, not by their name: a renamed artist kept their old name there "
-        "while the player bar had the new one. It shows the name now, as "
-        "everywhere else.",
+        "while the player bar had the new one, and a group credited in its "
+        "files with its members (sweet ARMS 野水伊織, 富樫美鈴, ...) showed "
+        "that whole line under its own page. Every artist is shown by the "
+        "name set in its editor now; the file's spelling stays in the track "
+        "editor, as \"(as ...)\".",
+      ),
+      Change.fixed(
+        "Searching a name with dots or slashes in it, like S.O.S or AC/DC, "
+        "found nearly everything: each letter counted as a word of its own, "
+        "so S.O.S matched every Original Soundtrack, and the song itself was "
+        "lost among them. A word typed with punctuation in it is now looked "
+        "for as written, it is found with or without its dots (SOS finds "
+        "S.O.S), and the exact name comes first.",
       ),
       Change.fixed(
         "A search on the home page that nobody had named was called "

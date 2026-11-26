@@ -1,0 +1,35 @@
+import 'link_artwork_service.dart';
+import 'picture_fetcher.dart';
+import 'square_picture.dart';
+
+export 'link_artwork_service.dart' show LinkArtworkSubject;
+export 'picture_fetcher.dart' show PictureFetchError;
+export 'square_picture.dart' show PictureCrop, SquarePicture, SquareShaping;
+
+/// A picture fetched for an app's change, made square, and where it came
+/// from.
+typedef RemotePicture = ({SquarePicture picture, Uri from, Uri page});
+
+/// Fetches a picture from a web address ([PictureFetcher], guarded) and makes
+/// it square without asking ([squarePicture]).
+class RemotePictures {
+  RemotePictures({PictureFetcher? fetcher}) : _fetcher = fetcher ?? PictureFetcher();
+
+  final PictureFetcher _fetcher;
+
+  /// Throws [PictureFetchError] with a sentence to show.
+  Future<RemotePicture> fetch(
+    String url, {
+    PictureCrop? crop,
+    LinkArtworkSubject subject = LinkArtworkSubject.artist,
+  }) async {
+    final found = await _fetcher.fetch(url, subject: subject);
+    final square = await squarePicture(found.bytes, crop: crop);
+    if (square == null) {
+      throw PictureFetchError('What ${found.from.host} sent is not a picture this app can read.');
+    }
+    return (picture: square, from: found.from, page: found.page);
+  }
+
+  void close() => _fetcher.close();
+}

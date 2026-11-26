@@ -102,8 +102,9 @@ class SearchRepository {
       return _searchAdvanced(text, advanced, perKind: perKind, kinds: kinds);
     }
 
-    final terms = searchTerms(text);
-    if (terms.isEmpty) return SearchResults.empty(text);
+    final words = searchWords(text);
+    if (words.isEmpty) return SearchResults.empty(text);
+    final terms = [for (final word in words) ...word];
     final wanted = kinds ?? SearchEntity.values.toSet();
 
     // Both caps scale with what was asked for. A caller wanting a thousand
@@ -137,7 +138,7 @@ class SearchRepository {
     // Words matched against the name, and against any other name the thing is
     // known by. This is the tier people mean when they say "search".
     truncated |= await _matchTokens(
-      terms.map((t) => '{title aliases}:${_phrase(t)}').join(' AND '),
+      words.map((w) => '{title aliases}:${_wordMatch(w)}').join(' AND '),
       wanted,
       rowLimit,
       (entity, id, title, aliases) => note(entity, id, 2, title, aliases),
@@ -146,7 +147,7 @@ class SearchRepository {
     // The same words, unrestricted: this is what finds a song by the artist
     // credited on it, or an album by the artist who made it.
     truncated |= await _matchTokens(
-      terms.map(_phrase).join(' AND '),
+      words.map(_wordMatch).join(' AND '),
       wanted,
       rowLimit,
       (entity, id, title, aliases) => note(entity, id, 1, title, aliases),
@@ -156,7 +157,9 @@ class SearchRepository {
     // thing that works at all for a run of Japanese: the word tokenizer treats
     // one as a single token, so a substring of it can never match there.
     if (db.trigramSearchAvailable) {
-      final needle = terms.join(' ');
+      // As typed, punctuation and all: the haystack is the raw text, so
+      // "s.o.s" is a substring of "S.O.S" where "s o s" never was.
+      final needle = substringNeedle(text);
       void hit(SearchEntity entity, int id) =>
           note(entity, id, 0, null, null);
       if (needle.length >= 3) {
@@ -174,12 +177,19 @@ class SearchRepository {
 
     // Promote on the strength of the name itself. Done here rather than in SQL
     // because the index hands back the title it stored, so it is free.
+    //
+    // Both sides go through [searchTerms], so punctuation counts for nothing:
+    // "S.O.S" is the exact name of a song called "S.O.S", which comparing the
+    // folded text never saw ("s o s" against "s.o.s"). And the same letters
+    // run together count as well: "SOS" is the exact name of it too.
     final folded = terms.join(' ');
+    final joined = terms.join();
     for (final candidate in candidates.values) {
       final title = candidate.indexedTitle;
       if (title != null) {
-        final name = foldForSearch(title);
-        if (name == folded) {
+        final nameTerms = searchTerms(title);
+        final name = nameTerms.join(' ');
+        if (name == folded || nameTerms.join() == joined) {
           candidate.tier = 4;
           continue;
         }
@@ -197,7 +207,7 @@ class SearchRepository {
       // the query. A prefix of the wrong alias only nudges the order.
       final aliases = candidate.indexedAliases;
       if (aliases == null || candidate.tier >= 3) continue;
-      final otherNames = foldForSearch(aliases);
+      final otherNames = searchTerms(aliases).join(' ');
       if (otherNames.startsWith(folded) || otherNames.contains(' $folded')) {
         candidate.tier = 3;
       }
@@ -557,6 +567,36 @@ class SearchRepository {
   /// Wraps a term as an FTS5 prefix phrase.
   static String _phrase(String term) =>
       '"${term.replaceAll('"', '""')}"*';
+
+  /// Wraps a term as an FTS5 phrase that has to match whole.
+  static String _exact(String term) => '"${term.replaceAll('"', '""')}"';
+
+  /// The MATCH for one word as typed -- one group from [searchWords].
+  ///
+  /// A word typed with punctuation inside it, like "S.O.S" or "AC/DC", is
+  /// several terms to the index, which splits on that punctuation too. Matched
+  /// as separate terms, "S.O.S" was "a word starting with s, and one starting
+  /// with o": every "Original Soundtrack" in the library. Matched as a phrase
+  /// they have to stand side by side, in order, the way they were typed -- and
+  /// the same letters run together ("SOS") count as well.
+  ///
+  /// A plain word stays a prefix, so results still appear while typing. One
+  /// that is short and all letters also tries the letters spelled out, which
+  /// is the other way round: "SOS" finding "S.O.S", which the index only ever
+  /// saw as three one-letter words.
+  static String _wordMatch(List<String> word) {
+    if (word.length > 1) {
+      return '(${_phrase(word.join(' '))} OR ${_exact(word.join())})';
+    }
+    final term = word.single;
+    if (!_initialism.hasMatch(term)) return _phrase(term);
+    return '(${_phrase(term)} OR ${_exact(term.split('').join(' '))})';
+  }
+
+  /// What could be an initialism written without its dots: short, letters
+  /// only. Longer than this, spelling it out letter by letter stops being a
+  /// plausible way it was written.
+  static final _initialism = RegExp(r'^[a-z]{2,6}$');
 }
 
 /// Whether a character belongs to a script written without spaces.
@@ -581,11 +621,50 @@ bool _writtenWithoutWordBreaks(int rune) =>
 ///
 /// Exposed for the tests, which are the only place the exact split matters.
 List<String> searchTerms(String text) {
-  final matches = RegExp(r'[\p{L}\p{N}\p{M}]+', unicode: true)
-      .allMatches(text.toLowerCase());
+  final matches = _termPattern.allMatches(text.toLowerCase());
   return [
     for (final match in matches) foldForSearch(match.group(0)!),
   ]..removeWhere((term) => term.isEmpty);
+}
+
+final _termPattern = RegExp(r'[\p{L}\p{N}\p{M}]+', unicode: true);
+
+/// [searchTerms], grouped by the spaces the text was typed with.
+///
+/// What was typed without a space in it is one word to whoever typed it, even
+/// when the index sees several: "S.O.S" is `[[s, o, s]]`, and "AC/DC live" is
+/// `[[ac, dc], [live]]`. The search matches each group as a phrase; see
+/// `SearchRepository._wordMatch`.
+///
+/// Nothing but single letters, spaced out ("S O S"), is one word as well:
+/// nobody searches for three unrelated one-letter words, and as three of them
+/// it is a prefix of nearly every pair of words in the library.
+List<List<String>> searchWords(String text) {
+  final words = [
+    for (final chunk in text.split(RegExp(r'\s+')))
+      if (searchTerms(chunk) case final terms when terms.isNotEmpty) terms,
+  ];
+  final spelledOut = words.length > 1 &&
+      words.every((w) => w.length == 1 && w.single.runes.length == 1);
+  if (!spelledOut) return words;
+  return [
+    [for (final word in words) word.single],
+  ];
+}
+
+/// What the substring search looks for: the text as typed, lowercased, from
+/// its first letter or digit to its last, with runs of spaces made one.
+///
+/// Punctuation inside stays, because the substring index holds the raw names
+/// -- "s.o.s" is in "S.O.S", "s o s" is not. Punctuation at either end goes,
+/// so "AC/DC -" or "S.O.S." still finds the name without it.
+String substringNeedle(String text) {
+  final lower = text.toLowerCase();
+  final matches = _termPattern.allMatches(lower).toList();
+  if (matches.isEmpty) return '';
+  return lower
+      .substring(matches.first.start, matches.last.end)
+      .replaceAll(RegExp(r'\s+'), ' ');
 }
 
 /// Lowercases and strips the diacritics the index also strips.

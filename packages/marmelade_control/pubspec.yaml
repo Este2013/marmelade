@@ -1,0 +1,11 @@
+name: marmelade_control
+description: >-
+  The wire contract of marmelade's local control API: version, refs, data
+  types and event shapes. Pure Dart, no dependencies, so the app and every
+  client (the MCP adapter today, a Stream Deck plugin later) agree on one
+  definition of it.
+publish_to: "none"
+version: 1.0.0
+
+environment:
+  sdk: ^3.13.0-103.1.beta

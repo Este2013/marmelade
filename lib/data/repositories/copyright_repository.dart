@@ -692,11 +692,14 @@ class CopyrightRepository {
   }
 
   /// Files an album under a franchise, or takes it out of one.
-  Future<void> setAlbumCopyright(int albumId, int? copyrightId) async {
+  ///
+  /// [verified] is the mark a rescan respects; filing by hand sets it. Only
+  /// undo passes false, to put back an album that was never edited by hand.
+  Future<void> setAlbumCopyright(int albumId, int? copyrightId, {bool verified = true}) async {
     await (db.update(db.albums)..where((t) => t.id.equals(albumId))).write(
       AlbumsCompanion(
         copyrightId: Value(copyrightId),
-        isVerified: const Value(true),
+        isVerified: Value(verified),
         updatedAt: Value(DateTime.now().toUtc()),
       ),
     );
@@ -704,14 +707,25 @@ class CopyrightRepository {
 
   /// Files a song under a franchise of its own, apart from its album's, or
   /// clears it so the song follows its album again.
-  Future<void> setTrackCopyright(int trackId, int? copyrightId) async {
+  Future<void> setTrackCopyright(int trackId, int? copyrightId, {bool verified = true}) async {
     await (db.update(db.tracks)..where((t) => t.id.equals(trackId))).write(
       TracksCompanion(
         copyrightId: Value(copyrightId),
-        isVerified: const Value(true),
+        isVerified: Value(verified),
         updatedAt: Value(DateTime.now().toUtc()),
       ),
     );
+  }
+
+  /// Whether an album (or, with [track], a track) carries the verified mark
+  /// that keeps a rescan from overwriting it.
+  Future<bool> isVerified(int id, {bool track = false}) async {
+    final row = await db.customSelect(
+      'SELECT is_verified FROM ${track ? 'tracks' : 'albums'} WHERE id = ?1',
+      variables: [Variable(id)],
+      readsFrom: {track ? db.tracks : db.albums},
+    ).getSingleOrNull();
+    return row?.read<int>('is_verified') == 1;
   }
 
   /// The franchise an album was filed under, and the one a track was.

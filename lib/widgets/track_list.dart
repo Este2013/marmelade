@@ -1,8 +1,8 @@
-import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
+import '../data/repositories/library_repository.dart';
 import '../data/db/enums.dart' show QueueSource;
 import '../domain/models/library_views.dart';
 import '../features/playlists/playlists_view.dart';
@@ -568,7 +568,7 @@ class _CreditLine extends StatelessWidget {
           for (var i = 0; i < mains.length; i++) ...[
             if (i > 0) const Text(', '),
             _LinkText(
-              text: mains[i].displayName,
+              text: mains[i].name,
               onTap: () => onOpenArtist?.call(mains[i].artistId),
               style: style,
             ),
@@ -578,7 +578,7 @@ class _CreditLine extends StatelessWidget {
             for (var i = 0; i < featured.length; i++) ...[
               if (i > 0) const Text(', '),
               _LinkText(
-                text: featured[i].displayName,
+                text: featured[i].name,
                 onTap: () => onOpenArtist?.call(featured[i].artistId),
                 style: style,
               ),
@@ -673,11 +673,8 @@ class _RowActions extends ConsumerWidget {
         IconButton(
           visualDensity: VisualDensity.compact,
           tooltip: track.isFavorite ? 'Remove from favourites' : 'Favourite',
-          onPressed: () => db.customUpdate(
-            'UPDATE tracks SET is_favorite = NOT is_favorite WHERE id = ?1',
-            variables: [Variable(track.id)],
-            updates: {db.tracks},
-          ),
+          onPressed: () => LibraryRepository(db)
+              .setFavourite(FavouriteKind.track, track.id, !track.isFavorite),
           icon: Icon(
             track.isFavorite ? Icons.favorite : Icons.favorite_border,
             size: 18,

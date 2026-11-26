@@ -18,6 +18,7 @@ import 'core/logging/error_handlers.dart';
 import 'core/os/accessibility_watch.dart';
 import 'core/os/sleep_watch.dart';
 import 'data/repositories/settings_repository.dart';
+import 'services/control/control_service.dart';
 
 /// How much decoded image data to keep.
 ///
@@ -99,6 +100,7 @@ Future<void> main() async {
     log.info('resolving storage paths');
     final databasePath = await StoragePaths.databaseFile();
     final artworkDirectory = await StoragePaths.artworkDirectory();
+    final controlDirectory = await StoragePaths.controlDirectory();
     log.info('storage resolved', fields: {'database': databasePath, 'artwork': artworkDirectory.path});
 
     // Storage and the audio engine come up before the first frame, so no
@@ -115,10 +117,32 @@ Future<void> main() async {
     log.minLevel = LogLevel.of(storedLevel);
     log.info('log level applied', fields: {'level': log.minLevel.name});
 
+    // Built here rather than inside runApp, so the shutdown path can reach
+    // what lives in it: the control API's server has to stop before the
+    // database closes, and only the container knows it.
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(services.db),
+        artStoreProvider.overrideWithValue(services.artStore),
+        playbackEngineProvider.overrideWithValue(services.engine),
+        playerProvider.overrideWith(services.createPlayer),
+        controlDirectoryProvider.overrideWithValue(controlDirectory),
+      ],
+    );
+
     // Marks suspends in the log. This app is routinely left running for days,
     // so "nothing happened for two hours" needs to be distinguishable from
     // "the machine was asleep for two hours" when reading back a session.
-    SleepWatch().start();
+    SleepWatch(
+      // The control API's socket survives a suspend; this line is what says
+      // so, or not, when a client reports losing it after a wake.
+      onResume: (_) {
+        final control = container.read(controlServiceProvider);
+        if (control.enabled) {
+          log.info('control API after wake', fields: {'phase': control.phase.name, 'port': control.port});
+        }
+      },
+    ).start();
 
     // Marks the moment the platform switches accessibility on. The engine's
     // Windows accessibility bridge can end the process without a word in this
@@ -128,20 +152,19 @@ Future<void> main() async {
 
     // A window close is the normal way this app exits; without a marker there
     // is no way to tell a clean shutdown from a crash in the log.
-    windowManager.addListener(_ShutdownLogger(services));
+    windowManager.addListener(_ShutdownLogger(services, container));
 
     log.info('running app');
     runApp(
-      ProviderScope(
-        overrides: [
-          databaseProvider.overrideWithValue(services.db),
-          artStoreProvider.overrideWithValue(services.artStore),
-          playbackEngineProvider.overrideWithValue(services.engine),
-          playerProvider.overrideWith(services.createPlayer),
-        ],
+      UncontrolledProviderScope(
+        container: container,
         child: const MarmeladeApp(),
       ),
     );
+
+    // Starts the control API if it was left switched on. Off by default; the
+    // switch is in Settings > Connections.
+    container.read(controlServiceProvider);
   });
 }
 
@@ -157,9 +180,10 @@ Future<void> main() async {
 /// schema. `windowManager.setPreventClose(true)` in main() is what makes the
 /// window wait for this instead of closing out from under it.
 class _ShutdownLogger extends WindowListener {
-  _ShutdownLogger(this.services);
+  _ShutdownLogger(this.services, this.container);
 
   final AppServices services;
+  final ProviderContainer container;
 
   @override
   Future<void> onWindowClose() async {
@@ -179,8 +203,12 @@ class _ShutdownLogger extends WindowListener {
 
     try {
       // Bounded step by step inside, so no single close can strand the
-      // others -- see AppServices.dispose.
-      await services.dispose();
+      // others -- see AppServices.dispose. The control API goes first: a
+      // client's request still running when the database closed would fail
+      // on a closed connection, or worse, write into a closing one.
+      await services.dispose(first: [
+        ('the control server', () => container.read(controlServiceProvider.notifier).shutdown()),
+      ]);
       AppLog.instance.sessionEnd('window closed');
     } finally {
       await _leave();
