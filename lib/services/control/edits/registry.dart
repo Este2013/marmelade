@@ -1,6 +1,7 @@
 import 'package:marmelade_control/marmelade_control.dart';
 
 import 'operation.dart';
+import 'ops_deletes.dart';
 import 'ops_identity.dart';
 import 'ops_names.dart';
 import 'ops_notes.dart';
@@ -19,6 +20,7 @@ class OperationRegistry {
         ...nameOperations,
         ...noteOperations,
         ...identityOperations,
+        ...deleteOperations,
       ]);
 
   final Map<String, Operation> _byName;

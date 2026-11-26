@@ -9,6 +9,7 @@ import '../../../data/repositories/library_repository.dart';
 import '../../../data/repositories/lyrics_repository.dart';
 import '../../../data/repositories/playlist_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/snapshot_repository.dart';
 import '../../../data/repositories/tag_repository.dart';
 
 /// A problem with one operation that the client can fix: a missing argument,
@@ -64,6 +65,7 @@ class EditContext {
   CopyrightRepository get copyrights =>
       _container.read(copyrightRepositoryProvider);
   LyricsRepository get lyrics => _container.read(lyricsRepositoryProvider);
+  SnapshotRepository get snapshots => _container.read(snapshotRepositoryProvider);
 }
 
 /// One kind of edit a client may ask for, like `artist.addOtherName`.

@@ -16,7 +16,6 @@ final playlistOperations = <Operation>[
   const _RemoveTracks(),
   const _MoveTrack(),
   // Undo only.
-  const _DeletePlaylist(),
   const _RemoveEntries(),
   const _RestoreEntries(),
   const _MoveEntry(),
@@ -109,41 +108,6 @@ class _CreatePlaylist extends _PlaylistOp {
               '_expect': {'name': playlistName, 'entries': 0},
             },
           ],
-        );
-      },
-    );
-  }
-}
-
-class _DeletePlaylist extends _PlaylistOp {
-  const _DeletePlaylist();
-
-  @override
-  bool get internal => true;
-  @override
-  String get name => 'playlist.delete';
-  @override
-  String get title => 'Delete a playlist an app made';
-  @override
-  String get description => 'Undoes playlist.create.';
-  @override
-  Map<String, Object?> get properties => _playlistRef('playlist');
-
-  @override
-  Future<PreparedOp> prepare(EditContext context, Args args) async {
-    final ref = args.ref('playlist', {RefKind.playlist});
-    final playlist = await readPlaylist(context, ref);
-    final entries = (await context.playlists.watchEntries(ref.id).first).length;
-    final before = {'name': playlist.name, 'entries': entries};
-    checkDrift(args, before, 'The playlist "${playlist.name}"');
-    return Prepared(
-      description: 'Delete the playlist "${playlist.name}"',
-      target: ref,
-      before: before,
-      run: (c) async {
-        await c.playlists.delete(ref.id);
-        return AppliedOp(
-          detail: OperationDetail(op: name, description: 'Deleted the playlist "${playlist.name}"', target: ref, before: before),
         );
       },
     );

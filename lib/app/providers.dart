@@ -34,6 +34,7 @@ import '../data/repositories/review_repository.dart';
 import '../data/repositories/search_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/smart_playlist_resolver.dart';
+import '../data/repositories/snapshot_repository.dart';
 import '../data/repositories/tag_repository.dart';
 import '../data/transfer/bundle_audio.dart';
 import '../data/transfer/library_exporter.dart';
@@ -1233,6 +1234,15 @@ final artistLinksProvider =
 
 final copyrightRepositoryProvider = Provider<CopyrightRepository>(
   (ref) => CopyrightRepository(
+    db: ref.watch(databaseProvider),
+    searchIndexer: ref.watch(searchIndexerProvider),
+  ),
+);
+
+/// Captures and restores the rows around entities, for undoing merges and
+/// deletes made by apps.
+final snapshotRepositoryProvider = Provider<SnapshotRepository>(
+  (ref) => SnapshotRepository(
     db: ref.watch(databaseProvider),
     searchIndexer: ref.watch(searchIndexerProvider),
   ),

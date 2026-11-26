@@ -115,7 +115,10 @@ class ChangeService {
         throw PolicyRefused(candidate, covered);
       }
     }
-    final ask = operations.any((o) => policy(o.tier) == TierPolicy.ask);
+    // A tier that can never be applied directly (merges, deletes) waits for
+    // the person whatever its stored setting says -- the settings page cannot
+    // set it to Apply, and this does not rely on that.
+    final ask = operations.any((o) => policy(o.tier) == TierPolicy.ask || !o.tier.allowsApply);
 
     // Checked and described against the library as it is, then rolled back.
     final dryRun = await _run(ops);
@@ -307,7 +310,24 @@ class ChangeService {
                 : await context.settle().then((_) => prepared.apply(context));
             final created = result.detail.created;
             if (created != null) context.created[i] = created;
-            applied.add(result);
+            // A dry run describes what *would* happen -- the proposal, the
+            // preview -- in the operation's own words ("Delete the
+            // playlist..."); what applying says ("Deleted...") is for a
+            // change that happened.
+            applied.add(commit != null
+                ? result
+                : AppliedOp(
+                    detail: OperationDetail(
+                      op: result.detail.op,
+                      description: prepared.description,
+                      target: result.detail.target ?? prepared.target,
+                      created: result.detail.created,
+                      noop: result.detail.noop,
+                      before: result.detail.before,
+                      after: result.detail.after,
+                    ),
+                    inverse: result.inverse,
+                  ));
           } on DriftError {
             rethrow;
           } on OperationError catch (e) {

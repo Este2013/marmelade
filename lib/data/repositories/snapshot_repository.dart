@@ -242,6 +242,29 @@ class SnapshotRepository {
     );
   }
 
+  /// A fingerprint of everything [restore] would touch, as it is now: the
+  /// same capture again, plus the current values of the pointing columns on
+  /// every row the snapshot would reset.
+  ///
+  /// Taken right after a change and again at undo: when they differ,
+  /// something was edited in between, and restoring would undo that edit too.
+  Future<String> probe(Snapshot snapshot) async {
+    final now = await capture(snapshot.kind, snapshot.ids);
+    final spec = _specs[snapshot.kind]!;
+    final pointed = <String, List<Object?>>{};
+    for (final ref in spec.refs) {
+      final ids = [for (final pair in snapshot.refs[ref.key] ?? const <List<Object?>>[]) pair[0]];
+      if (ids.isEmpty) continue;
+      pointed[ref.key] = [
+        for (final row in await db
+            .customSelect('SELECT id, ${ref.column} AS v FROM ${ref.table} WHERE id IN (${ids.join(',')}) ORDER BY id')
+            .get())
+          [row.data['id'], row.data['v']],
+      ];
+    }
+    return sha256.convert(utf8.encode(jsonEncode([now.fingerprint, pointed]))).toString();
+  }
+
   /// Puts [snapshot] back: the entities as they were, under their ids; the
   /// rows around them exactly as captured (anything around them now that
   /// was not, removed); the pointing columns back to their captured values.

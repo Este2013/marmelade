@@ -13,8 +13,6 @@ final tagOperations = <Operation>[
   const _AttachTag(),
   const _DetachTag(),
   const _SetFavourite(),
-  // Undo only.
-  const _DeleteTag(),
 ];
 
 const _taggable = {RefKind.track, RefKind.album, RefKind.artist, RefKind.playlist};
@@ -74,38 +72,6 @@ class _CreateTag extends _CollectionOp {
             {'op': 'tag.delete', 'tag': '$made', '_expect': {'uses': 0}},
           ],
         );
-      },
-    );
-  }
-}
-
-class _DeleteTag extends _CollectionOp {
-  const _DeleteTag();
-
-  @override
-  bool get internal => true;
-  @override
-  String get name => 'tag.delete';
-  @override
-  String get title => 'Delete a tag an app made';
-  @override
-  String get description => 'Undoes tag.create.';
-  @override
-  Map<String, Object?> get properties => {'tag': refProperty({RefKind.tag}, 'The tag')};
-
-  @override
-  Future<PreparedOp> prepare(EditContext context, Args args) async {
-    final ref = args.ref('tag', {RefKind.tag});
-    final tagName = await nameOf(context, ref);
-    final before = {'uses': await context.tags.attachmentCount(ref.id)};
-    checkDrift(args, before, 'The tag "$tagName"');
-    return Prepared(
-      description: 'Delete the tag "$tagName"',
-      target: ref,
-      before: before,
-      run: (c) async {
-        await c.tags.deleteTag(ref.id);
-        return AppliedOp(detail: OperationDetail(op: name, description: 'Deleted the tag "$tagName"', target: ref));
       },
     );
   }

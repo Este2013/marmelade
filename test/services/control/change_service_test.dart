@@ -200,7 +200,7 @@ void main() {
       );
       expect(preview.id, 0);
       expect(preview.status, ChangeStatus.applied, reason: 'what would happen');
-      expect(preview.ops.single.description, 'Renamed the playlist "Mix" to "Night mix"');
+      expect(preview.ops.single.description, 'Rename the playlist "Mix" to "Night mix"', reason: 'a preview says what would happen');
       expect(await playlistName(id), 'Mix');
       expect(await journalRows(), 0);
       expect(events, isEmpty);
