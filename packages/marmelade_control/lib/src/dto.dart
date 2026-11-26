@@ -1,0 +1,623 @@
+import 'api_version.dart';
+import 'policy.dart';
+import 'refs.dart';
+
+// The response types. These are the API's own shapes, built from the app's
+// view models, never the database's row classes: a column rename must not
+// reach a client, and a client must not learn the schema.
+//
+// Conventions, all of them part of the contract:
+// - A null field is left out of the JSON. Absent means null.
+// - Enums travel as their name (`mainArtist`, `playing`), never an index.
+// - Every id is a [Ref] string (`artist:12`).
+// - Text that came out of the library and is free-form -- notes, later lyrics
+//   -- is wrapped in [UntrustedText], so a client that hands it to an LLM can
+//   mark it as data rather than instructions in one place.
+
+Map<String, Object?> _compact(Map<String, Object?> json) =>
+    {for (final e in json.entries) if (e.value != null) e.key: e.value};
+
+/// Free text from the library that a client must not treat as instructions.
+///
+/// `{"untrusted": true, "text": "..."}`
+final class UntrustedText {
+  const UntrustedText(this.text);
+
+  final String text;
+
+  Map<String, Object?> toJson() => {'untrusted': true, 'text': text};
+}
+
+/// A ref with the name to show for it.
+final class NamedRef {
+  const NamedRef(this.ref, this.name);
+
+  final Ref ref;
+  final String name;
+
+  Map<String, Object?> toJson() => {'ref': ref.toJson(), 'name': name};
+}
+
+/// Another name a thing goes by: an alias, a romanisation, a former name.
+final class OtherName {
+  const OtherName({required this.name, required this.kind, this.locale});
+
+  final String name;
+
+  /// `alias`, `romanization`, `nativeScript`, `abbreviation`, `misspelling`,
+  /// `formerName`, `sortName`; more may come.
+  final String kind;
+  final String? locale;
+
+  Map<String, Object?> toJson() =>
+      _compact({'name': name, 'kind': kind, 'locale': locale});
+}
+
+/// An outward link on an artist.
+final class LinkDto {
+  const LinkDto({required this.url, required this.kind, this.label});
+
+  final String url;
+  final String kind;
+  final String? label;
+
+  Map<String, Object?> toJson() =>
+      _compact({'url': url, 'kind': kind, 'label': label});
+}
+
+/// A member of a group, or a group someone belongs to.
+final class MemberDto {
+  const MemberDto({
+    required this.ref,
+    required this.name,
+    required this.artistKind,
+    this.role,
+  });
+
+  final Ref ref;
+  final String name;
+  final String artistKind;
+  final String? role;
+
+  Map<String, Object?> toJson() => _compact({
+        'ref': ref.toJson(),
+        'name': name,
+        'artistKind': artistKind,
+        'role': role,
+      });
+}
+
+/// One artist credited on one track.
+///
+/// [name] is the artist as the library knows them; [creditedAs] is how this
+/// particular file spelled them, when that differs. Both matter: the first is
+/// who it is, the second is what the person sees on the file and will search
+/// for. Collapsing them is the bug the Now Playing bar once had.
+final class CreditDto {
+  const CreditDto({
+    required this.artist,
+    required this.name,
+    required this.role,
+    this.creditedAs,
+  });
+
+  final Ref artist;
+  final String name;
+
+  /// `mainArtist`, `featured`, `composer`, `lyricist`, `arranger`, ...
+  final String role;
+  final String? creditedAs;
+
+  Map<String, Object?> toJson() => _compact({
+        'artist': artist.toJson(),
+        'name': name,
+        'creditedAs': creditedAs,
+        'role': role,
+      });
+}
+
+/// One search hit: enough to tell same-named things apart and to pick one.
+final class CandidateDto {
+  const CandidateDto({
+    required this.ref,
+    required this.name,
+    this.disambiguation,
+    this.artistKind,
+    this.matchedName,
+    this.context,
+    this.subtitle,
+  });
+
+  final Ref ref;
+  final String name;
+
+  /// The artist's own disambiguation note, when two share a name.
+  final String? disambiguation;
+
+  /// Artists only: `person`, `group`, `character`, ...
+  final String? artistKind;
+
+  /// The other name or credit spelling that matched, when the search did not
+  /// match [name] itself -- "you typed かめりあ, this is Camellia".
+  final String? matchedName;
+
+  /// Size or shape: "412 tracks · 38 releases".
+  final String? context;
+
+  /// For albums and tracks: who it is by.
+  final String? subtitle;
+
+  Map<String, Object?> toJson() => _compact({
+        'ref': ref.toJson(),
+        'kind': ref.kind.name,
+        'name': name,
+        'disambiguation': disambiguation,
+        'artistKind': artistKind,
+        'matchedName': matchedName,
+        'context': context,
+        'subtitle': subtitle,
+      });
+}
+
+/// What `GET /v1/search` returns.
+final class SearchResultDto {
+  const SearchResultDto({
+    required this.query,
+    required this.candidates,
+    required this.totals,
+    required this.truncated,
+    this.best,
+  });
+
+  final String query;
+
+  /// The best match first when there is one, then by kind: artists, albums,
+  /// franchises, playlists, tags, tracks -- each kind in the app's own order.
+  final List<CandidateDto> candidates;
+
+  /// How many of each kind matched before the limit, by [RefKind] name.
+  final Map<String, int> totals;
+
+  /// True when the index stopped early, so [totals] are a floor.
+  final bool truncated;
+  final Ref? best;
+
+  Map<String, Object?> toJson() => _compact({
+        'query': query,
+        'best': best?.toJson(),
+        'candidates': [for (final c in candidates) c.toJson()],
+        'totals': totals,
+        'truncated': truncated,
+      });
+}
+
+/// A track. The same shape everywhere a track appears; [otherNames] is filled
+/// only where a single track was asked for.
+final class TrackDto {
+  const TrackDto({
+    required this.ref,
+    required this.title,
+    required this.credits,
+    required this.durationMs,
+    this.album,
+    this.trackNo,
+    this.discNo,
+    this.releaseYear,
+    this.copyright,
+    this.isFavorite = false,
+    this.rating,
+    this.playCount = 0,
+    this.isMissing = false,
+    this.otherNames,
+    this.hasPicture = false,
+  });
+
+  final Ref ref;
+  final String title;
+  final List<CreditDto> credits;
+  final int durationMs;
+  final NamedRef? album;
+  final int? trackNo;
+  final int? discNo;
+  final int? releaseYear;
+  final NamedRef? copyright;
+  final bool isFavorite;
+  final int? rating;
+  final int playCount;
+  final bool isMissing;
+  final List<OtherName>? otherNames;
+  final bool hasPicture;
+
+  Map<String, Object?> toJson() => _compact({
+        'ref': ref.toJson(),
+        'title': title,
+        'credits': [for (final c in credits) c.toJson()],
+        'album': album?.toJson(),
+        'trackNo': trackNo,
+        'discNo': discNo,
+        'durationMs': durationMs,
+        'releaseYear': releaseYear,
+        'copyright': copyright?.toJson(),
+        'isFavorite': isFavorite,
+        'rating': rating,
+        'playCount': playCount,
+        'isMissing': isMissing,
+        'hasPicture': hasPicture,
+        'otherNames': otherNames == null
+            ? null
+            : [for (final n in otherNames!) n.toJson()],
+      });
+}
+
+/// An album as a list shows it.
+final class AlbumSummaryDto {
+  const AlbumSummaryDto({
+    required this.ref,
+    required this.title,
+    required this.artistName,
+    required this.trackCount,
+    required this.durationMs,
+    this.artist,
+    this.releaseYear,
+    this.isVariousArtists = false,
+    this.isFavorite = false,
+    this.hasPicture = false,
+  });
+
+  final Ref ref;
+  final String title;
+
+  /// Always present: "Various Artists" or "Unknown artist" when there is no
+  /// album artist to point at.
+  final String artistName;
+  final Ref? artist;
+  final int trackCount;
+  final int durationMs;
+  final int? releaseYear;
+  final bool isVariousArtists;
+  final bool isFavorite;
+  final bool hasPicture;
+
+  Map<String, Object?> toJson() => _compact({
+        'ref': ref.toJson(),
+        'title': title,
+        'artistName': artistName,
+        'artist': artist?.toJson(),
+        'releaseYear': releaseYear,
+        'trackCount': trackCount,
+        'durationMs': durationMs,
+        'isVariousArtists': isVariousArtists,
+        'isFavorite': isFavorite,
+        'hasPicture': hasPicture,
+      });
+}
+
+/// One album with its tracklist.
+final class AlbumDto {
+  const AlbumDto({
+    required this.summary,
+    required this.tracks,
+    this.otherNames = const [],
+    this.copyrights = const [],
+  });
+
+  final AlbumSummaryDto summary;
+  final List<TrackDto> tracks;
+  final List<OtherName> otherNames;
+
+  /// Franchises the album is filed under, directly or through its songs.
+  final List<NamedRef> copyrights;
+
+  Map<String, Object?> toJson() => {
+        ...summary.toJson(),
+        'otherNames': [for (final n in otherNames) n.toJson()],
+        'copyrights': [for (final c in copyrights) c.toJson()],
+        'tracks': [for (final t in tracks) t.toJson()],
+      };
+}
+
+/// One artist, with what tells them apart and how they connect to others.
+final class ArtistDto {
+  const ArtistDto({
+    required this.ref,
+    required this.name,
+    required this.artistKind,
+    required this.trackCount,
+    required this.albumCount,
+    this.sortName,
+    this.disambiguation,
+    this.otherNames = const [],
+    this.links = const [],
+    this.members = const [],
+    this.memberOf = const [],
+    this.voices = const [],
+    this.copyright,
+    this.tags = const [],
+    this.notes,
+    this.isFavorite = false,
+    this.hasPicture = false,
+  });
+
+  final Ref ref;
+  final String name;
+  final String artistKind;
+  final String? sortName;
+  final String? disambiguation;
+  final List<OtherName> otherNames;
+  final List<LinkDto> links;
+
+  /// For a group: who is in it.
+  final List<MemberDto> members;
+
+  /// Groups this artist is in.
+  final List<MemberDto> memberOf;
+
+  /// For a character: who voices them.
+  final List<NamedRef> voices;
+
+  /// For a character: the franchise they come from.
+  final NamedRef? copyright;
+  final List<String> tags;
+
+  /// Songs credited to them, a voiced character's songs included.
+  final int trackCount;
+  final int albumCount;
+  final UntrustedText? notes;
+  final bool isFavorite;
+  final bool hasPicture;
+
+  Map<String, Object?> toJson() => _compact({
+        'ref': ref.toJson(),
+        'name': name,
+        'artistKind': artistKind,
+        'sortName': sortName,
+        'disambiguation': disambiguation,
+        'otherNames': [for (final n in otherNames) n.toJson()],
+        'links': [for (final l in links) l.toJson()],
+        'members': [for (final m in members) m.toJson()],
+        'memberOf': [for (final m in memberOf) m.toJson()],
+        'voices': [for (final v in voices) v.toJson()],
+        'copyright': copyright?.toJson(),
+        'tags': tags,
+        'trackCount': trackCount,
+        'albumCount': albumCount,
+        'notes': notes?.toJson(),
+        'isFavorite': isFavorite,
+        'hasPicture': hasPicture,
+      });
+}
+
+/// A franchise, with the characters filed under it.
+final class CopyrightDto {
+  const CopyrightDto({
+    required this.ref,
+    required this.name,
+    required this.characters,
+    required this.albumCount,
+    required this.trackCount,
+    this.otherNames = const [],
+    this.hasPicture = false,
+  });
+
+  final Ref ref;
+  final String name;
+  final List<NamedRef> characters;
+  final int albumCount;
+  final int trackCount;
+  final List<OtherName> otherNames;
+  final bool hasPicture;
+
+  Map<String, Object?> toJson() => {
+        'ref': ref.toJson(),
+        'name': name,
+        'otherNames': [for (final n in otherNames) n.toJson()],
+        'characters': [for (final c in characters) c.toJson()],
+        'albumCount': albumCount,
+        'trackCount': trackCount,
+        'hasPicture': hasPicture,
+      };
+}
+
+/// One row of the play queue.
+final class QueueEntryDto {
+  const QueueEntryDto({
+    required this.index,
+    required this.track,
+    required this.title,
+    required this.artistLine,
+    required this.durationMs,
+    this.albumTitle,
+    this.isCurrent = false,
+    this.isMissing = false,
+  });
+
+  final int index;
+  final Ref track;
+  final String title;
+  final String artistLine;
+  final int durationMs;
+  final String? albumTitle;
+  final bool isCurrent;
+  final bool isMissing;
+
+  Map<String, Object?> toJson() => _compact({
+        'index': index,
+        'track': track.toJson(),
+        'title': title,
+        'artistLine': artistLine,
+        'albumTitle': albumTitle,
+        'durationMs': durationMs,
+        'isCurrent': isCurrent,
+        'isMissing': isMissing,
+      });
+}
+
+/// The player, as `GET /v1/player` and `player.changed` report it.
+final class PlayerDto {
+  const PlayerDto({
+    required this.status,
+    required this.positionMs,
+    required this.durationMs,
+    required this.volume,
+    required this.speed,
+    required this.repeat,
+    required this.shuffled,
+    required this.queueIndex,
+    required this.queueLength,
+    this.track,
+    this.error,
+  });
+
+  /// `idle`, `loading`, `playing`, `paused`, `completed`, `error`.
+  final String status;
+  final TrackDto? track;
+  final int positionMs;
+  final int durationMs;
+  final double volume;
+  final double speed;
+
+  /// `off`, `all`, `one`.
+  final String repeat;
+  final bool shuffled;
+
+  /// -1 when nothing is loaded.
+  final int queueIndex;
+  final int queueLength;
+  final String? error;
+
+  Map<String, Object?> toJson() => _compact({
+        'status': status,
+        'track': track?.toJson(),
+        'positionMs': positionMs,
+        'durationMs': durationMs,
+        'volume': volume,
+        'speed': speed,
+        'repeat': repeat,
+        'shuffled': shuffled,
+        'queueIndex': queueIndex,
+        'queueLength': queueLength,
+        'error': error,
+      });
+}
+
+/// A slice of a longer list.
+final class PageDto<T> {
+  const PageDto({
+    required this.items,
+    required this.offset,
+    required this.limit,
+    required this.total,
+  });
+
+  /// Default and largest page sizes.
+  static const defaultLimit = 50;
+  static const maxLimit = 200;
+
+  final List<T> items;
+  final int offset;
+  final int limit;
+  final int total;
+
+  Map<String, Object?> toJson(Map<String, Object?> Function(T) item) => {
+        'items': [for (final i in items) item(i)],
+        'offset': offset,
+        'limit': limit,
+        'total': total,
+      };
+}
+
+/// What `GET /v1/info` returns.
+final class InfoDto {
+  const InfoDto({
+    required this.appVersion,
+    required this.mode,
+    required this.capabilities,
+    required this.policy,
+    this.version = apiVersion,
+    this.revision = apiRevision,
+  });
+
+  final int version;
+  final int revision;
+  final String appVersion;
+
+  /// `release`, `debug` or `profile`.
+  final String mode;
+  final List<String> capabilities;
+  final Map<PolicyTier, TierPolicy> policy;
+
+  Map<String, Object?> toJson() => {
+        'api': {'version': version, 'revision': revision},
+        'app': {'version': appVersion, 'mode': mode},
+        'capabilities': capabilities,
+        'policy': {for (final e in policy.entries) e.key.name: e.value.name},
+      };
+
+  static InfoDto fromJson(Map<String, Object?> json) {
+    final api = (json['api'] as Map?) ?? const {};
+    final app = (json['app'] as Map?) ?? const {};
+    final policy = (json['policy'] as Map?) ?? const {};
+    return InfoDto(
+      version: api['version'] as int? ?? apiVersion,
+      revision: api['revision'] as int? ?? 0,
+      appVersion: app['version'] as String? ?? '',
+      mode: app['mode'] as String? ?? 'release',
+      capabilities: [
+        for (final c in (json['capabilities'] as List?) ?? const []) '$c',
+      ],
+      policy: {
+        for (final e in policy.entries)
+          if (PolicyTier.tryParse('${e.key}') case final tier?)
+            if (TierPolicy.tryParse('${e.value}') case final value?)
+              tier: value,
+      },
+    );
+  }
+}
+
+/// The body of every error response.
+///
+/// `{"error": {"code": "not_found", "message": "...", "details": {...}}}`
+final class ErrorDto {
+  const ErrorDto(this.code, this.message, {this.details = const {}});
+
+  final String code;
+  final String message;
+  final Map<String, Object?> details;
+
+  Map<String, Object?> toJson() => {
+        'error': {'code': code, 'message': message, 'details': details},
+      };
+
+  static ErrorDto? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final error = json['error'];
+    if (error is! Map) return null;
+    return ErrorDto(
+      '${error['code'] ?? ErrorCodes.internal}',
+      '${error['message'] ?? ''}',
+      details: error['details'] is Map
+          ? Map<String, Object?>.from(error['details'] as Map)
+          : const {},
+    );
+  }
+}
+
+/// How `POST /v1/player/play` changes the queue.
+enum PlayMode {
+  /// Replace the queue and start playing.
+  replace,
+
+  /// Insert after the current track.
+  next,
+
+  /// Add to the end.
+  append;
+
+  static PlayMode? tryParse(Object? name) {
+    for (final mode in values) {
+      if (mode.name == name) return mode;
+    }
+    return null;
+  }
+}

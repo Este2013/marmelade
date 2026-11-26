@@ -60,6 +60,9 @@ dependencies:
   glob: ^2.1.3
   crypto: ^3.0.7
   desktop_drop: ^0.8.4
+  # The control API's wire contract, shared with the MCP adapter in mcp/.
+  marmelade_control:
+    path: packages/marmelade_control
 
 dev_dependencies:
   flutter_test:
