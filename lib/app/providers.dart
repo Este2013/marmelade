@@ -1937,7 +1937,10 @@ class AppServices {
 
   final MarmeladeDatabase db;
   final ArtStore artStore;
-  final SoLoudEngine engine;
+
+  /// A [SoLoudEngine] in the app; typed as the interface so a test can build
+  /// the services around a silent one and check how they shut down.
+  final PlaybackEngine engine;
 
   static Future<AppServices> start({
     required String databasePath,
@@ -1990,7 +1993,17 @@ class AppServices {
   ///
   /// So nothing here is allowed to hold the app open. A step that hangs or
   /// throws is logged and abandoned, and the next one still runs.
-  Future<void> dispose() async {
+  ///
+  /// [first] runs before any of it, in order, each bounded the same way:
+  /// whatever still reads the database from outside the app's own screens --
+  /// the control API -- has to be gone before the database closes, or a late
+  /// request lands on a closed connection.
+  Future<void> dispose({
+    List<(String, Future<void> Function())> first = const [],
+  }) async {
+    for (final (what, step) in first) {
+      await closeQuietly(what, step);
+    }
     await closeQuietly('the audio engine', engine.shutdown);
     await closeQuietly('the write-ahead log', () async {
       final result = await db.checkpoint();

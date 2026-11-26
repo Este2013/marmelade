@@ -32,6 +32,10 @@ abstract final class StoragePaths {
   static Future<Directory> downloadsDirectory() async =>
       Directory(p.join((await appSupport()).path, 'downloads'));
 
+  /// Where the control API writes how to reach it, one file per instance.
+  static Future<Directory> controlDirectory() async =>
+      Directory(p.join((await appSupport()).path, 'control'));
+
   /// Where crash and diagnostic logs are written.
   static Future<Directory> logsDirectory() async =>
       Directory(p.join((await appSupport()).path, 'logs'));

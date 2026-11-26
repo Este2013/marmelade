@@ -567,9 +567,12 @@ final class InfoDto {
       ],
       policy: {
         for (final e in policy.entries)
-          if (PolicyTier.tryParse('${e.key}') case final tier?)
-            if (TierPolicy.tryParse('${e.value}') case final value?)
-              tier: value,
+          if ((
+            PolicyTier.tryParse('${e.key}'),
+            TierPolicy.tryParse('${e.value}'),
+          )
+              case (final tier?, final value?))
+            tier: value,
       },
     );
   }
