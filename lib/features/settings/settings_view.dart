@@ -121,18 +121,32 @@ class _SettingsViewState extends ConsumerState<SettingsView> with SingleTickerPr
   }
 }
 
-/// One tab's sections, laid out the same way the single scroll used to.
+/// How wide a settings tab's content may grow. Past this, lines of text and
+/// rows of tiles get too long to read across on a maximised window.
+const settingsContentMaxWidth = 1000.0;
+
+/// One tab's sections, laid out the same way the single scroll used to,
+/// centred and no wider than [settingsContentMaxWidth].
+///
+/// The margins are padding inside the scroll view rather than a narrower
+/// scroll view, so the scrollbar stays at the window's edge and the wheel
+/// works anywhere over the tab, not only over the content.
 class _TabBody extends StatelessWidget {
   const _TabBody(this.sections);
 
   final List<Widget> sections;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-    children: [
-      for (final (index, section) in sections.indexed) ...[if (index > 0) const SizedBox(height: 28), section],
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final side = ((constraints.maxWidth - settingsContentMaxWidth) / 2).clamp(24.0, double.infinity);
+      return ListView(
+        padding: EdgeInsets.fromLTRB(side, 20, side, 32),
+        children: [
+          for (final (index, section) in sections.indexed) ...[if (index > 0) const SizedBox(height: 28), section],
+        ],
+      );
+    },
   );
 }
 

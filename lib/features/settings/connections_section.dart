@@ -62,7 +62,7 @@ class ConnectionsSection extends ConsumerWidget {
         const _Section(
           title: 'Connect a client',
           subtitle: 'Each client starts marmelade\'s MCP adapter, which talks to this app while it is running.',
-          children: [_SnippetPicker()],
+          children: [_ClientChips()],
         ),
         const SizedBox(height: 28),
         _Section(
@@ -263,26 +263,77 @@ class _DiscoveryTile extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------- snippets
+// ----------------------------------------------------------------- clients
 
-class _SnippetPicker extends ConsumerStatefulWidget {
-  const _SnippetPicker();
+/// One chip per client; each opens its instructions in a dialog. The
+/// instructions are long and only wanted once, so they stay out of the page.
+class _ClientChips extends ConsumerWidget {
+  const _ClientChips();
+
+  static IconData iconOf(McpClient client) => switch (client) {
+    McpClient.claudeDesktop => Icons.desktop_windows_outlined,
+    McpClient.claudeCode => Icons.terminal,
+    McpClient.codex => Icons.code,
+  };
 
   @override
-  ConsumerState<_SnippetPicker> createState() => _SnippetPickerState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final adapterPath = ref.watch(mcpAdapterPathProvider);
+    final adapterThere = File(adapterPath).existsSync();
+    // Full width, like the other cards: left to itself, the card would
+    // shrink to the chips.
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final client in McpClient.values)
+                ActionChip(
+                  avatar: Icon(iconOf(client), size: 18),
+                  label: Text(client.label),
+                  tooltip: 'How to connect ${client.label}',
+                  onPressed: () => showDialog<void>(context: context, builder: (_) => _ConnectDialog(client: client)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            adapterThere
+                ? 'Close these apps before updating marmelade: while one is running, Windows will not let the adapter be replaced.'
+                : '$mcpAdapterFileName is not next to marmelade.exe in this build. Release downloads include it; '
+                      'from source, build it with: dart compile exe mcp/bin/marmelade_mcp.dart -o "$adapterPath"',
+            style: theme.textTheme.bodySmall?.copyWith(color: adapterThere ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _SnippetPickerState extends ConsumerState<_SnippetPicker> {
-  var _client = McpClient.claudeDesktop;
+/// How to connect one client: where it goes, the snippet, and the buttons
+/// that do it for you, with what they did shown underneath.
+class _ConnectDialog extends ConsumerStatefulWidget {
+  const _ConnectDialog({required this.client});
 
-  /// What the last button press on this client did, shown under the snippet.
+  final McpClient client;
+
+  @override
+  ConsumerState<_ConnectDialog> createState() => _ConnectDialogState();
+}
+
+class _ConnectDialogState extends ConsumerState<_ConnectDialog> {
+  McpClient get _client => widget.client;
+
+  /// What the last button press did, shown under the snippet.
   SetupOutcome? _outcome;
   var _busy = false;
-
-  void _pick(McpClient client) => setState(() {
-    _client = client;
-    _outcome = null;
-  });
+  var _copied = false;
 
   Future<void> _do(Future<SetupOutcome> Function(ClientSetup setup) step) async {
     setState(() {
@@ -319,6 +370,14 @@ class _SnippetPickerState extends ConsumerState<_SnippetPicker> {
     return SetupOutcome.done('Opened ${file.path}');
   });
 
+  Future<void> _copy(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (mounted) setState(() => _copied = false);
+  }
+
   List<Widget> _actions() => switch (_client) {
     McpClient.claudeDesktop => [
       FilledButton.icon(onPressed: _busy ? null : _addToClaudeDesktop, icon: const Icon(Icons.add_link), label: const Text('Add to Claude Desktop')),
@@ -336,7 +395,7 @@ class _SnippetPickerState extends ConsumerState<_SnippetPicker> {
     final outcome = _outcome;
     if (_busy) {
       return const Padding(
-        padding: EdgeInsets.only(top: 8),
+        padding: EdgeInsets.only(top: 12),
         child: Row(children: [SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 8), Text('Working…')]),
       );
     }
@@ -344,7 +403,7 @@ class _SnippetPickerState extends ConsumerState<_SnippetPicker> {
     final colour = outcome.ok ? theme.colorScheme.primary : theme.colorScheme.error;
     final output = outcome.output;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: 12),
       // Announced when it appears: it is the only thing that changes after a
       // press, and a screen reader would otherwise say nothing.
       child: Semantics(
@@ -385,56 +444,44 @@ class _SnippetPickerState extends ConsumerState<_SnippetPicker> {
     // Named in the command only when a terminal would not find `claude`.
     final claudeExecutable = _client == McpClient.claudeCode ? ref.watch(claudeCodeExecutableProvider).value : null;
     final snippet = connectSnippet(_client, adapterPath: adapterPath, instance: controlInstance, claudeExecutable: claudeExecutable);
-    final adapterThere = File(adapterPath).existsSync();
 
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SegmentedButton<McpClient>(
-            segments: [for (final client in McpClient.values) ButtonSegment(value: client, label: Text(client.label))],
-            selected: {_client},
-            showSelectedIcon: false,
-            onSelectionChanged: (picked) => _pick(picked.first),
-          ),
-          const SizedBox(height: 12),
-          Text(snippet.where, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 8),
-          Container(
-            decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: SelectableText(snippet.text, style: const TextStyle(fontFamily: 'Consolas', fontSize: 13)),
+    return AlertDialog(
+      icon: Icon(_ClientChips.iconOf(_client)),
+      title: Text('Connect ${_client.label}'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(snippet.where, style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 12),
+              Container(
+                decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: SelectableText(snippet.text, style: const TextStyle(fontFamily: 'Consolas', fontSize: 13)),
+                    ),
+                    IconButton(
+                      tooltip: _copied ? 'Copied' : 'Copy',
+                      onPressed: () => _copy(snippet.text),
+                      icon: Icon(_copied ? Icons.check : Icons.copy_all_outlined),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  tooltip: 'Copy',
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: snippet.text));
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${_client.label} snippet copied')));
-                  },
-                  icon: const Icon(Icons.copy_all_outlined),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: _actions()),
+              _result(theme),
+            ],
           ),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: _actions()),
-          _result(theme),
-          const SizedBox(height: 10),
-          Text(
-            adapterThere
-                ? 'Close these apps before updating marmelade: while one is running, Windows will not let the adapter be replaced.'
-                : '$mcpAdapterFileName is not next to marmelade.exe in this build. Release downloads include it; '
-                      'from source, build it with: dart compile exe mcp/bin/marmelade_mcp.dart -o "$adapterPath"',
-            style: theme.textTheme.bodySmall?.copyWith(color: adapterThere ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error),
-          ),
-        ],
+        ),
       ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
     );
   }
 }

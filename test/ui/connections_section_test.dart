@@ -173,21 +173,39 @@ void main() {
     expect(fake.policies, [(PolicyTier.playback, TierPolicy.off)]);
   });
 
+  /// Opens a client's dialog from its chip.
+  Future<void> open(WidgetTester tester, McpClient client) async {
+    await tester.tap(find.widgetWithText(ActionChip, client.label));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOne);
+  }
+
+  testWidgets('the page has a chip per client and no snippet until one is picked', (tester) async {
+    await pump(tester);
+    for (final client in McpClient.values) {
+      expect(find.widgetWithText(ActionChip, client.label), findsOne, reason: client.name);
+    }
+    expect(find.textContaining('mcpServers'), findsNothing);
+    expect(find.text('Run'), findsNothing);
+  });
+
   testWidgets('every client gets a snippet pointing at the adapter', (tester) async {
     await pump(tester);
     for (final client in McpClient.values) {
-      await tester.tap(find.text(client.label));
-      await tester.pump();
+      await open(tester, client);
       final snippet = connectSnippet(client, adapterPath: adapter, instance: controlInstance);
+      expect(find.text('Connect ${client.label}'), findsOne);
       expect(find.text(snippet.text), findsOne, reason: client.name);
       expect(find.text(snippet.where), findsOne, reason: client.name);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
     }
   });
 
   testWidgets('Run adds to Claude Code, and offers to replace an existing entry', (tester) async {
     await pump(tester);
-    await tester.tap(find.text(McpClient.claudeCode.label));
-    await tester.pump();
+    await open(tester, McpClient.claudeCode);
 
     setup.answers.add(const SetupOutcome.problem(
       SetupProblem.alreadyExists,
@@ -210,6 +228,7 @@ void main() {
 
   testWidgets('Claude Desktop is asked to be quit first, then added', (tester) async {
     await pump(tester);
+    await open(tester, McpClient.claudeDesktop);
     setup.answers.add(const SetupOutcome.problem(SetupProblem.clientRunning, 'Claude Desktop is running. Quit it completely.'));
     await tester.tap(find.text('Add to Claude Desktop'));
     await tester.pump();
@@ -225,8 +244,7 @@ void main() {
 
   testWidgets('Codex gets a button that opens its config', (tester) async {
     await pump(tester);
-    await tester.tap(find.text(McpClient.codex.label));
-    await tester.pump();
+    await open(tester, McpClient.codex);
     expect(find.text('Open config.toml'), findsOne);
     expect(find.text('Run'), findsNothing);
   });
