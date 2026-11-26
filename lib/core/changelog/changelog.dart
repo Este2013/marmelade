@@ -99,7 +99,7 @@ class ReleaseNotes {
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
     version: '0.5.3',
-    headline: 'Copyrights and fictional characters, lyrics in several languages at once, romanisations that fill themselves in, Amazon Music links, a good deal more from the home page, a way to deal with empty albums and missing files, and the Vocaloid wiki at its new address.',
+    headline: 'Copyrights and fictional characters, lyrics in several languages at once, romanisations that fill themselves in, Amazon Music links, a good deal more from the home page, a way to deal with empty albums and missing files, a way for Claude and other apps on this PC to search the library and control playback, and the Vocaloid wiki at its new address.',
     changes: [
       Change.added(
         "A Copyrights section, in the rail between Artists and Tags, lists the "
@@ -320,6 +320,18 @@ const changelog = <ReleaseNotes>[
         "and the order is kept: it is the order the lyrics pane offers them "
         "in too. Rearranging counts as a change like any other, and waits for "
         "Save.",
+      ),
+      Change.added(
+        "Settings > Connections lets other apps on this computer use "
+        "marmelade: Claude Desktop, Claude Code, and Codex or ChatGPT's "
+        "desktop app can search the library, look up an artist, album or "
+        "song, see what is playing, and play, pause, skip or queue music. It "
+        "is off until you switch it on, only programs on this PC can connect, "
+        "and only with the token the page shows. The page has the snippet to "
+        "paste into each app, lists the apps connected now, and lets you turn "
+        "playback control off while still letting them read. Apps cannot "
+        "change anything in the library yet. Close them before updating "
+        "marmelade, or Windows will not let the connector be replaced.",
       ),
       Change.changed(
         "In the search dialog, Find and the search's title share the first "
