@@ -343,6 +343,16 @@ const changelog = <ReleaseNotes>[
         "names back exactly as they were. If you have changed the same thing "
         "since, it asks before undoing over it.",
       ),
+      Change.added(
+        "Apps can also set a picture from a web address -- an image, or a page "
+        "such as an artist's Bandcamp -- make franchises and file albums under "
+        "them, merge duplicate artists and albums, and delete playlists, tags "
+        "and franchises. A picture that is not square is kept whole, with black "
+        "bands, unless the app says which part to keep; a proposal shows the "
+        "picture before you approve it. Merging and deleting have their own "
+        "line in What apps may do and always ask you first, and undoing one "
+        "puts everything back exactly as it was.",
+      ),
       Change.changed(
         "In the search dialog, Find and the search's title share the first "
         "row, and each kind of thing -- albums, artists, playlists, songs, "

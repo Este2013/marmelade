@@ -134,7 +134,7 @@ always allowed while the API is on.
 **Reserved** for later milestones, and not advertised until they exist:
 `/artwork/{ref}?size=`, picture bytes for the Stream Deck.
 
-## Edits (revision 1)
+## Edits (revision 1; merges, deletes, franchises and pictures in 2)
 
 A client sends a **change**: one or more operations, done together or not at all.
 
@@ -175,8 +175,29 @@ How it works inside (`lib/services/control/edits/`):
    since, undo stops with "changed since", and the person can force it.
 5. Undoing a rename is exact: renaming back is followed by a step that removes
    the former name the repository kept and restores any alias the rename
-   swallowed. What can't be reverted: rows the app marked verified stay
-   verified, and re-added rows get new ids.
+   swallowed. Undoing a filing (`album.setCopyright`, `track.setCopyright`)
+   puts back the verified mark too. What can't be reverted otherwise: rows the
+   app marked verified stay verified, and re-added rows get new ids.
+7. **Merges and deletes are undone exactly** (revision 2). Before one runs,
+   `SnapshotRepository` captures every row around the artists, albums,
+   playlists, tags or franchises involved -- their own rows, everything that
+   points at them, their Home tiles -- with ids and raw values. Undo
+   (`snapshot.restore`) deletes what is there now and puts the capture back in
+   one transaction, foreign keys deferred, then reindexes search. Its `_expect`
+   is a fingerprint of that neighbourhood taken right after the change, so an
+   edit made since stops the undo. That fingerprint ignores bookkeeping
+   (`updated_at`, `added_at`, `is_verified`, the ids of related rows): by the
+   time a merge is put back, the later steps of the same change have been
+   undone, and their undos restore content but stamp new times and ids --
+   which, compared exactly, read as an edit nobody made. A test reads `PRAGMA foreign_key_list` and
+   fails if a new foreign key to one of those tables isn't in the capture spec.
+8. **Some work can't wait inside a transaction.** `Operation.resolve` runs once,
+   when the change is sent, before the dry run and outside any transaction:
+   `picture.set` fetches and squares its picture there and stores it in the art
+   store (content-addressed, so harmless if never approved). What it found is
+   added to the op as `_picture` -- an underscore key, which a client can't send
+   (they are stripped on the way in) -- and kept with a proposal, so approving
+   sets exactly the picture that was shown, without fetching again.
 6. `EditContext.settle()` waits one timer tick before every operation, and
    between a write and a read that must see it. Drift keeps a stream's last
    result for a tick, and writes made in a nested repository transaction don't
@@ -188,12 +209,41 @@ Operations by tier (see `/v1/operations` for the arguments):
 |---|---|
 | `collections` | `playlist.create`, `.rename`, `.setDescription`, `.addItems`, `.removeTracks`, `.moveTrack`; `tag.create`, `.rename`, `.attach`, `.detach`; `favourite.set` |
 | `notesNamesLinks` | `{artist,album,track,copyright}.addOtherName` / `.removeOtherName`; `artist.setNotes`, `copyright.setNotes`; `artist.addLink` / `.removeLink`; `track.setLyrics` / `.removeLyrics` |
-| `renameKindCredits` | `artist.update`, `album.update`, `track.update`; `track.setCredits`, `track.setAlbum`; `artist.create`; `artist.addMember` / `.removeMember`; `character.setCopyright`, `.addVoice`, `.removeVoice`; `album.setCopyright`, `track.setCopyright` |
+| `notesNamesLinks` (revision 2) | `picture.set` `{target, url, crop?}` |
+| `renameKindCredits` | `artist.update`, `album.update`, `track.update`; `track.setCredits`, `track.setAlbum`; `artist.create`; `artist.addMember` / `.removeMember`; `character.setCopyright`, `.addVoice`, `.removeVoice`; `album.setCopyright`, `track.setCopyright`; `copyright.create` (revision 2) |
+| `mergeSplitDelete` (revision 2) | `artist.merge` `{keep, merge}`, `album.merge` `{keep, merge}`; `playlist.delete`, `tag.delete`, `copyright.delete` |
 
-Left out on purpose: merge, split, deletes (other than undoing an app's own
-creations), pictures, smart-playlist queries, and album descriptions, track
-notes and ratings. No screen shows those last three, and an edit nobody can see
-is a bad edit.
+**Pictures** (`picture.set`). `url` is an image, or a page whose own picture
+(`og:image` and the like, as the app's link picker reads it) is used.
+- Pictures are square. `crop` `{x, y, size}` is the square to keep, in the
+  picture's own pixels, kept inside it. Without one, a picture square to within
+  2% is kept as it came; anything else is kept whole and padded with black bands
+  to a square. Cut or padded pictures are PNG, at most 1024 across. The app's
+  own crop dialog is unchanged: this is only for apps, which have no one to ask.
+- Fetching goes through `PictureFetcher`: http and https only; every hop's host
+  is resolved and refused if any address is loopback, private, link-local,
+  carrier-grade NAT, unique-local, multicast or unspecified (IPv4-mapped, NAT64
+  and 6to4 forms judged by the IPv4 inside); redirects are followed by hand, at
+  most 5; 20 MB and 15 s per request. Residual risk: a name that resolves to a
+  public address when checked and a private one when connected (DNS
+  rebinding). Accepted for a tool that fetches pictures for the person's own
+  library.
+- The answer's `change.ops[i].picture` `{storedPath, width, height, shaping,
+  from}` describes the picture as stored; Activity shows it beside the line.
+- Undo (`picture.restore`) puts back the previous picture -- or none -- and the
+  verified mark.
+
+**Merges and deletes** are in `mergeSplitDelete`: always a proposal, whatever the
+setting says (Off or Ask me; Apply is not offered). Each undoes exactly (see 7
+above). A playlist delete takes the playlists inside it too; a franchise delete
+leaves what was filed under it, unfiled. `playlist.delete` and `tag.delete`
+were undo-only steps before; they keep their names and their `_expect` shapes, so
+undoing a change journalled back then still works.
+
+Left out on purpose: artist split, deleting artists, albums or tracks, a picture
+from a file on disk, tag pictures, smart-playlist queries, and album
+descriptions, track notes and ratings. No screen shows those last three, and an
+edit nobody can see is a bad edit.
 
 **Sync.** Library sync only adds. A rename on this machine arrives on another as a
 new artist or album, because the importer matches by name. A rename's review
@@ -238,9 +288,9 @@ There's one tier setting each: **Off / Ask me / Apply**.
 |---|---|---|
 | `playback` | Transport and queue | Off or Apply (default Apply once the API is on) |
 | `collections` | Playlists, tags, favourites | Off, Ask me or Apply (default Apply) |
-| `notesNamesLinks` | Notes, other names, links, lyrics | Off, Ask me or Apply (default Off) |
+| `notesNamesLinks` | Notes, other names, links, lyrics, pictures | Off, Ask me or Apply (default Off) |
 | `renameKindCredits` | Renames, kinds, credits, filing | Off, Ask me or Apply (default Off) |
-| `mergeSplitDelete` | Merge, split, delete | Not available yet; **never** Apply |
+| `mergeSplitDelete` | Merge, delete (split later) | Off or Ask me (default Off); **never** Apply |
 
 The app enforces the policy, not the client. No route can change the policy, the
 token, the port or the switch.
@@ -285,12 +335,16 @@ Playing: `play`, `playback`, `edit_queue`.
 
 Editing, each sending one change: `create_playlist`, `edit_playlist`,
 `tag_items`, `set_favourite`, `edit_names_and_links`, `set_lyrics`,
-`edit_artist`, `create_artist`, `edit_album`, `edit_track`, `set_credits`, plus
-`apply_changes` for a batch and `change_status`. Notes on the edit tools:
+`edit_artist`, `create_artist`, `edit_album`, `edit_track`, `set_credits`,
+`set_picture`, `create_copyright` (with albums, tracks and characters to file),
+`merge_artists`, `merge_albums`, `delete_items`, plus `apply_changes` for a batch
+and `change_status`. Notes on the edit tools:
 - Every edit tool takes `summary` (shown to the person reviewing) and `preview`.
 - The result says plainly whether the change was done, is waiting for approval
   ("do not send it again"), or was refused, and why, per operation.
 - `apply_changes` builds its description from the running app's catalogue.
+- Merge and delete tools say they always wait for approval. `set_picture` is the
+  one tool with `openWorldHint` true: it makes the app fetch from the web.
 
 Every tool except `find` and the list tools takes refs.
 
