@@ -429,6 +429,14 @@ const changelog = <ReleaseNotes>[
         "everywhere else.",
       ),
       Change.fixed(
+        "Searching a name with dots or slashes in it, like S.O.S or AC/DC, "
+        "found nearly everything: each letter counted as a word of its own, "
+        "so S.O.S matched every Original Soundtrack, and the song itself was "
+        "lost among them. A word typed with punctuation in it is now looked "
+        "for as written, it is found with or without its dots (SOS finds "
+        "S.O.S), and the exact name comes first.",
+      ),
+      Change.fixed(
         "A search on the home page that nobody had named was called "
         "\"Untitled\". It is called by its rule now, as it already was "
         "inside a collection.",

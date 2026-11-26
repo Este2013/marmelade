@@ -130,6 +130,107 @@ void main() {
     });
   });
 
+  group('what was typed together', () {
+    test('stays together, while spaces still part words', () {
+      expect(searchWords('S.O.S'), [
+        ['s', 'o', 's'],
+      ]);
+      expect(searchWords('AC/DC  live'), [
+        ['ac', 'dc'],
+        ['live'],
+      ]);
+      expect(searchWords(' - Björk - '), [
+        ['bjork'],
+      ]);
+      expect(searchWords('   '), isEmpty);
+      // Letters spelled out one by one are one word too...
+      expect(searchWords('S O S'), [
+        ['s', 'o', 's'],
+      ]);
+      // ...but not when a real word is among them.
+      expect(searchWords('a day'), [
+        ['a'],
+        ['day'],
+      ]);
+    });
+
+    test('the substring needle keeps inner punctuation, not the ends', () {
+      expect(substringNeedle('S.O.S.'), 's.o.s');
+      expect(substringNeedle('AC/DC -'), 'ac/dc');
+      expect(substringNeedle('  the   end '), 'the end');
+      expect(substringNeedle('?!'), '');
+    });
+
+    // Reported from real use: "S.O.S" listed 85 albums and 724 tracks, every
+    // "Original Soundtrack" among them, and not the one song called S.O.S.
+    test('a dotted name finds itself, not every pair of words that start with '
+        'its letters', () async {
+      final wanted = await track('S.O.S');
+      await track('Field of Souls');
+      await track('Open Skies');
+      final ost = await album('Hades: Original Soundtrack');
+      await indexer.rebuildAll();
+
+      final results = await search.search('S.O.S');
+      expect(results.tracks.map((t) => t.id), [wanted]);
+      expect(results.albums.map((a) => a.id), isNot(contains(ost)));
+      expect(results.best, (entity: SearchEntity.track, id: wanted));
+    });
+
+    test('a dotted name is found with or without its dots, either way round',
+        () async {
+      final dotted = await track('S.O.S');
+      final plain = await track('SOS');
+      final sostenuto = await track('Sostenuto');
+      await indexer.rebuildAll();
+
+      for (final query in ['S.O.S', 'SOS', 's o s', 'S.O.S.']) {
+        expect(
+          (await search.search(query)).tracks.map((t) => t.id).toSet(),
+          containsAll({dotted, plain}),
+          reason: '"$query" should find both spellings',
+        );
+      }
+      expect(
+        (await search.search('S.O.S')).tracks.map((t) => t.id),
+        isNot(contains(sostenuto)),
+      );
+    });
+
+    test('a slash name leads, as the exact name it is', () async {
+      final acdc = await artist('AC/DC');
+      await artist('Academy of Dance');
+      await track('Across the Dark Country');
+      await indexer.rebuildAll();
+
+      for (final query in ['AC/DC', 'ac dc']) {
+        final results = await search.search(query);
+        expect(results.artists.map((a) => a.id), [acdc], reason: query);
+        expect(results.best, (entity: SearchEntity.artist, id: acdc),
+            reason: query);
+      }
+    });
+
+    test('words typed apart still match in any order', () async {
+      final id = await track('Pale snow');
+      await indexer.rebuildAll();
+
+      expect((await search.search('snow pale')).tracks.map((t) => t.id), [id]);
+    });
+
+    test('punctuation in a word does not stop it finding a longer name',
+        () async {
+      final wanted = await album('Mr.Children 2015-2021 & NOW');
+      await album('Mister Childish');
+      await indexer.rebuildAll();
+
+      expect(
+        (await search.search('Mr.Child')).albums.map((a) => a.id),
+        [wanted],
+      );
+    });
+  });
+
   group('finding things', () {
     test('an empty query finds nothing rather than everything', () async {
       await artist('Someone');

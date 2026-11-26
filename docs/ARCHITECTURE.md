@@ -152,6 +152,14 @@ Two details that are easy to get wrong:
   `-`, `*`, `:` and `"` as syntax, so `AC/DC -` would be a syntax error rather
   than a search. Only runs of letters, digits and marks are kept, each quoted as
   its own prefix phrase.
+- **What was typed without a space is one word.** The tokenizer splits on
+  punctuation, so `S.O.S` is three one-letter tokens; ANDed as separate
+  prefixes they matched every "Original Soundtrack". `searchWords` groups the
+  terms by the spaces they were typed with, and each group is matched as a
+  phrase, `("s o s"* OR "sos")`, so the letters must stand together. A short,
+  all-letter word also tries itself spelled out (`SOS` finds `S.O.S`), letters
+  typed one by one (`S O S`) count as one word, the substring needle keeps the
+  inner punctuation (`s.o.s`), and the exact-name check ignores punctuation.
 - **A trigram `MATCH` needs three characters.** Two of them is an ordinary
   Japanese word, not half a typed one, so a short query containing a script
   written without spaces falls back to scanning the same haystack with `instr`.
