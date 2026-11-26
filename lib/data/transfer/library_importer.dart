@@ -1232,7 +1232,9 @@ class _ImportRun {
       if (credit.role != 'mainArtist') continue;
       final artist =
           bundle.artists.where((a) => a.id == credit.artistId).firstOrNull;
-      if (artist != null) return credit.creditedAs ?? artist.name;
+      // The name, as everywhere else the app shows an artist -- not how a
+      // file spelled them.
+      if (artist != null) return artist.name;
     }
     return null;
   }

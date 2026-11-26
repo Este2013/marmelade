@@ -568,7 +568,7 @@ class _CreditLine extends StatelessWidget {
           for (var i = 0; i < mains.length; i++) ...[
             if (i > 0) const Text(', '),
             _LinkText(
-              text: mains[i].displayName,
+              text: mains[i].name,
               onTap: () => onOpenArtist?.call(mains[i].artistId),
               style: style,
             ),
@@ -578,7 +578,7 @@ class _CreditLine extends StatelessWidget {
             for (var i = 0; i < featured.length; i++) ...[
               if (i > 0) const Text(', '),
               _LinkText(
-                text: featured[i].displayName,
+                text: featured[i].name,
                 onTap: () => onOpenArtist?.call(featured[i].artistId),
                 style: style,
               ),

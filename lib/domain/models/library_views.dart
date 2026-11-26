@@ -140,11 +140,13 @@ class TrackCreditRef {
   final String role;
 
   /// How this track spelled the name, when it differs from [name].
+  ///
+  /// For finding and for the track editor's "(as ...)" only -- never what a
+  /// credit shows. It is the tag's own text, which an edit never touches: a
+  /// renamed artist, or a file crediting a group as "sweet ARMS 野水伊織,
+  /// 富樫美鈴, ..." against the group's own name, would show the file's text
+  /// rather than the name the artist was given. [name] is what to show.
   final String? creditedAs;
-
-  /// What to show: the spelling this track used, falling back to the canonical
-  /// name. Keeps a release's own presentation while still linking correctly.
-  String get displayName => creditedAs?.isNotEmpty == true ? creditedAs! : name;
 }
 
 /// An entry in the artists list.

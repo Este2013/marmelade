@@ -387,7 +387,7 @@ class RepositoryControlBackend implements ControlBackend {
   static String _artistLine(List<TrackCreditRef> credits) {
     final main = credits.where((c) => c.role == CreditRole.mainArtist.name);
     final shown = main.isEmpty ? credits.take(1) : main;
-    return shown.map((c) => c.displayName).join(', ');
+    return shown.map((c) => c.name).join(', ');
   }
 
   // ---------------------------------------------------------------- artists

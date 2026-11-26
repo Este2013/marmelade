@@ -423,10 +423,13 @@ const changelog = <ReleaseNotes>[
         "left off.",
       ),
       Change.fixed(
-        "Now Playing showed an artist under the artwork as the file spelled "
+        "Track lists and Now Playing showed an artist as the file spelled "
         "them, not by their name: a renamed artist kept their old name there "
-        "while the player bar had the new one. It shows the name now, as "
-        "everywhere else.",
+        "while the player bar had the new one, and a group credited in its "
+        "files with its members (sweet ARMS 野水伊織, 富樫美鈴, ...) showed "
+        "that whole line under its own page. Every artist is shown by the "
+        "name set in its editor now; the file's spelling stays in the track "
+        "editor, as \"(as ...)\".",
       ),
       Change.fixed(
         "Searching a name with dots or slashes in it, like S.O.S or AC/DC, "
