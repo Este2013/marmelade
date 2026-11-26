@@ -68,6 +68,15 @@ jobs:
       - name: Build
         run: flutter build windows --release
 
+      - name: Build the MCP adapter
+        # Shipped beside marmelade.exe: the Connections page's snippets point
+        # MCP clients at it there.
+        working-directory: mcp
+        run: |
+          dart pub get
+          dart test
+          dart compile exe bin/marmelade_mcp.dart -o ../build/windows/x64/runner/Release/marmelade_mcp.exe
+
       - name: Package
         id: package
         shell: pwsh
