@@ -157,7 +157,7 @@ void main() {
     expect({for (final s in playback) s.value: s.enabled},
         {TierPolicy.off: true, TierPolicy.ask: false, TierPolicy.apply: true});
 
-    for (final label in ['Notes, other names, links', 'Rename, kind, credits', 'Merge, split, delete']) {
+    for (final label in ['Playlists, tags and favourites', 'Notes, other names, links, lyrics', 'Rename, kind, credits', 'Merge, split, delete']) {
       expect(segmentsOf(label).every((s) => !s.enabled), isTrue, reason: label);
     }
     expect(segmentsOf('Merge, split, delete').map((s) => s.value),
