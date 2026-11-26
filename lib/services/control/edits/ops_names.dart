@@ -91,8 +91,54 @@ String _kindWords(AliasKind kind) => switch (kind) {
     };
 
 final nameOperations = <Operation>[
-  for (final n in _named) ...[_AddOtherName(n), _RemoveOtherName(n)],
+  for (final n in _named) ...[_AddOtherName(n), _RemoveOtherName(n), _SetOtherNames(n)],
 ];
+
+/// An entity's other names as they are now, for a rename to put back.
+Future<List<AliasRow>> otherNamesOf(EditContext c, Ref ref) async {
+  final n = _named.firstWhere((n) => n.kind == ref.kind);
+  return (await _read(n, c, ref)).aliases;
+}
+
+List<String> _keys(List<AliasRow> aliases) =>
+    [for (final a in aliases) normalizeKey(a.alias)]..sort();
+
+/// The undo of a rename, as far as other names go.
+///
+/// Renaming keeps the old name as a former name and drops any other name
+/// equal to the new one -- and renaming *back*, the first step of the undo,
+/// does the same the other way round. So after that step the names are
+/// [after] without the old name and with the new one; this step then puts
+/// [before] back exactly. Null when a rename leaves them as they were (a
+/// change of case, say).
+Map<String, Object?>? restoreOtherNames(
+  Ref ref, {
+  required List<AliasRow> before,
+  required List<AliasRow> after,
+  required String oldName,
+  required String newName,
+}) {
+  final oldKey = normalizeKey(oldName);
+  final newKey = normalizeKey(newName);
+  // Same key, so not a rename as far as other names go: the repository left
+  // them alone.
+  if (oldKey == newKey) return null;
+  // Always needed otherwise, even when the keys come out the same: renaming
+  // back keeps the new name as a *former* name, and an alias the forward
+  // rename swallowed may have been a plain alias with a language -- same key,
+  // different row.
+  final expected = _keys(after)..remove(oldKey);
+  if (newKey.isNotEmpty && !expected.contains(newKey)) expected.add(newKey);
+  expected.sort();
+  return {
+    'op': '${ref.kind.name}.setOtherNames',
+    ref.kind.name: '$ref',
+    'names': [
+      for (final a in before) {'name': a.alias, 'kind': a.kind.name, if (a.locale != null) 'locale': a.locale},
+    ],
+    '_expect': {'names': expected},
+  };
+}
 
 Future<({String name, List<AliasRow> aliases})> _read(_Named n, EditContext c, Ref ref) async =>
     await n.read(c, ref.id) ?? (throw OperationError('There is no $ref.'));
@@ -246,6 +292,64 @@ class _RemoveOtherName extends Operation {
             },
           ],
         );
+      },
+    );
+  }
+}
+
+/// Undo only: makes an entity's other names exactly a given list again --
+/// what a rename's undo needs, since renaming adds and removes names by
+/// itself.
+class _SetOtherNames extends Operation {
+  const _SetOtherNames(this.n);
+
+  final _Named n;
+
+  @override
+  bool get internal => true;
+  @override
+  String get name => '${n.kind.name}.setOtherNames';
+  @override
+  PolicyTier get tier => PolicyTier.notesNamesLinks;
+  @override
+  String get title => 'Put other names back';
+  @override
+  String get description => 'Undoes the other-name changes a rename makes.';
+  @override
+  Map<String, Object?> get properties => const {};
+
+  @override
+  Future<PreparedOp> prepare(EditContext context, Args args) async {
+    final ref = args.ref(n.kind.name, {n.kind});
+    final current = await _read(n, context, ref);
+    final before = {'names': _keys(current.aliases)};
+    checkDrift(args, before, "${current.name}'s other names");
+    final wanted = [
+      for (final w in (args.raw['names'] as List? ?? const []))
+        (
+          name: '${(w as Map)['name']}',
+          kind: AliasKind.values.firstWhere((k) => k.name == w['kind'], orElse: () => AliasKind.alias),
+          locale: w['locale'] as String?,
+        ),
+    ];
+    return Prepared(
+      description: "Put ${current.name}'s other names back",
+      target: ref,
+      before: before,
+      run: (c) async {
+        final wantedByKey = {for (final w in wanted) normalizeKey(w.name): w};
+        for (final a in current.aliases) {
+          final w = wantedByKey[normalizeKey(a.alias)];
+          if (w == null || w.kind != a.kind || w.locale != a.locale || w.name != a.alias) {
+            await n.remove(c, a.id);
+          }
+        }
+        await c.settle();
+        final left = {for (final a in (await _read(n, c, ref)).aliases) normalizeKey(a.alias)};
+        for (final w in wanted) {
+          if (!left.contains(normalizeKey(w.name))) await n.add(c, ref.id, w.name, w.kind, w.locale);
+        }
+        return AppliedOp(detail: OperationDetail(op: name, description: "Put ${current.name}'s other names back", target: ref));
       },
     );
   }

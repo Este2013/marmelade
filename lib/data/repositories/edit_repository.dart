@@ -1564,6 +1564,12 @@ class EditRepository {
         );
   }
 
+  /// Deletes an artist that nothing points at -- no credit, no album, no
+  /// membership, no voice. Used to take back an artist someone just made by
+  /// mistake; an artist anything still refers to is left alone.
+  Future<void> deleteArtistIfUnused(int artistId) =>
+      _deleteArtistIfUnused(artistId);
+
   /// Deletes an artist that nothing points at any more.
   Future<void> _deleteArtistIfUnused(int artistId) async {
     final referenced = await db

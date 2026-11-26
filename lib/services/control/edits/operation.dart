@@ -8,6 +8,7 @@ import '../../../data/repositories/edit_repository.dart';
 import '../../../data/repositories/library_repository.dart';
 import '../../../data/repositories/lyrics_repository.dart';
 import '../../../data/repositories/playlist_repository.dart';
+import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/tag_repository.dart';
 
 /// A problem with one operation that the client can fix: a missing argument,
@@ -265,6 +266,12 @@ Future<String> nameOf(EditContext c, Ref ref) async {
   };
   return name ?? (throw OperationError('There is no $ref.'));
 }
+
+/// Whether this library is shared with other computers through a sync
+/// folder -- where a rename here arrives as a new artist or album, because
+/// the importer matches by name. Worth saying in a rename's review sentence.
+Future<bool> syncsLibrary(EditContext c) async =>
+    (await SettingsRepository(c.db).get<String>(SettingKeys.syncFolder, '')).trim().isNotEmpty;
 
 /// "3 tracks", "1 album".
 String counted(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
