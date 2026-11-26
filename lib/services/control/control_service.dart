@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 
 import '../../app/providers.dart';
 import '../../core/logging/app_log.dart';
+import '../../data/repositories/change_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import 'control_server.dart';
 import 'edits/change_service.dart';
@@ -28,6 +29,7 @@ abstract final class ControlKeys {
   static const enabled = 'control.enabled';
   static const token = 'control.token';
   static const lastPort = 'control.lastPort';
+  static const announceApplied = 'control.announceApplied';
   static String policy(PolicyTier tier) => 'control.policy.${tier.name}';
 }
 
@@ -109,6 +111,35 @@ final changeServiceProvider = Provider<ChangeService>((ref) {
   ref.onDispose(service.dispose);
   return service;
 });
+
+/// What apps asked for, for Settings > Connections > Activity: pending first,
+/// newest first. Works with the API switched off.
+final controlActivityProvider = StreamProvider<List<ChangeDto>>((ref) {
+  return ChangeRepository(ref.watch(databaseProvider))
+      .watchActivity()
+      .map((rows) => [for (final row in rows) ChangeService.toDto(row)]);
+});
+
+/// How many changes wait for the person, for the badge on Settings.
+final pendingChangeCountProvider = StreamProvider<int>((ref) {
+  return ChangeRepository(ref.watch(databaseProvider)).watchPendingCount();
+});
+
+/// Every change an app makes or proposes, as it happens, for the shell's
+/// snack bars.
+final changeEventsProvider = StreamProvider<ChangeEvent>((ref) {
+  return ref.watch(changeServiceProvider).events;
+});
+
+/// Whether a change an app applied directly is announced with a snack bar
+/// (and its Undo). Proposals are always announced: they wait on the person.
+final announceAppliedChangesProvider = NotifierProvider<StoredFlag, bool>(
+  () => StoredFlag(ControlKeys.announceApplied, initial: true),
+);
+
+/// Bumped to ask Settings > Connections to scroll its Activity into view --
+/// what Review on a proposal's snack bar does.
+final showActivityProvider = NotifierProvider<ViewSetting<int>, int>(() => ViewSetting(0));
 
 final controlServiceProvider =
     NotifierProvider<ControlService, ControlState>(ControlService.new);

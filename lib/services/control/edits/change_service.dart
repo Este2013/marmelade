@@ -34,9 +34,13 @@ class ChangeProblems implements Exception {
 
 /// A change moved on, for the event socket and the app's snackbars.
 class ChangeEvent {
-  const ChangeEvent(this.change);
+  const ChangeEvent(this.change, {this.fromApp = false});
 
   final ChangeDto change;
+
+  /// True when an app did it -- proposed, applied or withdrew it -- rather
+  /// than the person in the app. Only those are announced back to them.
+  final bool fromApp;
 }
 
 /// Runs the changes outside apps ask for, and keeps the record of them.
@@ -139,7 +143,7 @@ class ChangeService {
         opsJson: jsonEncode(ops),
         detailJson: _detailJson(details),
       );
-      return _announce(id);
+      return _announce(id, fromApp: true);
     }
 
     late int id;
@@ -157,7 +161,7 @@ class ChangeService {
     });
     AppLog.instance.info('control change applied',
         tag: 'control', fields: {'id': id, 'client': client, 'ops': ops.length});
-    return _announce(id);
+    return _announce(id, fromApp: true);
   }
 
   // ---------------------------------------------------- deciding, in the app
@@ -199,7 +203,7 @@ class ChangeService {
       throw const ChangeProblems([(index: 0, op: '', message: 'Only the app that proposed a change can withdraw it.')]);
     }
     await _journal.update(id, status: ChangeStatus.withdrawn.name, decided: true);
-    return _announce(id);
+    return _announce(id, fromApp: true);
   }
 
   /// Undoes an applied change. [force] goes ahead even where something was
@@ -332,9 +336,9 @@ class ChangeService {
     return row;
   }
 
-  Future<ChangeDto> _announce(int id) async {
+  Future<ChangeDto> _announce(int id, {bool fromApp = false}) async {
     final dto = toDto((await _journal.get(id))!);
-    if (!_events.isClosed) _events.add(ChangeEvent(dto));
+    if (!_events.isClosed) _events.add(ChangeEvent(dto, fromApp: fromApp));
     return dto;
   }
 

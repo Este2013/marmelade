@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Ref;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marmelade/app/providers.dart';
+import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/features/settings/connections_section.dart';
 import 'package:marmelade/services/control/client_setup.dart';
 import 'package:marmelade/services/control/connect_snippets.dart';
@@ -71,6 +73,13 @@ class _FakeSetup extends ClientSetup {
 void main() {
   const adapter = r'C:\Program Files\marmelade\marmelade_mcp.exe';
   late _FakeSetup setup;
+  late MarmeladeDatabase db;
+
+  setUp(() async {
+    db = MarmeladeDatabase.memory();
+    await db.customSelect('SELECT 1').get();
+  });
+  tearDown(() => db.close());
 
   Future<_FakeControl> pump(
     WidgetTester tester, {
@@ -84,6 +93,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          // The Activity list reads the journal; an empty one here.
+          databaseProvider.overrideWithValue(db),
+          // Activity has a test of its own; an empty list keeps drift's
+          // stream timers out of this one.
+          controlActivityProvider.overrideWith((ref) => Stream.value(const <ChangeDto>[])),
           controlServiceProvider.overrideWith(() => fake),
           mcpAdapterPathProvider.overrideWithValue(adapter),
           clientSetupProvider.overrideWithValue(setup),
@@ -106,7 +120,7 @@ void main() {
     final fake = await pump(tester);
     expect(find.text('Off'), findsWidgets);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Let apps control marmelade'));
     await tester.pump();
     expect(fake.switched, [true]);
     expect(find.textContaining('Listening on 127.0.0.1:50123'), findsOne);
@@ -143,7 +157,7 @@ void main() {
     expect(find.text('Try again'), findsOne);
   });
 
-  testWidgets('only playback can be changed, and never to "ask"', (tester) async {
+  testWidgets('every tier but merge can be set; playback never to "ask"', (tester) async {
     final fake = await pump(tester);
 
     List<ButtonSegment<TierPolicy>> segmentsOf(String label) {
@@ -157,9 +171,11 @@ void main() {
     expect({for (final s in playback) s.value: s.enabled},
         {TierPolicy.off: true, TierPolicy.ask: false, TierPolicy.apply: true});
 
-    for (final label in ['Playlists, tags and favourites', 'Notes, other names, links, lyrics', 'Rename, kind, credits', 'Merge, split, delete']) {
-      expect(segmentsOf(label).every((s) => !s.enabled), isTrue, reason: label);
+    for (final label in ['Playlists, tags and favourites', 'Notes, other names, links, lyrics', 'Rename, kind, credits']) {
+      expect(segmentsOf(label).every((s) => s.enabled), isTrue, reason: label);
     }
+    expect(segmentsOf('Merge, split, delete').every((s) => !s.enabled), isTrue,
+        reason: 'not available to apps yet');
     expect(segmentsOf('Merge, split, delete').map((s) => s.value),
         isNot(contains(TierPolicy.apply)),
         reason: 'not even offered, greyed or not');

@@ -11,6 +11,7 @@ import '../../services/control/client_setup.dart';
 import '../../services/control/connect_snippets.dart';
 import '../../services/control/control_server.dart';
 import '../../services/control/control_service.dart';
+import 'connections_activity.dart';
 
 /// Where the MCP adapter is, for the snippets. Overridden in tests.
 final mcpAdapterPathProvider = Provider<String>((ref) => defaultMcpAdapterPath());
@@ -73,24 +74,14 @@ class ConnectionsSection extends ConsumerWidget {
             const ListTile(
               dense: true,
               leading: Icon(Icons.info_outline),
-              title: Text('Edits arrive in a later version.'),
-              subtitle: Text('Until then, apps can read and play, nothing else. "Ask me" will show each change here for you to approve.'),
+              title: Text('Ask me keeps a change for you to look at first.'),
+              subtitle: Text('It waits in Activity below until you approve or reject it. Apply does it at once; '
+                  'either way, what was done can be undone from Activity.'),
             ),
           ],
         ),
         const SizedBox(height: 28),
-        const _Section(
-          title: 'Activity',
-          children: [
-            ListTile(
-              leading: Icon(Icons.history),
-              title: Text('Nothing yet'),
-              subtitle: Text(
-                'Edits made by apps will be listed here, each with the restore point taken before it, so any of them can be undone.',
-              ),
-            ),
-          ],
-        ),
+        const ActivitySection(),
       ],
     );
   }
@@ -507,7 +498,7 @@ class _PolicyTile extends ConsumerWidget {
     PolicyTier.collections => 'Your own collections, not facts about the music.',
     PolicyTier.notesNamesLinks => 'Additions that change no name the library is organised by.',
     PolicyTier.renameKindCredits => 'Changes to who is who, and who is credited where.',
-    PolicyTier.mergeSplitDelete => 'Lossy, so never applied without your review.',
+    PolicyTier.mergeSplitDelete => 'Not available to apps yet; when it is, never without your review.',
   };
 
   static String _policyLabel(TierPolicy policy) => switch (policy) {
@@ -516,17 +507,18 @@ class _PolicyTile extends ConsumerWidget {
     TierPolicy.apply => 'Apply',
   };
 
-  /// Only playback exists yet, and for it only Off and Apply: there is
-  /// nothing to review a play request against.
+  /// Playback has no Ask: there is nothing to review a play request against.
+  /// Merge, split and delete do not exist yet, so nothing is offered there.
   bool _offered(TierPolicy policy) => switch (tier) {
     PolicyTier.playback => policy != TierPolicy.ask,
-    _ => false,
+    PolicyTier.mergeSplitDelete => false,
+    _ => true,
   };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final current = state.policyOf(tier);
-    final live = tier == PolicyTier.playback && state.loaded;
+    final live = tier != PolicyTier.mergeSplitDelete && state.loaded;
     return ListTile(
       title: Text(_label(tier)),
       subtitle: Text(_detail(tier)),
