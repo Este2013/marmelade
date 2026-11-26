@@ -114,7 +114,7 @@ void main() {
       expect((await rpc('ping'))['result'], {});
     });
 
-    test('lists every tool, each read-only unless it plays something', () async {
+    test('lists every tool, each read-only unless it plays or edits', () async {
       final reply = await rpc('tools/list');
       final listed = [for (final t in (reply['result']! as Map)['tools'] as List) t as Map];
       expect(listed.map((t) => t['name']), containsAll([
@@ -122,7 +122,7 @@ void main() {
         'get_album', 'get_track', 'get_copyright', 'now_playing', 'play', 'playback',
       ]));
       for (final tool in listed) {
-        final writes = tool['name'] == 'play' || tool['name'] == 'playback';
+        final writes = tool['name'] == 'play' || tool['name'] == 'playback' || {for (final t in editTools) if (!t.readOnly) t.name}.contains(tool['name']);
         expect((tool['annotations'] as Map)['readOnlyHint'], !writes, reason: '${tool['name']}');
         expect((tool['inputSchema'] as Map)['type'], 'object');
       }
@@ -241,6 +241,138 @@ void main() {
       expect(seek.isError, isFalse);
       expect(requests.last.uri.path, '/v1/player/seek');
       expect(jsonDecode(bodies.last), {'positionMs': 5000});
+    });
+  });
+
+  group('edits', () {
+    Map<String, Object?> change(String status, List<Map<String, Object?>> ops, {int id = 7}) => {
+          'change': ChangeDto(
+            id: id,
+            client: 'Claude',
+            status: ChangeStatus.tryParse(status)!,
+            tier: PolicyTier.collections,
+            createdAt: DateTime.utc(2026, 11, 26),
+            ops: [for (final op in ops) OperationDetail.fromJson(op)],
+          ).toJson(),
+        };
+
+    void offerEdits() {
+      capabilities = [Capabilities.libraryRead, Capabilities.playerControl, Capabilities.edits, Capabilities.queueEdit];
+      answers['/v1/operations'] = (200, {
+        'operations': [
+          for (final name in ['playlist.create', 'playlist.addItems', 'playlist.rename', 'favourite.set'])
+            OperationInfo(
+              name: name,
+              tier: PolicyTier.collections,
+              title: name,
+              description: name,
+              arguments: {
+                'type': 'object',
+                'properties': {'name': {'type': 'string'}, 'description': {'type': 'string'}},
+                'required': ['name'],
+              },
+            ).toJson(),
+        ],
+      });
+    }
+
+    Future<List<Map>> listed() async =>
+        [for (final t in ((await rpc('tools/list'))['result']! as Map)['tools'] as List) t as Map];
+
+    test('write tools appear only for what the running app can do', () async {
+      await startApp();
+      expect((await listed()).map((t) => t['name']), isNot(contains('create_playlist')),
+          reason: 'no edits capability');
+
+      offerEdits();
+      final tools = await listed();
+      final names = tools.map((t) => t['name']).toSet();
+      expect(names, containsAll(['create_playlist', 'set_favourite', 'apply_changes', 'change_status', 'edit_queue']));
+      expect(names, isNot(contains('edit_artist')), reason: 'the app offers no artist.update');
+      final apply = tools.firstWhere((t) => t['name'] == 'apply_changes');
+      expect(apply['description'], contains('playlist.create(name, description?)'));
+      expect((apply['annotations'] as Map)['readOnlyHint'], isFalse);
+    });
+
+    test('create_playlist sends one change: create, then fill through \$0', () async {
+      offerEdits();
+      answers['/v1/changes'] = (200, change('applied', [
+        {'op': 'playlist.create', 'description': 'Created the playlist "Night drive"', 'created': 'playlist:4'},
+        {'op': 'playlist.addItems', 'description': 'Added 2 tracks to "Night drive"'},
+      ]));
+      await startApp();
+      final result = await call('create_playlist', {
+        'name': 'Night drive',
+        'items': ['track:1', 'album:2'],
+        'summary': 'For the drive home',
+      });
+      expect(result.isError, isFalse);
+      expect(jsonDecode(bodies.last), {
+        'ops': [
+          {'op': 'playlist.create', 'name': 'Night drive'},
+          {'op': 'playlist.addItems', 'playlist': r'$0', 'items': ['track:1', 'album:2']},
+        ],
+        'summary': 'For the drive home',
+      });
+      expect(result.text, startsWith('Done (change 7; the user can undo it in marmelade):'));
+      expect(result.text, contains('- Created the playlist "Night drive" -> playlist:4'));
+    });
+
+    test('a change kept for review says so, and not to send it again', () async {
+      offerEdits();
+      answers['/v1/changes'] = (202, change('pending', [
+        {'op': 'favourite.set', 'description': 'Make "Song" a favourite'},
+      ]));
+      await startApp();
+      final result = await call('set_favourite', {'target': 'track:1', 'on': true});
+      expect(result.isError, isFalse);
+      expect(result.text, contains("Waiting for the user's approval in marmelade (change 7). Do not send it again"));
+    });
+
+    test('a refused change lists each operation that was wrong', () async {
+      offerEdits();
+      answers['/v1/changes'] = (400, const ErrorDto(
+        ErrorCodes.badRequest,
+        'Some operations could not be done as asked; nothing was changed.',
+        details: {
+          'ops': [
+            {'index': 1, 'op': 'playlist.addItems', 'message': 'There is no track:99.'},
+          ],
+        },
+      ).toJson());
+      await startApp();
+      final result = await call('create_playlist', {'name': 'X', 'items': ['track:99']});
+      expect(result.isError, isTrue);
+      expect(result.text, contains('ops[1] playlist.addItems: There is no track:99.'));
+    });
+
+    test('a preview says nothing was changed', () async {
+      offerEdits();
+      answers['/v1/changes'] = (200, change('pending', [
+        {'op': 'playlist.rename', 'description': 'Rename the playlist "A" to "B"'},
+      ], id: 0));
+      await startApp();
+      final result = await call('edit_playlist', {'playlist': 'playlist:3', 'name': 'B', 'preview': true});
+      expect(jsonDecode(bodies.last)['preview'], isTrue);
+      expect(result.text, startsWith('Preview -- nothing was changed.'));
+      expect(result.text, contains('would wait for the user'));
+    });
+
+    test('an edit with nothing to change is caught before sending', () async {
+      offerEdits();
+      await startApp();
+      final result = await call('edit_playlist', {'playlist': 'playlist:3'});
+      expect(result.isError, isTrue);
+      expect(requests.where((r) => r.uri.path == '/v1/changes'), isEmpty);
+    });
+
+    test('edit_queue goes to the queue routes', () async {
+      offerEdits();
+      answers['/v1/queue/move'] = (200, {'status': 'playing', 'queueLength': 4, 'queueIndex': 0});
+      await startApp();
+      final result = await call('edit_queue', {'action': 'move', 'from': 3, 'to': 1});
+      expect(result.isError, isFalse);
+      expect(jsonDecode(bodies.last), {'from': 3, 'to': 1});
     });
   });
 }

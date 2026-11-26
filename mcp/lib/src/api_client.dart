@@ -113,8 +113,14 @@ class ApiClient {
             'try once more.',
             code: ErrorCodes.unauthorized);
       }
+      // A change refused for its operations says which, and why, per
+      // operation: the model can fix exactly those.
+      final problems = [
+        for (final p in (error?.details['ops'] as List?) ?? const [])
+          if (p is Map) 'ops[${p['index']}] ${p['op']}: ${p['message']}',
+      ];
       throw ApiFailure(
-          error?.message ?? 'marmelade answered ${response.statusCode}.',
+          [error?.message ?? 'marmelade answered ${response.statusCode}.', ...problems].join('\n'),
           code: error?.code);
     } on SocketException {
       throw const ApiFailure(notRunning, code: 'not_running');

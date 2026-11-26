@@ -69,8 +69,9 @@ class McpServer {
       case 'ping':
         return _result(id, const {});
       case 'tools/list':
+        final (available, catalogue) = await _available();
         return _result(id, {
-          'tools': [for (final tool in await _available()) tool.toJson()],
+          'tools': [for (final tool in available) tool.toJson(catalogue: catalogue)],
         });
       case 'tools/call':
         return _result(id, (await _call(params)).toJson());
@@ -106,15 +107,25 @@ class McpServer {
   /// The tools the running app can serve. With the app not running, all of
   /// them: a client lists tools once at startup, and marmelade being closed
   /// right then should not hide them for the whole session.
-  Future<List<Tool>> _available() async {
+  Future<(List<Tool>, List<OperationInfo>?)> _available() async {
     try {
       final info = InfoDto.fromJson(await api.get('/info') as Map<String, Object?>);
-      return [
-        for (final tool in _tools)
-          if (info.capabilities.contains(tool.capability)) tool,
-      ];
+      final catalogue = info.capabilities.contains(Capabilities.edits)
+          ? [
+              for (final op in ((await api.get('/operations') as Map)['operations'] as List?) ?? const [])
+                ?OperationInfo.tryParse(op),
+            ]
+          : const <OperationInfo>[];
+      final names = {for (final op in catalogue) op.name};
+      return (
+        [
+          for (final tool in _tools)
+            if (info.capabilities.contains(tool.capability) && tool.requiredOps.every(names.contains)) tool,
+        ],
+        catalogue,
+      );
     } catch (_) {
-      return _tools;
+      return (_tools, null);
     }
   }
 

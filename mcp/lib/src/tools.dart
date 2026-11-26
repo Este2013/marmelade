@@ -4,6 +4,8 @@ import 'package:marmelade_control/marmelade_control.dart';
 
 import 'api_client.dart';
 
+part 'edit_tools.dart';
+
 /// What a tool call returns: text for the model, and whether it failed.
 class ToolResult {
   const ToolResult(this.text, {this.isError = false});
@@ -37,6 +39,8 @@ class Tool {
     required this.run,
     this.readOnly = true,
     this.idempotent = true,
+    this.requiredOps = const [],
+    this.describeWith,
   });
 
   final String name;
@@ -49,17 +53,28 @@ class Tool {
   final String capability;
   final bool readOnly;
   final bool idempotent;
+
+  /// The `/v1/operations` it sends. Hidden when the running app lacks any of
+  /// them -- an older marmelade, say.
+  final List<String> requiredOps;
+
+  /// Builds the description from the app's operation catalogue, for a tool
+  /// whose job is to expose it ([apply_changes]).
+  final String Function(List<OperationInfo> catalogue)? describeWith;
   final Future<ToolResult> Function(ApiClient api, Map<String, Object?> args)
       run;
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({List<OperationInfo>? catalogue}) => {
         'name': name,
         'title': title,
-        'description': description,
+        'description': describeWith != null && catalogue != null
+            ? describeWith!(catalogue)
+            : description,
         'inputSchema': inputSchema,
         'annotations': {
           'title': title,
           'readOnlyHint': readOnly,
+          // Every edit an app makes can be undone from the app.
           'destructiveHint': false,
           'idempotentHint': idempotent,
           // Only ever this computer's own music library.
@@ -173,6 +188,12 @@ String _name(Object? json) =>
 // ------------------------------------------------------------------ tools
 
 final tools = <Tool>[
+  ...readTools,
+  ...collectionReadTools,
+  ...editTools,
+];
+
+final readTools = <Tool>[
   Tool(
     name: 'find',
     title: 'Find in the music library',
