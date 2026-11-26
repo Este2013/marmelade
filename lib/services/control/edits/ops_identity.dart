@@ -878,21 +878,26 @@ class _SetFiling extends _IdentityOp {
     final after = {'copyright': franchise?.toString()};
     checkDrift(args, before, 'The franchise of "$title"');
     final what = franchise == null ? 'Take "$title" out of its franchise' : 'File "$title" under "$franchiseName"';
+    final track = kind == RefKind.track;
+    // Only an undo carries this: the mark as it was before the filing it takes
+    // back, so an album nobody edited by hand is left that way.
+    final verified = args.raw['_verified'] is bool ? args.raw['_verified'] as bool : true;
     return Prepared(
       description: what,
       target: ref,
       before: before,
       noop: currentId == franchise?.id,
       run: (c) async {
-        if (kind == RefKind.album) {
-          await c.copyrights.setAlbumCopyright(ref.id, franchise?.id);
+        final wasVerified = await c.copyrights.isVerified(ref.id, track: track);
+        if (track) {
+          await c.copyrights.setTrackCopyright(ref.id, franchise?.id, verified: verified);
         } else {
-          await c.copyrights.setTrackCopyright(ref.id, franchise?.id);
+          await c.copyrights.setAlbumCopyright(ref.id, franchise?.id, verified: verified);
         }
         return AppliedOp(
           detail: OperationDetail(op: name, description: what, target: ref, before: before, after: after),
           inverse: [
-            {'op': name, kind.name: '$ref', 'copyright': before['copyright'], '_expect': after},
+            {'op': name, kind.name: '$ref', 'copyright': before['copyright'], '_verified': wasVerified, '_expect': after},
           ],
         );
       },

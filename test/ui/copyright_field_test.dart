@@ -410,10 +410,10 @@ class _FakeCopyrights extends CopyrightRepository {
   final calls = <String>[];
 
   @override
-  Future<void> setAlbumCopyright(int albumId, int? copyrightId) async =>
+  Future<void> setAlbumCopyright(int albumId, int? copyrightId, {bool verified = true}) async =>
       calls.add('album $albumId ${copyrightId ?? 'none'}');
 
   @override
-  Future<void> setTrackCopyright(int trackId, int? copyrightId) async =>
+  Future<void> setTrackCopyright(int trackId, int? copyrightId, {bool verified = true}) async =>
       calls.add('track $trackId ${copyrightId ?? 'none'}');
 }

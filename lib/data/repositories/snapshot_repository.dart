@@ -138,9 +138,32 @@ class Snapshot {
   /// row and value is the same.
   String get fingerprint => sha256.convert(utf8.encode(jsonEncode(_canonical()))).toString();
 
-  Map<String, Object?> _canonical() {
-    List<Map<String, Object?>> sorted(List<Map<String, Object?>> list) {
-      final copy = [for (final m in list) Map.fromEntries(m.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))];
+  /// Like [fingerprint], but blind to bookkeeping: when rows were touched
+  /// (`updated_at`, `added_at`), the verified mark, and the ids of the rows
+  /// around the entities. What undo's drift check compares.
+  ///
+  /// Undo takes a change back last operation first, so by the time a merge
+  /// or delete is put back, the steps after it in the same change have been
+  /// undone already. Those undos restore content, not bookkeeping: renaming
+  /// back stamps `updated_at` again and marks the row verified, a link taken
+  /// off and put back gets a new id. Compared exactly, that reads as an edit
+  /// made since, and the person would be asked to force an undo nobody
+  /// interfered with. An edit somebody did make changes content, and is
+  /// still caught.
+  String get contentFingerprint =>
+      sha256.convert(utf8.encode(jsonEncode(_canonical(content: true)))).toString();
+
+  static const _bookkeeping = {'updated_at', 'added_at', 'is_verified'};
+
+  Map<String, Object?> _canonical({bool content = false}) {
+    List<Map<String, Object?>> sorted(List<Map<String, Object?>> list, {bool related = false}) {
+      final copy = [
+        for (final m in list)
+          Map.fromEntries(m.entries
+              .where((e) => !content || !(_bookkeeping.contains(e.key) || (related && e.key == 'id')))
+              .toList()
+            ..sort((a, b) => a.key.compareTo(b.key))),
+      ];
       copy.sort((a, b) => jsonEncode(a).compareTo(jsonEncode(b)));
       return copy;
     }
@@ -149,7 +172,7 @@ class Snapshot {
       'kind': kind.name,
       'ids': [...ids]..sort(),
       'entities': sorted(entities),
-      'rows': {for (final k in (rows.keys.toList()..sort())) k: sorted(rows[k]!)},
+      'rows': {for (final k in (rows.keys.toList()..sort())) k: sorted(rows[k]!, related: true)},
       'refs': {
         for (final k in (refs.keys.toList()..sort()))
           k: ([...refs[k]!]..sort((a, b) => jsonEncode(a).compareTo(jsonEncode(b)))),
@@ -248,6 +271,7 @@ class SnapshotRepository {
   ///
   /// Taken right after a change and again at undo: when they differ,
   /// something was edited in between, and restoring would undo that edit too.
+  /// Bookkeeping is left out (see [Snapshot.contentFingerprint]).
   Future<String> probe(Snapshot snapshot) async {
     final now = await capture(snapshot.kind, snapshot.ids);
     final spec = _specs[snapshot.kind]!;
@@ -262,7 +286,7 @@ class SnapshotRepository {
           [row.data['id'], row.data['v']],
       ];
     }
-    return sha256.convert(utf8.encode(jsonEncode([now.fingerprint, pointed]))).toString();
+    return sha256.convert(utf8.encode(jsonEncode([now.contentFingerprint, pointed]))).toString();
   }
 
   /// Puts [snapshot] back: the entities as they were, under their ids; the
