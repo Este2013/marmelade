@@ -103,6 +103,7 @@ void main() {
           controlActivityProvider.overrideWith((ref) => list.stream),
           changeServiceProvider.overrideWithValue(service),
           announceAppliedChangesProvider.overrideWith(_Flag.new),
+          artworkFileProvider.overrideWith((ref, path) => null),
         ],
         child: const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: ActivitySection()))),
       ),
@@ -165,6 +166,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Undone'), findsNWidgets(2), reason: 'the status, and the snack bar saying so');
     expect(service.calls, ['undo 3', 'undo 3', 'undo 3 forced']);
+  });
+
+  testWidgets('a merge proposal says it can be undone; a picture shows beside its line', (tester) async {
+    await pump(tester, [
+      ChangeDto(
+        id: 4,
+        client: 'Claude',
+        status: ChangeStatus.pending,
+        tier: PolicyTier.mergeSplitDelete,
+        createdAt: DateTime.utc(2026, 11, 26),
+        ops: const [
+          OperationDetail(op: 'artist.merge', description: 'Merge "Sweet Arms" into "sweet ARMS"'),
+          OperationDetail(
+            op: 'picture.set',
+            description: 'Set the picture of the artist "sweet ARMS" from example.com',
+            picture: PictureDetail(storedPath: 'ab/abcdef.png', width: 1024, height: 1024),
+          ),
+        ],
+      ),
+    ]);
+    expect(find.textContaining('Can be undone afterwards'), findsOne);
+    final preview = find.ancestor(of: find.byIcon(Icons.image_not_supported_outlined), matching: find.byType(SizedBox));
+    expect(preview, findsWidgets, reason: 'no file in a test, so the stand-in shows, at its fixed size');
+    expect(tester.getSize(preview.first), const Size(64, 64));
   });
 
   testWidgets('the switch for announcing applied changes', (tester) async {

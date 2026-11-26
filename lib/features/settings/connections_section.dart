@@ -488,7 +488,7 @@ class _PolicyTile extends ConsumerWidget {
   static String _label(PolicyTier tier) => switch (tier) {
     PolicyTier.playback => 'Playback',
     PolicyTier.collections => 'Playlists, tags and favourites',
-    PolicyTier.notesNamesLinks => 'Notes, other names, links, lyrics',
+    PolicyTier.notesNamesLinks => 'Notes, other names, links, lyrics, pictures',
     PolicyTier.renameKindCredits => 'Rename, kind, credits',
     PolicyTier.mergeSplitDelete => 'Merge, split, delete',
   };
@@ -498,7 +498,7 @@ class _PolicyTile extends ConsumerWidget {
     PolicyTier.collections => 'Your own collections, not facts about the music.',
     PolicyTier.notesNamesLinks => 'Additions that change no name the library is organised by.',
     PolicyTier.renameKindCredits => 'Changes to who is who, and who is credited where.',
-    PolicyTier.mergeSplitDelete => 'Not available to apps yet; when it is, never without your review.',
+    PolicyTier.mergeSplitDelete => 'Merging duplicates; deleting playlists, tags and franchises. Always asks you first, and can be undone.',
   };
 
   static String _policyLabel(TierPolicy policy) => switch (policy) {
@@ -508,17 +508,16 @@ class _PolicyTile extends ConsumerWidget {
   };
 
   /// Playback has no Ask: there is nothing to review a play request against.
-  /// Merge, split and delete do not exist yet, so nothing is offered there.
+  /// Merge, split and delete have no Apply (not shown at all).
   bool _offered(TierPolicy policy) => switch (tier) {
     PolicyTier.playback => policy != TierPolicy.ask,
-    PolicyTier.mergeSplitDelete => false,
     _ => true,
   };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final current = state.policyOf(tier);
-    final live = tier != PolicyTier.mergeSplitDelete && state.loaded;
+    final live = state.loaded;
     return ListTile(
       title: Text(_label(tier)),
       subtitle: Text(_detail(tier)),

@@ -157,7 +157,7 @@ void main() {
     expect(find.text('Try again'), findsOne);
   });
 
-  testWidgets('every tier but merge can be set; playback never to "ask"', (tester) async {
+  testWidgets('every tier can be set; playback never to "ask", merge never to "apply"', (tester) async {
     final fake = await pump(tester);
 
     List<ButtonSegment<TierPolicy>> segmentsOf(String label) {
@@ -171,14 +171,12 @@ void main() {
     expect({for (final s in playback) s.value: s.enabled},
         {TierPolicy.off: true, TierPolicy.ask: false, TierPolicy.apply: true});
 
-    for (final label in ['Playlists, tags and favourites', 'Notes, other names, links, lyrics', 'Rename, kind, credits']) {
+    for (final label in ['Playlists, tags and favourites', 'Notes, other names, links, lyrics, pictures', 'Rename, kind, credits']) {
       expect(segmentsOf(label).every((s) => s.enabled), isTrue, reason: label);
     }
-    expect(segmentsOf('Merge, split, delete').every((s) => !s.enabled), isTrue,
-        reason: 'not available to apps yet');
-    expect(segmentsOf('Merge, split, delete').map((s) => s.value),
-        isNot(contains(TierPolicy.apply)),
-        reason: 'not even offered, greyed or not');
+    expect({for (final s in segmentsOf('Merge, split, delete')) s.value: s.enabled},
+        {TierPolicy.off: true, TierPolicy.ask: true},
+        reason: 'always reviewed: Apply is not even offered');
 
     final off = find.descendant(
       of: find.ancestor(of: find.text('Playback'), matching: find.byType(ListTile)),

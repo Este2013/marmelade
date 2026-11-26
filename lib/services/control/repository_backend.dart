@@ -195,7 +195,7 @@ class RepositoryControlBackend implements ControlBackend {
   static String _tierLabel(PolicyTier tier) => switch (tier) {
         PolicyTier.playback => 'Playback control',
         PolicyTier.collections => 'Editing playlists, tags and favourites',
-        PolicyTier.notesNamesLinks => 'Editing notes, other names, links and lyrics',
+        PolicyTier.notesNamesLinks => 'Editing notes, other names, links, lyrics and pictures',
         PolicyTier.renameKindCredits => 'Renaming and editing credits',
         PolicyTier.mergeSplitDelete => 'Merging, splitting and deleting',
       };

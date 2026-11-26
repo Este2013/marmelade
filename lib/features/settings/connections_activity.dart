@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' hide Ref;
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:marmelade_control/marmelade_control.dart';
 
+import '../../app/providers.dart' show artworkFileProvider;
 import '../../services/control/control_service.dart';
 import '../../services/control/edits/change_service.dart';
 import '../../services/control/edits/operation.dart' show DriftError;
@@ -202,10 +203,15 @@ class _ChangeTileState extends ConsumerState<_ChangeTile> {
                       style: op.noop ? muted : theme.textTheme.bodyMedium,
                     ),
                   ),
+                  if (op.picture case final picture?) _PicturePreview(storedPath: picture.storedPath),
                 ],
               ),
             ),
           if (change.ops.length > 12) Text('…and ${change.ops.length - 12} more', style: muted),
+          if (pending && change.tier == PolicyTier.mergeSplitDelete) ...[
+            const SizedBox(height: 4),
+            Text('Can be undone afterwards: everything comes back exactly as it was.', style: muted),
+          ],
           if (change.error != null) ...[
             const SizedBox(height: 4),
             Text(change.error!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.error)),
@@ -224,6 +230,42 @@ class _ChangeTileState extends ConsumerState<_ChangeTile> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// The picture an operation will set, as it was stored when proposed: what
+/// approving puts in place.
+class _PicturePreview extends ConsumerWidget {
+  const _PicturePreview({required this.storedPath});
+
+  final String storedPath;
+
+  static const _side = 64.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final file = ref.watch(artworkFileProvider(storedPath));
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(left: 12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: SizedBox.square(
+          dimension: _side,
+          child: file == null
+              ? ColoredBox(
+                  color: scheme.surfaceContainerHighest,
+                  child: Icon(Icons.image_not_supported_outlined, color: scheme.onSurfaceVariant),
+                )
+              : Image.file(
+                  file,
+                  fit: BoxFit.cover,
+                  cacheWidth: (_side * MediaQuery.devicePixelRatioOf(context)).round(),
+                  semanticLabel: 'The picture it sets',
+                ),
+        ),
       ),
     );
   }
