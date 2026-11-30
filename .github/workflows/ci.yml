@@ -52,4 +52,7 @@ jobs:
           dart pub get
           dart analyze --fatal-infos
           dart test
+          # dart compile does not make the folder it writes to, and a fresh
+          # checkout has no build/ here.
+          New-Item -ItemType Directory -Force build | Out-Null
           dart compile exe bin/marmelade_mcp.dart -o build/marmelade_mcp.exe
