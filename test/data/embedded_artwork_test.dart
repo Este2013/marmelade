@@ -10,6 +10,8 @@ import 'package:marmelade/data/metadata/track_metadata.dart';
 import 'package:marmelade/services/art/art_store.dart';
 import 'package:path/path.dart' as p;
 
+import 'artwork_test.dart' show fakePng;
+
 /// Where a file's own embedded picture ends up.
 ///
 /// The artwork pass is built around the fact that artwork usually belongs to
@@ -211,6 +213,45 @@ void main() {
       isNotNull,
       reason: 'the end of the list is reached too',
     );
+  });
+
+  group("a song loose in an artist's collection folder", () {
+    // The report: Geoxor's "REN", tagged with an album of the same name, sat
+    // directly in "[Collection] Geoxor" beside artist_geoxor.jpg. The folder
+    // was taken for the album's, its one picture for the album's cover, and
+    // the file's own cover was never read.
+    Future<String?> albumCoverSource() async {
+      final row = await db.customSelect(
+        'SELECT im.source_description AS source, im.kind AS kind FROM albums al '
+        'JOIN images im ON im.id = al.image_id',
+      ).getSingleOrNull();
+      return row == null ? null : '${row.read<String>('kind')}: ${row.read<String?>('source')}';
+    }
+
+    for (final portrait in ['artist_kirara magic.png', 'photo.png']) {
+      test('takes its own cover, not $portrait', () async {
+        place(p.join('[Collection] Kirara Magic', 'REN.mp3'));
+        File(p.join(music.path, '[Collection] Kirara Magic', portrait))
+            .writeAsBytesSync(fakePng(500, 500, noise: 3));
+
+        await scan();
+
+        final source = await albumCoverSource();
+        expect(source, isNotNull, reason: 'the file carries a cover');
+        expect(source, isNot(contains(portrait)));
+        expect(source, startsWith('${ImageKind.embedded.name}:'));
+      });
+    }
+
+    test('a picture named as a cover is still the cover there', () async {
+      place(p.join('[Collection] Kirara Magic', 'REN.mp3'));
+      File(p.join(music.path, '[Collection] Kirara Magic', 'cover.png'))
+          .writeAsBytesSync(fakePng(500, 500, noise: 3));
+
+      await scan();
+
+      expect(await albumCoverSource(), contains('cover.png'));
+    });
   });
 
   test('a track on an album still leaves its picture on the album', () async {

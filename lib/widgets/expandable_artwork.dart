@@ -409,6 +409,68 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
     }
   }
 
+  /// Makes the cover inside this album's or song's own music file the picture,
+  /// asking which part to keep when it is not square, like every other way in.
+  ///
+  /// The way back when the picture in use is not the one in the files: a scan
+  /// never replaces a picture something already has.
+  Future<void> _readFromFile() async {
+    if (_busy) {
+      AppLog.instance.warn('picture picker already open', fields: _where);
+      return;
+    }
+    final repository = ref.read(editRepositoryProvider);
+    final reader = ref.read(embeddedPictureReaderProvider);
+    final chooser = ref.read(squareBytesChooserProvider);
+    setState(() => _busy = true);
+
+    void tell(String message) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+
+    try {
+      final found = widget.owner == PictureOwner.album
+          ? await reader.forAlbum(widget.id)
+          : await reader.forTrack(widget.id);
+      AppLog.instance.info('picture read from a music file', fields: {
+        ..._where,
+        'file': found?.fileName,
+      });
+      if (!mounted) return;
+      if (found == null) {
+        tell(widget.owner == PictureOwner.album
+            ? 'None of this album\'s music files has a picture in it.'
+            : 'This song\'s music file has no picture in it.');
+        return;
+      }
+
+      final source = 'embedded in ${found.fileName}';
+      final choice = await chooser(context, found.bytes);
+      final bool ok;
+      switch (choice) {
+        case NoPicture():
+          return;
+        case WholePicture():
+          ok = await _storeBytes(repository, found.bytes, source: source);
+        case CroppedPicture(:final png):
+          ok = await _storeBytes(repository, png, source: cutSource(source));
+      }
+      if (!ok) tell('The picture in ${found.fileName} could not be read as an image.');
+    } catch (error, stack) {
+      AppLog.instance.error(
+        'picture from a music file failed',
+        error: error,
+        stack: stack,
+        fields: _where,
+      );
+      tell('That picture could not be set.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _clear() async {
     final repository = ref.read(editRepositoryProvider);
     switch (widget.owner) {
@@ -436,6 +498,11 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
         title: widget.title,
         fallbackIcon: widget.fallbackIcon,
         onChange: widget.editable ? _openPicker : null,
+        // Only albums and songs have music files of their own.
+        onReadFromFile: widget.editable &&
+                (widget.owner == PictureOwner.album || widget.owner == PictureOwner.track)
+            ? _readFromFile
+            : null,
         // Both need a picture to work on, and neither is for a thing that
         // cannot be changed.
         onCrop: widget.editable && widget.storedPath != null ? _crop : null,
@@ -550,6 +617,7 @@ class _PreviewOverlay extends StatelessWidget {
     required this.title,
     required this.fallbackIcon,
     this.onChange,
+    this.onReadFromFile,
     this.onCrop,
     this.onClear,
   });
@@ -558,6 +626,7 @@ class _PreviewOverlay extends StatelessWidget {
   final String title;
   final IconData fallbackIcon;
   final VoidCallback? onChange;
+  final VoidCallback? onReadFromFile;
   final VoidCallback? onCrop;
   final VoidCallback? onClear;
 
@@ -665,23 +734,8 @@ class _PreviewOverlay extends StatelessWidget {
                         _changeButton(context, compact: compact),
                         const SizedBox(width: 4),
                       ],
-                      if (onCrop != null)
-                        IconButton(
-                          tooltip: 'Crop the picture',
-                          color: Colors.white70,
-                          icon: const Icon(Icons.crop),
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            onCrop!();
-                          },
-                        ),
-                      if (onClear != null)
-                        IconButton(
-                          tooltip: 'Remove it',
-                          color: Colors.white70,
-                          icon: const Icon(Icons.hide_image_outlined),
-                          onPressed: () => _confirmRemove(context),
-                        ),
+                      if (onReadFromFile != null || onCrop != null || onClear != null)
+                        _moreButton(context),
                       IconButton(
                         tooltip: 'Close',
                         color: Colors.white70,
@@ -696,6 +750,50 @@ class _PreviewOverlay extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+
+  /// Everything else that can be done to the picture, behind one button: they
+  /// are done far less often than changing it, and three icons in a row beside
+  /// Close had to be told apart by their tooltips.
+  Widget _moreButton(BuildContext context) {
+    void closeThen(VoidCallback action) {
+      Navigator.of(context).pop();
+      action();
+    }
+
+    return PopupMenuButton<VoidCallback>(
+      key: const Key('picture-more'),
+      tooltip: 'More',
+      iconColor: Colors.white70,
+      icon: const Icon(Icons.more_horiz),
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        if (onReadFromFile != null)
+          PopupMenuItem(
+            value: () => closeThen(onReadFromFile!),
+            child: const ListTile(
+              leading: Icon(Icons.audio_file_outlined),
+              title: Text('Read from the music file'),
+            ),
+          ),
+        if (onCrop != null)
+          PopupMenuItem(
+            value: () => closeThen(onCrop!),
+            child: const ListTile(
+              leading: Icon(Icons.crop),
+              title: Text('Crop the picture'),
+            ),
+          ),
+        if (onClear != null)
+          PopupMenuItem(
+            value: () => _confirmRemove(context),
+            child: const ListTile(
+              leading: Icon(Icons.hide_image_outlined),
+              title: Text('Remove it'),
+            ),
+          ),
+      ],
     );
   }
 

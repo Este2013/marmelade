@@ -12,6 +12,7 @@ import '../../services/control/connect_snippets.dart';
 import '../../services/control/control_server.dart';
 import '../../services/control/control_service.dart';
 import 'connections_activity.dart';
+import 'settings_view.dart' show SettingsTabBody;
 
 /// Where the MCP adapter is, for the snippets. Overridden in tests.
 final mcpAdapterPathProvider = Provider<String>((ref) => defaultMcpAdapterPath());
@@ -28,60 +29,162 @@ final claudeCodeExecutableProvider = FutureProvider<String?>((ref) async {
   return setup.findClaudeCode();
 });
 
+/// The three parts of Settings > Connections, in the order of the tabs at its
+/// top.
+enum ConnectionsTab {
+  connect('Connect apps', Icons.cable),
+  permissions('Permissions', Icons.shield_outlined),
+  activity('Activity', Icons.history);
+
+  const ConnectionsTab(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
 /// Settings > Connections: the control API that lets other programs on this
 /// computer read the library and drive playback.
 ///
 /// Everything a client is allowed to do is decided here, and only here: the
 /// API has no route that changes any of it.
-class ConnectionsSection extends ConsumerWidget {
+///
+/// Three tabs, chosen from a bar at the top: setting a client up, what
+/// clients may do, and what they did. One long page held all three, and the
+/// part that grows -- Activity -- was always at the bottom of it, under
+/// everything that is set once and left alone.
+class ConnectionsSection extends ConsumerStatefulWidget {
   const ConnectionsSection({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ConnectionsSection> createState() => _ConnectionsSectionState();
+}
+
+class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
+    with SingleTickerProviderStateMixin {
+  late final TabController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    // Asked for before this page was ever built: the first look is Activity.
+    _controller = TabController(
+      length: ConnectionsTab.values.length,
+      vsync: this,
+      initialIndex: ref.read(showActivityProvider) > 0 ? ConnectionsTab.activity.index : 0,
+    )..addListener(() {
+        if (mounted) setState(() {});
+      });
+    // Review on a proposal's snack bar asks for Activity. Handled here as well
+    // as in ActivitySection, which scrolls itself into view: that only helps
+    // once its tab is the one showing.
+    ref.listenManual(showActivityProvider, (_, _) {
+      if (mounted) _controller.animateTo(ConnectionsTab.activity.index);
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(controlServiceProvider);
+    final waiting = [
+      for (final change in ref.watch(controlActivityProvider).value ?? const <ChangeDto>[])
+        if (change.status == ChangeStatus.pending) change,
+    ].length;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Section(
-          title: 'Control API',
-          subtitle:
-              'Lets apps on this computer -- Claude, ChatGPT, later a Stream '
-              'Deck -- search your library and control playback. Only programs '
-              'running on this PC can connect, and only with the token below.',
-          children: [
-            _SwitchTile(state: state),
-            if (state.phase == ControlPhase.listening) _ClientsTile(clients: state.clients),
+        // Secondary tabs, under Settings' own: the desktop way to split a page
+        // that is itself a tab. A bar at the bottom read as the app's own
+        // navigation rather than this page's.
+        TabBar.secondary(
+          controller: _controller,
+          tabs: [
+            for (final tab in ConnectionsTab.values)
+              Tab(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(tab.icon, size: 18),
+                    const SizedBox(width: 8),
+                    Text(tab.label),
+                    // Changes waiting for a decision, counted on the tab
+                    // that has them, so they are not missed from the other two.
+                    if (tab == ConnectionsTab.activity && waiting > 0) ...[
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: 'Activity: ${waiting == 1 ? 'a change waits' : '$waiting changes wait'} for you',
+                        child: Badge(label: Text('$waiting')),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
           ],
         ),
-        const SizedBox(height: 28),
-        _Section(
-          title: 'Access token',
-          subtitle: 'Clients read it, with the port, from the discovery file; you rarely need to copy it yourself.',
-          children: [_TokenTile(state: state), _DiscoveryTile(state: state)],
+        const Divider(height: 1),
+        Expanded(
+          // All three kept built, so each keeps its scroll position and a
+          // dialog opened from one is not torn down by looking at another.
+          // The ones not showing are offstage: out of the semantics tree and
+          // out of hit testing. Not a TabBarView: no swiping between them.
+          child: IndexedStack(
+            index: _controller.index,
+            children: [
+              SettingsTabBody(
+                key: const Key('connections-connect'),
+                [
+                  _Section(
+                    title: 'Control API',
+                    subtitle:
+                        'Lets apps on this computer -- Claude, ChatGPT, later a Stream '
+                        'Deck -- search your library and control playback. Only programs '
+                        'running on this PC can connect, and only with the token below.',
+                    children: [
+                      _SwitchTile(state: state),
+                      if (state.phase == ControlPhase.listening) _ClientsTile(clients: state.clients),
+                    ],
+                  ),
+                  _Section(
+                    title: 'Access token',
+                    subtitle: 'Clients read it, with the port, from the discovery file; you rarely need to copy it yourself.',
+                    children: [_TokenTile(state: state), _DiscoveryTile(state: state)],
+                  ),
+                  const _Section(
+                    title: 'Connect a client',
+                    subtitle: 'Each client starts marmelade\'s MCP adapter, which talks to this app while it is running.',
+                    children: [_ClientChips()],
+                  ),
+                ],
+              ),
+              SettingsTabBody(
+                key: const Key('connections-permissions'),
+                [
+                  _Section(
+                    title: 'What apps may do',
+                    subtitle: 'Enforced by marmelade itself, whatever a client asks. Reading the library is always allowed while the API is on.',
+                    children: [
+                      for (final tier in PolicyTier.values) _PolicyTile(tier: tier, state: state),
+                      const ListTile(
+                        dense: true,
+                        leading: Icon(Icons.info_outline),
+                        title: Text('Ask me keeps a change for you to look at first.'),
+                        subtitle: Text('It waits in Activity until you approve or reject it. Apply does it at once; '
+                            'either way, what was done can be undone from Activity.'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SettingsTabBody(key: Key('connections-activity'), [ActivitySection()]),
+            ],
+          ),
         ),
-        const SizedBox(height: 28),
-        const _Section(
-          title: 'Connect a client',
-          subtitle: 'Each client starts marmelade\'s MCP adapter, which talks to this app while it is running.',
-          children: [_ClientChips()],
-        ),
-        const SizedBox(height: 28),
-        _Section(
-          title: 'What apps may do',
-          subtitle: 'Enforced by marmelade itself, whatever a client asks. Reading the library is always allowed while the API is on.',
-          children: [
-            for (final tier in PolicyTier.values) _PolicyTile(tier: tier, state: state),
-            const ListTile(
-              dense: true,
-              leading: Icon(Icons.info_outline),
-              title: Text('Ask me keeps a change for you to look at first.'),
-              subtitle: Text('It waits in Activity below until you approve or reject it. Apply does it at once; '
-                  'either way, what was done can be undone from Activity.'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 28),
-        const ActivitySection(),
       ],
     );
   }

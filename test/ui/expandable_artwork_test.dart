@@ -13,6 +13,7 @@ import 'package:marmelade/data/repositories/edit_repository.dart' show LinkRow;
 import 'package:marmelade/features/edit/crop_picture.dart';
 import 'package:marmelade/features/edit/picture_section.dart' show imageFilePickerProvider;
 import 'package:marmelade/services/art/art_store.dart';
+import 'package:marmelade/services/art/embedded_picture.dart';
 import 'package:marmelade/services/art/link_artwork_service.dart';
 import 'package:marmelade/widgets/artwork.dart';
 import 'package:marmelade/widgets/expandable_artwork.dart';
@@ -116,6 +117,33 @@ void main() {
     ]);
   }
 
+  /// The preview's "..." button, which holds everything but Change and Close.
+  final moreButton = find.byKey(const Key('picture-more'));
+
+  /// Opens the "..." menu and picks [item] from it. Bounded pumps, not
+  /// settled: a picture being changed keeps a spinner running on the page.
+  Future<void> fromMenu(WidgetTester tester, String item) async {
+    await tester.tap(moreButton);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(find.text(item));
+  }
+
+  /// What the "..." menu offers, opened and read, then closed again.
+  Future<List<String>> menuItems(WidgetTester tester) async {
+    await tester.tap(moreButton);
+    await tester.pumpAndSettle();
+    final items = [
+      for (final tile in tester.widgetList<ListTile>(
+          find.descendant(of: find.byType(PopupMenuItem<VoidCallback>), matching: find.byType(ListTile))))
+        ((tile.title! as Text).data!),
+    ];
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    return items;
+  }
+
   testWidgets('clicking it opens a big preview naming what it is',
       (tester) async {
     await pump(tester);
@@ -200,8 +228,6 @@ void main() {
     // The buttons themselves, not the tooltips inside them, which are a few
     // pixels smaller than the target they sit in.
     final changeButton = find.widgetWithText(FilledButton, 'Change the picture');
-    final cropButton = find.widgetWithIcon(IconButton, Icons.crop);
-    final removeButton = find.widgetWithIcon(IconButton, Icons.hide_image_outlined);
     final closeButton = find.widgetWithIcon(IconButton, Icons.close);
 
     testWidgets('holds the name and every button, as wide as the picture is',
@@ -217,7 +243,7 @@ void main() {
       expect(tester.getRect(closeButton).right, closeTo(picture.right, 0.5));
 
       // Beneath the picture, all in the one row.
-      for (final control in [changeButton, cropButton, removeButton, closeButton]) {
+      for (final control in [changeButton, moreButton, closeButton]) {
         final rect = tester.getRect(control);
         expect(rect.top, greaterThanOrEqualTo(picture.bottom), reason: '$control');
         expect(rect.center.dy, closeTo(title.center.dy, 1), reason: '$control');
@@ -232,15 +258,14 @@ void main() {
         for (final finder in [
           find.text('AD:HOUSE Winter 4'),
           changeButton,
-          cropButton,
-          removeButton,
+          moreButton,
           closeButton,
         ])
           tester.getRect(finder).left,
       ];
 
       expect(lefts, orderedEquals([...lefts]..sort()));
-      expect(lefts.toSet(), hasLength(5), reason: 'side by side, not stacked');
+      expect(lefts.toSet(), hasLength(4), reason: 'side by side, not stacked');
     });
 
     testWidgets('changing the picture is a filled button in it, not a floating '
@@ -253,25 +278,38 @@ void main() {
           greaterThanOrEqualTo(pictureRect(tester).bottom));
     });
 
-    testWidgets('removing, cropping and closing are icon buttons, with no words '
-        'of their own', (tester) async {
+    testWidgets('"..." and Close are icon buttons, with no words of their own',
+        (tester) async {
       await openPreview(tester);
 
-      expect(removeButton, findsOneWidget);
-      expect(cropButton, findsOneWidget);
+      expect(moreButton, findsOneWidget);
       expect(closeButton, findsOneWidget);
-      // Switched on: the click-anywhere-to-close surface behind them would hide
-      // a Close that did nothing, and it would still look like a button.
-      for (final button in [cropButton, removeButton, closeButton]) {
-        expect(tester.widget<IconButton>(button).onPressed, isNotNull,
-            reason: '$button');
-      }
-      expect(find.text('Remove it'), findsNothing);
+      expect(tester.widget<IconButton>(closeButton).onPressed, isNotNull,
+          reason: 'the click-anywhere-to-close surface behind it would hide a '
+              'Close that did nothing');
       expect(find.text('Close'), findsNothing);
       // They still say what they are, to a pointer and to a screen reader.
-      expect(find.byTooltip('Remove it'), findsOneWidget);
+      expect(find.byTooltip('More'), findsOneWidget);
       expect(find.byTooltip('Close'), findsOneWidget);
     });
+
+    testWidgets('"..." holds reading the music file, cropping and removing, '
+        'which are done far less often than changing it', (tester) async {
+      await openPreview(tester);
+
+      // Not in the row itself any more.
+      expect(find.byTooltip('Crop the picture'), findsNothing);
+      expect(find.byTooltip('Remove it'), findsNothing);
+      expect(await menuItems(tester),
+          ['Read from the music file', 'Crop the picture', 'Remove it']);
+    });
+
+    for (final owner in [PictureOwner.artist, PictureOwner.playlist, PictureOwner.copyright]) {
+      testWidgets('a ${owner.name} has no music file to read it from', (tester) async {
+        await openPreview(tester, owner: owner);
+        expect(await menuItems(tester), ['Crop the picture', 'Remove it']);
+      });
+    }
 
     testWidgets('gives the picture the room the second line gave up',
         (tester) async {
@@ -328,8 +366,7 @@ void main() {
 
       expect(find.byTooltip('Close'), findsOneWidget);
       expect(find.text('Change the picture'), findsNothing);
-      expect(find.byTooltip('Crop the picture'), findsNothing);
-      expect(find.byTooltip('Remove it'), findsNothing);
+      expect(moreButton, findsNothing);
       expect(find.text('AD:HOUSE Winter 4'), findsOneWidget);
     });
 
@@ -338,9 +375,9 @@ void main() {
       await openPreview(tester, storedPath: null);
 
       expect(find.text('Change the picture'), findsOneWidget);
-      expect(find.byTooltip('Crop the picture'), findsNothing);
-      expect(find.byTooltip('Remove it'), findsNothing);
       expect(find.byTooltip('Close'), findsOneWidget);
+      // An album's cover can still be read out of its music files.
+      expect(await menuItems(tester), ['Read from the music file']);
     });
 
     testWidgets('the change button closes the preview and offers the picker',
@@ -478,7 +515,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.byType(ExpandableArtwork));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Remove it'), findsNothing);
+    expect(await menuItems(tester), isNot(contains('Remove it')));
 
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
@@ -486,7 +523,7 @@ void main() {
     await pump(tester, storedPath: 'ab/abcdef.jpg');
     await tester.tap(find.byType(ExpandableArtwork));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Remove it'), findsOneWidget);
+    expect(await menuItems(tester), contains('Remove it'));
   });
 
   group('with a Modify button under it', () {
@@ -575,9 +612,8 @@ void main() {
 
       expect(picks, 0);
       expect(find.text('Change the picture'), findsOneWidget);
-      expect(find.byTooltip('Crop the picture'), findsOneWidget);
-      expect(find.byTooltip('Remove it'), findsOneWidget);
       expect(find.byTooltip('Close'), findsOneWidget);
+      expect(await menuItems(tester), ['Crop the picture', 'Remove it']);
     });
 
     testWidgets('is not there for a thing that cannot be changed, and the '
@@ -631,7 +667,7 @@ void main() {
         (tester) async {
       await openPreview(tester);
 
-      await tester.tap(find.byTooltip('Remove it'));
+      await fromMenu(tester, 'Remove it');
       await tester.pumpAndSettle();
 
       expect(find.text('Remove the picture?'), findsOneWidget);
@@ -646,7 +682,7 @@ void main() {
         (tester) async {
       await openPreview(tester);
 
-      await tester.tap(find.byTooltip('Remove it'));
+      await fromMenu(tester, 'Remove it');
       await tester.pumpAndSettle();
 
       expect(find.byTooltip('Close'), findsOneWidget);
@@ -655,7 +691,7 @@ void main() {
     testWidgets('Cancel leaves the picture, and the preview open',
         (tester) async {
       await openPreview(tester);
-      await tester.tap(find.byTooltip('Remove it'));
+      await fromMenu(tester, 'Remove it');
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Cancel'));
@@ -668,7 +704,7 @@ void main() {
 
     testWidgets('clicking away from the question is not a yes', (tester) async {
       await openPreview(tester);
-      await tester.tap(find.byTooltip('Remove it'));
+      await fromMenu(tester, 'Remove it');
       await tester.pumpAndSettle();
 
       // On the barrier of the question, which has the preview's own click-to-close
@@ -684,7 +720,7 @@ void main() {
     testWidgets('Remove takes the picture off and closes the preview',
         (tester) async {
       await openPreview(tester);
-      await tester.tap(find.byTooltip('Remove it'));
+      await fromMenu(tester, 'Remove it');
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Remove'));
@@ -699,7 +735,7 @@ void main() {
       testWidgets('is the ${owner.name}\'s own, whichever kind of thing it is',
           (tester) async {
         await openPreview(tester, owner: owner);
-        await tester.tap(find.byTooltip('Remove it'));
+        await fromMenu(tester, 'Remove it');
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Remove'));
@@ -747,7 +783,7 @@ void main() {
     /// Presses Crop and lets what it starts finish. Bounded, not settled: the
     /// hover button's spinner runs while a write is in flight.
     Future<void> crop(WidgetTester tester) async {
-      await tester.tap(find.byTooltip('Crop the picture'));
+      await fromMenu(tester, 'Crop the picture');
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
@@ -824,7 +860,7 @@ void main() {
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
-      await tester.tap(find.byTooltip('Crop the picture'));
+      await fromMenu(tester, 'Crop the picture');
       await tester.pump();
 
       expect(asked, hasLength(1));
@@ -947,7 +983,7 @@ void main() {
           'stored', (tester) async {
         final file = await openOn(tester, 600, 200);
 
-        await tester.tap(find.byTooltip('Crop the picture'));
+        await fromMenu(tester, 'Crop the picture');
         await letItRun(tester);
         expect(find.text('Choose the part to keep'), findsOneWidget);
 
@@ -969,7 +1005,7 @@ void main() {
         // pressed.
         await openOn(tester, 400, 400);
 
-        await tester.tap(find.byTooltip('Crop the picture'));
+        await fromMenu(tester, 'Crop the picture');
         await letItRun(tester);
         expect(find.text('Choose the part to keep'), findsOneWidget);
 
@@ -986,7 +1022,7 @@ void main() {
       testWidgets('cancelling it stores nothing', (tester) async {
         await openOn(tester, 600, 200);
 
-        await tester.tap(find.byTooltip('Crop the picture'));
+        await fromMenu(tester, 'Crop the picture');
         await letItRun(tester);
         await tester.tap(find.text('Cancel'));
         await letItRun(tester);
@@ -1007,13 +1043,107 @@ void main() {
         await tester.tap(find.byType(ExpandableArtwork));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byTooltip('Crop the picture'));
+        await fromMenu(tester, 'Crop the picture');
         await letItRun(tester);
 
         expect(find.text('That picture could not be opened to crop it.'),
             findsOneWidget);
         expect(repository.stored, isEmpty);
       });
+    });
+  });
+
+  group('reading the picture from the music file', () {
+    // The way back to the cover inside the files when the one in use is not
+    // it: a scan never replaces a picture something already has.
+    final inFile = Uint8List.fromList([1, 2, 3]);
+    final cut = Uint8List.fromList([9, 8, 7]);
+    late RecordingPictures repository;
+    late _FakeEmbedded embedded;
+    final askedAbout = <Uint8List>[];
+
+    Future<void> readIt(
+      WidgetTester tester, {
+      PictureOwner owner = PictureOwner.album,
+      FoundPicture? found,
+      SquareChoice choice = const WholePicture(),
+    }) async {
+      repository = RecordingPictures(db);
+      embedded = _FakeEmbedded(db, found);
+      askedAbout.clear();
+      await pump(
+        tester,
+        storedPath: 'ab/portrait.jpg',
+        owner: owner,
+        overrides: [
+          editRepositoryProvider.overrideWithValue(repository),
+          embeddedPictureReaderProvider.overrideWithValue(embedded),
+          squareBytesChooserProvider.overrideWithValue((context, bytes) async {
+            askedAbout.add(bytes);
+            return choice;
+          }),
+        ],
+      );
+      await tester.tap(find.byType(ExpandableArtwork));
+      await tester.pumpAndSettle();
+      await fromMenu(tester, 'Read from the music file');
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    testWidgets("makes the album's file's own cover its picture, saying where it "
+        'came from', (tester) async {
+      await readIt(tester, found: FoundPicture(bytes: inFile, fileName: 'REN.mp3'));
+
+      expect(embedded.asked, ['album 7']);
+      expect(askedAbout, [inFile], reason: 'asked which part to keep, like every other way in');
+      final one = repository.stored.single;
+      expect((one.owner, one.id, one.bytes), ('album', 7, inFile));
+      expect(one.source, 'embedded in REN.mp3');
+      expect(find.byTooltip('Close'), findsNothing, reason: 'the preview closed first');
+    });
+
+    testWidgets("a song's is read from the song's own file", (tester) async {
+      await readIt(
+        tester,
+        owner: PictureOwner.track,
+        found: FoundPicture(bytes: inFile, fileName: 'REN.mp3'),
+      );
+
+      expect(embedded.asked, ['track 7']);
+      expect(repository.stored.single.owner, 'track');
+    });
+
+    testWidgets('keeps only the part chosen', (tester) async {
+      await readIt(
+        tester,
+        found: FoundPicture(bytes: inFile, fileName: 'REN.mp3'),
+        choice: CroppedPicture(cut),
+      );
+
+      expect(repository.stored.single.bytes, cut);
+      expect(repository.stored.single.source, cutSource('embedded in REN.mp3'));
+    });
+
+    testWidgets('backing out of the question changes nothing', (tester) async {
+      await readIt(
+        tester,
+        found: FoundPicture(bytes: inFile, fileName: 'REN.mp3'),
+        choice: const NoPicture(),
+      );
+
+      expect(repository.stored, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('says so when no file has a picture in it, and changes nothing',
+        (tester) async {
+      await readIt(tester);
+
+      expect(find.text("None of this album's music files has a picture in it."), findsOneWidget);
+      expect(askedAbout, isEmpty);
+      expect(repository.stored, isEmpty);
     });
   });
 
@@ -1599,5 +1729,25 @@ class _FakeLinkArtwork extends LinkArtworkService {
     asked.add(pageUrl);
     subjects.add(subject);
     return result;
+  }
+}
+
+/// Hands back [found] for whatever is asked, and notes what was.
+class _FakeEmbedded extends EmbeddedPictureReader {
+  _FakeEmbedded(super.db, this.found);
+
+  final FoundPicture? found;
+  final asked = <String>[];
+
+  @override
+  Future<FoundPicture?> forAlbum(int albumId) async {
+    asked.add('album $albumId');
+    return found;
+  }
+
+  @override
+  Future<FoundPicture?> forTrack(int trackId) async {
+    asked.add('track $trackId');
+    return found;
   }
 }

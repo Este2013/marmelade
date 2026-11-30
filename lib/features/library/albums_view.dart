@@ -10,6 +10,7 @@ import '../../data/db/enums.dart' show HomeItemKind;
 import '../../domain/search/smart_query.dart';
 import '../home/library_draggable.dart';
 import '../../domain/text/normalize.dart' show matchesQuery;
+import '../../widgets/facet_filter.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_field.dart';
 import '../../widgets/section_title.dart';
@@ -63,6 +64,49 @@ final _smartAlbumFilterProvider = FutureProvider<Set<int>?>((ref) async {
 /// found under it, and the Search view has always honoured them -- a filter
 /// box that does not is just the same library answering differently
 /// depending on which field you typed into.
+/// How an album kind reads in the filter panel.
+const _albumKindLabels = {
+  'album': 'Albums',
+  'ep': 'EPs',
+  'single': 'Singles',
+  'compilation': 'Compilations',
+  'soundtrack': 'Soundtracks',
+  'live': 'Live',
+  'remixAlbum': 'Remix albums',
+  'demo': 'Demos',
+  'mixtape': 'Mixtapes',
+  'unknown': 'Type not set',
+};
+
+/// What the filter panel offers for albums: their type, their decade, a few
+/// things worth tidying, and their tags.
+List<FacetGroup<AlbumCard>> albumFacets(List<AlbumCard> all) => [
+      FacetGroup(title: 'Type', facets: [
+        for (final entry in _albumKindLabels.entries)
+          Facet(key: 'kind:${entry.key}', label: entry.value, test: (a) => a.kind == entry.key),
+      ]),
+      FacetGroup(title: 'Released', facets: decadeFacets<AlbumCard>(all.map((a) => a.releaseYear), (a) => a.releaseYear)),
+      FacetGroup(title: 'In your library', facets: [
+        Facet(key: 'is:favourite', label: 'Favourites', icon: Icons.favorite_border, test: (a) => a.isFavorite),
+        Facet(key: 'is:various', label: 'Various artists', icon: Icons.groups_outlined, test: (a) => a.isVariousArtists),
+        Facet(key: 'is:missing', label: 'Files missing', icon: Icons.error_outline, test: (a) => a.isMissing),
+        Facet(key: 'no:picture', label: 'No cover', icon: Icons.hide_image_outlined, test: (a) => a.imagePath == null),
+      ]),
+      FacetGroup(title: 'Tags', facets: tagFacets(all, (a) => a.tags)),
+    ];
+
+final albumFacetsProvider = Provider<List<FacetGroup<AlbumCard>>>(
+  (ref) => albumFacets(ref.watch(albumsProvider).value ?? const []),
+);
+
+/// [shown], narrowed to what is chosen in the filter panel.
+List<AlbumCard> _faceted(Ref ref, List<AlbumCard> shown) {
+  final chosen = ref.watch(facetChoiceProvider(FacetView.albums));
+  if (chosen.isEmpty) return shown;
+  final groups = ref.watch(albumFacetsProvider);
+  return [for (final album in shown) if (passesFacets(album, groups, chosen)) album];
+}
+
 final albumsShownProvider =
     Provider<({List<AlbumCard> all, List<AlbumCard> shown})>((ref) {
   final all = ref.watch(albumsProvider).value ?? const <AlbumCard>[];
@@ -75,7 +119,7 @@ final albumsShownProvider =
   if (smartMatches != null) {
     return (
       all: all,
-      shown: [for (final album in all) if (smartMatches.contains(album.id)) album],
+      shown: _faceted(ref, [for (final album in all) if (smartMatches.contains(album.id)) album]),
     );
   }
 
@@ -89,7 +133,7 @@ final albumsShownProvider =
       ]))
         album,
   ];
-  return (all: all, shown: shown);
+  return (all: all, shown: _faceted(ref, shown));
 });
 
 /// The albums grid. The app's default view.
@@ -135,8 +179,11 @@ class AlbumsView extends ConsumerWidget {
                 return FilteredEmpty(
                   query: filter,
                   noun: 'album',
-                  onClear: () =>
-                      ref.read(albumFilterProvider.notifier).set(''),
+                  filtersOn: ref.watch(facetChoiceProvider(FacetView.albums)).isNotEmpty,
+                  onClear: () {
+                    ref.read(albumFilterProvider.notifier).set('');
+                    ref.read(facetChoiceProvider(FacetView.albums).notifier).set(const {});
+                  },
                 );
               }
               return _AlbumGrid(
@@ -165,13 +212,16 @@ class AlbumsToolbar extends ConsumerWidget {
     final sort = ref.watch(albumSortProvider);
     final filter = ref.watch(albumFilterProvider);
     final data = ref.watch(albumsShownProvider);
+    final facets = ref.watch(albumFacetsProvider);
+    final chosen = ref.watch(facetChoiceProvider(FacetView.albums));
+    final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
 
     return Row(
       children: [
         const SectionTitle(icon: Icons.album, label: 'Albums'),
         const SizedBox(width: 12),
         Text(
-          filter.isEmpty
+          !narrowed
               ? pluralize(data.all.length, 'album')
               : '${data.shown.length} of ${pluralize(data.all.length, 'album')}',
           style: theme.textTheme.bodyMedium
@@ -189,6 +239,12 @@ class AlbumsToolbar extends ConsumerWidget {
                 value: filter,
                 width: null,
                 hint: 'Filter albums',
+                leading: FacetFilterButton<AlbumCard>(
+                  items: data.all,
+                  groups: facets,
+                  chosen: chosen,
+                  onChanged: (value) => ref.read(facetChoiceProvider(FacetView.albums).notifier).set(value),
+                ),
                 onChanged: (value) =>
                     ref.read(albumFilterProvider.notifier).set(value),
               ),

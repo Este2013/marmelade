@@ -731,6 +731,12 @@ void main() {
           (ref, artistId) => Stream.value(const <CharacterRef>[]),
         ),
         characterProvider.overrideWith((ref, artistId) => Stream.value(null)),
+        artistMembersProvider.overrideWith(
+          (ref, artistId) => Stream.value(const <MemberRef>[]),
+        ),
+        artistGroupsProvider.overrideWith(
+          (ref, artistId) => Stream.value(const <MemberRef>[]),
+        ),
         albumTracksProvider.overrideWith(
           (ref, albumId) =>
               Stream.value(tracks.where((t) => t.albumId == albumId).toList()),
@@ -3370,7 +3376,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       // Over the logo: it should switch sections without the drop.
-      await gesture.moveTo(tester.getCenter(find.text('m')));
+      await gesture.moveTo(tester.getCenter(find.byKey(const Key('rail-home'))));
       await settle(tester);
 
       expect(find.text('Pinned'), findsOneWidget,
@@ -3389,7 +3395,7 @@ void main() {
       final cover = tester.getCenter(find.text('Antenna'));
       final gesture = await tester.startGesture(cover);
       await tester.pump(const Duration(milliseconds: 400));
-      await gesture.moveTo(tester.getCenter(find.text('m')));
+      await gesture.moveTo(tester.getCenter(find.byKey(const Key('rail-home'))));
       await settle(tester);
       await gesture.up();
       await settle(tester);
@@ -3475,7 +3481,7 @@ void main() {
       final gesture =
           await tester.startGesture(tester.getCenter(find.text('Fate/stay night')));
       await tester.pump(const Duration(milliseconds: 400));
-      await gesture.moveTo(tester.getCenter(find.text('m')));
+      await gesture.moveTo(tester.getCenter(find.byKey(const Key('rail-home'))));
       await settle(tester);
 
       expect(find.text('Pinned'), findsOneWidget,

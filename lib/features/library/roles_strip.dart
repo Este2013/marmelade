@@ -60,7 +60,7 @@ class RolesStrip extends StatelessWidget {
 }
 
 /// One role.
-class RoleCard extends StatefulWidget {
+class RoleCard extends StatelessWidget {
   const RoleCard({
     super.key,
     required this.role,
@@ -73,17 +73,130 @@ class RoleCard extends StatefulWidget {
   final VoidCallback? onOpenCopyright;
 
   @override
-  State<RoleCard> createState() => _RoleCardState();
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return StripCard(
+      imagePath: role.imagePath,
+      name: role.name,
+      fallbackIcon: Icons.theater_comedy_outlined,
+      onOpen: onOpen,
+      subtitle: role.copyrightName == null
+          ? Text(
+              'No franchise set',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            )
+          : _LinkText(text: role.copyrightName!, onTap: onOpenCopyright),
+    );
+  }
 }
 
-class _RoleCardState extends State<RoleCard> {
+/// A group's members: a row of cards on its page, above its songs -- the same
+/// row a voice's page has for the characters they play.
+class MembersStrip extends StatelessWidget {
+  const MembersStrip({super.key, required this.members, this.onOpenMember});
+
+  final List<MemberRef> members;
+  final void Function(int artistId)? onOpenMember;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Members', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: RolesStrip.height,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: members.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, index) => MemberCard(
+              key: ValueKey('member-${members[index].id}'),
+              member: members[index],
+              onOpen: onOpenMember == null
+                  ? null
+                  : () => onOpenMember!(members[index].id),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One member of a group: their portrait and name, and under it the part they
+/// play in the group when that is written down, or how many songs they have.
+class MemberCard extends StatelessWidget {
+  const MemberCard({super.key, required this.member, this.onOpen});
+
+  final MemberRef member;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final role = member.role?.trim();
+    final count = member.trackCount;
+    return StripCard(
+      imagePath: member.imagePath,
+      name: member.name,
+      fallbackIcon: member.isGroup
+          ? Icons.groups_outlined
+          : member.isCharacter
+              ? Icons.theater_comedy_outlined
+              : Icons.person_outline,
+      onOpen: onOpen,
+      subtitle: Text(
+        role != null && role.isNotEmpty
+            ? role
+            : count == 1
+                ? '1 track'
+                : '$count tracks',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodySmall
+            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+/// The card both rows are made of: a round portrait, a name, and a line under
+/// it, lighter under the pointer, opening [onOpen] when clicked anywhere that
+/// is not a link of its own.
+class StripCard extends StatefulWidget {
+  const StripCard({
+    super.key,
+    required this.imagePath,
+    required this.name,
+    required this.fallbackIcon,
+    required this.subtitle,
+    this.onOpen,
+  });
+
+  final String? imagePath;
+  final String name;
+  final IconData fallbackIcon;
+  final Widget subtitle;
+  final VoidCallback? onOpen;
+
+  @override
+  State<StripCard> createState() => _StripCardState();
+}
+
+class _StripCardState extends State<StripCard> {
   var _hovering = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final role = widget.role;
 
     return SizedBox(
       width: 260,
@@ -104,11 +217,11 @@ class _RoleCardState extends State<RoleCard> {
                 children: [
                   ClipOval(
                     child: Artwork(
-                      storedPath: role.imagePath,
+                      storedPath: widget.imagePath,
                       size: 52,
                       borderRadius: 26,
-                      fallbackSeed: role.name,
-                      fallbackIcon: Icons.theater_comedy_outlined,
+                      fallbackSeed: widget.name,
+                      fallbackIcon: widget.fallbackIcon,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -118,25 +231,13 @@ class _RoleCardState extends State<RoleCard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          role.name,
+                          widget.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,
                         ),
                         const SizedBox(height: 2),
-                        if (role.copyrightName == null)
-                          Text(
-                            'No franchise set',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          )
-                        else
-                          _LinkText(
-                            text: role.copyrightName!,
-                            onTap: widget.onOpenCopyright,
-                          ),
+                        widget.subtitle,
                       ],
                     ),
                   ),

@@ -44,6 +44,11 @@ class _TitleWithActionsState extends State<TitleWithActions> {
     if (widget.actions.isEmpty) return widget.title;
 
     return MouseRegion(
+      // Translucent: it hears the pointer without claiming it. The row is as
+      // wide as the space it is given, and in the caption strip that is most
+      // of the strip -- an opaque region there took every click, and the
+      // window could not be moved while a page's title sat in it.
+      hitTestBehavior: HitTestBehavior.translucent,
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: Row(

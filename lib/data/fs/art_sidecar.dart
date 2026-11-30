@@ -168,9 +168,17 @@ class ArtSidecarFinder {
     }
 
     for (final needle in _artistStems) {
-      // Matches both "artist.jpg" and "PinocchioP_artist.jpg".
-      if (stem == needle || stem.endsWith('_$needle') ||
-          stem.endsWith(' $needle') || stem.endsWith('-$needle')) {
+      // Matches "artist.jpg", "PinocchioP_artist.jpg" and "artist_geoxor.jpg".
+      // The last was missed once, and fell through to "the only plausible
+      // image in the folder": a song tagged with an album, sitting loose in
+      // its artist's collection folder, took the portrait for its cover.
+      if (stem == needle ||
+          stem.endsWith('_$needle') ||
+          stem.endsWith(' $needle') ||
+          stem.endsWith('-$needle') ||
+          stem.startsWith('${needle}_') ||
+          stem.startsWith('$needle ') ||
+          stem.startsWith('$needle-')) {
         return _Scored(
           ImageRole.artist,
           preferArtist ? 900 : 300,

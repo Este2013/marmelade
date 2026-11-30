@@ -48,6 +48,58 @@ class VoicedByChip extends StatelessWidget {
   }
 }
 
+/// "Member of: sweet ARMS", with the group's picture, on a member's page.
+///
+/// The member's side of what the group's page shows as its Members row, the
+/// same way [VoicedByChip] is a character's side of a voice's Roles row. The
+/// part they play in the group, when written down, follows the name.
+class MemberOfChip extends StatelessWidget {
+  const MemberOfChip({super.key, required this.group, this.onTap});
+
+  final MemberRef group;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final role = group.role?.trim();
+
+    return _RelationChip(
+      tooltip: onTap == null ? null : 'Open ${group.name}',
+      onTap: onTap,
+      avatar: ClipOval(
+        child: Artwork(
+          storedPath: group.imagePath,
+          size: 22,
+          borderRadius: 11,
+          fallbackSeed: group.name,
+          fallbackIcon: Icons.groups_outlined,
+        ),
+      ),
+      label: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: 'Member of: ',
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            TextSpan(text: group.name),
+            if (role != null && role.isNotEmpty)
+              TextSpan(
+                text: '  ·  $role',
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+          ],
+        ),
+        style: theme.textTheme.bodySmall,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
 /// The franchise a character, an album or a song is from, as a chip that opens
 /// its page.
 class CopyrightChip extends StatelessWidget {

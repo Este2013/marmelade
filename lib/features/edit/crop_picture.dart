@@ -322,6 +322,9 @@ class _CropDialogState extends State<_CropDialog> {
   /// touchpad sends many small ones and gets the same, smoothly.
   static const _wheelRange = 600.0;
 
+  /// One step of the zoom slider, as a share of the zoom: one per cent.
+  static const _zoomStep = 0.01;
+
   void _grab(_Touch touch) {
     if (_frame.region.contains(touch.at)) {
       // Taken where it is.
@@ -426,12 +429,24 @@ class _CropDialogState extends State<_CropDialog> {
                   children: [
                     const Icon(Icons.zoom_out, size: 20),
                     Expanded(
-                      child: Slider(
-                        value: _frame.zoom,
-                        min: 1,
-                        max: _frame.maxZoom,
-                        semanticFormatterCallback: (value) => 'Zoom ${(value * 100).round()} per cent',
-                        onChanged: (value) => setState(() => _frame = _frame.zoomedTo(value)),
+                      // On the logarithm of the zoom, the way the wheel works:
+                      // each step of it is the same share further in, wherever
+                      // it is. Linear, the first stretch of the track was all
+                      // the coarse change and the rest was hardly any.
+                      //
+                      // Divided into steps of one per cent, so an arrow key is
+                      // a fine adjustment -- without divisions a key press is a
+                      // tenth of the whole track. The ticks would be a solid
+                      // bar at that density, so they are left undrawn.
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(tickMarkShape: SliderTickMarkShape.noTickMark),
+                        child: Slider(
+                          value: math.log(_frame.zoom).clamp(0.0, math.log(_frame.maxZoom)),
+                          max: math.log(_frame.maxZoom),
+                          divisions: math.max(1, (math.log(_frame.maxZoom) / math.log(1 + _zoomStep)).ceil()),
+                          semanticFormatterCallback: (value) => 'Zoom ${(math.exp(value) * 100).round()} per cent',
+                          onChanged: (value) => setState(() => _frame = _frame.zoomedTo(math.exp(value))),
+                        ),
                       ),
                     ),
                     const Icon(Icons.zoom_in, size: 20),

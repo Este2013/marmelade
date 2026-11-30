@@ -50,6 +50,7 @@ import 'theme/app_theme.dart' show marmeladeSeed;
 import 'theme/theme_settings.dart';
 import '../services/art/art_store.dart';
 import '../widgets/artwork.dart' show ArtworkFilterQuality, ArtworkRenderSettings;
+import '../services/art/embedded_picture.dart';
 import '../services/art/link_artwork_service.dart';
 import '../services/art/remote_pictures.dart';
 import '../core/changelog/changelog.dart';
@@ -518,6 +519,12 @@ final linkArtworkServiceProvider = Provider<LinkArtworkService>((ref) {
   ref.onDispose(service.dispose);
   return service;
 });
+
+/// Reads the cover inside an album's or a song's own music files. A provider
+/// so a test can hand over a picture without a real music file to parse.
+final embeddedPictureReaderProvider = Provider<EmbeddedPictureReader>(
+  (ref) => EmbeddedPictureReader(ref.watch(databaseProvider)),
+);
 
 /// Fetches and squares pictures for apps' changes, guarded against local
 /// addresses. A provider so tests can hand back pictures without a network.
@@ -1130,6 +1137,17 @@ final songFilterProvider =
 final artistFilterProvider =
     NotifierProvider<ViewSetting<String>, String>(() => ViewSetting(''));
 
+/// The lists with a filter button beside their filter box.
+enum FacetView { artists, albums, songs, copyrights }
+
+/// What is chosen in each list's filter panel, as facet keys (see
+/// `FacetFilterButton`). One per list, kept across navigation, for the same
+/// reasons as the filter box's text.
+final facetChoiceProvider =
+    NotifierProvider.family<ViewSetting<Set<String>>, Set<String>, FacetView>(
+  (_) => ViewSetting(const <String>{}),
+);
+
 final queuePaneVisibleProvider =
     NotifierProvider<ViewSetting<bool>, bool>(() => ViewSetting(true));
 
@@ -1231,6 +1249,18 @@ final artistTracksProvider =
 final artistAlbumsProvider =
     StreamProvider.family<List<AlbumCard>, int>((ref, artistId) {
   return ref.watch(libraryRepositoryProvider).watchArtistAlbums(artistId);
+});
+
+/// A group's members: the Members row on its page.
+final artistMembersProvider =
+    StreamProvider.family<List<MemberRef>, int>((ref, groupId) {
+  return ref.watch(libraryRepositoryProvider).watchMembers(groupId);
+});
+
+/// The groups an artist is in: the "Member of" chips on their page.
+final artistGroupsProvider =
+    StreamProvider.family<List<MemberRef>, int>((ref, memberId) {
+  return ref.watch(libraryRepositoryProvider).watchGroupsOf(memberId);
 });
 
 /// An artist's external links, for the page itself rather than the editor.

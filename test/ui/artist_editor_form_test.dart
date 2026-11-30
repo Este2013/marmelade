@@ -349,8 +349,7 @@ void main() {
 
       expect(picks, 0, reason: 'looking is not changing');
       expect(find.text('Change the picture'), findsOneWidget);
-      expect(find.byTooltip('Crop the picture'), findsOneWidget);
-      expect(find.byTooltip('Remove it'), findsOneWidget);
+      expect(find.byTooltip('More'), findsOneWidget, reason: 'Crop and Remove are in it');
       expect(find.byTooltip('Close'), findsOneWidget);
       // Named for the artist, who is the one being looked at.
       expect(find.descendant(of: find.byType(Dialog), matching: find.text('Madoka Kaname')),

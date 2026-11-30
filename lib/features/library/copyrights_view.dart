@@ -5,6 +5,7 @@ import '../../app/providers.dart';
 import '../../data/db/enums.dart' show HomeItemKind, QueueSource;
 import '../../domain/models/library_views.dart';
 import '../../domain/text/normalize.dart' show matchesQuery;
+import '../../widgets/facet_filter.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_field.dart';
@@ -19,6 +20,23 @@ import 'bulk_actions.dart';
 /// Shared between [CopyrightsToolbar] (which only needs the counts) and the grid
 /// (which needs the list), so the filtering itself happens once however many of
 /// them rebuild.
+/// What the filter panel offers for copyrights: what is in them so far.
+List<FacetGroup<CopyrightCard>> copyrightFacets(List<CopyrightCard> all) => [
+      FacetGroup(title: 'What is in it', facets: [
+        Facet(key: 'has:characters', label: 'Has characters', icon: Icons.theater_comedy_outlined, test: (c) => c.characterCount > 0),
+        Facet(key: 'has:albums', label: 'Has albums', icon: Icons.album_outlined, test: (c) => c.albumCount > 0),
+        Facet(key: 'has:tracks', label: 'Has songs', icon: Icons.music_note_outlined, test: (c) => c.trackCount > 0),
+        Facet(key: 'is:empty', label: 'Nothing yet', icon: Icons.inbox_outlined, test: (c) => c.characterCount == 0 && c.albumCount == 0 && c.trackCount == 0),
+      ]),
+      FacetGroup(title: 'In your library', facets: [
+        Facet(key: 'no:picture', label: 'No picture', icon: Icons.hide_image_outlined, test: (c) => c.imagePath == null),
+      ]),
+    ];
+
+final copyrightFacetsProvider = Provider<List<FacetGroup<CopyrightCard>>>(
+  (ref) => copyrightFacets(ref.watch(copyrightsProvider).value ?? const []),
+);
+
 final copyrightsShownProvider =
     Provider<({List<CopyrightCard> all, List<CopyrightCard> shown})>((ref) {
   final all = ref.watch(copyrightsProvider).value ?? const <CopyrightCard>[];
@@ -31,7 +49,13 @@ final copyrightsShownProvider =
       if (matchesQuery(filter, [copyright.name, ...copyright.aliases]))
         copyright,
   ];
-  return (all: all, shown: shown);
+  final chosen = ref.watch(facetChoiceProvider(FacetView.copyrights));
+  if (chosen.isEmpty) return (all: all, shown: shown);
+  final groups = ref.watch(copyrightFacetsProvider);
+  return (
+    all: all,
+    shown: [for (final c in shown) if (passesFacets(c, groups, chosen)) c],
+  );
 });
 
 /// The franchises -- anime, games, series -- a library's music comes from.
@@ -81,7 +105,11 @@ class CopyrightsView extends ConsumerWidget {
           return FilteredEmpty(
             query: filter,
             noun: 'copyright',
-            onClear: () => ref.read(copyrightFilterProvider.notifier).set(''),
+            filtersOn: ref.watch(facetChoiceProvider(FacetView.copyrights)).isNotEmpty,
+            onClear: () {
+              ref.read(copyrightFilterProvider.notifier).set('');
+              ref.read(facetChoiceProvider(FacetView.copyrights).notifier).set(const {});
+            },
           );
         }
         return _CopyrightGrid(
@@ -114,6 +142,9 @@ class CopyrightsToolbar extends ConsumerWidget {
     final sort = ref.watch(copyrightSortProvider);
     final filter = ref.watch(copyrightFilterProvider);
     final data = ref.watch(copyrightsShownProvider);
+    final facets = ref.watch(copyrightFacetsProvider);
+    final chosen = ref.watch(facetChoiceProvider(FacetView.copyrights));
+    final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
 
     Future<void> create() async {
       final id = await createCopyright(context, ref);
@@ -134,7 +165,7 @@ class CopyrightsToolbar extends ConsumerWidget {
       builder: (context, constraints) {
         final compact = constraints.maxWidth < compactToolbarWidth;
         final noun = pluralize(total, 'copyright');
-        final count = filter.isEmpty
+        final count = !narrowed
             ? (compact ? '$total' : noun)
             : (compact ? '$shown of $total' : '$shown of $noun');
 
@@ -157,6 +188,12 @@ class CopyrightsToolbar extends ConsumerWidget {
                     value: filter,
                     width: null,
                     hint: 'Filter copyrights',
+                    leading: FacetFilterButton<CopyrightCard>(
+                      items: data.all,
+                      groups: facets,
+                      chosen: chosen,
+                      onChanged: (value) => ref.read(facetChoiceProvider(FacetView.copyrights).notifier).set(value),
+                    ),
                     onChanged: (value) =>
                         ref.read(copyrightFilterProvider.notifier).set(value),
                   ),

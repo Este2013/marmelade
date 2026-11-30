@@ -61,6 +61,8 @@ void main() {
     List<CharacterRef> roles = const [],
     CharacterRef? character,
     List<AlbumCard> albums = const [],
+    List<MemberRef> members = const [],
+    List<MemberRef> groups = const [],
     List<Override> more = const [],
   }) async {
     opened.clear();
@@ -89,6 +91,10 @@ void main() {
           artistRolesProvider(artist.id).overrideWith((ref) => Stream.value(roles)),
           characterProvider(artist.id)
               .overrideWith((ref) => Stream.value(character)),
+          artistMembersProvider(artist.id)
+              .overrideWith((ref) => Stream.value(members)),
+          artistGroupsProvider(artist.id)
+              .overrideWith((ref) => Stream.value(groups)),
           ...more,
         ],
         child: MaterialApp(
@@ -278,5 +284,100 @@ void main() {
 
     expect(find.text('CHARACTER'), findsNothing);
     expect(find.textContaining('From:', findRichText: true), findsNothing);
+  });
+
+  group('a group', () {
+    const sweetArms = ArtistCard(
+      id: 20,
+      name: 'sweet ARMS',
+      kind: 'group',
+      trackCount: 11,
+      albumCount: 5,
+      memberCount: 2,
+    );
+    const iori = MemberRef(
+      id: 21,
+      name: '野水伊織',
+      kind: 'person',
+      role: 'Vocals',
+    );
+    const misuzu = MemberRef(
+      id: 22,
+      name: '富樫美鈴',
+      kind: 'person',
+      trackCount: 4,
+    );
+
+    testWidgets('has a Members row, a card each, the way a voice has Roles',
+        (tester) async {
+      await open(tester, artist: sweetArms, members: const [iori, misuzu]);
+
+      expect(find.text('Members'), findsOneWidget);
+      expect(find.byKey(const ValueKey('member-21')), findsOneWidget);
+      expect(find.byKey(const ValueKey('member-22')), findsOneWidget);
+      // Under the name: their part in the group, or else their songs.
+      expect(find.text('Vocals'), findsOneWidget);
+      expect(find.text('4 tracks'), findsOneWidget);
+      // Counted in the line under the name, and the songs get their heading.
+      expect(find.textContaining('2 members'), findsOneWidget);
+      expect(find.text('All tracks'), findsOneWidget);
+    });
+
+    testWidgets('opens a member from their card', (tester) async {
+      await open(tester, artist: sweetArms, members: const [iori]);
+
+      await tester.tap(find.byKey(const ValueKey('member-21')));
+      expect(opened, ['artist 21']);
+    });
+
+    testWidgets('with nobody recorded in it has no Members row',
+        (tester) async {
+      await open(tester, artist: sweetArms);
+
+      expect(find.text('Members'), findsNothing);
+      expect(find.textContaining('member'), findsNothing);
+    });
+  });
+
+  group('a member of a group', () {
+    const iori = ArtistCard(
+      id: 21,
+      name: '野水伊織',
+      kind: 'person',
+      trackCount: 6,
+      albumCount: 0,
+    );
+    const sweetArms = MemberRef(id: 20, name: 'sweet ARMS', kind: 'group');
+
+    testWidgets('says which group, as a chip by the tags, the way a character '
+        'says who plays it', (tester) async {
+      await open(tester, artist: iori, groups: const [sweetArms]);
+
+      final chip = find.textContaining('Member of: ');
+      expect(chip, findsOneWidget);
+      expect(find.textContaining('sweet ARMS'), findsOneWidget);
+
+      await tester.tap(chip);
+      expect(opened, ['artist 20']);
+    });
+
+    testWidgets('names their part in it when one is written down',
+        (tester) async {
+      await open(
+        tester,
+        artist: iori,
+        groups: const [
+          MemberRef(id: 20, name: 'sweet ARMS', kind: 'group', role: 'Vocals'),
+        ],
+      );
+
+      expect(find.textContaining('Vocals'), findsOneWidget);
+    });
+
+    testWidgets('has no Members row of their own', (tester) async {
+      await open(tester, artist: iori, groups: const [sweetArms]);
+
+      expect(find.text('Members'), findsNothing);
+    });
   });
 }

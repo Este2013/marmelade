@@ -14,6 +14,7 @@ class FilterField extends StatefulWidget {
     required this.onChanged,
     required this.hint,
     this.width = 260,
+    this.leading,
   });
 
   final String value;
@@ -24,6 +25,12 @@ class FilterField extends StatefulWidget {
   /// a fixed width plus a title plus two controls overflows the narrowest
   /// window this app allows.
   final double? width;
+
+  /// What sits at the box's left edge in place of its filter icon: the list's
+  /// filter button, which opens the panel of things to narrow it by. Inside
+  /// the box rather than beside it, since it is the same job -- and a toolbar
+  /// at the narrowest window has no room for one more button.
+  final Widget? leading;
 
   @override
   State<FilterField> createState() => _FilterFieldState();
@@ -64,7 +71,8 @@ class _FilterFieldState extends State<FilterField> {
           autocorrect: false,
           decoration: InputDecoration(
             isDense: true,
-            prefixIcon: const Icon(Icons.filter_alt_outlined, size: 18),
+            prefixIcon: widget.leading ??
+                const Icon(Icons.filter_alt_outlined, size: 18),
             prefixIconConstraints: const BoxConstraints(minWidth: 38),
             suffixIcon: widget.value.isEmpty
                 ? null
@@ -96,11 +104,16 @@ class FilteredEmpty extends StatelessWidget {
     required this.query,
     required this.noun,
     required this.onClear,
+    this.filtersOn = false,
   });
 
   final String query;
   final String noun;
   final VoidCallback onClear;
+
+  /// Whether something is chosen in the list's filter panel as well, so the
+  /// message says what is doing the hiding and Clear clears that too.
+  final bool filtersOn;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +129,14 @@ class FilteredEmpty extends StatelessWidget {
             color: theme.colorScheme.onSurfaceVariant,
           ),
           const SizedBox(height: 12),
-          Text('No $noun matches "$query"', style: theme.textTheme.titleMedium),
+          Text(
+            query.isEmpty
+                ? 'No $noun matches these filters'
+                : filtersOn
+                    ? 'No $noun matches "$query" and these filters'
+                    : 'No $noun matches "$query"',
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: 6),
           Text(
             'The filter narrows this list. Search finds things anywhere.',

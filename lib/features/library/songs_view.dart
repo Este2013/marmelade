@@ -6,6 +6,7 @@ import '../../domain/models/library_views.dart';
 import '../../data/repositories/tag_repository.dart' show TagTarget;
 import '../../domain/search/smart_query.dart';
 import '../../domain/text/normalize.dart' show matchesQuery;
+import '../../widgets/facet_filter.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_field.dart';
 import '../../widgets/section_title.dart';
@@ -35,6 +36,35 @@ final _smartSongFilterProvider = FutureProvider<Set<int>?>((ref) async {
 /// Shared between [SongsToolbar] (which only needs the counts and the
 /// shuffle button) and the list (which needs the filtered rows) so the
 /// filtering itself happens once regardless of which of them rebuilds.
+/// What the filter panel offers for songs: a few facts about each, and the
+/// decade it came out in.
+List<FacetGroup<TrackRow>> songFacets(List<TrackRow> all) => [
+      FacetGroup(title: 'In your library', facets: [
+        Facet(key: 'is:favourite', label: 'Favourites', icon: Icons.favorite_border, test: (t) => t.isFavorite),
+        Facet(key: 'is:rated', label: 'Rated', icon: Icons.star_outline, test: (t) => (t.rating ?? 0) > 0),
+        Facet(key: 'never:played', label: 'Never played', icon: Icons.play_disabled_outlined, test: (t) => t.playCount == 0),
+        Facet(key: 'no:album', label: 'Not on an album', icon: Icons.music_note_outlined, test: (t) => t.albumId == null),
+        Facet(key: 'is:missing', label: 'File missing', icon: Icons.error_outline, test: (t) => t.isMissing),
+      ]),
+      FacetGroup(title: 'Quality', facets: [
+        Facet(key: 'is:lossless', label: 'Lossless', icon: Icons.graphic_eq, test: (t) => t.lossless),
+        Facet(key: 'is:lossy', label: 'Lossy', icon: Icons.compress, test: (t) => !t.lossless),
+      ]),
+      FacetGroup(title: 'Released', facets: decadeFacets<TrackRow>(all.map((t) => t.releaseYear), (t) => t.releaseYear)),
+    ];
+
+final songFacetsProvider = Provider<List<FacetGroup<TrackRow>>>(
+  (ref) => songFacets(ref.watch(allTracksProvider).value ?? const []),
+);
+
+/// [shown], narrowed to what is chosen in the filter panel.
+List<TrackRow> _faceted(Ref ref, List<TrackRow> shown) {
+  final chosen = ref.watch(facetChoiceProvider(FacetView.songs));
+  if (chosen.isEmpty) return shown;
+  final groups = ref.watch(songFacetsProvider);
+  return [for (final track in shown) if (passesFacets(track, groups, chosen)) track];
+}
+
 final songsShownProvider =
     Provider<({List<TrackRow> all, List<TrackRow> shown})>((ref) {
   final all = ref.watch(allTracksProvider).value ?? const <TrackRow>[];
@@ -47,7 +77,7 @@ final songsShownProvider =
   if (smartMatches != null) {
     return (
       all: all,
-      shown: [for (final track in all) if (smartMatches.contains(track.id)) track],
+      shown: _faceted(ref, [for (final track in all) if (smartMatches.contains(track.id)) track]),
     );
   }
 
@@ -63,7 +93,7 @@ final songsShownProvider =
       ]))
         track,
   ];
-  return (all: all, shown: shown);
+  return (all: all, shown: _faceted(ref, shown));
 });
 
 /// The full song list.
@@ -109,7 +139,11 @@ class SongsView extends ConsumerWidget {
                 return FilteredEmpty(
                   query: filter,
                   noun: 'song',
-                  onClear: () => ref.read(songFilterProvider.notifier).set(''),
+                  filtersOn: ref.watch(facetChoiceProvider(FacetView.songs)).isNotEmpty,
+                  onClear: () {
+                    ref.read(songFilterProvider.notifier).set('');
+                    ref.read(facetChoiceProvider(FacetView.songs).notifier).set(const {});
+                  },
                 );
               }
               return TrackList(
@@ -167,13 +201,16 @@ class SongsToolbar extends ConsumerWidget {
     final sort = ref.watch(trackSortProvider);
     final filter = ref.watch(songFilterProvider);
     final data = ref.watch(songsShownProvider);
+    final facets = ref.watch(songFacetsProvider);
+    final chosen = ref.watch(facetChoiceProvider(FacetView.songs));
+    final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
 
     return Row(
       children: [
         const SectionTitle(icon: Icons.music_note, label: 'Songs'),
         const SizedBox(width: 12),
         Text(
-          filter.isEmpty
+          !narrowed
               ? pluralize(data.all.length, 'song')
               : '${data.shown.length} of ${pluralize(data.all.length, 'song')}',
           style: theme.textTheme.bodyMedium
@@ -189,6 +226,12 @@ class SongsToolbar extends ConsumerWidget {
                 value: filter,
                 width: null,
                 hint: 'Filter songs',
+                leading: FacetFilterButton<TrackRow>(
+                  items: data.all,
+                  groups: facets,
+                  chosen: chosen,
+                  onChanged: (value) => ref.read(facetChoiceProvider(FacetView.songs).notifier).set(value),
+                ),
                 onChanged: (value) =>
                     ref.read(songFilterProvider.notifier).set(value),
               ),
@@ -201,7 +244,7 @@ class SongsToolbar extends ConsumerWidget {
             // Shuffles what is on screen, so a filter narrows this too.
             onPressed: () => _shuffleEverything(ref, data.shown),
             icon: const Icon(Icons.shuffle, size: 18),
-            label: Text(filter.isEmpty ? 'Shuffle all' : 'Shuffle these'),
+            label: Text(narrowed ? 'Shuffle these' : 'Shuffle all'),
           ),
         const SizedBox(width: 8),
         PopupMenuButton<LibrarySort>(

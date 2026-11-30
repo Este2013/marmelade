@@ -24,6 +24,8 @@ class AlbumCard {
     this.isMissing = false,
     this.aliases = const [],
     this.artistAliases = const [],
+    this.kind = 'unknown',
+    this.tags = const [],
   });
 
   final int id;
@@ -56,6 +58,12 @@ class AlbumCard {
   /// Path of the artwork within the art store, already resolved through the
   /// track/album/artist fallback chain. Null means no art anywhere.
   final String? imagePath;
+
+  /// An [AlbumKind] name: album, single, EP, soundtrack...
+  final String kind;
+
+  /// The names of the tags put on the album itself.
+  final List<String> tags;
 
   final int? releaseYear;
   final bool isVariousArtists;
@@ -163,6 +171,8 @@ class ArtistCard {
     this.memberCount = 0,
     this.isFavorite = false,
     this.disambiguation,
+    this.roleCount = 0,
+    this.groupCount = 0,
   });
 
   final int id;
@@ -202,6 +212,12 @@ class ArtistCard {
 
   /// Number of members, for groups.
   final int memberCount;
+
+  /// How many characters they play: a voice has a Roles row.
+  final int roleCount;
+
+  /// How many groups they are a member of.
+  final int groupCount;
 
   final bool isFavorite;
 
@@ -291,6 +307,37 @@ class ArtistRef {
   final int id;
   final String name;
   final String? imagePath;
+}
+
+/// The other side of a group membership: a member, seen from the group's page,
+/// or a group, seen from a member's.
+class MemberRef {
+  const MemberRef({
+    required this.id,
+    required this.name,
+    required this.kind,
+    this.imagePath,
+    this.role,
+    this.trackCount = 0,
+  });
+
+  final int id;
+  final String name;
+
+  /// An [ArtistKind] name.
+  final String kind;
+  final String? imagePath;
+
+  /// What they do in the group, when that has been written down: "Vocals".
+  final String? role;
+
+  /// The songs on their own page.
+  final int trackCount;
+
+  bool get isGroup => kind == 'group' || kind == 'orchestra';
+  bool get isCharacter => kind == 'character';
+
+  ArtistRef get asArtist => ArtistRef(id: id, name: name, imagePath: imagePath);
 }
 
 /// A fictional character, as a small card.

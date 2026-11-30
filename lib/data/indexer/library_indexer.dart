@@ -653,8 +653,16 @@ class LibraryIndexer {
       await Future<void>.delayed(Duration.zero);
 
       final candidates = sidecarFinder.forAlbumFolder(Directory(entry.key));
+      // A "[Collection] <Artist>" folder is the artist's, not an album's:
+      // songs sit loose in it beside the artist's portrait, whatever album
+      // their tags name. Only a picture *named* as a cover is one there; the
+      // folder's one unnamed image is far likelier the artist than the album.
+      final artistsFolder =
+          ArtSidecarFinder.artistNameFromFolder(p.basename(entry.key)) != null;
       final front = candidates
-          .where((c) => c.role == ImageRole.front || c.role == ImageRole.other)
+          .where((c) =>
+              c.role == ImageRole.front ||
+              (c.role == ImageRole.other && !artistsFolder))
           .firstOrNull;
 
       // An artist portrait may sit in this folder or in a

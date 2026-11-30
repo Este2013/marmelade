@@ -58,6 +58,10 @@ class ArtistDetailView extends ConsumerWidget {
     // character -- who plays them and where they are from.
     final roles = ref.watch(artistRolesProvider(artistId)).value ?? const <CharacterRef>[];
     final character = ref.watch(characterProvider(artistId)).value;
+    // Group membership, from whichever side this artist is on: a group's
+    // members, and the groups a member is in.
+    final members = ref.watch(artistMembersProvider(artistId)).value ?? const <MemberRef>[];
+    final groups = ref.watch(artistGroupsProvider(artistId)).value ?? const <MemberRef>[];
 
     return tracks.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -91,6 +95,8 @@ class ArtistDetailView extends ConsumerWidget {
               tracks: items,
               roles: roles,
               character: character,
+              members: members,
+              groups: groups,
               onOpenAlbum: onOpenAlbum,
               onOpenArtist: onOpenArtist,
               onOpenCopyright: onOpenCopyright,
@@ -174,7 +180,7 @@ class ArtistDetailChrome extends ConsumerWidget {
 }
 
 class _ArtistHeader extends ConsumerWidget {
-  const _ArtistHeader({this.onEdit, required this.artist, required this.albums, required this.tracks, required this.onOpenAlbum, this.onOpenArtist, this.onOpenCopyright, this.roles = const [], this.character, this.onOpenTag, this.topInset = 0});
+  const _ArtistHeader({this.onEdit, required this.artist, required this.albums, required this.tracks, required this.onOpenAlbum, this.onOpenArtist, this.onOpenCopyright, this.roles = const [], this.character, this.members = const [], this.groups = const [], this.onOpenTag, this.topInset = 0});
 
   final ArtistCard? artist;
   final List<AlbumCard> albums;
@@ -186,6 +192,12 @@ class _ArtistHeader extends ConsumerWidget {
   /// This artist as a character -- their voices and franchise -- or null when
   /// they are not one.
   final CharacterRef? character;
+
+  /// A group's members, for the row above the songs.
+  final List<MemberRef> members;
+
+  /// The groups this artist is in, as chips beside the tags.
+  final List<MemberRef> groups;
   final void Function(int artistId)? onOpenArtist;
   final void Function(int copyrightId)? onOpenCopyright;
 
@@ -219,6 +231,7 @@ class _ArtistHeader extends ConsumerWidget {
     final franchise = character?.copyrightName;
     final relations = <Widget>[
       for (final voice in voices) VoicedByChip(artist: voice, onTap: onOpenArtist == null ? null : () => onOpenArtist!(voice.id)),
+      for (final group in groups) MemberOfChip(group: group, onTap: onOpenArtist == null ? null : () => onOpenArtist!(group.id)),
       if (franchise != null)
         CopyrightChip(
           name: franchise,
@@ -311,7 +324,7 @@ class _ArtistHeader extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      [pluralize(tracks.length, 'track'), pluralize(albums.length, 'release'), if ((artist?.aliasCount ?? 0) > 0) pluralize(artist!.aliasCount, 'alias', 'aliases')].join('  ·  '),
+                      [pluralize(tracks.length, 'track'), pluralize(albums.length, 'release'), if (members.isNotEmpty) pluralize(members.length, 'member'), if ((artist?.aliasCount ?? 0) > 0) pluralize(artist!.aliasCount, 'alias', 'aliases')].join('  ·  '),
                       style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                     // Links first, then tags: where somebody lives on the
@@ -381,10 +394,16 @@ class _ArtistHeader extends ConsumerWidget {
             const SizedBox(height: 28),
             RolesStrip(roles: roles, onOpenCharacter: onOpenArtist, onOpenCopyright: onOpenCopyright),
           ],
+          // A group's members, the same way: who is in it, a click from their
+          // own pages. Their side of it is the "Member of" chip by their tags.
+          if (members.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            MembersStrip(members: members, onOpenMember: onOpenArtist),
+          ],
           // The heading above the songs belongs to whatever sits above them: it
-          // came with the releases, and a row of roles is as good a reason to
-          // say where the list starts.
-          if (albums.isNotEmpty || roles.isNotEmpty) ...[
+          // came with the releases, and a row of roles or members is as good a
+          // reason to say where the list starts.
+          if (albums.isNotEmpty || roles.isNotEmpty || members.isNotEmpty) ...[
             const SizedBox(height: 24),
             Row(
               children: [

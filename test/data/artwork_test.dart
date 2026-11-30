@@ -213,6 +213,22 @@ void main() {
       expect(suffixed.single.role, ImageRole.artist);
     });
 
+    test('"artist_<name>" is a portrait too, not the folder\'s cover', () {
+      // From the real library: a Geoxor single tagged with an album, loose in
+      // "[Collection] Geoxor" beside artist_geoxor.jpg, took the portrait for
+      // its cover because the name was read as no convention at all.
+      for (final name in ['artist_geoxor.jpg', 'artist geoxor.jpg', 'artist-geoxor.jpg']) {
+        final folder = Directory.systemTemp.createTempSync('marmelade_art3_');
+        addTearDown(() => folder.deleteSync(recursive: true));
+        File(p.join(folder.path, name)).writeAsBytesSync(fakeJpeg(500, 500));
+        expect(finder.forArtistFolder(folder).single.role, ImageRole.artist, reason: name);
+        expect(finder.forAlbumFolder(folder).single.role, ImageRole.artist, reason: name);
+      }
+      // A word merely starting with one is not: "posterity.jpg", "bandcamp.jpg".
+      write('bandcamp.jpg', fakeJpeg(800, 800));
+      expect(finder.forAlbumFolder(dir).single.role, ImageRole.other);
+    });
+
     test('ignores .ico files sitting beside the artwork', () {
       // The real library keeps an .ico next to every artist.jpg, for folder
       // icons. It is not artwork.

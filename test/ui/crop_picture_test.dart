@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -1298,9 +1299,9 @@ void main() {
         final over = at(tester, image, 2000, 500);
 
         await scroll(tester, over, -100);
-        final one = tester.widget<Slider>(find.byType(Slider)).value;
+        final one = zoomOf(tester);
         await scroll(tester, over, -100);
-        final two = tester.widget<Slider>(find.byType(Slider)).value;
+        final two = zoomOf(tester);
 
         expect(two / one, closeTo(one / 1, 1e-9));
       });
@@ -1311,25 +1312,44 @@ void main() {
         final over = at(tester, image, 300, 100);
 
         await scroll(tester, over, -100);
-        final one = tester.widget<Slider>(find.byType(Slider)).value;
+        final one = zoomOf(tester);
         await scroll(tester, over, -100);
-        final two = tester.widget<Slider>(find.byType(Slider)).value;
+        final two = zoomOf(tester);
         await scroll(tester, over, -300);
-        final five = tester.widget<Slider>(find.byType(Slider)).value;
+        final five = zoomOf(tester);
 
         expect(one, greaterThan(1));
         expect(two, greaterThan(one));
         expect(five, greaterThan(two));
       });
 
+      testWidgets('the slider moves in steps of one per cent, evenly',
+          (tester) async {
+        // Asked for from real use: the slider was too coarse. Linear, its
+        // first stretch did most of the zooming, and an arrow key moved it a
+        // tenth of the way.
+        final image = await pictureOf(tester, 4000, 1000);
+        await open(tester, image);
+        final slider = tester.widget<Slider>(find.byType(Slider));
+        final deepest = math.exp(slider.max);
+        expect(deepest, greaterThan(1));
+
+        expect(math.exp(slider.max / slider.divisions!), closeTo(1.01, 0.001));
+
+        // Halfway along is halfway in by share, not by amount.
+        slider.onChanged!(slider.max / 2);
+        await tester.pump();
+        expect(zoomOf(tester), closeTo(math.sqrt(deepest), 1e-9));
+      });
+
       testWidgets('the slider follows it', (tester) async {
         final image = await pictureOf(tester, 600, 200);
         await open(tester, image);
-        expect(tester.widget<Slider>(find.byType(Slider)).value, 1);
+        expect(zoomOf(tester), 1);
 
         await scroll(tester, at(tester, image, 300, 100), -100);
 
-        expect(tester.widget<Slider>(find.byType(Slider)).value, greaterThan(1));
+        expect(zoomOf(tester), greaterThan(1));
       });
 
       testWidgets('and the numbers in the footer', (tester) async {
@@ -1666,3 +1686,8 @@ void main() {
     });
   });
 }
+
+/// The zoom the slider stands at. The slider runs on its logarithm, so that
+/// each step is the same share further in.
+double zoomOf(WidgetTester tester) =>
+    math.exp(tester.widget<Slider>(find.byType(Slider)).value);

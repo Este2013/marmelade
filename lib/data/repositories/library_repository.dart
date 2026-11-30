@@ -116,9 +116,13 @@ class LibraryRepository {
         al.release_year AS release_year,
         al.is_various_artists AS is_various_artists,
         al.is_favorite AS is_favorite,
+        al.kind AS kind,
         ar.id AS artist_id,
         ar.name AS artist_name,
         ai.stored_path AS image_path,
+        COALESCE((SELECT group_concat(g.name, x'1F')
+                    FROM album_tags at JOIN tags g ON g.id = at.tag_id
+                   WHERE at.album_id = al.id), '') AS tags,
         (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id) AS track_count,
         (SELECT COUNT(*) FROM tracks t WHERE t.album_id = al.id
           AND EXISTS (SELECT 1 FROM media_files mf
@@ -150,6 +154,8 @@ class LibraryRepository {
         db.tracks,
         db.images,
         db.mediaFiles,
+        db.albumTags,
+        db.tags,
       },
     ).watch().asyncMap((rows) async {
       final albums = [
@@ -172,6 +178,8 @@ class LibraryRepository {
                 row.read<int>('present_track_count') == 0,
             aliases: _split(row.read<String>('aliases')),
             artistAliases: _split(row.read<String>('artist_aliases')),
+            kind: row.read<String>('kind'),
+            tags: _split(row.read<String>('tags')),
           ),
       ];
       if (!includeSingles) return albums;
@@ -228,6 +236,8 @@ class LibraryRepository {
           totalDurationMs: row.read<int>('total_ms'),
           aliases: _split(row.read<String>('aliases')),
           artistAliases: _split(row.read<String>('artist_aliases')),
+          // A song with no album is a single as far as a filter is concerned.
+          kind: 'single',
         ),
     ];
   }
@@ -507,7 +517,11 @@ class LibraryRepository {
                     FROM artist_tags at JOIN tags g ON g.id = at.tag_id
                    WHERE at.artist_id = a.id), '') AS tags,
         (SELECT COUNT(*) FROM artist_memberships m WHERE m.group_id = a.id)
-          AS member_count
+          AS member_count,
+        (SELECT COUNT(*) FROM artist_memberships m WHERE m.member_id = a.id)
+          AS group_count,
+        (SELECT COUNT(*) FROM character_voices cv WHERE cv.actor_id = a.id)
+          AS role_count
       FROM artists a
       LEFT JOIN images im ON im.id = a.image_id
       ${filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}'}
@@ -542,6 +556,8 @@ class LibraryRepository {
               aliases: _split(row.read<String>('aliases')),
               tags: _split(row.read<String>('tags')),
               memberCount: row.read<int>('member_count'),
+              groupCount: row.read<int>('group_count'),
+              roleCount: row.read<int>('role_count'),
               isFavorite: row.read<int>('is_favorite') == 1,
             ),
         ]);
@@ -552,6 +568,56 @@ class LibraryRepository {
   /// fictional characters -- the ones the characters are on. A character's own
   /// list is its own albums and never its voice's. `v_artist_albums` decides
   /// which, the same way `v_artist_tracks` decides the songs.
+  /// A group's members, for the Members row on its page.
+  Stream<List<MemberRef>> watchMembers(int groupId) =>
+      _watchMemberships(groupId, ofGroup: true);
+
+  /// The groups an artist is in, for the "Member of" chips on their page.
+  Stream<List<MemberRef>> watchGroupsOf(int memberId) =>
+      _watchMemberships(memberId, ofGroup: false);
+
+  Stream<List<MemberRef>> _watchMemberships(
+    int artistId, {
+    required bool ofGroup,
+  }) {
+    // One table read in either direction: from a group it gives the members,
+    // from a member the groups.
+    final self = ofGroup ? 'group_id' : 'member_id';
+    final other = ofGroup ? 'member_id' : 'group_id';
+    return db.customSelect(
+      '''
+      SELECT a.id AS id, a.name AS name, a.kind AS kind,
+             im.stored_path AS image_path, m.role AS role,
+             (SELECT COUNT(*) FROM v_artist_tracks vt
+               WHERE vt.artist_id = a.id) AS track_count
+      FROM artist_memberships m
+      JOIN artists a ON a.id = m.$other
+      LEFT JOIN images im ON im.id = a.image_id
+      WHERE m.$self = ?1
+      ORDER BY m.sort_order, a.sort_name, a.name
+      ''',
+      variables: [Variable(artistId)],
+      readsFrom: {
+        db.artistMemberships,
+        db.artists,
+        db.images,
+        db.trackCredits,
+        db.tracks,
+        db.characterVoices,
+      },
+    ).watch().map((rows) => [
+          for (final row in rows)
+            MemberRef(
+              id: row.read<int>('id'),
+              name: row.read<String>('name'),
+              kind: row.read<String>('kind'),
+              imagePath: row.read<String?>('image_path'),
+              role: row.read<String?>('role'),
+              trackCount: row.read<int>('track_count'),
+            ),
+        ]);
+  }
+
   Stream<List<AlbumCard>> watchArtistAlbums(int artistId) {
     return db.customSelect(
       '''

@@ -129,7 +129,9 @@ void main() {
     await tester.tap(find.text('Approve'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Done'), findsOne);
+    // Done shows as the Undo it can be taken back with, not as a label too.
+    expect(find.text('Undo'), findsOne);
+    expect(find.text('Done'), findsNothing);
     expect(find.text('Approve'), findsNothing);
 
     await tester.tap(find.text('Undo'));
@@ -137,6 +139,50 @@ void main() {
     await tester.pump();
     expect(find.text('Undone'), findsNWidgets(2), reason: 'the status, and the snack bar saying so');
     expect(service.calls, ['approve 1', 'undo 1']);
+  });
+
+  group('each change', () {
+    /// The vertical middle of what [finder] finds, to tell which line it is on.
+    double middle(WidgetTester tester, Finder finder) => tester.getCenter(finder).dy;
+
+    String header(int id) => 'Claude · 26 Nov, ${DateTime.utc(2026, 11, 26, 18, 30).toLocal().hour.toString().padLeft(2, '0')}:30';
+
+    testWidgets('is a card of its own', (tester) async {
+      await pump(tester, [_change(1, ChangeStatus.applied), _change(2, ChangeStatus.rejected)]);
+      final one = find.byKey(const ValueKey('change-1'));
+      final two = find.byKey(const ValueKey('change-2'));
+      expect(find.descendant(of: one, matching: find.byType(Card)), findsOne);
+      expect(find.descendant(of: two, matching: find.byType(Card)), findsOne);
+      // With a gap between them, rather than a rule.
+      expect(tester.getTopLeft(two).dy - tester.getBottomLeft(one).dy, greaterThan(0));
+    });
+
+    testWidgets('done: Undo sits where the status was, on the first line', (tester) async {
+      await pump(tester, [_change(1, ChangeStatus.applied)]);
+      final card = find.byKey(const ValueKey('change-1'));
+      final undo = find.descendant(of: card, matching: find.widgetWithText(OutlinedButton, 'Undo'));
+      expect(undo, findsOne);
+      expect(find.text('Done'), findsNothing);
+      expect(middle(tester, undo), closeTo(middle(tester, find.text(header(1))), 1));
+      // Nothing under the last line of what it did: no row of its own.
+      final lastLine = find.text('Tag 1 thing "Chill" (already so)');
+      expect(tester.getBottomLeft(card).dy - tester.getBottomLeft(lastLine).dy, lessThan(24));
+      expect(find.byTooltip('Done. Undo puts it back as it was'), findsOne);
+    });
+
+    testWidgets('waiting: its status, Reject and Approve on the first line', (tester) async {
+      await pump(tester, [_change(1, ChangeStatus.pending)]);
+      final line = middle(tester, find.text(header(1)));
+      for (final label in ['Waiting for you', 'Reject', 'Approve']) {
+        expect(middle(tester, find.text(label)), closeTo(line, 1), reason: label);
+      }
+    });
+
+    testWidgets('finished: the status stays, with nothing to press', (tester) async {
+      await pump(tester, [_change(1, ChangeStatus.undone)]);
+      expect(find.text('Undone'), findsOne);
+      expect(find.byType(ButtonStyleButton), findsNothing);
+    });
   });
 
   testWidgets('rejecting', (tester) async {
@@ -158,7 +204,7 @@ void main() {
     expect(find.text('Changed since'), findsOne);
     await tester.tap(find.text('Leave it'));
     await tester.pumpAndSettle();
-    expect(find.text('Done'), findsOne);
+    expect(find.text('Undo'), findsOne, reason: 'still done, so still undoable');
 
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();

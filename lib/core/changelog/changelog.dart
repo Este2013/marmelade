@@ -99,7 +99,8 @@ class ReleaseNotes {
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
     version: '0.5.3',
-    headline: 'Copyrights and fictional characters, lyrics in several languages at once, romanisations that fill themselves in, Amazon Music links, a good deal more from the home page, a way to deal with empty albums and missing files, a way for Claude and other apps on this PC to search the library and control playback, and the Vocaloid wiki at its new address.',
+    date: '2026-11-30',
+    headline: 'Copyrights and fictional characters, lyrics in several languages at once, romanisations that fill themselves in, Amazon Music links, a good deal more from the home page, a filter panel on every list, group members on artist pages, a way to deal with empty albums and missing files, a way for Claude and other apps on this PC to search the library and control playback, and the Vocaloid wiki at its new address.',
     changes: [
       Change.added(
         "A Copyrights section, in the rail between Artists and Tags, lists the "
@@ -282,6 +283,60 @@ const changelog = <ReleaseNotes>[
         "file again. A picture that was cut before is only the part that was "
         "kept, so it can only be cut further: to start again from the whole "
         "of it, change the picture and choose the file.",
+      ),
+      Change.added(
+        "In Artists, Albums, Songs and Copyrights, the filter icon at the left "
+        "of the filter box is a button now. It opens a panel of what the list can be "
+        "narrowed by, each with how many it would match: for artists their "
+        "type, whether they have roles, are in a group or have members, and "
+        "their tags; for albums their type, decade and tags; for songs "
+        "favourites, ratings, plays, quality and decade; a few things worth "
+        "tidying, like no picture, in each. Choices under one heading are "
+        "either, choices under different headings are both, and the filter "
+        "box still works alongside it, smart queries included.",
+      ),
+      Change.added(
+        "A group's page has a Members row above its songs, a card for each "
+        "member, the way a voice's page has its Roles. A member's page says "
+        "which groups they are in, as Member of chips beside their tags, "
+        "with their part in the group when one is written down.",
+      ),
+      Change.changed(
+        "The zoom slider when cropping a picture moves the same share at "
+        "every point along it, like the mouse wheel, and in steps of one "
+        "per cent: before, its first stretch did most of the zooming and an "
+        "arrow key moved it a tenth of the way.",
+      ),
+      Change.changed(
+        "Settings, Connections is split into three tabs along its top: "
+        "Connect apps, Permissions and Activity. Activity "
+        "counts the changes waiting for you on its tab, and lists each "
+        "change as a card of its own, more compact than before: Approve and "
+        "Reject, or Undo once it is done, sit on its first line instead of a "
+        "row of their own.",
+      ),
+      Change.changed(
+        "Home in the navigation rail is a house icon rather than an \"m\".",
+      ),
+      Change.added(
+        "Read from the music file, for an album's or a song's picture: the "
+        "cover stored inside its own files becomes the picture again, for "
+        "when the one in use is not it. It is in a new ... menu in the big "
+        "preview of a picture, which also holds Crop and Remove, so the row "
+        "under the picture is its name, Change the picture, ... and Close.",
+      ),
+      Change.fixed(
+        "The window can be moved again by its top edge on a page scrolled far "
+        "enough that its name sits up there: the name and the space beside it "
+        "drag the window, as they do everywhere else.",
+      ),
+      Change.fixed(
+        "A song with an album tag, kept loose in an \"[Collection] <Artist>\" "
+        "folder beside the artist's picture, took that picture for its "
+        "album's cover. Pictures named like artist_<name>.jpg are taken for "
+        "the artist now, and an artist's collection folder only gives an album "
+        "a picture named as a cover; otherwise the song's own embedded cover "
+        "is used.",
       ),
       Change.changed(
         "The big preview of a picture has one row under it, as wide as the "

@@ -1216,8 +1216,7 @@ class _LogoHomeState extends State<_LogoHome> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
 
     // Spring-loaded: holding a dragged item over the logo switches to Home
     // without dropping it, the way holding a file over a folder opens it.
@@ -1252,19 +1251,19 @@ class _LogoHomeState extends State<_LogoHome> {
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: widget.onTap,
+            // A house until the app has a mark of its own: the "m" that stood
+            // here read as a letter, not as a way home.
             child: Padding(
+              key: const Key('rail-home'),
               padding: const EdgeInsets.all(10),
-              child: Text(
-                'm',
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: _dragOver
-                      ? scheme.onPrimary
-                      : widget.selected
-                          ? scheme.onSecondaryContainer
-                          : scheme.primary,
-                  fontWeight: FontWeight.w300,
-                  height: 1,
-                ),
+              child: Icon(
+                widget.selected ? Icons.home : Icons.home_outlined,
+                size: 28,
+                color: _dragOver
+                    ? scheme.onPrimary
+                    : widget.selected
+                        ? scheme.onSecondaryContainer
+                        : scheme.primary,
               ),
             ),
           ),

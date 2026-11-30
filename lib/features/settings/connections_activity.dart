@@ -99,19 +99,32 @@ class _ActivitySectionState extends ConsumerState<ActivitySection> {
                   leading: Icon(Icons.history),
                   title: Text('Nothing yet'),
                   subtitle: Text('Changes apps make or propose are listed here.'),
-                )
-              else
-                for (final change in changes) _ChangeTile(change: change),
+                ),
             ],
           ),
         ),
+        // Each change a card of its own, under the switch rather than inside
+        // its card: one long card with thin rules between the entries read as
+        // one block of text, and where one change ended was hard to see.
+        for (final change in changes) ...[
+          const SizedBox(height: 8),
+          _ChangeTile(key: ValueKey('change-${change.id}'), change: change),
+        ],
       ],
     );
   }
 }
 
+/// One change, as a card: who and when on the first line, with what can be
+/// done about it at the end of that line -- Approve and Reject while it
+/// waits, Undo once it is done -- and what it does underneath.
+///
+/// The action takes the place of the status: a change that can be undone is
+/// done, so a "Done" label beside an Undo button on a line of its own said the
+/// same thing twice, a line taller. A change nothing more can be done to
+/// (rejected, undone, failed, withdrawn) keeps its status there instead.
 class _ChangeTile extends ConsumerStatefulWidget {
-  const _ChangeTile({required this.change});
+  const _ChangeTile({super.key, required this.change});
 
   final ChangeDto change;
 
@@ -164,72 +177,117 @@ class _ChangeTileState extends ConsumerState<_ChangeTile> {
     final change = widget.change;
     final (label, colour) = _status(scheme);
     final pending = change.status == ChangeStatus.pending;
+    final applied = change.status == ChangeStatus.applied;
     final muted = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    const compact = VisualDensity(horizontal: -2, vertical: -2);
 
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5))),
-        color: pending ? scheme.tertiaryContainer.withValues(alpha: 0.25) : null,
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.smart_toy_outlined, size: 18, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('${change.client} · ${_when.format(change.createdAt.toLocal())}', style: theme.textTheme.titleSmall),
-              ),
-              Text(label, style: theme.textTheme.labelMedium?.copyWith(color: colour)),
-            ],
+    // What sits at the end of the first line: the action when there is one,
+    // the status when there is not.
+    final trailing = <Widget>[
+      if (pending) ...[
+        Text(label, style: theme.textTheme.labelMedium?.copyWith(color: colour)),
+        const SizedBox(width: 8),
+        TextButton(
+          style: TextButton.styleFrom(visualDensity: compact),
+          onPressed: _busy ? null : _reject,
+          child: const Text('Reject'),
+        ),
+        if (change.error == null) ...[
+          const SizedBox(width: 4),
+          FilledButton(
+            style: FilledButton.styleFrom(visualDensity: compact),
+            onPressed: _busy ? null : _approve,
+            child: const Text('Approve'),
           ),
-          if (change.summary != null) ...[
-            const SizedBox(height: 4),
-            Text('"${change.summary}"', style: theme.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
-          ],
-          const SizedBox(height: 6),
-          for (final op in change.ops.take(12))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
+        ],
+      ] else if (applied)
+        Tooltip(
+          message: 'Done. Undo puts it back as it was',
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(visualDensity: compact),
+            onPressed: _busy ? null : _undo,
+            icon: const Icon(Icons.undo, size: 18),
+            label: const Text('Undo'),
+          ),
+        )
+      else
+        Text(label, style: theme.textTheme.labelMedium?.copyWith(color: colour)),
+    ];
+
+    // The edge says what state it is in at a glance down the list: waiting is
+    // the tertiary colour and tinted, failed is the error colour, anything
+    // else a quiet outline.
+    final edge = switch (change.status) {
+      ChangeStatus.pending => scheme.tertiary,
+      ChangeStatus.failed => scheme.error,
+      _ => scheme.outlineVariant.withValues(alpha: 0.6),
+    };
+
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: pending ? Color.alphaBlend(scheme.tertiaryContainer.withValues(alpha: 0.25), scheme.surfaceContainer) : scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: edge)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 10, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // At least a button's height, so a row with a status and a row
+            // with a button line their text up the same way.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 36),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('•  ', style: muted),
+                  Icon(Icons.smart_toy_outlined, size: 18, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      op.noop ? '${op.description} (already so)' : op.description,
-                      style: op.noop ? muted : theme.textTheme.bodyMedium,
+                      '${change.client} · ${_when.format(change.createdAt.toLocal())}',
+                      style: theme.textTheme.titleSmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (op.picture case final picture?) _PicturePreview(storedPath: picture.storedPath),
+                  const SizedBox(width: 8),
+                  ...trailing,
                 ],
               ),
             ),
-          if (change.ops.length > 12) Text('…and ${change.ops.length - 12} more', style: muted),
-          if (pending && change.tier == PolicyTier.mergeSplitDelete) ...[
-            const SizedBox(height: 4),
-            Text('Can be undone afterwards: everything comes back exactly as it was.', style: muted),
+            if (change.summary != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text('"${change.summary}"', style: theme.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
+              ),
+            const SizedBox(height: 2),
+            for (final op in change.ops.take(12))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('•  ', style: muted),
+                    Expanded(
+                      child: Text(
+                        op.noop ? '${op.description} (already so)' : op.description,
+                        style: op.noop ? muted : theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                    if (op.picture case final picture?) _PicturePreview(storedPath: picture.storedPath),
+                  ],
+                ),
+              ),
+            if (change.ops.length > 12) Text('…and ${change.ops.length - 12} more', style: muted),
+            if (pending && change.tier == PolicyTier.mergeSplitDelete) ...[
+              const SizedBox(height: 4),
+              Text('Can be undone afterwards: everything comes back exactly as it was.', style: muted),
+            ],
+            if (change.error != null) ...[
+              const SizedBox(height: 4),
+              Text(change.error!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.error)),
+            ],
           ],
-          if (change.error != null) ...[
-            const SizedBox(height: 4),
-            Text(change.error!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.error)),
-          ],
-          if (pending || change.status == ChangeStatus.applied) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                if (pending && change.error == null)
-                  FilledButton(onPressed: _busy ? null : _approve, child: const Text('Approve')),
-                if (pending) OutlinedButton(onPressed: _busy ? null : _reject, child: const Text('Reject')),
-                if (change.status == ChangeStatus.applied)
-                  OutlinedButton.icon(onPressed: _busy ? null : _undo, icon: const Icon(Icons.undo, size: 18), label: const Text('Undo')),
-              ],
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }

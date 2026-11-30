@@ -10,6 +10,7 @@ import '../../data/db/enums.dart' show HomeItemKind;
 import '../../domain/search/smart_query.dart';
 import '../home/library_draggable.dart';
 import '../../domain/text/normalize.dart' show matchesQuery;
+import '../../widgets/facet_filter.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_field.dart';
 import '../../widgets/section_title.dart';
@@ -52,6 +53,42 @@ final _smartArtistFilterProvider = FutureProvider<Set<int>?>((ref) async {
 /// Shared between [ArtistsToolbar] (which only needs the counts) and the
 /// grid (which needs the filtered list) so the filtering itself happens once
 /// regardless of which of them rebuilds.
+/// What the filter panel offers for artists: their type, how they are
+/// connected to other artists, a few things worth tidying, and their tags.
+List<FacetGroup<ArtistCard>> artistFacets(List<ArtistCard> all) => [
+      FacetGroup(title: 'Type', facets: [
+        // An artist whose kind was never set counts as a person, the way the
+        // editor shows them.
+        Facet(key: 'kind:person', label: 'People', icon: Icons.person_outline, test: (a) => a.kind == 'person' || a.kind == 'unknown'),
+        Facet(key: 'kind:group', label: 'Groups', icon: Icons.groups_outlined, test: (a) => a.kind == 'group'),
+        Facet(key: 'kind:orchestra', label: 'Orchestras', icon: Icons.queue_music_outlined, test: (a) => a.kind == 'orchestra'),
+        Facet(key: 'kind:character', label: 'Characters', icon: Icons.theater_comedy_outlined, test: (a) => a.isCharacter),
+      ]),
+      FacetGroup(title: 'Connections', facets: [
+        Facet(key: 'has:roles', label: 'Has roles', icon: Icons.record_voice_over_outlined, test: (a) => a.roleCount > 0),
+        Facet(key: 'has:groups', label: 'In a group', icon: Icons.group_work_outlined, test: (a) => a.groupCount > 0),
+        Facet(key: 'has:members', label: 'Has members', icon: Icons.groups_outlined, test: (a) => a.memberCount > 0),
+      ]),
+      FacetGroup(title: 'In your library', facets: [
+        Facet(key: 'is:favourite', label: 'Favourites', icon: Icons.favorite_border, test: (a) => a.isFavorite),
+        Facet(key: 'no:picture', label: 'No picture', icon: Icons.hide_image_outlined, test: (a) => a.imagePath == null),
+        Facet(key: 'no:tracks', label: 'No songs', icon: Icons.music_off_outlined, test: (a) => a.trackCount == 0),
+      ]),
+      FacetGroup(title: 'Tags', facets: tagFacets(all, (a) => a.tags)),
+    ];
+
+final artistFacetsProvider = Provider<List<FacetGroup<ArtistCard>>>(
+  (ref) => artistFacets(ref.watch(artistsProvider).value ?? const []),
+);
+
+/// [shown], narrowed to what is chosen in the filter panel.
+List<ArtistCard> _faceted(Ref ref, List<ArtistCard> shown) {
+  final chosen = ref.watch(facetChoiceProvider(FacetView.artists));
+  if (chosen.isEmpty) return shown;
+  final groups = ref.watch(artistFacetsProvider);
+  return [for (final artist in shown) if (passesFacets(artist, groups, chosen)) artist];
+}
+
 final artistsShownProvider =
     Provider<({List<ArtistCard> all, List<ArtistCard> shown})>((ref) {
   final all = ref.watch(artistsProvider).value ?? const <ArtistCard>[];
@@ -64,7 +101,7 @@ final artistsShownProvider =
   if (smartMatches != null) {
     return (
       all: all,
-      shown: [for (final artist in all) if (smartMatches.contains(artist.id)) artist],
+      shown: _faceted(ref, [for (final artist in all) if (smartMatches.contains(artist.id)) artist]),
     );
   }
 
@@ -77,7 +114,7 @@ final artistsShownProvider =
       if (matchesQuery(filter, [artist.name, ...artist.aliases, ...artist.tags]))
         artist,
   ];
-  return (all: all, shown: shown);
+  return (all: all, shown: _faceted(ref, shown));
 });
 
 /// The artists and groups list.
@@ -129,8 +166,11 @@ class ArtistsView extends ConsumerWidget {
                 return FilteredEmpty(
                   query: filter,
                   noun: 'artist',
-                  onClear: () =>
-                      ref.read(artistFilterProvider.notifier).set(''),
+                  filtersOn: ref.watch(facetChoiceProvider(FacetView.artists)).isNotEmpty,
+                  onClear: () {
+                    ref.read(artistFilterProvider.notifier).set('');
+                    ref.read(facetChoiceProvider(FacetView.artists).notifier).set(const {});
+                  },
                 );
               }
               return _ArtistGrid(artists: shown, onOpen: onOpenArtist);
@@ -158,13 +198,16 @@ class ArtistsToolbar extends ConsumerWidget {
     final sort = ref.watch(artistSortProvider);
     final filter = ref.watch(artistFilterProvider);
     final data = ref.watch(artistsShownProvider);
+    final facets = ref.watch(artistFacetsProvider);
+    final chosen = ref.watch(facetChoiceProvider(FacetView.artists));
+    final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
 
     return Row(
       children: [
         const SectionTitle(icon: Icons.people, label: 'Artists'),
         const SizedBox(width: 12),
         Text(
-          filter.isEmpty
+          !narrowed
               ? pluralize(data.all.length, 'artist')
               : '${data.shown.length} of ${pluralize(data.all.length, 'artist')}',
           style: theme.textTheme.bodyMedium
@@ -180,6 +223,12 @@ class ArtistsToolbar extends ConsumerWidget {
                 value: filter,
                 width: null,
                 hint: 'Filter artists',
+                leading: FacetFilterButton<ArtistCard>(
+                  items: data.all,
+                  groups: facets,
+                  chosen: chosen,
+                  onChanged: (value) => ref.read(facetChoiceProvider(FacetView.artists).notifier).set(value),
+                ),
                 onChanged: (value) =>
                     ref.read(artistFilterProvider.notifier).set(value),
               ),

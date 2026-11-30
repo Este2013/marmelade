@@ -158,6 +158,11 @@ void main() {
             artistRolesProvider(2)
                 .overrideWith((ref) => Stream.value(const <CharacterRef>[])),
             characterProvider(2).overrideWith((ref) => Stream.value(null)),
+            // And about group membership.
+            artistMembersProvider(2)
+                .overrideWith((ref) => Stream.value(const <MemberRef>[])),
+            artistGroupsProvider(2)
+                .overrideWith((ref) => Stream.value(const <MemberRef>[])),
           ],
           chrome: const ArtistDetailChrome(artistId: 2, onBack: _noop),
           page: ArtistDetailView(

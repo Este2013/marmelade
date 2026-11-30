@@ -82,18 +82,23 @@ class CollapsedTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The picture and the name are not controls, and they sit in the window's
+    // caption strip: pressing on them moves the window, the way pressing on a
+    // native title does. Text claims every click that lands on it otherwise.
     return Row(
       children: [
         const SizedBox(width: 4),
-        leading,
+        IgnorePointer(child: leading),
         const SizedBox(width: 10),
         Flexible(
           child: TitleWithActions(
-            title: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleLarge,
+            title: IgnorePointer(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
             actions: actions,
           ),

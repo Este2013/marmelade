@@ -26,7 +26,11 @@ const repositoryUrl = 'https://github.com/Este2013/marmelade';
 enum SettingsTab { appearance, library, transfer, connections, diagnostics, about }
 
 /// One tab of the settings page.
-typedef _SettingsTabInfo = ({SettingsTab id, IconData icon, String label, List<Widget> sections});
+///
+/// [sections] are laid out in one centred scroll ([SettingsTabBody]) unless
+/// [page] is given, which is the whole tab as it lays itself out: a tab with
+/// tabs of its own at the bottom, which cannot sit inside a scroll.
+typedef _SettingsTabInfo = ({SettingsTab id, IconData icon, String label, List<Widget> sections, Widget? page});
 
 /// Grouped so each tab answers one question -- how does it look, what is in
 /// my library, how do I move it, what else may touch it, is anything wrong,
@@ -36,12 +40,12 @@ typedef _SettingsTabInfo = ({SettingsTab id, IconData icon, String label, List<W
 /// Appearance leads because it is what most people touch first and most
 /// often; the order otherwise follows [SettingsTab]'s own.
 final _tabs = <_SettingsTabInfo>[
-  (id: SettingsTab.appearance, icon: Icons.palette_outlined, label: 'Appearance', sections: const [AppearanceSection()]),
-  (id: SettingsTab.library, icon: Icons.library_music_outlined, label: 'Library', sections: const [_LibraryTab()]),
-  (id: SettingsTab.transfer, icon: Icons.sync_outlined, label: 'Transfer', sections: const [TransferSection()]),
-  (id: SettingsTab.connections, icon: Icons.hub_outlined, label: 'Connections', sections: const [ConnectionsSection()]),
-  (id: SettingsTab.diagnostics, icon: Icons.bug_report_outlined, label: 'Diagnostics', sections: const [_DiagnosticsSection(), _ToolsSection()]),
-  (id: SettingsTab.about, icon: Icons.info_outline, label: 'About', sections: const [_AboutSection()]),
+  (id: SettingsTab.appearance, icon: Icons.palette_outlined, label: 'Appearance', sections: const [AppearanceSection()], page: null),
+  (id: SettingsTab.library, icon: Icons.library_music_outlined, label: 'Library', sections: const [_LibraryTab()], page: null),
+  (id: SettingsTab.transfer, icon: Icons.sync_outlined, label: 'Transfer', sections: const [TransferSection()], page: null),
+  (id: SettingsTab.connections, icon: Icons.hub_outlined, label: 'Connections', sections: const [], page: const ConnectionsSection()),
+  (id: SettingsTab.diagnostics, icon: Icons.bug_report_outlined, label: 'Diagnostics', sections: const [_DiagnosticsSection(), _ToolsSection()], page: null),
+  (id: SettingsTab.about, icon: Icons.info_outline, label: 'About', sections: const [_AboutSection()], page: null),
 ];
 
 /// A one-shot request to open settings on a particular tab, next time it is
@@ -114,7 +118,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> with SingleTickerPr
         ),
         const Divider(height: 1),
         Expanded(
-          child: TabBarView(controller: _controller, children: [for (final tab in _tabs) _TabBody(tab.sections)]),
+          child: TabBarView(controller: _controller, children: [for (final tab in _tabs) tab.page ?? SettingsTabBody(tab.sections)]),
         ),
       ],
     );
@@ -131,8 +135,11 @@ const settingsContentMaxWidth = 1000.0;
 /// The margins are padding inside the scroll view rather than a narrower
 /// scroll view, so the scrollbar stays at the window's edge and the wheel
 /// works anywhere over the tab, not only over the content.
-class _TabBody extends StatelessWidget {
-  const _TabBody(this.sections);
+///
+/// Public for a tab that has tabs of its own (Connections), so each of those
+/// scrolls the same way.
+class SettingsTabBody extends StatelessWidget {
+  const SettingsTabBody(this.sections, {super.key});
 
   final List<Widget> sections;
 

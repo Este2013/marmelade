@@ -85,6 +85,7 @@ void main() {
     WidgetTester tester, {
     ControlState state = const ControlState(loaded: true),
     double width = 1200,
+    List<ChangeDto> changes = const [],
   }) async {
     final fake = _FakeControl(state);
     setup = _FakeSetup();
@@ -97,19 +98,14 @@ void main() {
           databaseProvider.overrideWithValue(db),
           // Activity has a test of its own; an empty list keeps drift's
           // stream timers out of this one.
-          controlActivityProvider.overrideWith((ref) => Stream.value(const <ChangeDto>[])),
+          controlActivityProvider.overrideWith((ref) => Stream.value(changes)),
           controlServiceProvider.overrideWith(() => fake),
           mcpAdapterPathProvider.overrideWithValue(adapter),
           clientSetupProvider.overrideWithValue(setup),
         ],
-        child: const MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              padding: EdgeInsets.all(24),
-              child: ConnectionsSection(),
-            ),
-          ),
-        ),
+        // As settings hosts it: the whole tab, which scrolls by itself and
+        // has its tabs at the top.
+        child: const MaterialApp(home: Scaffold(body: ConnectionsSection())),
       ),
     );
     await tester.pump();
@@ -157,8 +153,100 @@ void main() {
     expect(find.text('Try again'), findsOne);
   });
 
+  /// Switches to one of the page's tabs, from the bar at its top.
+  Future<void> show(WidgetTester tester, ConnectionsTab tab) async {
+    await tester.tap(find.descendant(of: find.byType(TabBar), matching: find.text(tab.label)));
+    await tester.pumpAndSettle();
+  }
+
+  int selectedTab(WidgetTester tester) => tester.widget<TabBar>(find.byType(TabBar)).controller!.index;
+
+  group('the tabs at the top', () {
+    testWidgets('open on Connect apps, which holds the first three sections', (tester) async {
+      await pump(tester);
+      expect(selectedTab(tester), ConnectionsTab.connect.index);
+      expect(
+        [for (final tab in ConnectionsTab.values) find.descendant(of: find.byType(TabBar), matching: find.text(tab.label))],
+        everyElement(findsOne),
+      );
+      expect(tester.getTopLeft(find.byType(TabBar)).dy, 0, reason: 'above the content, not under it');
+
+      for (final title in ['Control API', 'Access token', 'Connect a client']) {
+        expect(find.text(title), findsOne, reason: title);
+      }
+      expect(find.text('What apps may do'), findsNothing);
+      expect(find.text('Tell me when an app changes something'), findsNothing);
+    });
+
+    testWidgets('Permissions holds what apps may do, and only that', (tester) async {
+      await pump(tester);
+      await show(tester, ConnectionsTab.permissions);
+
+      expect(find.text('What apps may do'), findsOne);
+      expect(find.text('Playback'), findsOne);
+      expect(find.text('Control API'), findsNothing);
+      expect(find.text('Tell me when an app changes something'), findsNothing);
+    });
+
+    testWidgets('Activity holds the list, and a page asked to show it opens there', (tester) async {
+      await pump(tester);
+      await show(tester, ConnectionsTab.activity);
+      expect(find.text('Tell me when an app changes something'), findsOne);
+      expect(find.text('Control API'), findsNothing);
+
+      // Back to the first tab, then Review on a proposal's snack bar.
+      await show(tester, ConnectionsTab.connect);
+      final container = ProviderScope.containerOf(tester.element(find.byType(ConnectionsSection)));
+      container.read(showActivityProvider.notifier).set(container.read(showActivityProvider) + 1);
+      await tester.pumpAndSettle();
+      expect(selectedTab(tester), ConnectionsTab.activity.index);
+      expect(find.text('Tell me when an app changes something'), findsOne);
+    });
+
+    testWidgets('changes waiting for a decision are counted on Activity', (tester) async {
+      ChangeDto change(int id, ChangeStatus status) => ChangeDto(
+            id: id,
+            client: 'Claude',
+            status: status,
+            tier: PolicyTier.renameKindCredits,
+            createdAt: DateTime.utc(2026, 11, 27),
+            ops: const [],
+          );
+      await pump(tester, changes: [
+        change(1, ChangeStatus.pending),
+        change(2, ChangeStatus.pending),
+        change(3, ChangeStatus.applied),
+      ]);
+      await tester.pump();
+
+      final badge = find.descendant(of: find.byType(TabBar), matching: find.byType(Badge));
+      final shown = [
+        for (final b in tester.widgetList<Badge>(badge))
+          if (b.isLabelVisible) (b.label! as Text).data,
+      ];
+      expect(shown, ['2']);
+      expect(find.ancestor(of: badge, matching: find.byType(Tab)), findsOne);
+      expect(
+        find.descendant(of: find.ancestor(of: badge, matching: find.byType(Tab)), matching: find.text('Activity')),
+        findsOne,
+        reason: 'on the Activity tab',
+      );
+    });
+
+    testWidgets('the bar stays put while a tab scrolls', (tester) async {
+      await pump(tester, width: 1200);
+      await tester.binding.setSurfaceSize(const Size(1200, 500));
+      await tester.pumpAndSettle();
+      final before = tester.getTopLeft(find.byType(TabBar));
+      await tester.drag(find.byKey(const Key('connections-connect')), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(TabBar)), before);
+    });
+  });
+
   testWidgets('every tier can be set; playback never to "ask", merge never to "apply"', (tester) async {
     final fake = await pump(tester);
+    await show(tester, ConnectionsTab.permissions);
 
     List<ButtonSegment<TierPolicy>> segmentsOf(String label) {
       final tile = find.ancestor(of: find.text(label), matching: find.byType(ListTile));
