@@ -198,7 +198,7 @@ class _CreatePart extends Operation {
     final position = args.optionalInt('position', min: 0);
     final songs = await _songs(context, args, copyrightId, franchise);
     final where = parent == null ? '"$franchise"' : '"${parent.name}"';
-    final what = 'Add the ${kind == 'part' ? 'part' : partKindLabel(kind).toLowerCase()} '
+    final what = 'Add the ${kind == 'part' ? 'part' : _lower(kind)} '
         '"$partName" to $where'
         '${songs.isEmpty ? '' : ', with ${counted(songs.length, 'song')}'}';
     return Prepared(
@@ -314,7 +314,7 @@ class _UpdatePart extends Operation {
 
     final changes = [
       if (newName != null && newName != current.name) 'rename it "$newName"',
-      if (kind != null && kind != current.kind) 'make it a ${partKindLabel(kind).toLowerCase()}',
+      if (kind != null && kind != current.kind) 'make it a ${_lower(kind)}',
       if (date.present && date.value != current.releaseDate)
         date.value == null ? 'clear its date' : 'date it ${date.value}',
       if (notes.present && notes.value != current.notes) notes.value == null ? 'clear its notes' : 'change its notes',
@@ -448,8 +448,8 @@ class _AddTracks extends Operation {
     final fresh = songs.where((id) => !there.containsKey(id)).length;
     final recast = role == null ? 0 : songs.where((id) => there.containsKey(id) && there[id] != role).length;
     final what = [
-      if (fresh > 0) 'Put ${counted(fresh, 'song')} in "${current.name}"${role == null ? '' : ' as ${partKindLabel(role).toLowerCase()}'}',
-      if (recast > 0) '${fresh > 0 ? 'and make' : 'Make'} ${counted(recast, 'song')} already there ${partKindLabel(role!).toLowerCase()}',
+      if (fresh > 0) 'Put ${counted(fresh, 'song')} in "${current.name}"${role == null ? '' : ' as ${_lower(role)}'}',
+      if (recast > 0) '${fresh > 0 ? 'and make' : 'Make'} ${counted(recast, 'song')} already there ${_lower(role!)}',
     ].join(' ');
     return Prepared(
       description: what.isEmpty ? 'Those songs are in "${current.name}" already' : what,
@@ -550,7 +550,7 @@ class _SetRole extends Operation {
     final changed = refs.where((t) => there[t.id] != role).length;
     final what = role == null
         ? 'Clear what ${counted(changed, 'song')} ${changed == 1 ? 'is' : 'are'} in "${current.name}"'
-        : 'Make ${counted(changed, 'song')} in "${current.name}" ${partKindLabel(role).toLowerCase()}';
+        : 'Make ${counted(changed, 'song')} in "${current.name}" ${_lower(role)}';
     return Prepared(
       description: what,
       target: ref,
@@ -615,6 +615,12 @@ class _RestoreTracks extends Operation {
       },
     );
   }
+}
+
+/// A kind or role inside a sentence: "the area", "the DLC".
+String _lower(String word) {
+  final label = partKindLabel(word);
+  return label == label.toUpperCase() ? label : label[0].toLowerCase() + label.substring(1);
 }
 
 extension on String {

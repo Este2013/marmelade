@@ -71,12 +71,23 @@ class PartTrackRow {
   final String? note;
 }
 
-/// The words a kind or a role is shown as: `final boss` -> "Final boss".
+/// The words a kind or a role is shown as: `final boss` -> "Final boss",
+/// `dlc` -> "DLC".
 String partKindLabel(String word) {
   final text = word.trim().replaceAll(RegExp(r'[_-]+'), ' ');
   if (text.isEmpty) return text;
-  return text[0].toUpperCase() + text.substring(1);
+  return [
+    for (final (i, w) in text.split(' ').indexed)
+      _acronyms.contains(w.toLowerCase())
+          ? w.toUpperCase()
+          : i == 0
+              ? w[0].toUpperCase() + w.substring(1)
+              : w,
+  ].join(' ');
 }
+
+/// Kind and role words that are initials, so are shown in capitals.
+const _acronyms = {'dlc', 'ost', 'ova', 'ona', 'ep', 'op', 'ed', 'bgm'};
 
 /// A heading in a franchise's Chapters view.
 class ChapterHeading {

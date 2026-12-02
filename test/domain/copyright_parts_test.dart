@@ -135,5 +135,7 @@ void main() {
     expect(partKindLabel('final boss'), 'Final boss');
     expect(partKindLabel('secret-floor'), 'Secret floor');
     expect(partKindLabel('character_song'), 'Character song');
+    expect(partKindLabel('dlc'), 'DLC');
+    expect(partKindLabel('ost bonus'), 'OST bonus');
   });
 }
