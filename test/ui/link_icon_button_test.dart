@@ -1,14 +1,20 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/data/db/enums.dart';
 import 'package:marmelade/data/repositories/edit_repository.dart' show LinkRow;
 import 'package:marmelade/features/edit/link_icon_button.dart';
 import 'package:marmelade/features/edit/link_visuals.dart';
+import 'package:marmelade/services/art/favicon_service.dart';
 import 'package:path/path.dart' as p;
+
+import '../data/artwork_test.dart' show fakePng;
 
 /// Where a kind's favicon lives, mirroring `link_visuals.dart`'s own private
 /// mapping -- only the two kinds that have no asset matter here.
@@ -17,22 +23,46 @@ String? _asset(LinkKind kind) => switch (kind) {
       _ => 'assets/link_icons/${kind.name}.png',
     };
 
+/// Favicons by page address, and which pages were asked: no network here.
+class FakeFavicons extends FaviconService {
+  FakeFavicons([this.icons = const {}]);
+
+  final Map<String, Uint8List> icons;
+  final asked = <String>[];
+
+  @override
+  Future<Uint8List?> fetch(String pageUrl) async {
+    asked.add(pageUrl);
+    return icons[pageUrl];
+  }
+}
+
 /// One of an artist's links, as the small button that sits in their tag line.
 ///
 /// These replaced a menu behind a single chain-link icon. What matters now is
 /// that each button says where it goes before it is clicked -- the icon for
 /// the sites that have one, and the tooltip for the ones that do not.
 void main() {
+  late FakeFavicons favicons;
+  setUp(() => favicons = FakeFavicons());
+
+  Widget scoped(Widget child) => ProviderScope(
+        overrides: [faviconServiceProvider.overrideWithValue(favicons)],
+        child: child,
+      );
+
   Future<void> pump(WidgetTester tester, LinkRow link) => tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: Center(child: LinkIconButton(link: link))),
+        scoped(
+          MaterialApp(
+            home: Scaffold(body: Center(child: LinkIconButton(link: link))),
+          ),
         ),
       );
 
-  testWidgets('a plain website opens in a browser, and says so',
+  testWidgets('a website with no favicon of its own shows the globe',
       (tester) async {
-    // There is no favicon to draw for "somebody's own page", and the chain
-    // link said nothing about what clicking it does.
+    // The globe says "a website" without looking like an action, which the
+    // old open-in-browser glyph did.
     await pump(
       tester,
       const LinkRow(
@@ -41,19 +71,81 @@ void main() {
         kind: LinkKind.website,
       ),
     );
+    await tester.pump();
 
-    expect(find.byIcon(Icons.open_in_browser), findsOneWidget);
+    expect(favicons.asked, ['https://pinocchiop.com']);
+    expect(find.byIcon(Icons.public), findsOneWidget);
     expect(find.byIcon(Icons.link), findsNothing);
+    expect(find.byType(Image), findsNothing);
   });
 
-  testWidgets('the shrug case keeps the chain link', (tester) async {
+  testWidgets("a website shows its own favicon once it has been fetched",
+      (tester) async {
+    // A real, decodable PNG: the white backdrop waits for a decoded frame.
+    final icon = File('assets/link_icons/twitter.png').readAsBytesSync();
+    favicons = FakeFavicons({'https://pinocchiop.com': icon});
+    await pump(
+      tester,
+      const LinkRow(
+        id: 1,
+        url: 'https://pinocchiop.com',
+        kind: LinkKind.website,
+      ),
+    );
+    await tester.pump();
+
+    // Until it has decoded, the globe holds its place -- no empty white
+    // square in the meantime.
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byIcon(Icons.public), findsOneWidget);
+
+    await tester.runAsync(() => precacheImage(
+          (tester.widget<Image>(find.byType(Image))).image,
+          tester.element(find.byType(Image)),
+        ));
+    await tester.pump();
+
+    expect(find.byIcon(Icons.public), findsNothing);
+    // On white, so a dark glyph made for a light browser tab still shows
+    // against a dark theme.
+    expect(
+      tester
+          .widget<ColoredBox>(find.descendant(
+            of: find.byType(Image),
+            matching: find.byType(ColoredBox),
+          ))
+          .color,
+      Colors.white,
+    );
+  });
+
+  testWidgets('the shrug case keeps the chain link, and fetches nothing',
+      (tester) async {
+    favicons = FakeFavicons({'https://example.com': fakePng(32, 32)});
     await pump(
       tester,
       const LinkRow(id: 1, url: 'https://example.com', kind: LinkKind.other),
     );
+    await tester.pump();
 
     expect(find.byIcon(Icons.link), findsOneWidget);
-    expect(find.byIcon(Icons.open_in_browser), findsNothing);
+    expect(find.byType(Image), findsNothing);
+    expect(favicons.asked, isEmpty);
+  });
+
+  testWidgets('a known site draws its bundled mark and fetches nothing',
+      (tester) async {
+    await pump(
+      tester,
+      const LinkRow(
+        id: 1,
+        url: 'https://x.bandcamp.com',
+        kind: LinkKind.bandcamp,
+      ),
+    );
+    await tester.pump();
+
+    expect(favicons.asked, isEmpty);
   });
 
   testWidgets('the tooltip names the kind and where it actually goes',
@@ -137,7 +229,7 @@ void main() {
     // *favicon* inside is deliberately smaller, because a filled square
     // reads as bigger than an outlined chip of the same height: drawn at the
     // full 30 the badges loomed over the tags beside them.
-    await tester.pumpWidget(
+    await tester.pumpWidget(scoped(
       MaterialApp(
         home: Scaffold(
           body: Builder(
@@ -167,7 +259,7 @@ void main() {
           ),
         ),
       ),
-    );
+    ));
     await tester.pumpAndSettle();
 
     final chip = tester.getSize(find.byType(Chip)).height;
@@ -201,7 +293,12 @@ void main() {
     expect(badgeOf(tester), const Color(0xFFFF0033));
 
     // The dark-on-transparent ones, which a dark theme swallowed whole.
-    for (final kind in [LinkKind.niconico, LinkKind.bluesky, LinkKind.vgmdb]) {
+    for (final kind in [
+      LinkKind.niconico,
+      LinkKind.bluesky,
+      LinkKind.vgmdb,
+      LinkKind.ototoy,
+    ]) {
       await pump(tester, LinkRow(id: 1, url: 'https://x.test', kind: kind));
       expect(badgeOf(tester), Colors.white, reason: kind.name);
     }
@@ -230,7 +327,7 @@ void main() {
 
     await tester.binding.setSurfaceSize(const Size(760, 140));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
+    await tester.pumpWidget(scoped(
       MaterialApp(
         theme: ThemeData.dark(),
         home: Scaffold(
@@ -263,7 +360,7 @@ void main() {
           ),
         ),
       ),
-    );
+    ));
 
     await tester.runAsync(() async {
       for (final kind in LinkKind.values) {
@@ -301,10 +398,10 @@ void main() {
   });
 
   test('the fallback icon is chosen per kind, not one for all', () {
-    expect(fallbackLinkIcon(LinkKind.website), Icons.open_in_browser);
+    expect(fallbackLinkIcon(LinkKind.website), Icons.public);
     expect(fallbackLinkIcon(LinkKind.other), Icons.link);
     // A kind whose favicon failed to load still gets the neutral mark rather
-    // than the browser glyph, which would claim it is a plain website.
+    // than the globe, which would claim it is a plain website.
     expect(fallbackLinkIcon(LinkKind.bandcamp), Icons.link);
   });
 }

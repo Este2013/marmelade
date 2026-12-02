@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -74,19 +76,26 @@ class HomeSectionBlock extends ConsumerWidget {
                     padding: const EdgeInsets.only(top: 12),
                     child: section.isEmpty
                         ? _EmptySection(section: section)
-                        : section.layout == HomeLayout.grid
-                            ? _Grid(
-                                section: section,
-                                actions: actions,
-                                dragging: dragging,
-                                ref: ref,
-                              )
-                            : _List(
+                        : switch (section.layout) {
+                            HomeLayout.grid => _Grid(
                                 section: section,
                                 actions: actions,
                                 dragging: dragging,
                                 ref: ref,
                               ),
+                            HomeLayout.columns => _Columns(
+                                section: section,
+                                actions: actions,
+                                dragging: dragging,
+                                ref: ref,
+                              ),
+                            HomeLayout.list => _List(
+                                section: section,
+                                actions: actions,
+                                dragging: dragging,
+                                ref: ref,
+                              ),
+                          },
                   ),
           ),
         ],
@@ -246,6 +255,128 @@ class _Grid extends StatelessWidget {
   }
 
 
+}
+
+/// List rows in columns: as many as the width holds, every column stretched
+/// so the rows fill the line edge to edge.
+///
+/// The list's rows, read left to right then down, the way the grid reads --
+/// so a drop lands where it would in a grid, and the order does not reshuffle
+/// between columns when the window is resized.
+class _Columns extends StatelessWidget {
+  const _Columns({
+    required this.section,
+    required this.actions,
+    required this.dragging,
+    required this.ref,
+  });
+
+  final HomeSectionView section;
+  final HomeActions actions;
+  final bool dragging;
+  final WidgetRef ref;
+
+  /// The narrowest a column may get: a thumbnail, a name that can still be
+  /// read, the play button and a chevron.
+  static const minColumnWidth = 280.0;
+
+  static const _columnGap = 16.0;
+
+  /// How many columns [width] holds, and how wide each one then is.
+  ///
+  /// As many as fit at [minColumnWidth], then all of them widened alike to
+  /// take up what is left over, so there is no ragged margin on the right.
+  /// Floored to whole pixels, or rounding can leave the last column a hair too
+  /// wide for its line and wrap it.
+  static ({int count, double width}) columnsFor(double width) {
+    final count = math.max(
+      1,
+      ((width + _columnGap) / (minColumnWidth + _columnGap)).floor(),
+    );
+    final each = ((width - _columnGap * (count - 1)) / count).floorToDouble();
+    return (count: count, width: math.max(0, each));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = section.preview;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = columnsFor(constraints.maxWidth);
+        return Wrap(
+          spacing: _columnGap,
+          runSpacing: 4,
+          children: [
+            for (final item in items)
+              SizedBox(
+                width: columns.width,
+                child: HomeDraggable(
+                  item: item,
+                  sectionId: section.id,
+                  enabled: _rearrangeable,
+                  // Read across, like the grid: what comes before a row is the
+                  // one to its left.
+                  axis: Axis.horizontal,
+                  preview: HomeDragPreview(title: item.displayTitle),
+                  onBefore: (dragged) => _move(dragged, beforeId: item.id),
+                  onInto: (dragged) => _move(dragged, parentId: item.id),
+                  onCombine: (dragged) => _combine(dragged, item),
+                  child: Builder(
+                    builder: (rowContext) => HomeRow(
+                      item: item,
+                      onOpen: () => actions.open(rowContext, item),
+                      onPlay: () => actions.play(item),
+                      onMenu: (at) => showItemMenu(context, at, homeItemMenu(context, ref, actions, item)),
+                    ),
+                  ),
+                ),
+              ),
+            if (_showEnd)
+              SizedBox(
+                width: columns.width,
+                child: HomeDropEnd(
+                  enabled: true,
+                  axis: Axis.vertical,
+                  onDrop: (dragged) => _move(dragged, beforeId: null),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// See the grid's own note: dragging is always live, computed sections
+  /// never are.
+  bool get _rearrangeable => section.source.isCurated;
+
+  bool get _showEnd => _rearrangeable && dragging;
+
+  void _move(HomeDrag dragged, {int? beforeId, int? parentId}) {
+    applyHomeDrop(
+      ref.read(homeRepositoryProvider),
+      dragged,
+      sectionId: section.id,
+      parentId: parentId,
+      beforeId: beforeId,
+    );
+  }
+
+  /// Wraps the drop target and the dropped thing in a new collection.
+  Future<void> _combine(HomeDrag dragged, HomeItemView target) async {
+    final repository = ref.read(homeRepositoryProvider);
+    final collectionId = await repository.wrapInCollection(
+      sectionId: section.id,
+      targetId: target.id,
+    );
+    if (collectionId == null) return;
+    await applyHomeDrop(
+      repository,
+      dragged,
+      sectionId: section.id,
+      parentId: collectionId,
+    );
+  }
 }
 
 class _List extends StatelessWidget {

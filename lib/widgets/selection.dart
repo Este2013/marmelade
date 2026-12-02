@@ -175,7 +175,6 @@ Future<void> showItemMenu(
 ) async {
   final overlay =
       Overlay.of(context).context.findRenderObject()! as RenderBox;
-  final scheme = Theme.of(context).colorScheme;
 
   final chosen = await showMenu<VoidCallback>(
     context: context,
@@ -190,33 +189,45 @@ Future<void> showItemMenu(
         else
           PopupMenuItem<VoidCallback>(
             value: action.onSelected,
-            child: Row(
-              // Sized to its content, with the label allowed to ellipsize: a
-              // menu row is as wide as its longest label, and a Row that takes
-              // the whole menu overflows the moment a label is long.
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  action.icon,
-                  size: 18,
-                  color: action.isDestructive ? scheme.error : null,
-                ),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Text(
-                    action.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: action.isDestructive
-                        ? TextStyle(color: scheme.error)
-                        : null,
-                  ),
-                ),
-              ],
-            ),
+            child: MenuActionRow(action: action),
           ),
     ],
   );
   chosen?.call();
+}
+
+/// How a [MenuAction] reads inside a menu: its icon, then its label, both in
+/// the error colour when it destroys something.
+class MenuActionRow extends StatelessWidget {
+  const MenuActionRow({super.key, required this.action});
+
+  final MenuAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      // Sized to its content, with the label allowed to ellipsize: a
+      // menu row is as wide as its longest label, and a Row that takes
+      // the whole menu overflows the moment a label is long.
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          action.icon,
+          size: 18,
+          color: action.isDestructive ? scheme.error : null,
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            action.label,
+            overflow: TextOverflow.ellipsis,
+            style: action.isDestructive ? TextStyle(color: scheme.error) : null,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Wraps a row or tile so it responds to modified clicks and right-clicks.

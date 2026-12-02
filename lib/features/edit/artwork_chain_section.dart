@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/repositories/edit_repository.dart';
 import '../../widgets/artwork.dart';
+import '../../widgets/expandable_artwork.dart';
 import 'crop_picture.dart';
 import 'edit_widgets.dart';
 import 'picture_section.dart';
@@ -32,6 +33,11 @@ class TrackArtworkChainSection extends ConsumerStatefulWidget {
 
 class _TrackArtworkChainSectionState extends ConsumerState<TrackArtworkChainSection> {
   var _busy = false;
+
+  /// The track card's picture, so a click anywhere on the card opens its big
+  /// preview -- the same one the detail pages open, with Change, Crop and
+  /// Remove under it.
+  final _trackArt = GlobalKey<ExpandableArtworkState>();
 
   Future<void> _pickTrackPicture() async {
     // Held from the moment the file dialog is asked for: the Windows file dialog
@@ -127,8 +133,23 @@ class _TrackArtworkChainSectionState extends ConsumerState<TrackArtworkChainSect
               imagePath: chain?.trackImagePath,
               fallbackIcon: Icons.music_note_outlined,
               highlighted: stage == ArtworkStage.track,
+              // Its own picture, as the detail pages show one: a click opens
+              // it big, with what can be done to it underneath. The hover
+              // buttons stay the quick way to pick a file or take it off.
+              artwork: ExpandableArtwork(
+                key: _trackArt,
+                storedPath: chain?.trackImagePath,
+                size: _StageCard.artSize,
+                borderRadius: 8,
+                owner: PictureOwner.track,
+                id: widget.trackId,
+                title: widget.trackTitle,
+                fallbackIcon: Icons.music_note_outlined,
+                hoverButton: false,
+              ),
+              onTap: () => _trackArt.currentState?.expand(),
               hoverIcon: Icons.edit,
-              onTap: _busy ? null : _pickTrackPicture,
+              onHoverTap: _busy ? null : _pickTrackPicture,
               secondaryIcon: chain?.trackImagePath == null ? null : Icons.delete_outline,
               onSecondaryTap: _busy ? null : _clearTrackPicture,
             ),
@@ -151,31 +172,42 @@ class _Arrow extends StatelessWidget {
 /// One stage of the fallback: what it is, its own picture (not the resolved
 /// one), and whether it is the stage actually winning.
 ///
-/// [onTap] doubles as the action behind the hover button: for the album and
-/// the artist that opens their own page, for the track it opens the file
-/// picker directly, since there is nowhere else for that one to go.
+/// For the album and the artist, [onTap] is also the action behind the hover
+/// button: both open their own page. The track's card opens its picture big
+/// instead, and its hover button ([onHoverTap]) goes straight to the file
+/// picker.
 class _StageCard extends StatefulWidget {
   const _StageCard({
     required this.label,
-    required this.imagePath,
     required this.fallbackIcon,
     required this.highlighted,
     required this.hoverIcon,
+    this.imagePath,
+    this.artwork,
     this.name,
     this.circular = false,
     this.onTap,
+    this.onHoverTap,
     this.secondaryIcon,
     this.onSecondaryTap,
   });
 
+  static const artSize = 84.0;
+
   final String label;
   final String? name;
   final String? imagePath;
+
+  /// Drawn in place of a plain picture of [imagePath].
+  final Widget? artwork;
   final IconData fallbackIcon;
   final bool circular;
   final bool highlighted;
   final IconData hoverIcon;
   final VoidCallback? onTap;
+
+  /// The hover button's own action, when it is not the card's.
+  final VoidCallback? onHoverTap;
 
   /// A second hover button, top-right of the card -- only the track card has
   /// one, to remove a picture it actually has. Null hides it entirely.
@@ -193,7 +225,8 @@ class _StageCardState extends State<_StageCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    const artSize = 84.0;
+    const artSize = _StageCard.artSize;
+    final hoverTap = widget.onHoverTap ?? widget.onTap;
 
     final card = AnimatedContainer(
       duration: const Duration(milliseconds: 150),
@@ -210,7 +243,7 @@ class _StageCardState extends State<_StageCard> {
           Column(
             crossAxisAlignment: .center,
             children: [
-              Artwork(storedPath: widget.imagePath, size: artSize, borderRadius: widget.circular ? artSize / 2 : 8, fallbackSeed: widget.name ?? widget.label, fallbackIcon: widget.fallbackIcon),
+              widget.artwork ?? Artwork(storedPath: widget.imagePath, size: artSize, borderRadius: widget.circular ? artSize / 2 : 8, fallbackSeed: widget.name ?? widget.label, fallbackIcon: widget.fallbackIcon),
 
               const SizedBox(height: 8),
               Text(
@@ -240,10 +273,10 @@ class _StageCardState extends State<_StageCard> {
             right: -6,
             bottom: -6,
             child: AnimatedOpacity(
-              opacity: _hovering && widget.onTap != null ? 1 : 0,
+              opacity: _hovering && hoverTap != null ? 1 : 0,
               duration: const Duration(milliseconds: 120),
               alwaysIncludeSemantics: true,
-              child: FloatingActionButton.small(heroTag: null, onPressed: widget.onTap, child: Icon(widget.hoverIcon, size: 18)),
+              child: FloatingActionButton.small(heroTag: null, onPressed: hoverTap, child: Icon(widget.hoverIcon, size: 18)),
             ),
           ),
         ],

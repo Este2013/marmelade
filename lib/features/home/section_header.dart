@@ -30,6 +30,9 @@ class SectionHeader extends ConsumerStatefulWidget {
 class _SectionHeaderState extends ConsumerState<SectionHeader> {
   var _hovering = false;
 
+  /// The edit button's menu is open, which keeps the button showing.
+  var _editing = false;
+
   HomeRepository get _repository => ref.read(homeRepositoryProvider);
 
   @override
@@ -74,43 +77,99 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
                 ),
               ),
 
-              Flexible(
-                child: Text(
-                  section.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge,
+              // The title and what goes with it, packed to the left; the
+              // Expanded is what stretches the bar the full width, so the
+              // empty space is a target too, and pushes the edit button to
+              // the far end. (A Spacer beside the Flexible title would split
+              // the free space with it and leave the button mid-bar.)
+              Expanded(
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        section.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+
+                    // Only ever an icon. A chip wide enough to read "Add items to
+                    // Pinned" is a chip that moves the title every time the pointer
+                    // crosses the row, and the plus says the same thing in a corner
+                    // of the space.
+                    if (section.source.isCurated)
+                      AnimatedOpacity(
+                        opacity: _hovering ? 1 : 0,
+                        duration: const Duration(milliseconds: 140),
+                        // Kept in the tree at every opacity: toggling a button in
+                        // and out rewrites its semantics node rather than updating
+                        // it, which is what floods the Windows accessibility bridge.
+                        alwaysIncludeSemantics: true,
+                        child: IconButton(
+                          tooltip: 'Add items to "${section.title}"',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: widget.onAddItems,
+                          iconSize: 20,
+                          icon: const Icon(Icons.add),
+                        ),
+                      ),
+
+                    if (section.hasMore && !section.collapsed)
+                      TextButton(
+                        onPressed: widget.onViewAll,
+                        child: Text('View all ${section.items.length}'),
+                      ),
+                  ],
                 ),
               ),
 
-              // Only ever an icon. A chip wide enough to read "Add items to
-              // Pinned" is a chip that moves the title every time the pointer
-              // crosses the row, and the plus says the same thing in a corner
-              // of the space.
-              if (section.source.isCurated)
-                AnimatedOpacity(
-                  opacity: _hovering ? 1 : 0,
-                  duration: const Duration(milliseconds: 140),
-                  // Kept in the tree at every opacity: toggling a button in
-                  // and out rewrites its semantics node rather than updating
-                  // it, which is what floods the Windows accessibility bridge.
-                  alwaysIncludeSemantics: true,
-                  child: IconButton(
-                    tooltip: 'Add items to "${section.title}"',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: widget.onAddItems,
-                    iconSize: 20,
-                    icon: const Icon(Icons.add),
-                  ),
+              // The section's settings, the layout first, at the far end of
+              // the bar. The layout used to be a right-click item that swapped
+              // grid for list; with three to choose from, flipping through them
+              // one menu at a time was the wrong control, and a picker that
+              // shows all three at once wants a button of its own.
+              //
+              // Revealed with the plus, and held while its menu is open (the
+              // pointer leaves the bar for the menu). Kept in the tree at
+              // every opacity, for the same reason as the plus.
+              AnimatedOpacity(
+                opacity: _hovering || _editing ? 1 : 0,
+                duration: const Duration(milliseconds: 140),
+                alwaysIncludeSemantics: true,
+                child: PopupMenuButton<VoidCallback>(
+                  key: const Key('section-edit'),
+                  tooltip: 'Edit "${section.title}"',
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                  position: PopupMenuPosition.under,
+                  // Wider than a menu's own limit, for three labelled layouts
+                  // side by side.
+                  constraints: const BoxConstraints(minWidth: 200, maxWidth: 360),
+                  onOpened: () => setState(() => _editing = true),
+                  onCanceled: () => setState(() => _editing = false),
+                  onSelected: (action) {
+                    setState(() => _editing = false);
+                    action();
+                  },
+                  itemBuilder: (context) => [
+                    _LayoutPicker(
+                      current: section.layout,
+                      onChanged: (layout) => _repository.setSectionLayout(section.id, layout),
+                    ),
+                    const PopupMenuDivider(),
+                    for (final action in _settings(context))
+                      if (action.isSeparator)
+                        const PopupMenuDivider()
+                      else
+                        PopupMenuItem<VoidCallback>(
+                          value: action.onSelected,
+                          child: MenuActionRow(action: action),
+                        ),
+                  ],
                 ),
-
-              if (section.hasMore && !section.collapsed)
-                TextButton(
-                  onPressed: widget.onViewAll,
-                  child: Text('View all ${section.items.length}'),
-                ),
-
-              const Spacer(),
+              ),
             ],
           ),
         ),
@@ -118,20 +177,26 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
     );
   }
 
+  /// The right-click menu. The layout is not in it: that is the edit button's,
+  /// where all three can be seen at once.
   List<MenuAction> _menu(BuildContext context) {
     final section = widget.section;
     return [
-      MenuAction(
-        label: section.layout == HomeLayout.grid ? 'Show as a list' : 'Show as a grid',
-        icon: section.layout == HomeLayout.grid ? Icons.view_list : Icons.grid_view,
-        onSelected: () => _repository.setSectionLayout(section.id, section.layout == HomeLayout.grid ? HomeLayout.list : HomeLayout.grid),
-      ),
       MenuAction(
         label: section.collapsed ? 'Expand' : 'Collapse',
         icon: section.collapsed ? Icons.unfold_more : Icons.unfold_less,
         onSelected: () => _repository.setSectionCollapsed(section.id, !section.collapsed),
       ),
       const MenuAction.separator(),
+      ..._settings(context),
+    ];
+  }
+
+  /// What both menus offer under their first part: naming, the icon, adding
+  /// and removing.
+  List<MenuAction> _settings(BuildContext context) {
+    final section = widget.section;
+    return [
       MenuAction(label: 'Rename', icon: Icons.edit_outlined, onSelected: () => _rename(context)),
       MenuAction(label: section.icon == null ? 'Give it an icon' : 'Change its icon', icon: Icons.emoji_symbols_outlined, onSelected: () => _pickIcon(context)),
       if (section.source.isCurated) MenuAction(label: 'Add items', icon: Icons.add, onSelected: widget.onAddItems),
@@ -194,6 +259,68 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
     );
     if (confirmed != true) return;
     await _repository.removeSection(section.id);
+  }
+}
+
+/// The three layouts side by side at the top of the edit menu, the one in use
+/// marked. Choosing one sets it and closes the menu.
+///
+/// One control rather than three menu items: the choice is one of three, and a
+/// segmented button says so where three rows with a tick on one only imply it.
+class _LayoutPicker extends PopupMenuEntry<VoidCallback> {
+  const _LayoutPicker({required this.current, required this.onChanged});
+
+  final HomeLayout current;
+  final void Function(HomeLayout layout) onChanged;
+
+  @override
+  double get height => 64;
+
+  @override
+  bool represents(VoidCallback? value) => false;
+
+  @override
+  State<_LayoutPicker> createState() => _LayoutPickerState();
+}
+
+class _LayoutPickerState extends State<_LayoutPicker> {
+  static IconData _icon(HomeLayout layout) => switch (layout) {
+        HomeLayout.grid => Icons.grid_view,
+        HomeLayout.columns => Icons.view_column_outlined,
+        HomeLayout.list => Icons.view_list,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Layout',
+            style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 6),
+          SegmentedButton<HomeLayout>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            segments: [
+              // Widest to narrowest: tiles, rows in columns, one column.
+              for (final layout in const [HomeLayout.grid, HomeLayout.columns, HomeLayout.list])
+                ButtonSegment(value: layout, icon: Icon(_icon(layout), size: 16), label: Text(layout.label)),
+            ],
+            selected: {widget.current},
+            onSelectionChanged: (chosen) {
+              Navigator.of(context).pop();
+              if (chosen.first != widget.current) widget.onChanged(chosen.first);
+            },
+          ),
+        ],
+      ),
+    );
   }
 }
 

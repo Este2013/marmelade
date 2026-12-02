@@ -9,6 +9,7 @@ import '../app/providers.dart';
 import '../core/logging/app_log.dart';
 import '../data/repositories/edit_repository.dart' show EditRepository, LinkRow;
 import '../features/edit/crop_picture.dart';
+import '../features/edit/link_icon.dart';
 import '../features/edit/link_visuals.dart';
 import '../features/edit/picture_section.dart' show imageFilePickerProvider;
 import '../services/art/link_artwork_service.dart';
@@ -36,6 +37,7 @@ class ExpandableArtwork extends ConsumerStatefulWidget {
     this.heroTag,
     this.editable = true,
     this.modifyLabel,
+    this.hoverButton = true,
     this.pickFromCovers = const [],
     this.pickFromLinks = const [],
   });
@@ -66,6 +68,12 @@ class ExpandableArtwork extends ConsumerStatefulWidget {
   /// change it should be a button to be found, not a corner to be hovered.
   final String? modifyLabel;
 
+  /// False leaves the hover button off the picture's corner, for a place that
+  /// already has its own buttons for changing it -- the track editor's stage
+  /// card, whose hover buttons pick and remove. The picture still opens the
+  /// preview.
+  final bool hoverButton;
+
   /// Covers already on hand to choose from instead of browsing for a file --
   /// a playlist's own tracks' album art, say. Offered as a grid ahead of the
   /// file browser rather than instead of it: picking one is the fast path,
@@ -80,10 +88,12 @@ class ExpandableArtwork extends ConsumerStatefulWidget {
   final List<LinkRow> pickFromLinks;
 
   @override
-  ConsumerState<ExpandableArtwork> createState() => _ExpandableArtworkState();
+  ConsumerState<ExpandableArtwork> createState() => ExpandableArtworkState();
 }
 
-class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
+/// Public for [expand]: a card the picture sits in can open the preview from a
+/// click anywhere on it, through a `GlobalKey<ExpandableArtworkState>`.
+class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
   var _hovering = false;
   var _busy = false;
 
@@ -487,7 +497,8 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
     }
   }
 
-  void _expand() {
+  /// Opens the big preview, with what can be done to the picture under it.
+  void expand() {
     showDialog<void>(
       context: context,
       // Barrier rather than a route: the point is to look at the picture over
@@ -523,7 +534,7 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
       child: Stack(
         children: [
           GestureDetector(
-            onTap: _expand,
+            onTap: expand,
             child: Artwork(
               storedPath: widget.storedPath,
               size: widget.size,
@@ -533,7 +544,7 @@ class _ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
               heroTag: widget.heroTag,
             ),
           ),
-          if (widget.editable && modify == null)
+          if (widget.editable && widget.hoverButton && modify == null)
             Positioned(
               right: 8,
               bottom: 8,
@@ -885,7 +896,7 @@ class _CoverPickerDialog extends StatelessWidget {
                     // comes from is the whole decision being made here, and
                     // "Bandcamp" and "YouTube" are not interchangeable.
                     ActionChip(
-                      avatar: LinkKindIcon(kind: link.kind, size: 18),
+                      avatar: LinkIcon(kind: link.kind, url: link.url, size: 18),
                       label: Text(link.label ?? linkKindLabel(link.kind)),
                       onPressed: () =>
                           Navigator.of(context).pop(_LinkChoice(link)),

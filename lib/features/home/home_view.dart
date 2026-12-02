@@ -329,6 +329,7 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
                 showSelectedIcon: false,
                 segments: const [
                   ButtonSegment(value: HomeLayout.grid, icon: Icon(Icons.grid_view, size: 16), label: Text('Grid')),
+                  ButtonSegment(value: HomeLayout.columns, icon: Icon(Icons.view_column_outlined, size: 16), label: Text('Columns')),
                   ButtonSegment(value: HomeLayout.list, icon: Icon(Icons.view_list, size: 16), label: Text('List')),
                 ],
                 selected: {layout},

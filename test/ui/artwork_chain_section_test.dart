@@ -15,15 +15,17 @@ import 'package:marmelade/features/edit/artwork_chain_section.dart';
 import 'package:marmelade/features/edit/crop_picture.dart';
 import 'package:marmelade/features/edit/picture_section.dart' show imageFilePickerProvider;
 import 'package:marmelade/services/art/art_store.dart';
+import 'package:marmelade/widgets/expandable_artwork.dart';
 
 import '../support/recording_pictures.dart';
 
 /// The track editor's picture section: three cards for `v_track_artwork`'s
 /// own fallback (artist, then album, then track -- the order the cascade
 /// itself is overridden in), with the stage that actually wins highlighted.
-/// A small hover button on each does the card's one action: open_in_new for
-/// the album and the artist, edit for the track, which is also what tapping
-/// the card itself does.
+/// A small hover button on each: open_in_new for the album and the artist
+/// (what tapping their card does too), edit for the track, which goes straight
+/// to the file picker. Tapping the track's card opens its picture big, with
+/// Change, Crop and Remove under it, as the detail pages do.
 void main() {
   late Directory artRoot;
 
@@ -413,9 +415,9 @@ void main() {
           ),
         );
 
-    /// Taps the track's own card, which is what opens the file dialog.
+    /// Taps the track card's edit button, which is what opens the file dialog.
     Future<void> choose(WidgetTester tester) async {
-      await tester.tap(find.text('Feel Right'));
+      await tester.tap(find.byIcon(Icons.edit));
       await tester.pumpAndSettle();
     }
 
@@ -483,17 +485,118 @@ void main() {
       final question = Completer<SquareChoice>();
       await openWith(tester, choose: () => question.future);
 
-      await tester.tap(find.text('Feel Right'));
+      await tester.tap(find.byIcon(Icons.edit));
       await tester.pump();
       expect(asked, [picked], reason: 'the question is open');
 
-      await tester.tap(find.text('Feel Right'), warnIfMissed: false);
+      await tester.tap(find.byIcon(Icons.edit), warnIfMissed: false);
       await tester.pump();
       expect(opened, 1);
 
       question.complete(CroppedPicture(cutBytes));
       await tester.pumpAndSettle();
       expect(repository.stored, hasLength(1));
+    });
+  });
+
+  group('the track card opens its picture big', () {
+    late MarmeladeDatabase db;
+    late RecordingPictures repository;
+
+    setUp(() async {
+      db = MarmeladeDatabase.memory();
+      await db.customSelect('SELECT 1').get();
+      repository = RecordingPictures(db);
+    });
+
+    tearDown(() => db.close());
+
+    Future<void> open(WidgetTester tester, {String? picture}) => pump(
+          tester,
+          wrap(
+            const TrackArtworkChainSection(trackId: 1, trackTitle: 'Feel Right'),
+            chain: TrackArtworkChain(
+              trackImagePath: picture,
+              albumId: 2,
+              albumTitle: 'AD:HOUSE Winter 4',
+            ),
+            overrides: [editRepositoryProvider.overrideWithValue(repository)],
+          ),
+        );
+
+    /// What the preview's "..." menu offers, opened and read.
+    Future<List<String>> menuItems(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('picture-more')));
+      await tester.pumpAndSettle();
+      return [
+        for (final tile in tester.widgetList<ListTile>(find.descendant(
+            of: find.byType(PopupMenuItem<VoidCallback>),
+            matching: find.byType(ListTile))))
+          (tile.title! as Text).data!,
+      ];
+    }
+
+    testWidgets('a click on the card opens the preview, with Crop and Remove '
+        'for the picture it has', (tester) async {
+      await open(tester, picture: 'tr/ack.jpg');
+
+      await tester.tap(find.text('Feel Right'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Change the picture'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsOneWidget);
+      expect(await menuItems(tester), [
+        'Read from the music file',
+        'Crop the picture',
+        'Remove it',
+      ]);
+      expect(repository.stored, isEmpty, reason: 'no file dialog was opened');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a click on the picture itself opens it too', (tester) async {
+      await open(tester, picture: 'tr/ack.jpg');
+
+      await tester.tap(find.byType(ExpandableArtwork));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Close'), findsOneWidget);
+    });
+
+    testWidgets('with no picture of its own, nothing to crop or remove',
+        (tester) async {
+      await open(tester);
+
+      await tester.tap(find.text('Feel Right'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Change the picture'), findsOneWidget);
+      expect(await menuItems(tester), ['Read from the music file']);
+    });
+
+    testWidgets('Remove, once confirmed, takes the track\'s picture off',
+        (tester) async {
+      await open(tester, picture: 'tr/ack.jpg');
+
+      await tester.tap(find.text('Feel Right'));
+      await tester.pumpAndSettle();
+      await menuItems(tester);
+      await tester.tap(find.text('Remove it'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+      await tester.pumpAndSettle();
+
+      expect(repository.cleared, [(owner: 'track', id: 1)]);
+      expect(find.byTooltip('Close'), findsNothing);
+    });
+
+    testWidgets('the card keeps no hover button of the preview\'s own: the '
+        'edit and delete buttons are the only ones', (tester) async {
+      await open(tester, picture: 'tr/ack.jpg');
+
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(find.byIcon(Icons.edit), findsOneWidget);
+      expect(find.byIcon(Icons.delete_outline), findsOneWidget);
     });
   });
 }

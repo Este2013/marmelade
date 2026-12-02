@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/net/web_url.dart';
 import '../../data/repositories/edit_repository.dart' show LinkRow;
+import 'link_icon.dart';
 import 'link_visuals.dart';
 
 /// One of an artist's external links, as a small button that opens it.
@@ -60,7 +61,7 @@ class LinkIconButton extends StatelessWidget {
           onPressed: uri == null
               ? null
               : () => launchUrl(uri, mode: LaunchMode.externalApplication),
-          icon: LinkKindIcon(kind: link.kind, size: _glyph),
+          icon: LinkIcon(kind: link.kind, url: link.url, size: _glyph),
         ),
       ),
     );

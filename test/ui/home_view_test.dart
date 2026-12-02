@@ -222,6 +222,144 @@ void main() {
     expect(find.text('Album 11'), findsOneWidget);
   });
 
+  group('columns', () {
+    /// The rows' rectangles, in the order the section holds them.
+    List<Rect> rows(WidgetTester tester) => [
+          for (var i = 0; i < find.byType(HomeRow).evaluate().length; i++)
+            tester.getRect(find.byType(HomeRow).at(i)),
+        ];
+
+    testWidgets('rows sit side by side, left to right then down, and fill the '
+        'width between them', (tester) async {
+      await open(tester, [
+        sectionOf(
+          [for (var i = 0; i < 6; i++) album('Album $i', id: i + 1)],
+          layout: HomeLayout.columns,
+        ),
+      ]);
+
+      final all = rows(tester);
+      expect(all, hasLength(6));
+      // 1200 wide holds more than one column, and the second row is beside the
+      // first, not under it.
+      expect(all[1].top, all[0].top);
+      expect(all[1].left, greaterThan(all[0].right));
+      // Every column the same width.
+      for (final row in all) {
+        expect(row.width, closeTo(all[0].width, 0.5));
+      }
+      // The last column on the first line reaches the section's right edge: no
+      // ragged margin as a list's 720 cap leaves.
+      final firstLine = all.where((r) => r.top == all[0].top).toList();
+      final header = tester.getRect(find.byType(SectionHeader));
+      expect(firstLine.last.right, closeTo(header.right, firstLine.length + 1.0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('as many columns as the width holds', (tester) async {
+      Future<int> columnsAt(double width) async {
+        await open(
+          tester,
+          [
+            sectionOf(
+              [for (var i = 0; i < 12; i++) album('Album $i', id: i + 1)],
+              layout: HomeLayout.columns,
+            ),
+          ],
+          size: Size(width, 900),
+        );
+        final all = rows(tester);
+        return all.where((r) => r.top == all[0].top).length;
+      }
+
+      final narrow = await columnsAt(560);
+      final middle = await columnsAt(1200);
+      final wide = await columnsAt(1900);
+
+      expect(narrow, 1);
+      expect(middle, greaterThan(narrow));
+      expect(wide, greaterThan(middle));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows everything, as a grid does, with no "View all"',
+        (tester) async {
+      await open(tester, [
+        sectionOf(
+          [for (var i = 0; i < 14; i++) album('Album $i', id: i + 1)],
+          layout: HomeLayout.columns,
+        ),
+      ]);
+
+      expect(find.text('View all 14'), findsNothing);
+      expect(find.byType(HomeRow), findsNWidgets(14));
+    });
+  });
+
+  group('the edit button', () {
+    final edit = find.byKey(const Key('section-edit'));
+
+    testWidgets('sits at the right end of the bar, shown on hover',
+        (tester) async {
+      await open(tester, [sectionOf([album('One')])]);
+
+      final bar = tester.getRect(find.byType(SectionHeader));
+      expect(tester.getRect(edit).right, closeTo(bar.right, 12));
+      expect(opacityOf(tester, edit), 0);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text('Mine')));
+      await tester.pumpAndSettle();
+
+      expect(opacityOf(tester, edit), 1);
+    });
+
+    testWidgets('offers the three layouts at once, the one in use selected, '
+        "and the section's settings", (tester) async {
+      await open(tester, [sectionOf([album('One')], layout: HomeLayout.list)]);
+
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+
+      final picker = tester.widget<SegmentedButton<HomeLayout>>(
+          find.byType(SegmentedButton<HomeLayout>));
+      expect([for (final s in picker.segments) s.value],
+          [HomeLayout.grid, HomeLayout.columns, HomeLayout.list]);
+      expect(picker.selected, {HomeLayout.list});
+      expect(find.text('Rename'), findsOneWidget);
+      expect(find.text('Remove section'), findsOneWidget);
+    });
+
+    testWidgets('choosing a layout sets it and closes the menu',
+        (tester) async {
+      final repository = _RecordingHome(db, null, null, null, null);
+      await open(tester, [sectionOf([album('One')])], repository: repository);
+
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Columns'));
+      await tester.pumpAndSettle();
+
+      expect(repository.layouts, [(id: 1, layout: HomeLayout.columns)]);
+      expect(find.byType(SegmentedButton<HomeLayout>), findsNothing);
+    });
+
+    testWidgets('choosing the layout already in use writes nothing',
+        (tester) async {
+      final repository = _RecordingHome(db, null, null, null, null);
+      await open(tester, [sectionOf([album('One')])], repository: repository);
+
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Grid'));
+      await tester.pumpAndSettle();
+
+      expect(repository.layouts, isEmpty);
+    });
+  });
+
   testWidgets('"View all" opens the whole list', (tester) async {
     await open(tester, [
       sectionOf(
@@ -390,9 +528,9 @@ void main() {
       );
 
       // Far to the right of a two-letter title, where there is nothing but
-      // empty header.
+      // empty header -- short of the edit button at the very end.
       final bar = tester.getRect(find.byType(SectionHeader));
-      await tester.tapAt(Offset(bar.right - 24, bar.center.dy));
+      await tester.tapAt(Offset(bar.right - 80, bar.center.dy));
       await tester.pumpAndSettle();
 
       expect(collapses, [true]);
@@ -430,7 +568,7 @@ void main() {
       expect(bar.width, greaterThan(1600 - 28 * 2 - 80));
     });
 
-    testWidgets('right-clicking offers layout, rename and removal',
+    testWidgets('right-clicking offers rename and removal, not the layout',
         (tester) async {
       await open(tester, [
         sectionOf([album('One')]),
@@ -442,7 +580,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Show as a list'), findsOneWidget);
+      // The layout is the edit button's, where all three show at once.
+      expect(find.text('Layout'), findsNothing);
+      expect(find.text('Columns'), findsNothing);
       expect(find.text('Rename'), findsOneWidget);
       expect(find.text('Give it an icon'), findsOneWidget);
       expect(find.text('Remove section'), findsOneWidget);
@@ -5698,6 +5838,13 @@ class _RecordingHome extends HomeRepository {
   @override
   Future<void> setQueryAsTile(int itemId, bool asTile) async =>
       turned.add((id: itemId, asTile: asTile));
+
+  /// Every layout a section was set to.
+  final layouts = <({int id, HomeLayout layout})>[];
+
+  @override
+  Future<void> setSectionLayout(int sectionId, HomeLayout layout) async =>
+      layouts.add((id: sectionId, layout: layout));
 
   /// Every collection asked to be replaced by the search inside it.
   final unwrapped = <int>[];

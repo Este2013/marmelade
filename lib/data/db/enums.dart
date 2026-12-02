@@ -302,11 +302,19 @@ enum HomeLayout {
   /// A vertical list, capped at ten rows with a way through to the rest.
   list,
 
+  /// List rows laid out side by side in as many columns as the width holds,
+  /// each column stretched so the rows fill the whole line. Between the two
+  /// others: a row's name and details, a grid's use of the width. Stored by
+  /// name, so adding it needed no migration; a build that predates it reads
+  /// the name it does not know as a grid.
+  columns,
+
   /// A grid of artwork tiles.
   grid;
 
   String get label => switch (this) {
         HomeLayout.list => 'List',
+        HomeLayout.columns => 'Columns',
         HomeLayout.grid => 'Grid',
       };
 }

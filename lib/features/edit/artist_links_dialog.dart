@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/db/enums.dart';
 import '../../data/repositories/edit_repository.dart';
+import 'link_icon.dart';
 import 'link_visuals.dart';
 
-/// Add, edit or remove an artist's external links.
+/// Add, edit, reorder or remove an artist's external links.
 ///
 /// Reached from the link icon on the artist page rather than from the
 /// artist-editing form: unlike a name or a note, a link is not part of what
@@ -15,9 +16,12 @@ import 'link_visuals.dart';
 /// without looking out of place next to fields that wait for Save.
 ///
 /// There is no "Kind" picker to fill in by hand. Typing or pasting a URL
-/// infers it from the domain, live, as the *Add a link from the preset
-/// row* buttons do too -- picking a kind is now something the address itself
-/// answers, or something a preset starts for you.
+/// infers it from the domain, live, and the site buttons under the list start
+/// a link of their kind. The + in the title adds a plain website, the one
+/// link that is not a page on a site the app knows.
+///
+/// The order here is the order of the badges on the artist page: each row's
+/// handle drags it, and the order is written as soon as it is dropped.
 class ArtistLinksDialog extends ConsumerWidget {
   const ArtistLinksDialog({
     super.key,
@@ -31,11 +35,21 @@ class ArtistLinksDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final links = ref.watch(artistLinksProvider(artistId)).value ?? const [];
+    final theme = Theme.of(context);
 
     return AlertDialog(
-      title: const Text('Links'),
+      title: Row(
+        children: [
+          const Expanded(child: Text('Links')),
+          IconButton(
+            tooltip: 'Add a website',
+            onPressed: () => _addLink(ref, LinkKind.website),
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
       content: SizedBox(
-        width: 480,
+        width: 560,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -44,22 +58,18 @@ class ArtistLinksDialog extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  'No links yet. Add one below, or pick a site to start from.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                  'No links yet. Pick a site below, or add a website with +.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               )
             else
-              for (final link in links)
-                _LinkRow(key: ValueKey(link.id), link: link),
+              Flexible(
+                child: _LinkList(artistId: artistId, links: links),
+              ),
             const SizedBox(height: 12),
-            Text(
-              'Add from a site',
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
-            const SizedBox(height: 8),
-            _PresetRow(artistId: artistId, artistName: artistName),
+            _Presets(onAdd: (kind) => _addLink(ref, kind)),
           ],
         ),
       ),
@@ -71,64 +81,173 @@ class ArtistLinksDialog extends ConsumerWidget {
       ],
     );
   }
-}
 
-/// The presets, one per kind. Each adds a new row already set to that kind,
-/// pre-filled with a real guess where the site's own pattern makes one
-/// guessable, and focused so it is ready to correct or accept immediately.
-class _PresetRow extends ConsumerStatefulWidget {
-  const _PresetRow({required this.artistId, required this.artistName});
-
-  final int artistId;
-  final String artistName;
-
-  @override
-  ConsumerState<_PresetRow> createState() => _PresetRowState();
-}
-
-class _PresetRowState extends ConsumerState<_PresetRow> {
-  Future<void> _add(LinkKind kind) async {
+  /// Adds a new row already set to [kind], pre-filled with a real guess where
+  /// the site's own pattern makes one guessable, and focused so it is ready
+  /// to correct or accept immediately.
+  Future<void> _addLink(WidgetRef ref, LinkKind kind) async {
     final repository = ref.read(editRepositoryProvider);
-    final suggestion = linkKindSuggestion(kind, widget.artistName) ??
+    final suggestion = linkKindSuggestion(kind, artistName) ??
         // Not every kind has a guessable pattern (Spotify and the like address
         // an artist by an opaque id) -- a bare scheme is still a real starting
         // point to edit, rather than an empty field that looks unfinished.
         'https://';
     final id = await repository.addArtistLink(
-      widget.artistId,
+      artistId,
       suggestion,
       kind: kind,
     );
     if (id != null) _LinkRow.focusOnNextBuild(id);
   }
+}
+
+/// The site buttons, in [linkPresetGroups]' three groups: the music sites on
+/// the header's line, the social sites and the rest on the line under them
+/// with a dot between. Not named on screen -- the grouping is there to be
+/// scanned, not read.
+class _Presets extends StatelessWidget {
+  const _Presets({required this.onAdd});
+
+  final ValueChanged<LinkKind> onAdd;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final kind in LinkKind.values)
-            Tooltip(
-              message: linkKindLabel(kind),
-              child: InkWell(
-                onTap: () => _add(kind),
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: LinkKindIcon(kind: kind),
-                ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final [music, social, rest] = linkPresetGroups;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          // Centred on the first line of buttons, which are 34 high.
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('Add from a site', style: theme.textTheme.labelMedium),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                // The buttons' own padding is the gap between them.
+                runSpacing: 2,
+                children: [for (final kind in music) _preset(kind)],
               ),
-            ),
-        ],
+              const SizedBox(height: 2),
+              Wrap(
+                // The buttons' own padding is the gap between them.
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final kind in social) _preset(kind),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Container(
+                      key: const Key('link-preset-separator'),
+                      width: 4,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: theme.colorScheme.outline,
+                      ),
+                    ),
+                  ),
+                  for (final kind in rest) _preset(kind),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _preset(LinkKind kind) => Tooltip(
+        message: linkKindLabel(kind),
+        child: InkWell(
+          onTap: () => onAdd(kind),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: LinkKindIcon(kind: kind),
+          ),
+        ),
       );
 }
 
-/// One saved link: an icon that follows the URL live, the URL itself, an
-/// optional label, and a way to remove it.
+/// The saved links, in their order, each with a handle to drag it by.
+class _LinkList extends ConsumerStatefulWidget {
+  const _LinkList({required this.artistId, required this.links});
+
+  final int artistId;
+  final List<LinkRow> links;
+
+  @override
+  ConsumerState<_LinkList> createState() => _LinkListState();
+}
+
+class _LinkListState extends ConsumerState<_LinkList> {
+  /// The order just dropped, until the database's own list catches up.
+  ///
+  /// Without it a dropped row jumps back to where it was for the moment the
+  /// write takes, then forward again when the stream delivers the new order.
+  List<int>? _dropped;
+
+  List<LinkRow> get _shown {
+    final links = widget.links;
+    final dropped = _dropped;
+    if (dropped == null) return links;
+    final byId = {for (final link in links) link.id: link};
+    if (dropped.length != links.length || !dropped.every(byId.containsKey)) {
+      // A link came or went meanwhile: the stream's own list is the truth.
+      _dropped = null;
+      return links;
+    }
+    if ([for (final link in links) link.id].join(',') == dropped.join(',')) {
+      _dropped = null;
+      return links;
+    }
+    return [for (final id in dropped) byId[id]!];
+  }
+
+  void _onReorder(int from, int to) {
+    final ids = [for (final link in _shown) link.id];
+    if (to > from) to -= 1;
+    if (from == to) return;
+    ids.insert(to, ids.removeAt(from));
+    setState(() => _dropped = ids);
+    ref.read(editRepositoryProvider).reorderArtistLinks(widget.artistId, ids);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final links = _shown;
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      // Each row has its own handle; the default would add a second one at
+      // the trailing end, and on desktop make the whole row a drag target
+      // that fights text selection in the fields.
+      buildDefaultDragHandles: false,
+      itemCount: links.length,
+      onReorder: _onReorder,
+      itemBuilder: (context, index) => _LinkRow(
+        key: ValueKey(links[index].id),
+        link: links[index],
+        index: index,
+      ),
+    );
+  }
+}
+
+/// One saved link: a handle to drag it by, the URL with an icon inside it
+/// that follows what is typed, an optional label, and a way to remove it.
 class _LinkRow extends ConsumerStatefulWidget {
-  const _LinkRow({super.key, required this.link});
+  const _LinkRow({super.key, required this.link, required this.index});
 
   final LinkRow link;
+
+  /// Its place in the list, which the drag handle reports.
+  final int index;
 
   /// The row a preset button just created, so it can claim focus once it
   /// exists -- there is no row to focus until the provider stream this
@@ -195,49 +314,84 @@ class _LinkRowState extends ConsumerState<_LinkRow> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(
-          children: [
-            LinkKindIcon(kind: _kind),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 3,
-              child: TextField(
-                controller: _url,
-                focusNode: _urlFocus,
-                onChanged: (value) =>
-                    setState(() => _kind = inferLinkKind(value)),
-                onSubmitted: (_) => _commit(),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  hintText: 'https://...',
-                  border: OutlineInputBorder(),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // The favicon is the saved address's. While the field says something
+    // else the row shows the plain icon for what is typed, rather than
+    // fetching a page per keystroke.
+    final typed = _url.text.trim();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          ReorderableDragStartListener(
+            index: widget.index,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.grab,
+              child: Tooltip(
+                message: 'Drag to reorder',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 8,
+                  ),
+                  child: Icon(
+                    Icons.drag_indicator,
+                    size: 20,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _label,
-                focusNode: _labelFocus,
-                onSubmitted: (_) => _commit(),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  hintText: 'Label',
-                  border: OutlineInputBorder(),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 3,
+            child: TextField(
+              controller: _url,
+              focusNode: _urlFocus,
+              onChanged: (value) =>
+                  setState(() => _kind = inferLinkKind(value)),
+              onSubmitted: (_) => _commit(),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'https://...',
+                border: const OutlineInputBorder(),
+                prefixIcon: Padding(
+                  padding: const EdgeInsets.only(left: 9, right: 8),
+                  child: LinkIcon(
+                    kind: _kind,
+                    url: typed == widget.link.url ? typed : null,
+                    size: 20,
+                  ),
                 ),
+                prefixIconConstraints: const BoxConstraints(),
               ),
             ),
-            IconButton(
-              tooltip: 'Remove',
-              onPressed: () =>
-                  ref.read(editRepositoryProvider).removeArtistLink(
-                        widget.link.id,
-                      ),
-              icon: const Icon(Icons.close, size: 18),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: _label,
+              focusNode: _labelFocus,
+              onSubmitted: (_) => _commit(),
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'Label',
+                border: OutlineInputBorder(),
+              ),
             ),
-          ],
-        ),
-      );
+          ),
+          IconButton(
+            tooltip: 'Remove',
+            onPressed: () =>
+                ref.read(editRepositoryProvider).removeArtistLink(
+                      widget.link.id,
+                    ),
+            icon: const Icon(Icons.close, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
 }

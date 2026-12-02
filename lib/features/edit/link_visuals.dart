@@ -37,33 +37,72 @@ String? _asset(LinkKind kind) => switch (kind) {
 
 /// The icon to draw when there is no favicon for a kind.
 ///
-/// A plain website gets [Icons.open_in_browser] rather than the generic chain
-/// link: it is the one kind that *is* just "somebody's own page", and the
-/// browser glyph says what clicking it does. The chain stays for
-/// [LinkKind.other], which is the shrug case, and for a favicon that failed
-/// to load, where the kind is known but its mark is not available.
+/// A plain website gets the globe, [Icons.public]: it is the one kind that
+/// *is* just "somebody's own page", and the earth says "a website" without
+/// looking like a button that does something (the old open-in-browser glyph
+/// did). A website link shows it only until its own favicon arrives, or when
+/// the site has none. The chain stays for [LinkKind.other], which is the
+/// shrug case, and for a bundled favicon that failed to load.
 IconData fallbackLinkIcon(LinkKind kind) => switch (kind) {
-      LinkKind.website => Icons.open_in_browser,
+      LinkKind.website => Icons.public,
       _ => Icons.link,
     };
+
+/// The quick-add presets in the links dialog, in three groups so a site is
+/// found by what it is: where the music is sold or streamed, where the artist
+/// posts, and everything else (databases, encyclopaedias, a link of no
+/// particular kind). The groups are not named on screen; their order and the
+/// gap between them are the whole of the grouping.
+///
+/// [LinkKind.website] is in none of them: it is the dialog's own + button,
+/// since a website is the one link that is not "a page on a known site".
+const linkPresetGroups = <List<LinkKind>>[
+  [
+    LinkKind.bandcamp,
+    LinkKind.booth,
+    LinkKind.ototoy,
+    LinkKind.spotify,
+    LinkKind.appleMusic,
+    LinkKind.amazonMusic,
+    LinkKind.soundcloud,
+  ],
+  [
+    LinkKind.youtube,
+    LinkKind.niconico,
+    LinkKind.twitter,
+    LinkKind.bluesky,
+    LinkKind.mastodon,
+    LinkKind.pixiv,
+  ],
+  [
+    LinkKind.musicbrainz,
+    LinkKind.vgmdb,
+    LinkKind.wikipedia,
+    LinkKind.other,
+  ],
+];
 
 /// The colour to paint behind a kind's favicon, where its own mark does not
 /// fill the square.
 ///
 /// Most of these logos are a full-bleed tile -- Bandcamp, Spotify, Booth --
-/// and read as badges beside each other with nothing added. Four do not:
+/// and read as badges beside each other with nothing added. Five do not:
 /// their marks sit on transparency, so among filled squares they look like
 /// gaps, and the dark ones all but vanish against a dark theme (Niconico's
-/// television is `#252525`, VGMdb's glyph `#D40000`). Painting each site's
-/// own background behind it makes them squares like the rest, which is what
-/// the sites themselves do in an app icon.
+/// television is `#252525`, VGMdb's glyph `#D40000`, OTOTOY's オ black).
+/// Painting each site's own background behind it makes them squares like the
+/// rest, which is what the sites themselves do in an app icon.
 ///
 /// The exact colours matter, and these are sampled from the assets: YouTube's
 /// mark is `#FF0033`, not pure red, and painting `#FF0000` behind it leaves a
 /// two-tone square with a visible pill in the middle of it.
 Color? _badge(LinkKind kind) => switch (kind) {
       LinkKind.youtube => const Color(0xFFFF0033),
-      LinkKind.niconico || LinkKind.bluesky || LinkKind.vgmdb => Colors.white,
+      LinkKind.niconico ||
+      LinkKind.bluesky ||
+      LinkKind.vgmdb ||
+      LinkKind.ototoy =>
+        Colors.white,
       _ => null,
     };
 
@@ -75,6 +114,7 @@ Color? _badge(LinkKind kind) => switch (kind) {
 /// from the assets, Niconico inks 98% of its width and height, Bluesky 96%
 /// across, VGMdb 94% down -- so dropped straight onto a backdrop they touch
 /// its edges, and the badge reads as a sticker with the wrapper still on.
+/// OTOTOY's オ (its SVG favicon, rendered) is the same case.
 ///
 /// YouTube goes the other way, above 1. Its art is a wide pill holding a
 /// play triangle that is only 24% by 27% of the file, so at the same scale
@@ -87,6 +127,8 @@ double _logoScale(LinkKind kind) => switch (kind) {
       LinkKind.niconico => 0.78,
       LinkKind.bluesky => 0.80,
       LinkKind.vgmdb => 0.82,
+      // The オ the site shows in a browser tab, which inks 91% of its file.
+      LinkKind.ototoy => 0.80,
       LinkKind.youtube => 1.45,
       _ => 1,
     };

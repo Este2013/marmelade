@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
@@ -51,6 +52,7 @@ import 'theme/theme_settings.dart';
 import '../services/art/art_store.dart';
 import '../widgets/artwork.dart' show ArtworkFilterQuality, ArtworkRenderSettings;
 import '../services/art/embedded_picture.dart';
+import '../services/art/favicon_service.dart';
 import '../services/art/link_artwork_service.dart';
 import '../services/art/remote_pictures.dart';
 import '../core/changelog/changelog.dart';
@@ -518,6 +520,23 @@ final linkArtworkServiceProvider = Provider<LinkArtworkService>((ref) {
   final service = LinkArtworkService();
   ref.onDispose(service.dispose);
   return service;
+});
+
+/// Fetches a website link's favicon. A provider so a test can hand over an
+/// icon, or none, without reaching the network.
+final faviconServiceProvider = Provider<FaviconService>((ref) {
+  final service = FaviconService();
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+/// The favicon of the page at a website link's URL, or null when it has none.
+///
+/// Kept for the rest of the session, so a page of links asks each site once
+/// rather than every time an artist page is opened. Not stored on disk: a
+/// site's icon changes, and one request per site per session is cheap.
+final faviconProvider = FutureProvider.family<Uint8List?, String>((ref, url) {
+  return ref.watch(faviconServiceProvider).fetch(url);
 });
 
 /// Reads the cover inside an album's or a song's own music files. A provider

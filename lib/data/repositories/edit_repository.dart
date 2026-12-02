@@ -1023,14 +1023,53 @@ class EditRepository {
   }) async {
     final trimmed = url.trim();
     if (trimmed.isEmpty) return null;
+    // At the end, whatever order the list was put in. Left at the default 0,
+    // a new link would jump in among the first ones of a list somebody had
+    // arranged.
+    final last = await _scalar(
+      'SELECT MAX(sort_order) FROM artist_links WHERE artist_id = ?1',
+      artistId,
+    );
     return db.into(db.artistLinks).insert(
           ArtistLinksCompanion.insert(
             artistId: artistId,
             url: trimmed,
             kind: Value(kind),
             label: Value(_orNull(label)),
+            sortOrder: Value(last == null ? 0 : last + 1),
           ),
         );
+  }
+
+  /// Puts an artist's links in the order of [linkIds], first to last.
+  ///
+  /// Ids that are not this artist's are ignored, and any of theirs left out
+  /// keep their place after the ones given, so a list read a moment before a
+  /// link was added elsewhere cannot lose it.
+  Future<void> reorderArtistLinks(int artistId, List<int> linkIds) {
+    return db.transaction(() async {
+      final current = await (db.select(db.artistLinks)
+            ..where((l) => l.artistId.equals(artistId))
+            ..orderBy([
+              (l) => OrderingTerm.asc(l.sortOrder),
+              (l) => OrderingTerm.asc(l.id),
+            ]))
+          .get();
+      final theirs = {for (final link in current) link.id};
+      final given = [
+        for (final id in linkIds)
+          if (theirs.remove(id)) id,
+      ];
+      final order = [
+        ...given,
+        for (final link in current)
+          if (theirs.contains(link.id)) link.id,
+      ];
+      for (final (index, id) in order.indexed) {
+        await (db.update(db.artistLinks)..where((l) => l.id.equals(id)))
+            .write(ArtistLinksCompanion(sortOrder: Value(index)));
+      }
+    });
   }
 
   /// Rewrites a link in place, rather than remove-and-re-add -- editing a URL

@@ -98,6 +98,48 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.5.4',
+    changes: [
+      Change.added(
+        "An artist's links can be put in order: drag a row of the Links dialog "
+        "by the handle at its start. The badges on the artist page follow the "
+        "same order, and a new link goes at the end.",
+      ),
+      Change.added(
+        "A Website link shows that site's own icon, the one its browser tab "
+        "shows, on the artist page and in the Links dialog, with a globe until "
+        "it arrives or when the site has none. Links of the Other kind fetch "
+        "nothing.",
+      ),
+      Change.changed(
+        "The Links dialog's site buttons are in three groups: the music sites "
+        "on the line with Add from a site, then social sites and the rest on "
+        "the line under them, a dot between. A plain website is added with the "
+        "+ at the top of the dialog instead, and each link's icon sits inside "
+        "its address field.",
+      ),
+      Change.added(
+        "Home sections have a third layout, Columns: the list's rows side by "
+        "side in as many columns as the window holds, stretched to fill the "
+        "width. A section's layout is now chosen from the edit button at the "
+        "right of its header, which shows Grid, Columns and List together "
+        "and has the rest of the section's settings under them; the "
+        "right-click menu no longer switches it.",
+      ),
+      Change.changed(
+        "In a song's editor, clicking the song's own picture card opens the "
+        "picture big, as on the detail pages, with Change, Crop and Remove "
+        "under it. The card's edit and delete buttons still pick a file or take "
+        "the picture off in one click.",
+      ),
+      Change.fixed(
+        "OTOTOY's badge is the オ the site shows in a browser tab, and a "
+        "website's fallback icon is a globe rather than the open-in-browser "
+        "symbol, which looked like a button.",
+      ),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.5.3',
     date: '2026-11-30',
     headline: 'Copyrights and fictional characters, lyrics in several languages at once, romanisations that fill themselves in, Amazon Music links, a good deal more from the home page, a filter panel on every list, group members on artist pages, a way to deal with empty albums and missing files, a way for Claude and other apps on this PC to search the library and control playback, and the Vocaloid wiki at its new address.',

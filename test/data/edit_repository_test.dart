@@ -1080,6 +1080,72 @@ void main() {
       final link = (await repository.watchArtistLinks(id).first).single;
       expect(link.kind, LinkKind.other);
     });
+
+    Future<List<String>> urls(int id) async => [
+          for (final link in await repository.watchArtistLinks(id).first)
+            link.url,
+        ];
+
+    test('reordered as given, and the order sticks', () async {
+      final id = await artist('LukHash');
+      for (final url in ['https://a.test', 'https://b.test', 'https://c.test']) {
+        await repository.addArtistLink(id, url);
+      }
+      final ids = [
+        for (final link in await repository.watchArtistLinks(id).first) link.id,
+      ];
+
+      await repository.reorderArtistLinks(id, [ids[2], ids[0], ids[1]]);
+
+      expect(await urls(id), [
+        'https://c.test',
+        'https://a.test',
+        'https://b.test',
+      ]);
+    });
+
+    test('a link added after a reorder goes at the end, not among the first',
+        () async {
+      // Left at the column's default of 0, a new link sorted in with
+      // whatever had been dragged to the top.
+      final id = await artist('LukHash');
+      await repository.addArtistLink(id, 'https://a.test');
+      await repository.addArtistLink(id, 'https://b.test');
+      final ids = [
+        for (final link in await repository.watchArtistLinks(id).first) link.id,
+      ];
+      await repository.reorderArtistLinks(id, ids.reversed.toList());
+
+      await repository.addArtistLink(id, 'https://c.test');
+
+      expect(await urls(id), [
+        'https://b.test',
+        'https://a.test',
+        'https://c.test',
+      ]);
+    });
+
+    test("a reorder ignores other artists' links and keeps any left out",
+        () async {
+      final id = await artist('LukHash');
+      final other = await artist('Pinocchio-P');
+      final a = (await repository.addArtistLink(id, 'https://a.test'))!;
+      final b = (await repository.addArtistLink(id, 'https://b.test'))!;
+      final c = (await repository.addArtistLink(id, 'https://c.test'))!;
+      final theirs =
+          (await repository.addArtistLink(other, 'https://theirs.test'))!;
+
+      // A list read before c was added, with someone else's link in it.
+      await repository.reorderArtistLinks(id, [b, theirs, a]);
+
+      expect(await urls(id), [
+        'https://b.test',
+        'https://a.test',
+        'https://c.test',
+      ]);
+      expect(await urls(other), ['https://theirs.test']);
+      expect(c, isNot(theirs));
+    });
   });
 
   group('the search index follows an edit', () {
