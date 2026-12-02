@@ -17,6 +17,20 @@ import 'package:sqlite3/sqlite3.dart' as sqlite3;
 /// every schema ever shipped. Each step below therefore has to undo exactly
 /// what its migration does.
 void main() {
+  /// Undoes what the v17 migration added: a franchise's parts and the songs
+  /// in each.
+  Future<void> undoV17(MarmeladeDatabase db) async {
+    for (final index in [
+      'idx_copyright_part_tracks_track',
+      'idx_copyright_parts_parent',
+      'idx_copyright_parts_copyright',
+    ]) {
+      await db.customStatement('DROP INDEX $index');
+    }
+    await db.customStatement('DROP TABLE copyright_part_tracks');
+    await db.customStatement('DROP TABLE copyright_parts');
+  }
+
   /// Undoes what the v16 migration added: the control API's journal.
   Future<void> undoV16(MarmeladeDatabase db) async {
     await db.customStatement('DROP INDEX idx_control_changes_status');
@@ -62,6 +76,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV17(db);
     await undoV16(db);
     await undoV15(db);
     await wind(db);
@@ -971,6 +986,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV17(db);
     await undoV16(db);
     final artistId = await db.into(db.artists).insert(
           ArtistsCompanion.insert(name: 'Camellia', nameKey: 'camellia'),
@@ -984,7 +1000,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 16);
+    expect(await versionOf(db), 17);
     expect(await hasTable(db, 'control_changes'), isTrue);
     expect(await hasTable(db, 'idx_control_changes_status'), isTrue);
     expect(await columnsOf(db, 'control_changes'), containsAll([
@@ -1005,6 +1021,68 @@ void main() {
           opsJson: '[]',
         ));
     expect(await db.select(db.controlChanges).get(), hasLength(1));
+  });
+
+  test('v16 gains franchise parts, and nothing else moves', () async {
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    var db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    await undoV17(db);
+    final franchise = await db.into(db.copyrights).insert(
+          CopyrightsCompanion.insert(name: 'Hollow Knight', nameKey: 'hollow knight'),
+        );
+    final trackId = await db.into(db.tracks).insert(
+          TracksCompanion.insert(title: 'Greenpath', nameKey: 'greenpath'),
+        );
+    await db.customStatement('PRAGMA user_version = 16');
+    await db.close();
+
+    db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 17);
+    for (final name in [
+      'copyright_parts',
+      'copyright_part_tracks',
+      'idx_copyright_parts_copyright',
+      'idx_copyright_parts_parent',
+      'idx_copyright_part_tracks_track',
+    ]) {
+      expect(await hasTable(db, name), isTrue, reason: name);
+    }
+    expect(
+      (await (db.select(db.copyrights)..where((c) => c.id.equals(franchise)))
+              .getSingle())
+          .name,
+      'Hollow Knight',
+    );
+
+    // Usable: a part with a part inside it, and a song in that.
+    final game = await db.into(db.copyrightParts).insert(
+          CopyrightPartsCompanion.insert(copyrightId: franchise, name: 'Hollow Knight'),
+        );
+    final area = await db.into(db.copyrightParts).insert(
+          CopyrightPartsCompanion.insert(
+            copyrightId: franchise,
+            name: 'Greenpath',
+            parentId: Value(game),
+            kind: const Value('area'),
+          ),
+        );
+    await db.into(db.copyrightPartTracks).insert(
+          CopyrightPartTracksCompanion.insert(partId: area, trackId: trackId),
+        );
+    // Deleting the game takes its area, and the song's place in it, along.
+    await db.customStatement('DELETE FROM copyright_parts WHERE id = $game');
+    expect(await db.select(db.copyrightParts).get(), isEmpty);
+    expect(await db.select(db.copyrightPartTracks).get(), isEmpty);
   });
 
   test('the cascade view is rebuilt on an existing database', () async {

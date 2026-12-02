@@ -220,7 +220,10 @@ final readTools = <Tool>[
         'type': 'array',
         'items': {
           'type': 'string',
-          'enum': [for (final k in RefKind.values) k.name],
+          'enum': [
+            for (final k in RefKind.values)
+              if (k != RefKind.part) k.name,
+          ],
         },
         'description': 'Only these kinds. Omit for all.',
       },
@@ -354,17 +357,44 @@ final readTools = <Tool>[
     title: 'Get a franchise',
     description:
         'A franchise (what the app calls a copyright): its other names, its '
-        'characters (artist refs) and how many albums and tracks it has.',
+        'characters (artist refs), how many albums and tracks it has, and its '
+        'structure: parts (games, seasons, acts, regions...) as part refs, '
+        'parents first, with how many songs are in none (notPlacedCount). '
+        'get_part lists the songs in one.',
     capability: Capabilities.libraryRead,
     inputSchema: _object({'copyright': _refSchema(RefKind.copyright)},
         required: ['copyright']),
     run: (api, args) async {
       final ref = _ref(args, 'copyright', {RefKind.copyright});
       final json = await api.get('/copyrights/${ref.id}') as Map;
+      final parts = (json['parts'] as List?)?.length ?? 0;
       return render(
         '$ref ${_name(json)}: '
         '${_plural((json['characters'] as List).length, 'character')}, '
-        '${_plural(json['trackCount'], 'track')}.',
+        '${_plural(json['trackCount'], 'track')}'
+        '${parts == 0 ? '' : ', ${_plural(parts, 'part')}'}.',
+        json,
+      );
+    },
+  ),
+  Tool(
+    name: 'get_part',
+    title: 'Get a part of a franchise',
+    description:
+        "One part of a franchise's structure (a game, a season, an act, a "
+        'region): its kind, parent, date, and its songs in order with the role '
+        'of each (opening, boss, area...). Parts are changed with '
+        'apply_changes (part.create, part.update, part.addTracks, '
+        'part.removeTracks, part.setRole, part.delete).',
+    capability: Capabilities.libraryRead,
+    inputSchema: _object({'part': _refSchema(RefKind.part)},
+        required: ['part']),
+    run: (api, args) async {
+      final ref = _ref(args, 'part', {RefKind.part});
+      final json = await api.get('/parts/${ref.id}') as Map;
+      return render(
+        '$ref ${_name(json)} (${json['kind']}): '
+        '${_plural((json['tracks'] as List?)?.length ?? 0, 'song')}.',
         json,
       );
     },
@@ -407,7 +437,8 @@ final readTools = <Tool>[
     name: 'play',
     title: 'Play music',
     description:
-        'Play tracks, albums, artists, franchises, playlists or tags by ref. '
+        'Play tracks, albums, artists, franchises, parts of a franchise, '
+        'playlists or tags by ref. '
         'mode "replace" (default) replaces the queue and starts playing; '
         '"next" inserts after the current track; "append" adds to the end. '
         'Refused if the user has turned playback control off.',

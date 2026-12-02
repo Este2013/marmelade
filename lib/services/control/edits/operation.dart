@@ -7,6 +7,7 @@ import '../../../data/repositories/copyright_repository.dart';
 import '../../../data/repositories/edit_repository.dart';
 import '../../../data/repositories/library_repository.dart';
 import '../../../data/repositories/lyrics_repository.dart';
+import '../../../data/repositories/part_repository.dart';
 import '../../../data/repositories/playlist_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/snapshot_repository.dart';
@@ -66,6 +67,7 @@ class EditContext {
   TagRepository get tags => _container.read(tagRepositoryProvider);
   CopyrightRepository get copyrights =>
       _container.read(copyrightRepositoryProvider);
+  PartRepository get parts => _container.read(partRepositoryProvider);
   LyricsRepository get lyrics => _container.read(lyricsRepositoryProvider);
   SnapshotRepository get snapshots => _container.read(snapshotRepositoryProvider);
   ArtStore get artStore => _container.read(artStoreProvider);
@@ -276,6 +278,7 @@ Future<String> nameOf(EditContext c, Ref ref) async {
     RefKind.playlist => (await c.playlists.watchPlaylist(ref.id).first)?.name,
     RefKind.tag => (await c.tags.watchTags(ids: [ref.id]).first).firstOrNull?.name,
     RefKind.copyright => (await c.copyrights.watchCopyright(ref.id).first)?.name,
+    RefKind.part => (await c.parts.part(ref.id))?.name,
   };
   return name ?? (throw OperationError('There is no $ref.'));
 }

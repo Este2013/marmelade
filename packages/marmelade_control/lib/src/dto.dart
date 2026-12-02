@@ -397,6 +397,8 @@ final class CopyrightDto {
     required this.trackCount,
     this.otherNames = const [],
     this.hasPicture = false,
+    this.parts = const [],
+    this.notPlacedCount = 0,
   });
 
   final Ref ref;
@@ -407,6 +409,13 @@ final class CopyrightDto {
   final List<OtherName> otherNames;
   final bool hasPicture;
 
+  /// Its structure, parents before their children, siblings in order.
+  final List<PartDto> parts;
+
+  /// How many of its songs are in none of [parts]. Only meaningful when it
+  /// has parts.
+  final int notPlacedCount;
+
   Map<String, Object?> toJson() => {
         'ref': ref.toJson(),
         'name': name,
@@ -415,6 +424,76 @@ final class CopyrightDto {
         'albumCount': albumCount,
         'trackCount': trackCount,
         'hasPicture': hasPicture,
+        'parts': [for (final p in parts) p.toJson()],
+        if (parts.isNotEmpty) 'notPlacedCount': notPlacedCount,
+      };
+}
+
+/// One part of a franchise's structure: a game, a season, an act, a region.
+final class PartDto {
+  const PartDto({
+    required this.ref,
+    required this.name,
+    required this.kind,
+    required this.copyright,
+    this.parent,
+    this.position = 0,
+    this.releaseDate,
+    this.notes,
+    this.trackCount = 0,
+    this.source = 'user',
+    this.tracks,
+  });
+
+  final Ref ref;
+  final String name;
+
+  /// An open word: `game`, `season`, `act`, `region`...
+  final String kind;
+  final Ref copyright;
+  final Ref? parent;
+
+  /// Its place among its siblings, 0 first.
+  final int position;
+  final String? releaseDate;
+  final UntrustedText? notes;
+
+  /// Songs directly in it, not in the parts inside it.
+  final int trackCount;
+
+  /// `user`, or `auto` for one a rule suggested.
+  final String source;
+
+  /// Its songs in order, when asked for one part.
+  final List<PartTrackDto>? tracks;
+
+  Map<String, Object?> toJson() => {
+        'ref': ref.toJson(),
+        'name': name,
+        'kind': kind,
+        'copyright': copyright.toJson(),
+        'parent': parent?.toJson(),
+        'position': position,
+        'releaseDate': ?releaseDate,
+        'notes': ?notes?.toJson(),
+        'trackCount': trackCount,
+        'source': source,
+        if (tracks != null) 'tracks': [for (final t in tracks!) t.toJson()],
+      };
+}
+
+/// A song in a part, and what it is there.
+final class PartTrackDto {
+  const PartTrackDto({required this.track, this.role, this.note});
+
+  final NamedRef track;
+  final String? role;
+  final UntrustedText? note;
+
+  Map<String, Object?> toJson() => {
+        ...track.toJson(),
+        'role': role,
+        'note': ?note?.toJson(),
       };
 }
 

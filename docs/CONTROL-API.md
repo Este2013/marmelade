@@ -80,8 +80,9 @@ settings page.
 ## Conventions
 
 - **Refs, not bare ids.** `"artist:12"`, `"album:3"`; the kinds are `artist`,
-  `album`, `track`, `copyright` (a franchise), `playlist` and `tag`. Path segments
-  take the bare number (`/v1/artists/12`).
+  `album`, `track`, `copyright` (a franchise), `playlist`, `tag` and, from
+  revision 3, `part` (a piece of a franchise's structure). Path segments take the
+  bare number (`/v1/artists/12`).
 - **Absent means null.** Null fields are left out.
 - **Enums are strings** (`"mainArtist"`, `"playing"`), never indexes.
 - **Credits keep both names.** `name` is the artist as the library knows them.
@@ -108,7 +109,8 @@ settings page.
 | GET | `/artists/{id}/albums?offset&limit` | Page of album summaries |
 | GET | `/albums/{id}` | Album summary, other names, copyrights, tracks in running order |
 | GET | `/tracks/{id}` | Track with credits, album, copyright, other names |
-| GET | `/copyrights/{id}` | Franchise, other names, characters, counts |
+| GET | `/copyrights/{id}` | Franchise, other names, characters, counts; from revision 3 its `parts` (parents first, each with `parent`, `kind`, `position`, `releaseDate`, `trackCount`) and `notPlacedCount` |
+| GET | `/parts/{id}` | One part (revision 3), with its `tracks` in order: `ref`, `name`, `role` |
 | GET | `/player` | Status, current track (with `creditedAs`), position, volume, speed, repeat, shuffle, queue index and length |
 | GET | `/queue?offset&limit` | Page of queue entries |
 | POST | `/player/toggle`, `/play`, `/pause`, `/next`, `/previous`, `/stop` | The player afterwards |
@@ -211,7 +213,19 @@ Operations by tier (see `/v1/operations` for the arguments):
 | `notesNamesLinks` | `{artist,album,track,copyright}.addOtherName` / `.removeOtherName`; `artist.setNotes`, `copyright.setNotes`; `artist.addLink` / `.removeLink`; `track.setLyrics` / `.removeLyrics` |
 | `notesNamesLinks` (revision 2) | `picture.set` `{target, url, crop?}` |
 | `renameKindCredits` | `artist.update`, `album.update`, `track.update`; `track.setCredits`, `track.setAlbum`; `artist.create`; `artist.addMember` / `.removeMember`; `character.setCopyright`, `.addVoice`, `.removeVoice`; `album.setCopyright`, `track.setCopyright`; `copyright.create` (revision 2) |
-| `mergeSplitDelete` (revision 2) | `artist.merge` `{keep, merge}`, `album.merge` `{keep, merge}`; `playlist.delete`, `tag.delete`, `copyright.delete` |
+| `renameKindCredits` (revision 3) | `part.create` `{copyright or parent, name, kind?, releaseDate?, notes?, position?, tracks?, albums?, role?}`, `part.update`, `part.addTracks` `{part, tracks?, albums?, role?}`, `part.removeTracks`, `part.setRole` |
+| `mergeSplitDelete` (revision 2) | `artist.merge` `{keep, merge}`, `album.merge` `{keep, merge}`; `playlist.delete`, `tag.delete`, `copyright.delete`; `part.delete` (revision 3) |
+
+**Parts** (revision 3). A franchise's structure is a tree of parts -- a
+game, a season, an act, a region, a floor -- and each part holds songs in an
+order, each with an optional role (`opening`, `boss`, `area`...). `kind` and
+`role` are open words: the app draws the ones it knows with an icon and shows
+any other as written. A part only arranges the franchise's own songs (filed
+under it, on an album filed under it, or sung by one of its characters); a song
+can be in several parts. `albums` on `part.create` and `part.addTracks` puts in
+an album's songs, in disc and track order. `parent` may be `"$N"`, a part made
+earlier in the same change, so a whole tree goes in as one change. Playing a
+`part:` ref plays it and the parts inside it in the page's order.
 
 **Pictures** (`picture.set`). `url` is an image, or a page whose own picture
 (`og:image` and the like, as the app's link picker reads it) is used.
@@ -328,8 +342,9 @@ tools/list and tools/call.
   operations the app's `/v1/operations` offers.
 
 Reading: `find`, `get_artist`, `list_artist_tracks`, `list_artist_releases`,
-`get_album`, `get_track`, `get_copyright`, `list_playlists`, `get_playlist`,
-`list_tags`, `get_tag`, `get_lyrics`, `now_playing`.
+`get_album`, `get_track`, `get_copyright`, `get_part`, `list_playlists`,
+`get_playlist`, `list_tags`, `get_tag`, `get_lyrics`, `now_playing`. Parts are
+edited through `apply_changes`.
 
 Playing: `play`, `playback`, `edit_queue`.
 

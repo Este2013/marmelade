@@ -472,3 +472,75 @@ class CharacterVoices extends Table {
         {characterId, actorId},
       ];
 }
+
+/// A piece of a franchise's structure: a game, a season, an act, a region, a
+/// floor -- what its songs are arranged under on its page.
+///
+/// A tree per franchise, as deep as it needs to be: Hollow Knight > Hallownest
+/// > Greenpath. [kind] is an open word rather than an enum: the app knows some
+/// (`game`, `season`, `act`, `region`, ...) and draws them better, and treats
+/// any other as a plain heading, so a franchise that needs a new kind of part
+/// does not have to wait for a release.
+@TableIndex(name: 'idx_copyright_parts_copyright', columns: {#copyrightId})
+@TableIndex(name: 'idx_copyright_parts_parent', columns: {#parentId})
+class CopyrightParts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get copyrightId =>
+      integer().references(Copyrights, #id, onDelete: KeyAction.cascade)();
+
+  /// The part this one is inside; null at the top. Deleting a part takes the
+  /// parts inside it along: they only meant something there.
+  @ReferenceName('childParts')
+  IntColumn get parentId => integer()
+      .nullable()
+      .references(CopyrightParts, #id, onDelete: KeyAction.cascade)();
+
+  TextColumn get kind => text().withDefault(const Constant('part'))();
+  TextColumn get name => text()();
+
+  /// Order among its siblings.
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  /// When it came out, as precisely as known: `2013`, `2013-04` or
+  /// `2013-04-05`.
+  TextColumn get releaseDate => text().nullable()();
+
+  /// Markdown, as on an artist or an album.
+  TextColumn get notes => text().nullable()();
+
+  /// `user` for a part someone made, `auto` for one a rule suggested -- which a
+  /// rule may redo, and a person's never.
+  TextColumn get source => text().withDefault(const Constant('user'))();
+
+  DateTimeColumn get createdAt =>
+      dateTime().clientDefault(() => DateTime.now().toUtc())();
+  DateTimeColumn get updatedAt =>
+      dateTime().clientDefault(() => DateTime.now().toUtc())();
+}
+
+/// A song's place in a part, and what it is there: the opening, a boss fight,
+/// the area's theme.
+///
+/// A song can be in several parts (the same boss in two games, a region shared
+/// by two campaigns), and in each with its own [role].
+@TableIndex(name: 'idx_copyright_part_tracks_track', columns: {#trackId})
+class CopyrightPartTracks extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get partId =>
+      integer().references(CopyrightParts, #id, onDelete: KeyAction.cascade)();
+  IntColumn get trackId =>
+      integer().references(Tracks, #id, onDelete: KeyAction.cascade)();
+
+  /// An open word, like [CopyrightParts.kind]: `opening`, `boss`, `area`...
+  TextColumn get role => text().nullable()();
+
+  /// Order within the part.
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get note => text().nullable()();
+  TextColumn get source => text().withDefault(const Constant('user'))();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {partId, trackId},
+      ];
+}

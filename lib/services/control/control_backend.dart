@@ -61,6 +61,9 @@ abstract interface class ControlBackend {
   Future<List<LyricsDocumentDto>?> lyrics(int trackId);
   Future<CopyrightDto?> copyright(int id);
 
+  /// One part of a franchise, with its songs.
+  Future<PartDto?> part(int id);
+
   /// Every playlist, folders included, in the sidebar's order.
   Future<List<PlaylistSummaryDto>> playlists();
   Future<PlaylistDto?> playlist(int id, {required int offset, required int limit});

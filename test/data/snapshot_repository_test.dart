@@ -43,6 +43,8 @@ void main() {
           final from = fk.read<String>('from');
           // A playlist's own parent: descendants are captured as playlists.
           if (table == target && kind == SnapshotKind.playlists && from == 'parent_id') continue;
+          // A part's own parent: likewise.
+          if (table == target && kind == SnapshotKind.parts && from == 'parent_id') continue;
           checked++;
           expect(covered, contains((table, from)),
               reason: '$table.$from points at $target, and a ${kind.name} capture would not put it back');

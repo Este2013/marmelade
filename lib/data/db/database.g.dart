@@ -11016,6 +11016,1114 @@ class CharacterVoicesCompanion extends UpdateCompanion<CharacterVoice> {
   }
 }
 
+class $CopyrightPartsTable extends CopyrightParts
+    with TableInfo<$CopyrightPartsTable, CopyrightPart> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CopyrightPartsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _copyrightIdMeta = const VerificationMeta(
+    'copyrightId',
+  );
+  @override
+  late final GeneratedColumn<int> copyrightId = GeneratedColumn<int>(
+    'copyright_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyrights (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _parentIdMeta = const VerificationMeta(
+    'parentId',
+  );
+  @override
+  late final GeneratedColumn<int> parentId = GeneratedColumn<int>(
+    'parent_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyright_parts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('part'),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _releaseDateMeta = const VerificationMeta(
+    'releaseDate',
+  );
+  @override
+  late final GeneratedColumn<String> releaseDate = GeneratedColumn<String>(
+    'release_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('user'),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    copyrightId,
+    parentId,
+    kind,
+    name,
+    sortOrder,
+    releaseDate,
+    notes,
+    source,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'copyright_parts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CopyrightPart> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('copyright_id')) {
+      context.handle(
+        _copyrightIdMeta,
+        copyrightId.isAcceptableOrUnknown(
+          data['copyright_id']!,
+          _copyrightIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_copyrightIdMeta);
+    }
+    if (data.containsKey('parent_id')) {
+      context.handle(
+        _parentIdMeta,
+        parentId.isAcceptableOrUnknown(data['parent_id']!, _parentIdMeta),
+      );
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('release_date')) {
+      context.handle(
+        _releaseDateMeta,
+        releaseDate.isAcceptableOrUnknown(
+          data['release_date']!,
+          _releaseDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CopyrightPart map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CopyrightPart(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      copyrightId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}copyright_id'],
+      )!,
+      parentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}parent_id'],
+      ),
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      releaseDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}release_date'],
+      ),
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CopyrightPartsTable createAlias(String alias) {
+    return $CopyrightPartsTable(attachedDatabase, alias);
+  }
+}
+
+class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
+  final int id;
+  final int copyrightId;
+
+  /// The part this one is inside; null at the top. Deleting a part takes the
+  /// parts inside it along: they only meant something there.
+  final int? parentId;
+  final String kind;
+  final String name;
+
+  /// Order among its siblings.
+  final int sortOrder;
+
+  /// When it came out, as precisely as known: `2013`, `2013-04` or
+  /// `2013-04-05`.
+  final String? releaseDate;
+
+  /// Markdown, as on an artist or an album.
+  final String? notes;
+
+  /// `user` for a part someone made, `auto` for one a rule suggested -- which a
+  /// rule may redo, and a person's never.
+  final String source;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const CopyrightPart({
+    required this.id,
+    required this.copyrightId,
+    this.parentId,
+    required this.kind,
+    required this.name,
+    required this.sortOrder,
+    this.releaseDate,
+    this.notes,
+    required this.source,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['copyright_id'] = Variable<int>(copyrightId);
+    if (!nullToAbsent || parentId != null) {
+      map['parent_id'] = Variable<int>(parentId);
+    }
+    map['kind'] = Variable<String>(kind);
+    map['name'] = Variable<String>(name);
+    map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || releaseDate != null) {
+      map['release_date'] = Variable<String>(releaseDate);
+    }
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    map['source'] = Variable<String>(source);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  CopyrightPartsCompanion toCompanion(bool nullToAbsent) {
+    return CopyrightPartsCompanion(
+      id: Value(id),
+      copyrightId: Value(copyrightId),
+      parentId: parentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentId),
+      kind: Value(kind),
+      name: Value(name),
+      sortOrder: Value(sortOrder),
+      releaseDate: releaseDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(releaseDate),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      source: Value(source),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CopyrightPart.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CopyrightPart(
+      id: serializer.fromJson<int>(json['id']),
+      copyrightId: serializer.fromJson<int>(json['copyrightId']),
+      parentId: serializer.fromJson<int?>(json['parentId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      name: serializer.fromJson<String>(json['name']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      releaseDate: serializer.fromJson<String?>(json['releaseDate']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      source: serializer.fromJson<String>(json['source']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'copyrightId': serializer.toJson<int>(copyrightId),
+      'parentId': serializer.toJson<int?>(parentId),
+      'kind': serializer.toJson<String>(kind),
+      'name': serializer.toJson<String>(name),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'releaseDate': serializer.toJson<String?>(releaseDate),
+      'notes': serializer.toJson<String?>(notes),
+      'source': serializer.toJson<String>(source),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CopyrightPart copyWith({
+    int? id,
+    int? copyrightId,
+    Value<int?> parentId = const Value.absent(),
+    String? kind,
+    String? name,
+    int? sortOrder,
+    Value<String?> releaseDate = const Value.absent(),
+    Value<String?> notes = const Value.absent(),
+    String? source,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => CopyrightPart(
+    id: id ?? this.id,
+    copyrightId: copyrightId ?? this.copyrightId,
+    parentId: parentId.present ? parentId.value : this.parentId,
+    kind: kind ?? this.kind,
+    name: name ?? this.name,
+    sortOrder: sortOrder ?? this.sortOrder,
+    releaseDate: releaseDate.present ? releaseDate.value : this.releaseDate,
+    notes: notes.present ? notes.value : this.notes,
+    source: source ?? this.source,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CopyrightPart copyWithCompanion(CopyrightPartsCompanion data) {
+    return CopyrightPart(
+      id: data.id.present ? data.id.value : this.id,
+      copyrightId: data.copyrightId.present
+          ? data.copyrightId.value
+          : this.copyrightId,
+      parentId: data.parentId.present ? data.parentId.value : this.parentId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      name: data.name.present ? data.name.value : this.name,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      releaseDate: data.releaseDate.present
+          ? data.releaseDate.value
+          : this.releaseDate,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      source: data.source.present ? data.source.value : this.source,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CopyrightPart(')
+          ..write('id: $id, ')
+          ..write('copyrightId: $copyrightId, ')
+          ..write('parentId: $parentId, ')
+          ..write('kind: $kind, ')
+          ..write('name: $name, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('releaseDate: $releaseDate, ')
+          ..write('notes: $notes, ')
+          ..write('source: $source, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    copyrightId,
+    parentId,
+    kind,
+    name,
+    sortOrder,
+    releaseDate,
+    notes,
+    source,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CopyrightPart &&
+          other.id == this.id &&
+          other.copyrightId == this.copyrightId &&
+          other.parentId == this.parentId &&
+          other.kind == this.kind &&
+          other.name == this.name &&
+          other.sortOrder == this.sortOrder &&
+          other.releaseDate == this.releaseDate &&
+          other.notes == this.notes &&
+          other.source == this.source &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
+  final Value<int> id;
+  final Value<int> copyrightId;
+  final Value<int?> parentId;
+  final Value<String> kind;
+  final Value<String> name;
+  final Value<int> sortOrder;
+  final Value<String?> releaseDate;
+  final Value<String?> notes;
+  final Value<String> source;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const CopyrightPartsCompanion({
+    this.id = const Value.absent(),
+    this.copyrightId = const Value.absent(),
+    this.parentId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.name = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.releaseDate = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.source = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  CopyrightPartsCompanion.insert({
+    this.id = const Value.absent(),
+    required int copyrightId,
+    this.parentId = const Value.absent(),
+    this.kind = const Value.absent(),
+    required String name,
+    this.sortOrder = const Value.absent(),
+    this.releaseDate = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.source = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  }) : copyrightId = Value(copyrightId),
+       name = Value(name);
+  static Insertable<CopyrightPart> custom({
+    Expression<int>? id,
+    Expression<int>? copyrightId,
+    Expression<int>? parentId,
+    Expression<String>? kind,
+    Expression<String>? name,
+    Expression<int>? sortOrder,
+    Expression<String>? releaseDate,
+    Expression<String>? notes,
+    Expression<String>? source,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (copyrightId != null) 'copyright_id': copyrightId,
+      if (parentId != null) 'parent_id': parentId,
+      if (kind != null) 'kind': kind,
+      if (name != null) 'name': name,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (releaseDate != null) 'release_date': releaseDate,
+      if (notes != null) 'notes': notes,
+      if (source != null) 'source': source,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  CopyrightPartsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? copyrightId,
+    Value<int?>? parentId,
+    Value<String>? kind,
+    Value<String>? name,
+    Value<int>? sortOrder,
+    Value<String?>? releaseDate,
+    Value<String?>? notes,
+    Value<String>? source,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return CopyrightPartsCompanion(
+      id: id ?? this.id,
+      copyrightId: copyrightId ?? this.copyrightId,
+      parentId: parentId ?? this.parentId,
+      kind: kind ?? this.kind,
+      name: name ?? this.name,
+      sortOrder: sortOrder ?? this.sortOrder,
+      releaseDate: releaseDate ?? this.releaseDate,
+      notes: notes ?? this.notes,
+      source: source ?? this.source,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (copyrightId.present) {
+      map['copyright_id'] = Variable<int>(copyrightId.value);
+    }
+    if (parentId.present) {
+      map['parent_id'] = Variable<int>(parentId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (releaseDate.present) {
+      map['release_date'] = Variable<String>(releaseDate.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CopyrightPartsCompanion(')
+          ..write('id: $id, ')
+          ..write('copyrightId: $copyrightId, ')
+          ..write('parentId: $parentId, ')
+          ..write('kind: $kind, ')
+          ..write('name: $name, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('releaseDate: $releaseDate, ')
+          ..write('notes: $notes, ')
+          ..write('source: $source, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CopyrightPartTracksTable extends CopyrightPartTracks
+    with TableInfo<$CopyrightPartTracksTable, CopyrightPartTrack> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CopyrightPartTracksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _partIdMeta = const VerificationMeta('partId');
+  @override
+  late final GeneratedColumn<int> partId = GeneratedColumn<int>(
+    'part_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyright_parts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _trackIdMeta = const VerificationMeta(
+    'trackId',
+  );
+  @override
+  late final GeneratedColumn<int> trackId = GeneratedColumn<int>(
+    'track_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES tracks (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('user'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    partId,
+    trackId,
+    role,
+    sortOrder,
+    note,
+    source,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'copyright_part_tracks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CopyrightPartTrack> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('part_id')) {
+      context.handle(
+        _partIdMeta,
+        partId.isAcceptableOrUnknown(data['part_id']!, _partIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_partIdMeta);
+    }
+    if (data.containsKey('track_id')) {
+      context.handle(
+        _trackIdMeta,
+        trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('role')) {
+      context.handle(
+        _roleMeta,
+        role.isAcceptableOrUnknown(data['role']!, _roleMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {partId, trackId},
+  ];
+  @override
+  CopyrightPartTrack map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CopyrightPartTrack(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      partId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}part_id'],
+      )!,
+      trackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}track_id'],
+      )!,
+      role: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}role'],
+      ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      ),
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+    );
+  }
+
+  @override
+  $CopyrightPartTracksTable createAlias(String alias) {
+    return $CopyrightPartTracksTable(attachedDatabase, alias);
+  }
+}
+
+class CopyrightPartTrack extends DataClass
+    implements Insertable<CopyrightPartTrack> {
+  final int id;
+  final int partId;
+  final int trackId;
+
+  /// An open word, like [CopyrightParts.kind]: `opening`, `boss`, `area`...
+  final String? role;
+
+  /// Order within the part.
+  final int sortOrder;
+  final String? note;
+  final String source;
+  const CopyrightPartTrack({
+    required this.id,
+    required this.partId,
+    required this.trackId,
+    this.role,
+    required this.sortOrder,
+    this.note,
+    required this.source,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['part_id'] = Variable<int>(partId);
+    map['track_id'] = Variable<int>(trackId);
+    if (!nullToAbsent || role != null) {
+      map['role'] = Variable<String>(role);
+    }
+    map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    map['source'] = Variable<String>(source);
+    return map;
+  }
+
+  CopyrightPartTracksCompanion toCompanion(bool nullToAbsent) {
+    return CopyrightPartTracksCompanion(
+      id: Value(id),
+      partId: Value(partId),
+      trackId: Value(trackId),
+      role: role == null && nullToAbsent ? const Value.absent() : Value(role),
+      sortOrder: Value(sortOrder),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      source: Value(source),
+    );
+  }
+
+  factory CopyrightPartTrack.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CopyrightPartTrack(
+      id: serializer.fromJson<int>(json['id']),
+      partId: serializer.fromJson<int>(json['partId']),
+      trackId: serializer.fromJson<int>(json['trackId']),
+      role: serializer.fromJson<String?>(json['role']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      note: serializer.fromJson<String?>(json['note']),
+      source: serializer.fromJson<String>(json['source']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'partId': serializer.toJson<int>(partId),
+      'trackId': serializer.toJson<int>(trackId),
+      'role': serializer.toJson<String?>(role),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'note': serializer.toJson<String?>(note),
+      'source': serializer.toJson<String>(source),
+    };
+  }
+
+  CopyrightPartTrack copyWith({
+    int? id,
+    int? partId,
+    int? trackId,
+    Value<String?> role = const Value.absent(),
+    int? sortOrder,
+    Value<String?> note = const Value.absent(),
+    String? source,
+  }) => CopyrightPartTrack(
+    id: id ?? this.id,
+    partId: partId ?? this.partId,
+    trackId: trackId ?? this.trackId,
+    role: role.present ? role.value : this.role,
+    sortOrder: sortOrder ?? this.sortOrder,
+    note: note.present ? note.value : this.note,
+    source: source ?? this.source,
+  );
+  CopyrightPartTrack copyWithCompanion(CopyrightPartTracksCompanion data) {
+    return CopyrightPartTrack(
+      id: data.id.present ? data.id.value : this.id,
+      partId: data.partId.present ? data.partId.value : this.partId,
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      role: data.role.present ? data.role.value : this.role,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      note: data.note.present ? data.note.value : this.note,
+      source: data.source.present ? data.source.value : this.source,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CopyrightPartTrack(')
+          ..write('id: $id, ')
+          ..write('partId: $partId, ')
+          ..write('trackId: $trackId, ')
+          ..write('role: $role, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('note: $note, ')
+          ..write('source: $source')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, partId, trackId, role, sortOrder, note, source);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CopyrightPartTrack &&
+          other.id == this.id &&
+          other.partId == this.partId &&
+          other.trackId == this.trackId &&
+          other.role == this.role &&
+          other.sortOrder == this.sortOrder &&
+          other.note == this.note &&
+          other.source == this.source);
+}
+
+class CopyrightPartTracksCompanion extends UpdateCompanion<CopyrightPartTrack> {
+  final Value<int> id;
+  final Value<int> partId;
+  final Value<int> trackId;
+  final Value<String?> role;
+  final Value<int> sortOrder;
+  final Value<String?> note;
+  final Value<String> source;
+  const CopyrightPartTracksCompanion({
+    this.id = const Value.absent(),
+    this.partId = const Value.absent(),
+    this.trackId = const Value.absent(),
+    this.role = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.note = const Value.absent(),
+    this.source = const Value.absent(),
+  });
+  CopyrightPartTracksCompanion.insert({
+    this.id = const Value.absent(),
+    required int partId,
+    required int trackId,
+    this.role = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.note = const Value.absent(),
+    this.source = const Value.absent(),
+  }) : partId = Value(partId),
+       trackId = Value(trackId);
+  static Insertable<CopyrightPartTrack> custom({
+    Expression<int>? id,
+    Expression<int>? partId,
+    Expression<int>? trackId,
+    Expression<String>? role,
+    Expression<int>? sortOrder,
+    Expression<String>? note,
+    Expression<String>? source,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (partId != null) 'part_id': partId,
+      if (trackId != null) 'track_id': trackId,
+      if (role != null) 'role': role,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (note != null) 'note': note,
+      if (source != null) 'source': source,
+    });
+  }
+
+  CopyrightPartTracksCompanion copyWith({
+    Value<int>? id,
+    Value<int>? partId,
+    Value<int>? trackId,
+    Value<String?>? role,
+    Value<int>? sortOrder,
+    Value<String?>? note,
+    Value<String>? source,
+  }) {
+    return CopyrightPartTracksCompanion(
+      id: id ?? this.id,
+      partId: partId ?? this.partId,
+      trackId: trackId ?? this.trackId,
+      role: role ?? this.role,
+      sortOrder: sortOrder ?? this.sortOrder,
+      note: note ?? this.note,
+      source: source ?? this.source,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (partId.present) {
+      map['part_id'] = Variable<int>(partId.value);
+    }
+    if (trackId.present) {
+      map['track_id'] = Variable<int>(trackId.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CopyrightPartTracksCompanion(')
+          ..write('id: $id, ')
+          ..write('partId: $partId, ')
+          ..write('trackId: $trackId, ')
+          ..write('role: $role, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('note: $note, ')
+          ..write('source: $source')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $TagCategoriesTable extends TagCategories
     with TableInfo<$TagCategoriesTable, TagCategory> {
   @override
@@ -23052,6 +24160,9 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   late final $CharacterVoicesTable characterVoices = $CharacterVoicesTable(
     this,
   );
+  late final $CopyrightPartsTable copyrightParts = $CopyrightPartsTable(this);
+  late final $CopyrightPartTracksTable copyrightPartTracks =
+      $CopyrightPartTracksTable(this);
   late final $TagCategoriesTable tagCategories = $TagCategoriesTable(this);
   late final $TagsTable tags = $TagsTable(this);
   late final $TagAliasesTable tagAliases = $TagAliasesTable(this);
@@ -23183,6 +24294,18 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     'idx_character_voices_actor',
     'CREATE INDEX idx_character_voices_actor ON character_voices (actor_id)',
   );
+  late final Index idxCopyrightPartsCopyright = Index(
+    'idx_copyright_parts_copyright',
+    'CREATE INDEX idx_copyright_parts_copyright ON copyright_parts (copyright_id)',
+  );
+  late final Index idxCopyrightPartsParent = Index(
+    'idx_copyright_parts_parent',
+    'CREATE INDEX idx_copyright_parts_parent ON copyright_parts (parent_id)',
+  );
+  late final Index idxCopyrightPartTracksTrack = Index(
+    'idx_copyright_part_tracks_track',
+    'CREATE INDEX idx_copyright_part_tracks_track ON copyright_part_tracks (track_id)',
+  );
   late final Index idxTagsCategory = Index(
     'idx_tags_category',
     'CREATE INDEX idx_tags_category ON tags (category_id)',
@@ -23300,6 +24423,8 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     albumCredits,
     copyrightAliases,
     characterVoices,
+    copyrightParts,
+    copyrightPartTracks,
     tagCategories,
     tags,
     tagAliases,
@@ -23348,6 +24473,9 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     idxAlbumCreditsArtist,
     idxCopyrightAliasesKey,
     idxCharacterVoicesActor,
+    idxCopyrightPartsCopyright,
+    idxCopyrightPartsParent,
+    idxCopyrightPartTracksTrack,
     idxTagsCategory,
     idxTagsNameKey,
     idxTagsParent,
@@ -23556,6 +24684,34 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('character_voices', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'copyrights',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('copyright_parts', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'copyright_parts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('copyright_parts', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'copyright_parts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('copyright_part_tracks', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'tracks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('copyright_part_tracks', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -24418,6 +25574,25 @@ final class $$CopyrightsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$CopyrightPartsTable, List<CopyrightPart>>
+  _copyrightPartsRefsTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.copyrightParts,
+        aliasName: 'copyrights__id__copyright_parts__copyright_id',
+      );
+
+  $$CopyrightPartsTableProcessedTableManager get copyrightPartsRefs {
+    final manager = $$CopyrightPartsTableTableManager(
+      $_db,
+      $_db.copyrightParts,
+    ).filter((f) => f.copyrightId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_copyrightPartsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$CopyrightsTableFilterComposer
@@ -24573,6 +25748,31 @@ class $$CopyrightsTableFilterComposer
           }) => $$CopyrightAliasesTableFilterComposer(
             $db: $db,
             $table: $db.copyrightAliases,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> copyrightPartsRefs(
+    Expression<bool> Function($$CopyrightPartsTableFilterComposer f) f,
+  ) {
+    final $$CopyrightPartsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -24797,6 +25997,31 @@ class $$CopyrightsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> copyrightPartsRefs<T extends Object>(
+    Expression<T> Function($$CopyrightPartsTableAnnotationComposer a) f,
+  ) {
+    final $$CopyrightPartsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.copyrightId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CopyrightsTableTableManager
@@ -24818,6 +26043,7 @@ class $$CopyrightsTableTableManager
             bool albumsRefs,
             bool tracksRefs,
             bool copyrightAliasesRefs,
+            bool copyrightPartsRefs,
           })
         > {
   $$CopyrightsTableTableManager(_$MarmeladeDatabase db, $CopyrightsTable table)
@@ -24882,6 +26108,7 @@ class $$CopyrightsTableTableManager
                 albumsRefs = false,
                 tracksRefs = false,
                 copyrightAliasesRefs = false,
+                copyrightPartsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -24890,6 +26117,7 @@ class $$CopyrightsTableTableManager
                     if (albumsRefs) db.albums,
                     if (tracksRefs) db.tracks,
                     if (copyrightAliasesRefs) db.copyrightAliases,
+                    if (copyrightPartsRefs) db.copyrightParts,
                   ],
                   addJoins:
                       <
@@ -25007,6 +26235,27 @@ class $$CopyrightsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (copyrightPartsRefs)
+                        await $_getPrefetchedData<
+                          Copyright,
+                          $CopyrightsTable,
+                          CopyrightPart
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CopyrightsTableReferences
+                              ._copyrightPartsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CopyrightsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).copyrightPartsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.copyrightId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -25033,6 +26282,7 @@ typedef $$CopyrightsTableProcessedTableManager =
         bool albumsRefs,
         bool tracksRefs,
         bool copyrightAliasesRefs,
+        bool copyrightPartsRefs,
       })
     >;
 typedef $$ImagesTableCreateCompanionBuilder = ImagesCompanion Function({
@@ -29046,6 +30296,30 @@ final class $$TracksTableReferences
     );
   }
 
+  static MultiTypedResultKey<
+    $CopyrightPartTracksTable,
+    List<CopyrightPartTrack>
+  >
+  _copyrightPartTracksRefsTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.copyrightPartTracks,
+        aliasName: 'tracks__id__copyright_part_tracks__track_id',
+      );
+
+  $$CopyrightPartTracksTableProcessedTableManager get copyrightPartTracksRefs {
+    final manager = $$CopyrightPartTracksTableTableManager(
+      $_db,
+      $_db.copyrightPartTracks,
+    ).filter((f) => f.trackId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _copyrightPartTracksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$TrackTagsTable, List<TrackTag>>
   _trackTagsRefsTable(_$MarmeladeDatabase db) => MultiTypedResultKey.fromTable(
     db.trackTags,
@@ -29448,6 +30722,31 @@ class $$TracksTableFilterComposer
           }) => $$TrackCreditsTableFilterComposer(
             $db: $db,
             $table: $db.trackCredits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> copyrightPartTracksRefs(
+    Expression<bool> Function($$CopyrightPartTracksTableFilterComposer f) f,
+  ) {
+    final $$CopyrightPartTracksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrightPartTracks,
+      getReferencedColumn: (t) => t.trackId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartTracksTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightPartTracks,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -30083,6 +31382,32 @@ class $$TracksTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> copyrightPartTracksRefs<T extends Object>(
+    Expression<T> Function($$CopyrightPartTracksTableAnnotationComposer a) f,
+  ) {
+    final $$CopyrightPartTracksTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.copyrightPartTracks,
+          getReferencedColumn: (t) => t.trackId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$CopyrightPartTracksTableAnnotationComposer(
+                $db: $db,
+                $table: $db.copyrightPartTracks,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
   Expression<T> trackTagsRefs<T extends Object>(
     Expression<T> Function($$TrackTagsTableAnnotationComposer a) f,
   ) {
@@ -30281,6 +31606,7 @@ class $$TracksTableTableManager
             bool mediaFilesRefs,
             bool trackAliasesRefs,
             bool trackCreditsRefs,
+            bool copyrightPartTracksRefs,
             bool trackTagsRefs,
             bool orderedInPlaylists,
             bool playlistItemsRefs,
@@ -30420,6 +31746,7 @@ class $$TracksTableTableManager
                 mediaFilesRefs = false,
                 trackAliasesRefs = false,
                 trackCreditsRefs = false,
+                copyrightPartTracksRefs = false,
                 trackTagsRefs = false,
                 orderedInPlaylists = false,
                 playlistItemsRefs = false,
@@ -30434,6 +31761,7 @@ class $$TracksTableTableManager
                     if (mediaFilesRefs) db.mediaFiles,
                     if (trackAliasesRefs) db.trackAliases,
                     if (trackCreditsRefs) db.trackCredits,
+                    if (copyrightPartTracksRefs) db.copyrightPartTracks,
                     if (trackTagsRefs) db.trackTags,
                     if (orderedInPlaylists) db.playlistTrackOrder,
                     if (playlistItemsRefs) db.playlistItems,
@@ -30564,6 +31892,27 @@ class $$TracksTableTableManager
                                 table,
                                 p0,
                               ).trackCreditsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.trackId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (copyrightPartTracksRefs)
+                        await $_getPrefetchedData<
+                          Track,
+                          $TracksTable,
+                          CopyrightPartTrack
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TracksTableReferences
+                              ._copyrightPartTracksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TracksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).copyrightPartTracksRefs,
                           referencedItemsForCurrentItem:
                               (item, referencedItems) => referencedItems.where(
                                 (e) => e.trackId == item.id,
@@ -30737,6 +32086,7 @@ typedef $$TracksTableProcessedTableManager =
         bool mediaFilesRefs,
         bool trackAliasesRefs,
         bool trackCreditsRefs,
+        bool copyrightPartTracksRefs,
         bool trackTagsRefs,
         bool orderedInPlaylists,
         bool playlistItemsRefs,
@@ -35278,6 +36628,1089 @@ typedef $$CharacterVoicesTableProcessedTableManager =
       (CharacterVoice, $$CharacterVoicesTableReferences),
       CharacterVoice,
       PrefetchHooks Function({bool characterId, bool actorId})
+    >;
+typedef $$CopyrightPartsTableCreateCompanionBuilder =
+    CopyrightPartsCompanion Function({
+      Value<int> id,
+      required int copyrightId,
+      Value<int?> parentId,
+      Value<String> kind,
+      required String name,
+      Value<int> sortOrder,
+      Value<String?> releaseDate,
+      Value<String?> notes,
+      Value<String> source,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+typedef $$CopyrightPartsTableUpdateCompanionBuilder =
+    CopyrightPartsCompanion Function({
+      Value<int> id,
+      Value<int> copyrightId,
+      Value<int?> parentId,
+      Value<String> kind,
+      Value<String> name,
+      Value<int> sortOrder,
+      Value<String?> releaseDate,
+      Value<String?> notes,
+      Value<String> source,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+
+final class $$CopyrightPartsTableReferences
+    extends
+        BaseReferences<
+          _$MarmeladeDatabase,
+          $CopyrightPartsTable,
+          CopyrightPart
+        > {
+  $$CopyrightPartsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CopyrightsTable _copyrightIdTable(_$MarmeladeDatabase db) => db
+      .copyrights
+      .createAlias('copyright_parts__copyright_id__copyrights__id');
+
+  $$CopyrightsTableProcessedTableManager get copyrightId {
+    final $_column = $_itemColumn<int>('copyright_id')!;
+
+    final manager = $$CopyrightsTableTableManager(
+      $_db,
+      $_db.copyrights,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_copyrightIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CopyrightPartsTable _parentIdTable(_$MarmeladeDatabase db) => db
+      .copyrightParts
+      .createAlias('copyright_parts__parent_id__copyright_parts__id');
+
+  $$CopyrightPartsTableProcessedTableManager? get parentId {
+    final $_column = $_itemColumn<int>('parent_id');
+    if ($_column == null) return null;
+    final manager = $$CopyrightPartsTableTableManager(
+      $_db,
+      $_db.copyrightParts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_parentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $CopyrightPartTracksTable,
+    List<CopyrightPartTrack>
+  >
+  _copyrightPartTracksRefsTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.copyrightPartTracks,
+        aliasName: 'copyright_parts__id__copyright_part_tracks__part_id',
+      );
+
+  $$CopyrightPartTracksTableProcessedTableManager get copyrightPartTracksRefs {
+    final manager = $$CopyrightPartTracksTableTableManager(
+      $_db,
+      $_db.copyrightPartTracks,
+    ).filter((f) => f.partId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _copyrightPartTracksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$CopyrightPartsTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightPartsTable> {
+  $$CopyrightPartsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get releaseDate => $composableBuilder(
+    column: $table.releaseDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CopyrightsTableFilterComposer get copyrightId {
+    final $$CopyrightsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightPartsTableFilterComposer get parentId {
+    final $$CopyrightPartsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> copyrightPartTracksRefs(
+    Expression<bool> Function($$CopyrightPartTracksTableFilterComposer f) f,
+  ) {
+    final $$CopyrightPartTracksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrightPartTracks,
+      getReferencedColumn: (t) => t.partId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartTracksTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightPartTracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CopyrightPartsTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightPartsTable> {
+  $$CopyrightPartsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get releaseDate => $composableBuilder(
+    column: $table.releaseDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CopyrightsTableOrderingComposer get copyrightId {
+    final $$CopyrightsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightPartsTableOrderingComposer get parentId {
+    final $$CopyrightPartsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CopyrightPartsTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightPartsTable> {
+  $$CopyrightPartsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get releaseDate => $composableBuilder(
+    column: $table.releaseDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$CopyrightsTableAnnotationComposer get copyrightId {
+    final $$CopyrightsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.copyrightId,
+      referencedTable: $db.copyrights,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrights,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightPartsTableAnnotationComposer get parentId {
+    final $$CopyrightPartsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> copyrightPartTracksRefs<T extends Object>(
+    Expression<T> Function($$CopyrightPartTracksTableAnnotationComposer a) f,
+  ) {
+    final $$CopyrightPartTracksTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.copyrightPartTracks,
+          getReferencedColumn: (t) => t.partId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$CopyrightPartTracksTableAnnotationComposer(
+                $db: $db,
+                $table: $db.copyrightPartTracks,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$CopyrightPartsTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $CopyrightPartsTable,
+          CopyrightPart,
+          $$CopyrightPartsTableFilterComposer,
+          $$CopyrightPartsTableOrderingComposer,
+          $$CopyrightPartsTableAnnotationComposer,
+          $$CopyrightPartsTableCreateCompanionBuilder,
+          $$CopyrightPartsTableUpdateCompanionBuilder,
+          (CopyrightPart, $$CopyrightPartsTableReferences),
+          CopyrightPart,
+          PrefetchHooks Function({
+            bool copyrightId,
+            bool parentId,
+            bool copyrightPartTracksRefs,
+          })
+        > {
+  $$CopyrightPartsTableTableManager(
+    _$MarmeladeDatabase db,
+    $CopyrightPartsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CopyrightPartsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CopyrightPartsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CopyrightPartsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> copyrightId = const Value.absent(),
+                Value<int?> parentId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> releaseDate = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => CopyrightPartsCompanion(
+                id: id,
+                copyrightId: copyrightId,
+                parentId: parentId,
+                kind: kind,
+                name: name,
+                sortOrder: sortOrder,
+                releaseDate: releaseDate,
+                notes: notes,
+                source: source,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int copyrightId,
+                Value<int?> parentId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                required String name,
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> releaseDate = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => CopyrightPartsCompanion.insert(
+                id: id,
+                copyrightId: copyrightId,
+                parentId: parentId,
+                kind: kind,
+                name: name,
+                sortOrder: sortOrder,
+                releaseDate: releaseDate,
+                notes: notes,
+                source: source,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$CopyrightPartsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                copyrightId = false,
+                parentId = false,
+                copyrightPartTracksRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (copyrightPartTracksRefs) db.copyrightPartTracks,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (copyrightId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.copyrightId,
+                            referencedTable: $$CopyrightPartsTableReferences
+                                ._copyrightIdTable(db),
+                            referencedColumn: $$CopyrightPartsTableReferences
+                                ._copyrightIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (parentId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.parentId,
+                            referencedTable: $$CopyrightPartsTableReferences
+                                ._parentIdTable(db),
+                            referencedColumn: $$CopyrightPartsTableReferences
+                                ._parentIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (copyrightPartTracksRefs)
+                        await $_getPrefetchedData<
+                          CopyrightPart,
+                          $CopyrightPartsTable,
+                          CopyrightPartTrack
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CopyrightPartsTableReferences
+                              ._copyrightPartTracksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CopyrightPartsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).copyrightPartTracksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.partId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$CopyrightPartsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $CopyrightPartsTable,
+      CopyrightPart,
+      $$CopyrightPartsTableFilterComposer,
+      $$CopyrightPartsTableOrderingComposer,
+      $$CopyrightPartsTableAnnotationComposer,
+      $$CopyrightPartsTableCreateCompanionBuilder,
+      $$CopyrightPartsTableUpdateCompanionBuilder,
+      (CopyrightPart, $$CopyrightPartsTableReferences),
+      CopyrightPart,
+      PrefetchHooks Function({
+        bool copyrightId,
+        bool parentId,
+        bool copyrightPartTracksRefs,
+      })
+    >;
+typedef $$CopyrightPartTracksTableCreateCompanionBuilder =
+    CopyrightPartTracksCompanion Function({
+      Value<int> id,
+      required int partId,
+      required int trackId,
+      Value<String?> role,
+      Value<int> sortOrder,
+      Value<String?> note,
+      Value<String> source,
+    });
+typedef $$CopyrightPartTracksTableUpdateCompanionBuilder =
+    CopyrightPartTracksCompanion Function({
+      Value<int> id,
+      Value<int> partId,
+      Value<int> trackId,
+      Value<String?> role,
+      Value<int> sortOrder,
+      Value<String?> note,
+      Value<String> source,
+    });
+
+final class $$CopyrightPartTracksTableReferences
+    extends
+        BaseReferences<
+          _$MarmeladeDatabase,
+          $CopyrightPartTracksTable,
+          CopyrightPartTrack
+        > {
+  $$CopyrightPartTracksTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CopyrightPartsTable _partIdTable(_$MarmeladeDatabase db) => db
+      .copyrightParts
+      .createAlias('copyright_part_tracks__part_id__copyright_parts__id');
+
+  $$CopyrightPartsTableProcessedTableManager get partId {
+    final $_column = $_itemColumn<int>('part_id')!;
+
+    final manager = $$CopyrightPartsTableTableManager(
+      $_db,
+      $_db.copyrightParts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_partIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $TracksTable _trackIdTable(_$MarmeladeDatabase db) =>
+      db.tracks.createAlias('copyright_part_tracks__track_id__tracks__id');
+
+  $$TracksTableProcessedTableManager get trackId {
+    final $_column = $_itemColumn<int>('track_id')!;
+
+    final manager = $$TracksTableTableManager(
+      $_db,
+      $_db.tracks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_trackIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CopyrightPartTracksTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightPartTracksTable> {
+  $$CopyrightPartTracksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CopyrightPartsTableFilterComposer get partId {
+    final $$CopyrightPartsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.partId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TracksTableFilterComposer get trackId {
+    final $$TracksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.trackId,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableFilterComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CopyrightPartTracksTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightPartTracksTable> {
+  $$CopyrightPartTracksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CopyrightPartsTableOrderingComposer get partId {
+    final $$CopyrightPartsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.partId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TracksTableOrderingComposer get trackId {
+    final $$TracksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.trackId,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableOrderingComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CopyrightPartTracksTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $CopyrightPartTracksTable> {
+  $$CopyrightPartTracksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  $$CopyrightPartsTableAnnotationComposer get partId {
+    final $$CopyrightPartsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.partId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TracksTableAnnotationComposer get trackId {
+    final $$TracksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.trackId,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CopyrightPartTracksTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $CopyrightPartTracksTable,
+          CopyrightPartTrack,
+          $$CopyrightPartTracksTableFilterComposer,
+          $$CopyrightPartTracksTableOrderingComposer,
+          $$CopyrightPartTracksTableAnnotationComposer,
+          $$CopyrightPartTracksTableCreateCompanionBuilder,
+          $$CopyrightPartTracksTableUpdateCompanionBuilder,
+          (CopyrightPartTrack, $$CopyrightPartTracksTableReferences),
+          CopyrightPartTrack,
+          PrefetchHooks Function({bool partId, bool trackId})
+        > {
+  $$CopyrightPartTracksTableTableManager(
+    _$MarmeladeDatabase db,
+    $CopyrightPartTracksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CopyrightPartTracksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CopyrightPartTracksTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CopyrightPartTracksTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> partId = const Value.absent(),
+                Value<int> trackId = const Value.absent(),
+                Value<String?> role = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<String> source = const Value.absent(),
+              }) => CopyrightPartTracksCompanion(
+                id: id,
+                partId: partId,
+                trackId: trackId,
+                role: role,
+                sortOrder: sortOrder,
+                note: note,
+                source: source,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int partId,
+                required int trackId,
+                Value<String?> role = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<String> source = const Value.absent(),
+              }) => CopyrightPartTracksCompanion.insert(
+                id: id,
+                partId: partId,
+                trackId: trackId,
+                role: role,
+                sortOrder: sortOrder,
+                note: note,
+                source: source,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$CopyrightPartTracksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({partId = false, trackId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (partId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.partId,
+                        referencedTable: $$CopyrightPartTracksTableReferences
+                            ._partIdTable(db),
+                        referencedColumn: $$CopyrightPartTracksTableReferences
+                            ._partIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (trackId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.trackId,
+                        referencedTable: $$CopyrightPartTracksTableReferences
+                            ._trackIdTable(db),
+                        referencedColumn: $$CopyrightPartTracksTableReferences
+                            ._trackIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CopyrightPartTracksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $CopyrightPartTracksTable,
+      CopyrightPartTrack,
+      $$CopyrightPartTracksTableFilterComposer,
+      $$CopyrightPartTracksTableOrderingComposer,
+      $$CopyrightPartTracksTableAnnotationComposer,
+      $$CopyrightPartTracksTableCreateCompanionBuilder,
+      $$CopyrightPartTracksTableUpdateCompanionBuilder,
+      (CopyrightPartTrack, $$CopyrightPartTracksTableReferences),
+      CopyrightPartTrack,
+      PrefetchHooks Function({bool partId, bool trackId})
     >;
 typedef $$TagCategoriesTableCreateCompanionBuilder =
     TagCategoriesCompanion Function({
@@ -45183,6 +47616,10 @@ class $MarmeladeDatabaseManager {
       $$CopyrightAliasesTableTableManager(_db, _db.copyrightAliases);
   $$CharacterVoicesTableTableManager get characterVoices =>
       $$CharacterVoicesTableTableManager(_db, _db.characterVoices);
+  $$CopyrightPartsTableTableManager get copyrightParts =>
+      $$CopyrightPartsTableTableManager(_db, _db.copyrightParts);
+  $$CopyrightPartTracksTableTableManager get copyrightPartTracks =>
+      $$CopyrightPartTracksTableTableManager(_db, _db.copyrightPartTracks);
   $$TagCategoriesTableTableManager get tagCategories =>
       $$TagCategoriesTableTableManager(_db, _db.tagCategories);
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);

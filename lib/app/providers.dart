@@ -23,6 +23,7 @@ import '../data/db/database.dart';
 import '../data/indexer/library_indexer.dart';
 import '../data/indexer/search_indexer.dart';
 import '../data/repositories/copyright_repository.dart';
+import '../data/repositories/part_repository.dart';
 import '../data/repositories/edit_repository.dart';
 import '../data/repositories/empty_albums_repository.dart';
 import '../data/repositories/library_repository.dart';
@@ -43,6 +44,7 @@ import '../data/transfer/library_importer.dart';
 import '../data/transfer/library_sync.dart';
 import '../data/transfer/transfer_bundle.dart';
 import '../data/transfer/transfer_report.dart';
+import '../domain/models/copyright_parts.dart';
 import '../domain/models/home_views.dart';
 import '../domain/models/library_views.dart';
 import '../data/repositories/home_repository.dart';
@@ -1297,6 +1299,10 @@ final copyrightRepositoryProvider = Provider<CopyrightRepository>(
   ),
 );
 
+final partRepositoryProvider = Provider<PartRepository>(
+  (ref) => PartRepository(db: ref.watch(databaseProvider)),
+);
+
 /// Captures and restores the rows around entities, for undoing merges and
 /// deletes made by apps.
 final snapshotRepositoryProvider = Provider<SnapshotRepository>(
@@ -1385,6 +1391,56 @@ final copyrightTracksProvider =
   return ref
       .watch(libraryRepositoryProvider)
       .watchTracks(copyrightId: copyrightId, sort: sort);
+});
+
+/// How a copyright page lists its songs. Chapters when the franchise has
+/// parts; a franchise without any always gets the plain list.
+final copyrightTrackViewProvider =
+    NotifierProvider<ViewSetting<CopyrightTrackView>, CopyrightTrackView>(
+  () => ViewSetting(CopyrightTrackView.chapters),
+);
+
+/// A franchise's parts: its games, seasons, acts, regions.
+final copyrightPartsProvider =
+    StreamProvider.family<List<PartRow>, int>((ref, copyrightId) {
+  return ref.watch(partRepositoryProvider).watchParts(copyrightId);
+});
+
+/// Which songs are in a franchise's parts.
+final copyrightMembershipsProvider =
+    StreamProvider.family<List<PartTrackRow>, int>((ref, copyrightId) {
+  return ref.watch(partRepositoryProvider).watchMemberships(copyrightId);
+});
+
+/// A franchise's songs in release order, whatever the list's sort: what the
+/// Chapters view leaves under "Not placed" keeps the order an album page has.
+final copyrightChapterTracksProvider =
+    StreamProvider.family<List<TrackRow>, int>((ref, copyrightId) {
+  return ref
+      .watch(libraryRepositoryProvider)
+      .watchTracks(copyrightId: copyrightId, sort: LibrarySort.albumThenTrack);
+});
+
+/// A franchise's songs laid out under its parts; empty when it has none.
+final copyrightChaptersProvider =
+    Provider.family<AsyncValue<Chapters>, int>((ref, copyrightId) {
+  final parts = ref.watch(copyrightPartsProvider(copyrightId));
+  if (parts.hasValue && parts.requireValue.isEmpty) {
+    return const AsyncData(Chapters.empty);
+  }
+  final memberships = ref.watch(copyrightMembershipsProvider(copyrightId));
+  final tracks = ref.watch(copyrightChapterTracksProvider(copyrightId));
+  for (final value in [parts, memberships, tracks]) {
+    if (value.hasError) return AsyncError(value.error!, value.stackTrace!);
+  }
+  if (!parts.hasValue || !memberships.hasValue || !tracks.hasValue) {
+    return const AsyncLoading();
+  }
+  return AsyncData(buildChapters(
+    parts: parts.requireValue,
+    memberships: memberships.requireValue,
+    tracks: tracks.requireValue,
+  ));
 });
 
 /// The franchises one album is in, for the chip on its page.

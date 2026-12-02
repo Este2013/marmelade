@@ -24,7 +24,9 @@ const int apiVersion = 1;
 ///   queue editing, the `collections` tier, `change.updated` events.
 /// - 2: merges and deletes (always proposals), franchises made, pictures set
 ///   from a web address, and [OperationDetail.picture].
-const int apiRevision = 2;
+/// - 3: a franchise's parts: `part:` refs, `GET /v1/parts/{id}`, the `part.*`
+///   operations, and `parts` on a franchise.
+const int apiRevision = 3;
 
 /// The path every route sits under.
 const String apiPrefix = '/v$apiVersion';

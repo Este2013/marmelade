@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/providers.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/db/enums.dart' show QueueSource;
+import '../domain/models/copyright_parts.dart';
 import '../domain/models/library_views.dart';
 import '../features/playlists/playlists_view.dart';
 import '../data/db/enums.dart' show HomeItemKind;
@@ -29,6 +30,8 @@ class TrackList extends ConsumerWidget {
     this.showAlbum = true,
     this.showTrackNumbers = false,
     this.groupByAlbum = false,
+    this.headings,
+    this.roles,
     this.onEditTrack,
     this.padding = const EdgeInsets.fromLTRB(24, 0, 24, 24),
     this.header,
@@ -56,6 +59,14 @@ class TrackList extends ConsumerWidget {
   /// mark where the album turns over, they do not sort anything. Pair it with
   /// [LibrarySort.albumThenTrack].
   final bool groupByAlbum;
+
+  /// Headings to put above the tracks at given places -- a franchise's parts.
+  /// Takes the place of [groupByAlbum]'s.
+  final List<ChapterHeading>? headings;
+
+  /// What each track is where it is listed ("Opening", "Boss"), aligned with
+  /// [tracks]; null where nothing is said.
+  final List<String?>? roles;
 
   final EdgeInsets padding;
 
@@ -108,6 +119,9 @@ class TrackList extends ConsumerWidget {
         }
         final row = rows[index];
 
+        if (row is _PartHeadingRow) {
+          return _PartHeading(heading: row.heading, isFirst: index == 0);
+        }
         if (row is _HeadingRow) {
           return _AlbumHeading(
             title: row.title,
@@ -131,6 +145,9 @@ class TrackList extends ConsumerWidget {
           // actually missing from a grouped list.
           showArtwork: showArtwork && (!groupByAlbum || trackRow.alone),
           showAlbum: showAlbum && (!groupByAlbum || trackRow.alone),
+          role: roles == null || trackRow.trackIndex >= roles!.length
+              ? null
+              : roles![trackRow.trackIndex],
           showTrackNumber:
               showTrackNumbers || (groupByAlbum && !trackRow.alone),
           onOpenArtist: onOpenArtist,
@@ -156,6 +173,21 @@ class TrackList extends ConsumerWidget {
   /// rows. That index is what play uses, and confusing the two would start
   /// playback on the wrong song by however many headings came before it.
   List<_Row> _buildRows() {
+    if (headings != null) {
+      final rows = <_Row>[];
+      var next = 0;
+      for (final heading in headings!) {
+        while (next < heading.start && next < tracks.length) {
+          rows.add(_TrackRowSlot(tracks[next], next));
+          next++;
+        }
+        rows.add(_PartHeadingRow(heading));
+      }
+      for (; next < tracks.length; next++) {
+        rows.add(_TrackRowSlot(tracks[next], next));
+      }
+      return rows;
+    }
     if (!groupByAlbum) {
       return [
         for (var i = 0; i < tracks.length; i++) _TrackRowSlot(tracks[i], i),
@@ -221,6 +253,12 @@ class _HeadingRow extends _Row {
   final int? albumId;
   final int trackCount;
   final String? imagePath;
+}
+
+class _PartHeadingRow extends _Row {
+  const _PartHeadingRow(this.heading);
+
+  final ChapterHeading heading;
 }
 
 class _TrackRowSlot extends _Row {
@@ -309,6 +347,94 @@ class _AlbumHeading extends StatelessWidget {
   }
 }
 
+/// Names a part of a franchise -- a game, a season, an act -- over its songs.
+///
+/// The top level reads as a section; a part inside another is smaller and set
+/// in, so the tree shows without drawing one.
+class _PartHeading extends StatelessWidget {
+  const _PartHeading({required this.heading, required this.isFirst});
+
+  final ChapterHeading heading;
+  final bool isFirst;
+
+  static IconData iconFor(String? kind) => switch (kind) {
+        'game' => Icons.sports_esports_outlined,
+        'dlc' => Icons.extension_outlined,
+        'season' || 'series' => Icons.live_tv_outlined,
+        'movie' || 'film' => Icons.movie_outlined,
+        'act' || 'chapter' || 'campaign' => Icons.auto_stories_outlined,
+        'region' || 'area' || 'sub-area' || 'zone' || 'realm' || 'hub' =>
+          Icons.place_outlined,
+        'floor' || 'level' || 'secret-floor' || 'tier' => Icons.stairs_outlined,
+        'collection' || 'album' || 'volume' => Icons.library_music_outlined,
+        'mode' => Icons.tune,
+        null => Icons.more_horiz,
+        _ => Icons.bookmark_border,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final top = heading.depth == 0;
+    final placed = heading.partId != null;
+    final caption = [
+      if (placed && heading.kind != null && heading.kind != 'part')
+        partKindLabel(heading.kind!),
+      if (heading.releaseDate != null) heading.releaseDate!,
+      pluralize(heading.trackCount, 'track'),
+    ].join(' \u00b7 ');
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 16.0 * heading.depth,
+        top: isFirst ? 8 : (top ? 32 : 16),
+        bottom: 6,
+      ),
+      child: Semantics(
+        header: true,
+        child: Row(
+          children: [
+            Icon(
+              iconFor(placed ? heading.kind : null),
+              size: top ? 20 : 17,
+              color: placed ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                heading.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: (top
+                        ? theme.textTheme.titleMedium
+                        : theme.textTheme.titleSmall)
+                    ?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: placed ? null : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              caption,
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Divider(
+                color: scheme.outlineVariant
+                    .withValues(alpha: top ? 0.5 : 0.3),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// One row in a [TrackList].
 class TrackTile extends ConsumerStatefulWidget {
   const TrackTile({
@@ -321,6 +447,7 @@ class TrackTile extends ConsumerStatefulWidget {
     this.showArtwork = true,
     this.showAlbum = true,
     this.showTrackNumber = false,
+    this.role,
     this.onOpenArtist,
     this.onOpenAlbum,
     this.onEditTrack,
@@ -339,6 +466,10 @@ class TrackTile extends ConsumerStatefulWidget {
   final bool showArtwork;
   final bool showAlbum;
   final bool showTrackNumber;
+
+  /// What the track is where it is listed: "opening", "boss". Shown as a
+  /// label after the title.
+  final String? role;
   final void Function(int artistId)? onOpenArtist;
   final void Function(int albumId)? onOpenAlbum;
   final void Function(int trackId)? onEditTrack;
@@ -433,6 +564,11 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                               ),
                             ),
                           ),
+                          if (widget.role != null &&
+                              widget.role!.trim().isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            _RoleLabel(role: widget.role!),
+                          ],
                           if (track.lossless) ...[
                             const SizedBox(width: 8),
                             _Chip(label: 'FLAC', scheme: scheme),
@@ -785,6 +921,33 @@ Future<void> showAddToPlaylist(
       duration: const Duration(seconds: 2),
     ),
   );
+}
+
+/// What a song is in its part, as a small tinted label.
+class _RoleLabel extends StatelessWidget {
+  const _RoleLabel({required this.role});
+
+  final String role;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(4),
+        color: scheme.secondaryContainer.withValues(alpha: 0.8),
+      ),
+      child: Text(
+        partKindLabel(role),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSecondaryContainer,
+        ),
+      ),
+    );
+  }
 }
 
 /// A small outlined label, for format badges.

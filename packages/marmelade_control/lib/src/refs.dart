@@ -11,7 +11,10 @@ enum RefKind {
   /// A franchise ("copyright" in the app's own vocabulary).
   copyright,
   playlist,
-  tag;
+  tag,
+
+  /// A piece of a franchise's structure: a game, a season, an act, a region.
+  part;
 
   static RefKind? tryParse(String name) {
     for (final kind in values) {
@@ -37,6 +40,7 @@ final class Ref {
   const Ref.copyright(this.id) : kind = RefKind.copyright;
   const Ref.playlist(this.id) : kind = RefKind.playlist;
   const Ref.tag(this.id) : kind = RefKind.tag;
+  const Ref.part(this.id) : kind = RefKind.part;
 
   final RefKind kind;
   final int id;

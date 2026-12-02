@@ -53,6 +53,7 @@ import 'package:marmelade/features/tags/tags_view.dart' show TagsToolbar;
 import 'package:marmelade/widgets/title_with_actions.dart';
 import 'package:marmelade/data/repositories/tag_repository.dart';
 import 'package:marmelade/domain/models/home_views.dart';
+import 'package:marmelade/domain/models/copyright_parts.dart';
 import 'package:marmelade/domain/models/library_views.dart';
 import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
@@ -723,6 +724,15 @@ void main() {
         ),
         copyrightAlbumsProvider.overrideWith(
           (ref, id) => Stream.value(const <AlbumCard>[]),
+        ),
+        copyrightPartsProvider.overrideWith(
+          (ref, id) => Stream.value(const <PartRow>[]),
+        ),
+        copyrightMembershipsProvider.overrideWith(
+          (ref, id) => Stream.value(const <PartTrackRow>[]),
+        ),
+        copyrightChapterTracksProvider.overrideWith(
+          (ref, id) => Stream.value(const <TrackRow>[]),
         ),
         albumCopyrightsProvider.overrideWith(
           (ref, albumId) => Stream.value(const <CopyrightRef>[]),

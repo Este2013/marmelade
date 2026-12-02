@@ -7,22 +7,30 @@ import '../db/database.dart';
 import '../indexer/search_indexer.dart';
 
 /// What can be captured and restored.
-enum SnapshotKind { artists, albums, playlists, tags, copyrights }
+enum SnapshotKind { artists, albums, playlists, tags, copyrights, parts }
 
 /// Rows of [table] that belong to the captured entities: those whose
 /// [columns] (any of them) hold one of the ids, and -- for Home tiles -- of
 /// one [homeKind].
 class _Rows {
-  const _Rows(this.table, this.columns, {this.homeKind});
+  const _Rows(this.table, this.columns, {this.homeKind, this.via});
 
   final String table;
   final List<String> columns;
   final String? homeKind;
 
-  String where(String ids) => [
-        '(${columns.map((c) => '$c IN ($ids)').join(' OR ')})',
-        if (homeKind != null) "kind = '$homeKind'",
-      ].join(' AND ');
+  /// For rows one step further out -- a franchise's parts' songs: the
+  /// [columns] hold ids that this query (with `?` for the captured ids) finds,
+  /// rather than the captured ids themselves.
+  final String? via;
+
+  String where(String ids) {
+    final within = via == null ? ids : via!.replaceAll('?', ids);
+    return [
+      '(${columns.map((c) => '$c IN ($within)').join(' OR ')})',
+      if (homeKind != null) "kind = '$homeKind'",
+    ].join(' AND ');
+  }
 }
 
 /// A column on another table that points at the entities and is set to null
@@ -88,10 +96,17 @@ const _specs = <SnapshotKind, _Spec>{
   SnapshotKind.copyrights: _Spec('copyrights', rows: [
     _Rows('copyright_aliases', ['copyright_id']),
     _Rows('home_items', ['ref_id'], homeKind: 'copyright'),
+    _Rows('copyright_parts', ['copyright_id']),
+    _Rows('copyright_part_tracks', ['part_id'],
+        via: 'SELECT id FROM copyright_parts WHERE copyright_id IN (?)'),
   ], refs: [
     _Ref('artists', 'copyright_id'),
     _Ref('albums', 'copyright_id'),
     _Ref('tracks', 'copyright_id'),
+  ]),
+  // A part's descendants are captured as parts, as a playlist's are.
+  SnapshotKind.parts: _Spec('copyright_parts', rows: [
+    _Rows('copyright_part_tracks', ['part_id']),
   ]),
 };
 
@@ -227,7 +242,9 @@ class SnapshotRepository {
   Future<Snapshot> capture(SnapshotKind kind, Iterable<int> ids) async {
     final spec = _specs[kind]!;
     var all = ids.toSet();
-    if (kind == SnapshotKind.playlists) all = await _withDescendants(all);
+    if (kind == SnapshotKind.playlists || kind == SnapshotKind.parts) {
+      all = await _withDescendants(spec.table, all);
+    }
     final list = all.toList()..sort();
     final inList = list.isEmpty ? '-1' : list.join(',');
 
@@ -382,7 +399,10 @@ class SnapshotRepository {
       SnapshotKind.playlists => SearchEntity.playlist,
       SnapshotKind.tags => SearchEntity.tag,
       SnapshotKind.copyrights => SearchEntity.copyright,
+      // Not searched for.
+      SnapshotKind.parts => null,
     };
+    if (entity == null) return;
     for (final id in snapshot.ids) {
       final exists = await db
           .customSelect('SELECT 1 FROM ${snapshotTable(snapshot.kind)} WHERE id = ?', variables: [Variable(id)])
@@ -419,16 +439,17 @@ class SnapshotRepository {
           await searchIndexer.reindexEntity(SearchEntity.artist, id);
         }
       case SnapshotKind.playlists:
+      case SnapshotKind.parts:
         break;
     }
   }
 
-  Future<Set<int>> _withDescendants(Set<int> ids) async {
+  Future<Set<int>> _withDescendants(String table, Set<int> ids) async {
     final all = {...ids};
     var frontier = {...ids};
     while (frontier.isNotEmpty) {
       final rows = await db
-          .customSelect('SELECT id FROM playlists WHERE parent_id IN (${frontier.join(',')})')
+          .customSelect('SELECT id FROM $table WHERE parent_id IN (${frontier.join(',')})')
           .get();
       frontier = {for (final r in rows) r.data['id'] as int}..removeAll(all);
       all.addAll(frontier);

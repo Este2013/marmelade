@@ -6,6 +6,7 @@ import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/copyright_repository.dart';
 import 'package:marmelade/data/repositories/tag_repository.dart';
+import 'package:marmelade/domain/models/copyright_parts.dart';
 import 'package:marmelade/domain/models/library_views.dart';
 import 'package:marmelade/features/library/copyright_detail_view.dart';
 import 'package:marmelade/widgets/track_list.dart';
@@ -119,6 +120,8 @@ void main() {
     String? notes,
     Widget? chrome,
     int songs = 3,
+    List<PartRow> partRows = const [],
+    List<PartTrackRow> memberRows = const [],
     List<Override> more = const [],
   }) async {
     opened.clear();
@@ -142,6 +145,13 @@ void main() {
           ),
           copyrightCharactersProvider(40)
               .overrideWith((ref) => Stream.value(characterRows)),
+          copyrightPartsProvider(40)
+              .overrideWith((ref) => Stream.value(partRows)),
+          copyrightMembershipsProvider(40)
+              .overrideWith((ref) => Stream.value(memberRows)),
+          copyrightChapterTracksProvider(40).overrideWith(
+            (ref) => Stream.value([for (var i = 1; i <= songs; i++) track(i)]),
+          ),
           copyrightPeopleProvider(40)
               .overrideWith((ref) => Stream.value(peopleRows)),
           copyrightAlbumsProvider(40)
@@ -386,6 +396,76 @@ void main() {
     expect([for (final t in list.tracks) t.id], [1, 2, 3]);
     expect(list.queueSource, QueueSource.copyright);
     expect(list.queueSourceId, 40);
+  });
+
+  group('chapters', () {
+    const acts = [
+      PartRow(id: 1, copyrightId: 40, name: 'Act I', kind: 'act'),
+      PartRow(id: 2, copyrightId: 40, name: 'Act II', kind: 'act', sortOrder: 1),
+    ];
+    const placed = [
+      PartTrackRow(partId: 1, trackId: 2, role: 'opening'),
+      PartTrackRow(partId: 2, trackId: 1),
+    ];
+    // The rows above are left out, so the songs are on screen.
+    Future<void> chaptered(WidgetTester tester) => open(
+          tester,
+          partRows: acts,
+          memberRows: placed,
+          characterRows: const [],
+          peopleRows: const [],
+          albumRows: const [],
+        );
+    final sort = find.byTooltip('Sort tracks');
+    final views = find.byKey(const Key('track-view'));
+
+    testWidgets('without parts there is only the list, and nothing to switch',
+        (tester) async {
+      await open(tester);
+
+      expect(views, findsNothing);
+      expect(sort, findsOneWidget);
+      expect(find.text(notPlacedTitle), findsNothing);
+    });
+
+    testWidgets('with parts, its songs are under them in their order, saying '
+        'what each is, and the rest last', (tester) async {
+      await chaptered(tester);
+
+      expect(views, findsOneWidget);
+      expect(sort, findsNothing, reason: 'chapters keep their own order');
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Act I'), lessThan(top('Track 2')));
+      expect(top('Track 2'), lessThan(top('Act II')));
+      expect(top('Act II'), lessThan(top('Track 1')));
+      expect(top('Track 1'), lessThan(top(notPlacedTitle)));
+      expect(top(notPlacedTitle), lessThan(top('Track 3')));
+      expect(find.text('Opening'), findsOneWidget);
+      expect(find.textContaining('Act · 1 track'), findsNWidgets(2));
+    });
+
+    testWidgets('what is queued is the list as the chapters lay it out',
+        (tester) async {
+      await chaptered(tester);
+
+      final list = tester.widget<TrackList>(find.byType(TrackList));
+      expect([for (final t in list.tracks) t.id], [2, 1, 3]);
+      expect(list.roles, ['opening', null, null]);
+      expect(list.groupByAlbum, isFalse);
+    });
+
+    testWidgets('the switch goes to the plain list and back', (tester) async {
+      await chaptered(tester);
+
+      await tester.tap(find.text('List'));
+      await tester.pumpAndSettle();
+      expect(find.text('Act I'), findsNothing);
+      expect(sort, findsOneWidget);
+
+      await tester.tap(find.text('Chapters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Act I'), findsOneWidget);
+    });
   });
 
   testWidgets('a copyright that is gone says so, with a way back',

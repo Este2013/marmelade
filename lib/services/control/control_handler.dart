@@ -65,6 +65,7 @@ Handler buildControlHandler(
   router.get('$apiPrefix/tracks/<id|[0-9]+>', api.track);
   router.get('$apiPrefix/tracks/<id|[0-9]+>/lyrics', api.lyrics);
   router.get('$apiPrefix/copyrights/<id|[0-9]+>', api.copyright);
+  router.get('$apiPrefix/parts/<id|[0-9]+>', api.part);
   router.get('$apiPrefix/playlists', api.playlists);
   router.get('$apiPrefix/playlists/<id|[0-9]+>', api.playlist);
   router.get('$apiPrefix/tags', api.tags);
@@ -248,6 +249,9 @@ class _Api {
 
   Future<Response> copyright(Request request, String id) async => _found(
       await backend.copyright(int.parse(id)), 'copyright:$id', (c) => c.toJson());
+
+  Future<Response> part(Request request, String id) async =>
+      _found(await backend.part(int.parse(id)), 'part:$id', (p) => p.toJson());
 
   Future<Response> playlists(Request request) async => _json({
         'playlists': [for (final p in await backend.playlists()) p.toJson()],

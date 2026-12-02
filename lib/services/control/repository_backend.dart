@@ -9,6 +9,7 @@ import '../../data/db/database.dart';
 import '../../data/repositories/edit_repository.dart';
 import '../../data/repositories/queue_repository.dart';
 import '../../data/repositories/search_repository.dart';
+import '../../domain/models/copyright_parts.dart';
 import '../../domain/models/library_views.dart';
 import '../audio/playback_engine.dart';
 import '../audio/player_controller.dart';
@@ -234,13 +235,16 @@ class RepositoryControlBackend implements ControlBackend {
     RefKind.track,
   ];
 
-  static SearchEntity _entityOf(RefKind kind) => switch (kind) {
+  /// Null for what is not searched for: a franchise's parts are reached
+  /// through the franchise.
+  static SearchEntity? _entityOf(RefKind kind) => switch (kind) {
         RefKind.artist => SearchEntity.artist,
         RefKind.album => SearchEntity.album,
         RefKind.track => SearchEntity.track,
         RefKind.copyright => SearchEntity.copyright,
         RefKind.playlist => SearchEntity.playlist,
         RefKind.tag => SearchEntity.tag,
+        RefKind.part => null,
       };
 
   static RefKind _kindOf(SearchEntity entity) => switch (entity) {
@@ -258,10 +262,16 @@ class RepositoryControlBackend implements ControlBackend {
     Set<RefKind>? kinds,
     required int perKind,
   }) async {
+    final entities = kinds?.map(_entityOf).nonNulls.toSet();
+    // Only kinds that are not searched for: nothing to find, rather than
+    // everything.
+    if (entities != null && entities.isEmpty) {
+      return SearchResultDto(query: query, candidates: const [], totals: const {}, truncated: false);
+    }
     final results = await _container.read(searchRepositoryProvider).search(
           query,
           perKind: perKind,
-          kinds: kinds?.map(_entityOf).toSet(),
+          kinds: entities,
         );
     final terms = searchTerms(query);
 
@@ -524,6 +534,18 @@ class RepositoryControlBackend implements ControlBackend {
     final card = await repository.watchCopyright(id).first;
     if (card == null) return null;
     final characters = await repository.watchCharacters(id).first;
+    final parts = _container.read(partRepositoryProvider);
+    final rows = await parts.watchParts(id).first;
+    final members = await parts.watchMemberships(id).first;
+    final placed = {for (final m in members) m.trackId};
+    final notPlaced = rows.isEmpty
+        ? 0
+        : (await _container
+                .read(libraryRepositoryProvider)
+                .watchTracks(copyrightId: id, sort: LibrarySort.albumThenTrack)
+                .first)
+            .where((t) => !placed.contains(t.id))
+            .length;
     return CopyrightDto(
       ref: Ref.copyright(id),
       name: card.name,
@@ -536,7 +558,73 @@ class RepositoryControlBackend implements ControlBackend {
       albumCount: card.albumCount,
       trackCount: card.trackCount,
       hasPicture: card.imagePath != null,
+      parts: [
+        for (final p in _treeOrder(rows))
+          _partDto(p, rows, members.where((m) => m.partId == p.id).length),
+      ],
+      notPlacedCount: notPlaced,
     );
+  }
+
+  @override
+  Future<PartDto?> part(int id) async {
+    final parts = _container.read(partRepositoryProvider);
+    final part = await parts.part(id);
+    if (part == null) return null;
+    final rows = await parts.watchParts(part.copyrightId).first;
+    final members = await parts.membersOf(id);
+    final titles = {
+      for (final t in await _container
+          .read(libraryRepositoryProvider)
+          .tracksByIds([for (final m in members) m.trackId]))
+        t.id: t.title,
+    };
+    return _partDto(part, rows, members.length, tracks: [
+      for (final m in members)
+        PartTrackDto(
+          track: NamedRef(Ref.track(m.trackId), titles[m.trackId] ?? ''),
+          role: m.role,
+          note: m.note == null ? null : UntrustedText(m.note!),
+        ),
+    ]);
+  }
+
+  static PartDto _partDto(PartRow p, List<PartRow> all, int trackCount,
+      {List<PartTrackDto>? tracks}) {
+    final siblings = [for (final s in all) if (s.parentId == p.parentId) s.id];
+    return PartDto(
+      ref: Ref.part(p.id),
+      name: p.name,
+      kind: p.kind,
+      copyright: Ref.copyright(p.copyrightId),
+      parent: p.parentId == null ? null : Ref.part(p.parentId!),
+      position: siblings.indexOf(p.id),
+      releaseDate: p.releaseDate,
+      notes: p.notes == null ? null : UntrustedText(p.notes!),
+      trackCount: trackCount,
+      source: p.source,
+      tracks: tracks,
+    );
+  }
+
+  /// [rows] parents first, each followed by what is inside it, siblings in
+  /// order. [rows] comes sorted by order already.
+  static List<PartRow> _treeOrder(List<PartRow> rows) {
+    final ids = {for (final r in rows) r.id};
+    final out = <PartRow>[];
+    final seen = <int>{};
+    void walk(int? parent) {
+      for (final r in rows) {
+        final top = parent == null && (r.parentId == null || !ids.contains(r.parentId));
+        if ((top || (parent != null && r.parentId == parent)) && seen.add(r.id)) {
+          out.add(r);
+          walk(r.id);
+        }
+      }
+    }
+
+    walk(null);
+    return out;
   }
 
   @override
@@ -871,6 +959,26 @@ class RepositoryControlBackend implements ControlBackend {
         final tags = _container.read(tagRepositoryProvider);
         if ((await tags.watchTags(ids: [ref.id]).first).isEmpty) return null;
         return tags.watchTrackIdsWithTag(ref.id).first;
+      case RefKind.part:
+        // In the order its franchise's Chapters view lists them.
+        final parts = _container.read(partRepositoryProvider);
+        final part = await parts.part(ref.id);
+        if (part == null) return null;
+        final inside = await parts.subtree(ref.id);
+        final chapters = buildChapters(
+          parts: [
+            for (final p in await parts.watchParts(part.copyrightId).first)
+              if (inside.contains(p.id)) p.id == ref.id ? p.asTop() : p,
+          ],
+          memberships: await parts.watchMemberships(part.copyrightId).first,
+          tracks: await library
+              .watchTracks(copyrightId: part.copyrightId, sort: LibrarySort.albumThenTrack)
+              .first,
+        );
+        final notPlaced = chapters.headings.lastOrNull?.partId == null
+            ? chapters.headings.lastOrNull?.start
+            : null;
+        return ids(notPlaced == null ? chapters.tracks : chapters.tracks.sublist(0, notPlaced));
     }
   }
 

@@ -133,6 +133,8 @@ class OptimizeResult {
     Copyrights,
     CopyrightAliases,
     CharacterVoices,
+    CopyrightParts,
+    CopyrightPartTracks,
     // Tagging
     TagCategories,
     Tags,
@@ -218,7 +220,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   }
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 17;
 
   /// Set when the `trigram` FTS5 tokenizer is unavailable in the linked
   /// SQLite build. Search then falls back to token and prefix matching only,
@@ -384,6 +386,16 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
           if (from < 16) {
             await m.createTable(controlChanges);
             await m.createIndex(idxControlChangesStatus);
+          }
+          // v17 added a franchise's structure -- its games, seasons, acts,
+          // regions -- and which songs sit in each. New tables; nothing to
+          // backfill, since a franchise without parts reads as it always did.
+          if (from < 17) {
+            await m.createTable(copyrightParts);
+            await m.createTable(copyrightPartTracks);
+            await m.createIndex(idxCopyrightPartsCopyright);
+            await m.createIndex(idxCopyrightPartsParent);
+            await m.createIndex(idxCopyrightPartTracksTrack);
           }
         },
         beforeOpen: (details) async {

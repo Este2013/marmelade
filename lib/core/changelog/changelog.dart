@@ -126,6 +126,14 @@ const changelog = <ReleaseNotes>[
         "character is a link to them.",
       ),
       Change.added(
+        "A copyright can have parts -- its games, seasons, acts, regions, one "
+        "inside another -- and its All tracks can be shown as Chapters: its "
+        "songs under each part, each with what it is there (opening, boss, "
+        "area...), and the songs in no part last. A switch beside the heading "
+        "goes back to the plain list. Parts are made and filled by connected "
+        "apps for now; there is no editor in the app yet.",
+      ),
+      Change.added(
         "Home sections have a third layout, Columns: the list's rows side by "
         "side in as many columns as the window holds, stretched to fill the "
         "width. A section's layout is now chosen from the edit button at the "
