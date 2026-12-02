@@ -218,23 +218,24 @@ class CopyrightRepository {
     return found;
   }
 
-  /// The real artists involved in a copyright: whoever plays one of its
-  /// characters, and whoever is credited on one of its songs. Characters are not
-  /// listed here -- they have their own row on the page.
-  Stream<List<ArtistRef>> watchArtists(int copyrightId) {
+  /// Everyone on a copyright's "Artists & Characters" row: its characters, and
+  /// the real artists credited on one of its songs.
+  ///
+  /// A voice actor who is in it only as a voice is not listed: they are reached
+  /// from their character's card, where their name is a link. One who is also
+  /// credited on one of its songs under their own name is, since otherwise those
+  /// songs' artist could not be reached from the page.
+  Stream<List<ArtistRef>> watchPeople(int copyrightId) {
     return db.customSelect(
       '''
       SELECT a.id AS id, a.name AS name, im.stored_path AS image_path
       FROM artists a
       LEFT JOIN images im ON im.id = a.image_id
-      WHERE a.kind != 'character' AND (
-        EXISTS (SELECT 1 FROM character_voices cv
-                  JOIN artists ch ON ch.id = cv.character_id
-                 WHERE cv.actor_id = a.id AND ch.kind = 'character'
-                   AND ch.copyright_id = ?1)
-        OR EXISTS (SELECT 1 FROM track_credits tc
-                     JOIN v_track_copyrights vc ON vc.track_id = tc.track_id
-                    WHERE tc.artist_id = a.id AND vc.copyright_id = ?1))
+      WHERE (a.kind = 'character' AND a.copyright_id = ?1)
+         OR (a.kind != 'character' AND
+             EXISTS (SELECT 1 FROM track_credits tc
+                       JOIN v_track_copyrights vc ON vc.track_id = tc.track_id
+                      WHERE tc.artist_id = a.id AND vc.copyright_id = ?1))
       ORDER BY lower(COALESCE(a.sort_name, a.name)), lower(a.name)
       ''',
       variables: [Variable(copyrightId)],

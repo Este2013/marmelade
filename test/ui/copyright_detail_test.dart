@@ -62,10 +62,37 @@ void main() {
     ),
   ];
 
-  const artists = [
+  /// The row as the provider hands it over: characters and artists together,
+  /// most tracks first. Aoi Yuki, Madoka's voice, is not on it -- she is
+  /// reached from Madoka's card.
+  const people = [
     ArtistCard(
-      id: 2,
-      name: 'Aoi Yuki',
+      id: 5,
+      name: 'Kalafina',
+      kind: 'person',
+      trackCount: 9,
+      albumCount: 2,
+    ),
+    ArtistCard(
+      id: 7,
+      name: 'Madoka Kaname',
+      kind: 'character',
+      trackCount: 4,
+      albumCount: 1,
+    ),
+    ArtistCard(
+      id: 8,
+      name: 'Homura Akemi',
+      kind: 'character',
+      trackCount: 2,
+      albumCount: 1,
+    ),
+  ];
+
+  const artistsOnly = [
+    ArtistCard(
+      id: 5,
+      name: 'Kalafina',
       kind: 'person',
       trackCount: 9,
       albumCount: 2,
@@ -87,7 +114,7 @@ void main() {
     WidgetTester tester, {
     CopyrightCard? copyright = card,
     List<CharacterRef> characterRows = characters,
-    List<ArtistCard> artistRows = artists,
+    List<ArtistCard> peopleRows = people,
     List<AlbumCard> albumRows = albums,
     String? notes,
     Widget? chrome,
@@ -115,8 +142,8 @@ void main() {
           ),
           copyrightCharactersProvider(40)
               .overrideWith((ref) => Stream.value(characterRows)),
-          copyrightArtistsProvider(40)
-              .overrideWith((ref) => Stream.value(artistRows)),
+          copyrightPeopleProvider(40)
+              .overrideWith((ref) => Stream.value(peopleRows)),
           copyrightAlbumsProvider(40)
               .overrideWith((ref) => Stream.value(albumRows)),
           copyrightEditProvider(40).overrideWith(
@@ -177,7 +204,7 @@ void main() {
         tester,
         copyright: const CopyrightCard(id: 40, name: 'Bare', trackCount: 3),
         characterRows: const [],
-        artistRows: const [],
+        peopleRows: const [],
         albumRows: const [],
       );
 
@@ -197,22 +224,113 @@ void main() {
   });
 
   group('the rows', () {
-    testWidgets('list its characters with who plays each', (tester) async {
-      await open(tester);
+    /// The row's cards, by the name on each, left to right.
+    List<String> cardNames(WidgetTester tester) {
+      final names = [
+        for (final p in people)
+          if (find.text(p.name).evaluate().isNotEmpty) p.name,
+      ];
+      names.sort((a, b) => tester
+          .getTopLeft(find.text(a))
+          .dx
+          .compareTo(tester.getTopLeft(find.text(b)).dx));
+      return names;
+    }
 
-      expect(find.text('Characters'), findsOneWidget);
-      expect(find.text('Madoka Kaname'), findsOneWidget);
-      expect(find.text('Homura Akemi'), findsOneWidget);
-      expect(find.text('Aoi Yuki'), findsWidgets);
-      // And says so for one that nobody is recorded for.
-      expect(find.text('No voice recorded'), findsOneWidget);
-    });
-
-    testWidgets('list the real artists in it, and its albums', (tester) async {
+    testWidgets('characters and artists share one row, in the order given: '
+        'most tracks first', (tester) async {
       await open(tester);
 
       expect(find.text('Artists'), findsOneWidget);
+      expect(find.text(' & '), findsOneWidget);
+      expect(find.text('Characters'), findsOneWidget);
+      expect(cardNames(tester),
+          ['Kalafina', 'Madoka Kaname', 'Homura Akemi']);
       expect(find.text('9 tracks'), findsOneWidget);
+    });
+
+    testWidgets('a character names who plays them, and says so when nobody is '
+        'recorded', (tester) async {
+      await open(tester);
+
+      expect(find.text('Aoi Yuki', findRichText: true), findsOneWidget);
+      expect(find.text('No voice recorded', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('a voice is a link to them, apart from the character',
+        (tester) async {
+      await open(tester);
+
+      await tester.tapOnText(find.textRange.ofSubstring('Aoi Yuki'));
+      await tester.pumpAndSettle();
+      expect(opened, ['artist 2']);
+
+      await tester.tap(find.text('Madoka Kaname'));
+      await tester.pumpAndSettle();
+      expect(opened, ['artist 2', 'artist 7']);
+    });
+
+    testWidgets('a heading word narrows the row, and a second click undoes it',
+        (tester) async {
+      await open(tester);
+      final characters = find.byKey(const Key('people-characters'));
+      final artists = find.byKey(const Key('people-artists'));
+
+      await tester.tap(characters);
+      await tester.pumpAndSettle();
+      expect(cardNames(tester), ['Madoka Kaname', 'Homura Akemi']);
+
+      // Straight to the other one, without going back through everyone.
+      await tester.tap(artists);
+      await tester.pumpAndSettle();
+      expect(cardNames(tester), ['Kalafina']);
+
+      await tester.tap(artists);
+      await tester.pumpAndSettle();
+      expect(cardNames(tester),
+          ['Kalafina', 'Madoka Kaname', 'Homura Akemi']);
+    });
+
+    testWidgets('the word in force is coloured, and only that one',
+        (tester) async {
+      await open(tester);
+      final primary =
+          Theme.of(tester.element(find.text('Artists'))).colorScheme.primary;
+      Color? colourOf(String word) =>
+          tester.widget<Text>(find.text(word)).style?.color;
+
+      expect(colourOf('Characters'), isNot(primary));
+      await tester.tap(find.byKey(const Key('people-characters')));
+      await tester.pumpAndSettle();
+
+      expect(colourOf('Characters'), primary);
+      expect(colourOf('Artists'), isNot(primary));
+    });
+
+    testWidgets('with only artists, the heading is a plain "Artists"',
+        (tester) async {
+      await open(tester, peopleRows: artistsOnly, characterRows: const []);
+
+      expect(find.text('Artists'), findsOneWidget);
+      expect(find.text('Characters'), findsNothing);
+      expect(find.byKey(const Key('people-artists')), findsNothing);
+    });
+
+    testWidgets('with only characters, the heading is a plain "Characters"',
+        (tester) async {
+      await open(
+        tester,
+        peopleRows: [for (final p in people) if (p.isCharacter) p],
+      );
+
+      expect(find.text('Characters'), findsOneWidget);
+      expect(find.text('Artists'), findsNothing);
+      expect(find.byKey(const Key('people-characters')), findsNothing);
+    });
+
+    testWidgets('list its albums', (tester) async {
+      await open(tester);
+
       expect(find.text('Albums'), findsOneWidget);
       expect(find.text('Soundtrack'), findsOneWidget);
     });
@@ -220,7 +338,7 @@ void main() {
     testWidgets('open what is tapped', (tester) async {
       await open(tester);
 
-      // Each scrolled to first: three rows and a header are taller than a window.
+      // Each scrolled to first: the rows and a header are taller than a window.
       for (final text in ['Homura Akemi', 'Soundtrack', '9 tracks']) {
         await tester.ensureVisible(find.text(text));
         await tester.pumpAndSettle();
@@ -228,7 +346,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      expect(opened, ['artist 8', 'album 3', 'artist 2']);
+      expect(opened, ['artist 8', 'album 3', 'artist 5']);
     });
 
     testWidgets('are left out when there is nothing to put in them',
@@ -236,7 +354,7 @@ void main() {
       await open(
         tester,
         characterRows: const [],
-        artistRows: const [],
+        peopleRows: const [],
         albumRows: const [],
       );
 
@@ -250,10 +368,10 @@ void main() {
     testWidgets('come before the songs', (tester) async {
       await open(tester);
 
-      final characterRow = tester.getTopLeft(find.text('Characters')).dy;
+      final peopleRow = tester.getTopLeft(find.text('Characters')).dy;
       final albumRow = tester.getTopLeft(find.text('Albums')).dy;
       final songs = tester.getTopLeft(find.text('All tracks')).dy;
-      expect(characterRow, lessThan(albumRow));
+      expect(peopleRow, lessThan(albumRow));
       expect(albumRow, lessThan(songs));
     });
   });

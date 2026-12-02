@@ -118,6 +118,13 @@ const changelog = <ReleaseNotes>[
         "+ at the top of the dialog instead, and each link's icon sits inside "
         "its address field.",
       ),
+      Change.changed(
+        "A copyright's characters and artists share one row, most tracks "
+        "first, headed Artists & Characters: click either word to show only "
+        "those, and again to show everyone. A voice actor who is only a voice "
+        "there no longer gets a card of their own; their name under their "
+        "character is a link to them.",
+      ),
       Change.added(
         "Home sections have a third layout, Columns: the list's rows side by "
         "side in as many columns as the window holds, stretched to fill the "

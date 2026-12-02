@@ -718,7 +718,7 @@ void main() {
         copyrightCharactersProvider.overrideWith(
           (ref, id) => Stream.value(const <CharacterRef>[]),
         ),
-        copyrightArtistsProvider.overrideWith(
+        copyrightPeopleProvider.overrideWith(
           (ref, id) => Stream.value(const <ArtistCard>[]),
         ),
         copyrightAlbumsProvider.overrideWith(

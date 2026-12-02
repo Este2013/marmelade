@@ -716,10 +716,12 @@ void main() {
       expect(albums.map((a) => a.id), unorderedEquals([given, byCharacter]));
     });
 
-    test('the real artists in it: who plays its characters and who is on its '
-        'songs, and not the characters', () async {
+    test('who is on its row: its characters and the artists on its songs, '
+        'not a voice that is only a voice here', () async {
       final madoka = await franchise('Madoka');
       final kaname = await character('Madoka Kaname', copyright: madoka);
+      // A character of the franchise with no song yet is still one of its own.
+      await character('Kyubey', copyright: madoka);
       final voice = await artist('Aoi Yuki');
       final composer = await artist('Yuki Kajiura');
       final bystander = await artist('Bystander');
@@ -727,14 +729,30 @@ void main() {
       final soundtrack = await album('Soundtrack', copyright: madoka);
       final song = await track('Theme', albumId: soundtrack);
       await credit(song, composer);
-      // The character is on it too, and is not one of the real artists.
       await credit(song, kaname);
       final elsewhere = await track('Elsewhere');
       await credit(elsewhere, bystander);
+      // Another franchise's character is not this one's.
+      await character('Tohka', copyright: await franchise('Date a Live'));
 
-      final found = await copyrights.watchArtists(madoka).first;
+      final found = await copyrights.watchPeople(madoka).first;
 
-      expect(found.map((a) => a.name), ['Aoi Yuki', 'Yuki Kajiura']);
+      expect(found.map((a) => a.name),
+          ['Kyubey', 'Madoka Kaname', 'Yuki Kajiura']);
+    });
+
+    test('a voice who is also on one of its songs under their own name stays',
+        () async {
+      final madoka = await franchise('Madoka');
+      final kaname = await character('Madoka Kaname', copyright: madoka);
+      final voice = await artist('Aoi Yuki');
+      await copyrights.addVoice(kaname, voice);
+      final song = await track('Her own single', copyright: madoka);
+      await credit(song, voice);
+
+      final found = await copyrights.watchPeople(madoka).first;
+
+      expect(found.map((a) => a.name), ['Aoi Yuki', 'Madoka Kaname']);
     });
   });
 

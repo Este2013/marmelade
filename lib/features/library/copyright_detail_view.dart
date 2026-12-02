@@ -217,7 +217,7 @@ class _Header extends ConsumerWidget {
     final characters =
         ref.watch(copyrightCharactersProvider(copyright.id)).value ??
             const <CharacterRef>[];
-    final artists = ref.watch(copyrightArtistsProvider(copyright.id)).value ??
+    final people = ref.watch(copyrightPeopleProvider(copyright.id)).value ??
         const <ArtistCard>[];
     final albums = ref.watch(copyrightAlbumsProvider(copyright.id)).value ??
         const <AlbumCard>[];
@@ -329,33 +329,15 @@ class _Header extends ConsumerWidget {
               ),
             ],
           ),
-          if (characters.isNotEmpty)
-            _Row(
-              title: 'Characters',
-              children: [
-                for (final character in characters)
-                  CharacterSquare(
-                    key: ValueKey('character-${character.id}'),
-                    character: character,
-                    onTap: () => onOpenArtist(character.id),
-                  ),
-              ],
-            ),
-          if (artists.isNotEmpty)
-            _Row(
-              title: 'Artists',
-              children: [
-                for (final artist in artists)
-                  ArtistSquare(
-                    key: ValueKey('artist-${artist.id}'),
-                    artist: artist,
-                    onTap: () => onOpenArtist(artist.id),
-                  ),
-              ],
+          if (people.isNotEmpty)
+            _PeopleRow(
+              people: people,
+              characters: characters,
+              onOpenArtist: onOpenArtist,
             ),
           if (albums.isNotEmpty)
             _Row(
-              title: 'Albums',
+              title: Text('Albums', style: theme.textTheme.titleMedium),
               children: [
                 for (final album in albums)
                   AlbumSquare(
@@ -396,11 +378,170 @@ class _Header extends ConsumerWidget {
   }
 }
 
+/// Which of the "Artists & Characters" row is shown.
+enum _People { everyone, artists, characters }
+
+/// The franchise's characters and the artists on its songs, in one row, most
+/// tracks first.
+///
+/// A voice actor known here only as a voice has no card: their name under
+/// their character's is a link to them. The heading is the filter: when there
+/// are both, "Artists" and "Characters" in it are words to click, coloured
+/// while they narrow the row and back to plain on a second click. Quiet on
+/// purpose: it reads as a heading like "Albums" and "All tracks" beside it, and
+/// with the voices folded into their characters the row is short enough that
+/// the filter is a convenience rather than a necessity.
+class _PeopleRow extends StatefulWidget {
+  const _PeopleRow({
+    required this.people,
+    required this.characters,
+    required this.onOpenArtist,
+  });
+
+  final List<ArtistCard> people;
+
+  /// The franchise's characters, for who plays each.
+  final List<CharacterRef> characters;
+  final void Function(int artistId) onOpenArtist;
+
+  @override
+  State<_PeopleRow> createState() => _PeopleRowState();
+}
+
+class _PeopleRowState extends State<_PeopleRow> {
+  var _showing = _People.everyone;
+
+  void _toggle(_People only) =>
+      setState(() => _showing = _showing == only ? _People.everyone : only);
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.titleMedium;
+    final byId = {for (final c in widget.characters) c.id: c};
+    final hasCharacters = widget.people.any((p) => p.isCharacter);
+    final hasArtists = widget.people.any((p) => !p.isCharacter);
+
+    final shown = [
+      for (final person in widget.people)
+        if (switch (_showing) {
+          _People.everyone => true,
+          _People.artists => !person.isCharacter,
+          _People.characters => person.isCharacter,
+        })
+          person,
+    ];
+
+    final Widget title = hasCharacters && hasArtists
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _FilterWord(
+                key: const Key('people-artists'),
+                word: 'Artists',
+                tooltip: _showing == _People.artists
+                    ? 'Show the characters too'
+                    : 'Show only artists',
+                active: _showing == _People.artists,
+                onTap: () => _toggle(_People.artists),
+              ),
+              Text(' & ', style: style),
+              _FilterWord(
+                key: const Key('people-characters'),
+                word: 'Characters',
+                tooltip: _showing == _People.characters
+                    ? 'Show the artists too'
+                    : 'Show only characters',
+                active: _showing == _People.characters,
+                onTap: () => _toggle(_People.characters),
+              ),
+            ],
+          )
+        : Text(hasCharacters ? 'Characters' : 'Artists', style: style);
+
+    return _Row(
+      title: title,
+      children: [
+        for (final person in shown)
+          if (person.isCharacter)
+            CharacterSquare(
+              key: ValueKey('character-${person.id}'),
+              character: byId[person.id] ??
+                  CharacterRef(
+                    id: person.id,
+                    name: person.name,
+                    imagePath: person.imagePath,
+                  ),
+              onTap: () => widget.onOpenArtist(person.id),
+              onOpenVoice: widget.onOpenArtist,
+            )
+          else
+            ArtistSquare(
+              key: ValueKey('artist-${person.id}'),
+              artist: person,
+              onTap: () => widget.onOpenArtist(person.id),
+            ),
+      ],
+    );
+  }
+}
+
+/// A word of a heading that narrows what is under it: plain until clicked,
+/// coloured while it is in force, underlined under the pointer so it can be
+/// found at all.
+class _FilterWord extends StatefulWidget {
+  const _FilterWord({
+    super.key,
+    required this.word,
+    required this.tooltip,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String word;
+  final String tooltip;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  State<_FilterWord> createState() => _FilterWordState();
+}
+
+class _FilterWordState extends State<_FilterWord> {
+  var _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Tooltip(
+      message: widget.tooltip,
+      child: Semantics(
+        button: true,
+        toggled: widget.active,
+        child: InkWell(
+          onTap: widget.onTap,
+          onHover: (over) => setState(() => _hovering = over),
+          borderRadius: BorderRadius.circular(4),
+          child: Text(
+            widget.word,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: widget.active ? scheme.primary : null,
+              fontWeight: widget.active ? FontWeight.w600 : null,
+              decoration: _hovering ? TextDecoration.underline : null,
+              decorationColor: widget.active ? scheme.primary : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A titled horizontal row of squares, absent when there is nothing in it.
 class _Row extends StatelessWidget {
   const _Row({required this.title, required this.children});
 
-  final String title;
+  final Widget title;
   final List<Widget> children;
 
   @override
@@ -409,7 +550,7 @@ class _Row extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 28),
-        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        title,
         const SizedBox(height: 12),
         SizedBox(
           height: squareRowHeight,

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -231,11 +232,21 @@ class _AlbumSquareState extends ConsumerState<AlbumSquare> {
 /// Not a play button: what a character "plays" is what they are credited on,
 /// which is what their own page is for, and a button that started something
 /// unrelated to who is named underneath would be a surprise.
+///
+/// With [onOpenVoice], each name under the portrait is a link to that voice's
+/// own page -- the way to them on a page that no longer gives a voice actor a
+/// card of their own.
 class CharacterSquare extends StatefulWidget {
-  const CharacterSquare({super.key, required this.character, this.onTap});
+  const CharacterSquare({
+    super.key,
+    required this.character,
+    this.onTap,
+    this.onOpenVoice,
+  });
 
   final CharacterRef character;
   final VoidCallback? onTap;
+  final void Function(int artistId)? onOpenVoice;
 
   @override
   State<CharacterSquare> createState() => _CharacterSquareState();
@@ -244,11 +255,73 @@ class CharacterSquare extends StatefulWidget {
 class _CharacterSquareState extends State<CharacterSquare> {
   var _hovering = false;
 
+  /// The voice under the pointer, underlined as a link is.
+  int? _hoveredVoice;
+
+  /// One per voice, by their id, kept across builds: the card rebuilds on every
+  /// hover, and a recogniser replaced mid-press would lose the tap.
+  final _taps = <int, TapGestureRecognizer>{};
+
+  @override
+  void dispose() {
+    for (final tap in _taps.values) {
+      tap.dispose();
+    }
+    super.dispose();
+  }
+
+  void _hoverVoice(int? id) {
+    if (mounted && _hoveredVoice != id) setState(() => _hoveredVoice = id);
+  }
+
+  TapGestureRecognizer _tapFor(int voiceId, VoidCallback onTap) =>
+      (_taps[voiceId] ??= TapGestureRecognizer())..onTap = onTap;
+
+  /// Who plays them, each name its own link when there is somewhere to go.
+  InlineSpan _voices(TextStyle? style, ColorScheme scheme) {
+    final voices = widget.character.voices;
+    // Let go of the ones for voices no longer listed.
+    final listed = {for (final voice in voices) voice.id};
+    _taps.removeWhere((id, tap) {
+      if (listed.contains(id)) return false;
+      tap.dispose();
+      return true;
+    });
+
+    final open = widget.onOpenVoice;
+    if (voices.isEmpty) return TextSpan(text: 'No voice recorded', style: style);
+    if (open == null) {
+      return TextSpan(text: voices.map((v) => v.name).join(', '), style: style);
+    }
+    return TextSpan(
+      style: style,
+      children: [
+        for (final (index, voice) in voices.indexed) ...[
+          if (index > 0) const TextSpan(text: ', '),
+          TextSpan(
+            text: voice.name,
+            recognizer: _tapFor(voice.id, () => open(voice.id)),
+            mouseCursor: SystemMouseCursors.click,
+            onEnter: (_) => _hoverVoice(voice.id),
+            // Also called as the card goes away under the pointer, after it
+            // is disposed.
+            onExit: (_) => _hoverVoice(null),
+            style: TextStyle(
+              decoration: _hoveredVoice == voice.id
+                  ? TextDecoration.underline
+                  : null,
+              color: _hoveredVoice == voice.id ? scheme.primary : null,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final character = widget.character;
-    final voices = character.voices.map((v) => v.name).join(', ');
 
     return Padding(
       padding: const EdgeInsets.only(right: 12),
@@ -286,12 +359,14 @@ class _CharacterSquareState extends State<CharacterSquare> {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium,
                 ),
-                Text(
-                  voices.isEmpty ? 'No voice recorded' : voices,
+                Text.rich(
+                  _voices(
+                    theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    theme.colorScheme,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
               ],
             ),

@@ -1342,16 +1342,17 @@ final copyrightCharactersProvider =
   return ref.watch(copyrightRepositoryProvider).watchCharacters(copyrightId);
 });
 
-/// The real artists in a copyright, as cards: whoever plays one of its
-/// characters and whoever is credited on one of its songs.
+/// Everyone on a copyright's "Artists & Characters" row, as cards, most tracks
+/// first: its characters, and the real artists credited on its songs (see
+/// [CopyrightRepository.watchPeople] for who is left out).
 ///
 /// Hydrated through the library's own artist query, the way a tag's artists are,
 /// so a tile here counts tracks the same way the artists list does.
-final copyrightArtistsProvider =
+final copyrightPeopleProvider =
     StreamProvider.family<List<ArtistCard>, int>((ref, copyrightId) {
   final copyrights = ref.watch(copyrightRepositoryProvider);
   final library = ref.watch(libraryRepositoryProvider);
-  return copyrights.watchArtists(copyrightId).asyncExpand(
+  return copyrights.watchPeople(copyrightId).asyncExpand(
         (found) => found.isEmpty
             ? Stream.value(const <ArtistCard>[])
             : library.watchArtists(
