@@ -19,6 +19,13 @@ import 'package:sqlite3/sqlite3.dart' as sqlite3;
 void main() {
   /// Undoes what the v17 migration added: a franchise's parts and the songs
   /// in each.
+  /// Undoes what the v18 migration added: version groups.
+  Future<void> undoV18(MarmeladeDatabase db) async {
+    await db.customStatement('DROP INDEX idx_version_group_tracks_track');
+    await db.customStatement('DROP TABLE version_group_tracks');
+    await db.customStatement('DROP TABLE version_groups');
+  }
+
   Future<void> undoV17(MarmeladeDatabase db) async {
     for (final index in [
       'idx_copyright_part_tracks_track',
@@ -76,6 +83,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV18(db);
     await undoV17(db);
     await undoV16(db);
     await undoV15(db);
@@ -986,6 +994,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV18(db);
     await undoV17(db);
     await undoV16(db);
     final artistId = await db.into(db.artists).insert(
@@ -1000,7 +1009,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 17);
+    expect(await versionOf(db), 18);
     expect(await hasTable(db, 'control_changes'), isTrue);
     expect(await hasTable(db, 'idx_control_changes_status'), isTrue);
     expect(await columnsOf(db, 'control_changes'), containsAll([
@@ -1031,6 +1040,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV18(db);
     await undoV17(db);
     final franchise = await db.into(db.copyrights).insert(
           CopyrightsCompanion.insert(name: 'Hollow Knight', nameKey: 'hollow knight'),
@@ -1047,7 +1057,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 17);
+    expect(await versionOf(db), 18);
     for (final name in [
       'copyright_parts',
       'copyright_part_tracks',
@@ -1083,6 +1093,66 @@ void main() {
     await db.customStatement('DELETE FROM copyright_parts WHERE id = $game');
     expect(await db.select(db.copyrightParts).get(), isEmpty);
     expect(await db.select(db.copyrightPartTracks).get(), isEmpty);
+  });
+
+  test('v17 gains version groups, and nothing else moves', () async {
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    var db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    await undoV18(db);
+    final original = await db.into(db.tracks).insert(
+          TracksCompanion.insert(title: 'Alicia', nameKey: 'alicia'),
+        );
+    final musicBox = await db.into(db.tracks).insert(
+          TracksCompanion.insert(
+            title: 'Alicia (Music Box)',
+            nameKey: 'alicia (music box)',
+          ),
+        );
+    await db.customStatement('PRAGMA user_version = 17');
+    await db.close();
+
+    db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 18);
+    for (final name in [
+      'version_groups',
+      'version_group_tracks',
+      'idx_version_group_tracks_track',
+      'copyright_parts',
+    ]) {
+      expect(await hasTable(db, name), isTrue, reason: name);
+    }
+    expect((await db.select(db.tracks).get()).length, 2);
+
+    // Usable: a song and its music box, and the version goes with the song.
+    final group = await db.into(db.versionGroups).insert(
+          VersionGroupsCompanion.insert(name: 'Alicia'),
+        );
+    for (final (track, variant) in [(original, null), (musicBox, 'Music Box')]) {
+      await db.into(db.versionGroupTracks).insert(
+            VersionGroupTracksCompanion.insert(
+              groupId: group,
+              trackId: track,
+              variant: Value(variant),
+            ),
+          );
+    }
+    await db.customStatement('DELETE FROM tracks WHERE id = $musicBox');
+    expect(
+      [for (final m in await db.select(db.versionGroupTracks).get()) m.trackId],
+      [original],
+    );
+    await db.customStatement('DELETE FROM version_groups WHERE id = $group');
+    expect(await db.select(db.versionGroupTracks).get(), isEmpty);
   });
 
   test('the cascade view is rebuilt on an existing database', () async {

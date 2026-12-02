@@ -90,6 +90,16 @@ class FakeBackend implements ControlBackend {
 
   @override
   Future<PartDto?> part(int id) async => _unused();
+
+  @override
+  Future<VersionGroupDto?> versions(int id) async => _unused();
+
+  @override
+  Future<(List<VersionSuggestionDto>, bool)> versionSuggestions({
+    Ref? scope,
+    required int limit,
+  }) async =>
+      _unused();
   @override
   Future<List<PlaylistSummaryDto>> playlists() async => _unused();
   @override

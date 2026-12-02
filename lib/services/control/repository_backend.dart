@@ -10,6 +10,7 @@ import '../../data/repositories/edit_repository.dart';
 import '../../data/repositories/queue_repository.dart';
 import '../../data/repositories/search_repository.dart';
 import '../../domain/models/copyright_parts.dart';
+import '../../domain/models/versions.dart';
 import '../../domain/models/library_views.dart';
 import '../audio/playback_engine.dart';
 import '../audio/player_controller.dart';
@@ -244,7 +245,7 @@ class RepositoryControlBackend implements ControlBackend {
         RefKind.copyright => SearchEntity.copyright,
         RefKind.playlist => SearchEntity.playlist,
         RefKind.tag => SearchEntity.tag,
-        RefKind.part => null,
+        RefKind.part || RefKind.versions => null,
       };
 
   static RefKind _kindOf(SearchEntity entity) => switch (entity) {
@@ -515,6 +516,8 @@ class RepositoryControlBackend implements ControlBackend {
     final copyright = await _container
         .read(copyrightRepositoryProvider)
         .copyrightOfTrack(id);
+    final (groups, members) =
+        await _container.read(versionRepositoryProvider).watchForTrack(id).first;
     return _trackDto(
       rows.first,
       otherNames: [
@@ -523,7 +526,89 @@ class RepositoryControlBackend implements ControlBackend {
       copyright: copyright.id == null
           ? null
           : NamedRef(Ref.copyright(copyright.id!), copyright.name ?? ''),
+      versions: [
+        for (final g in groups)
+          TrackVersionDto(
+            group: NamedRef(Ref.versions(g.id), g.name),
+            kind: g.kind,
+            variant: members.firstWhere((m) => m.groupId == g.id && m.trackId == id).variant,
+            trackCount: members.where((m) => m.groupId == g.id).length,
+          ),
+      ],
     );
+  }
+
+  // --------------------------------------------------------------- versions
+
+  @override
+  Future<VersionGroupDto?> versions(int id) async {
+    final repository = _container.read(versionRepositoryProvider);
+    final group = await repository.group(id);
+    if (group == null) return null;
+    final members = await repository.membersOf(id);
+    final tracks = await _versionTracks([for (final m in members) (m.trackId, m.variant, m.note)]);
+    return VersionGroupDto(
+      ref: Ref.versions(id),
+      name: group.name,
+      kind: group.kind,
+      notes: group.notes == null ? null : UntrustedText(group.notes!),
+      source: group.source,
+      tracks: tracks,
+    );
+  }
+
+  @override
+  Future<(List<VersionSuggestionDto>, bool)> versionSuggestions({
+    Ref? scope,
+    required int limit,
+  }) async {
+    final repository = _container.read(versionRepositoryProvider);
+    final within = scope == null ? null : (await _trackIdsOf(scope))?.toSet();
+    if (scope != null && within == null) throw ControlError.notFound('There is no $scope.');
+    final all = suggestVersions(await repository.candidates());
+    final picked = [
+      for (final s in all)
+        if (within == null || s.members.any((m) => within.contains(m.$1))) s,
+    ];
+    final names = <int, String>{};
+    for (final s in picked) {
+      if (s.groupId != null && !names.containsKey(s.groupId)) {
+        names[s.groupId!] = (await repository.group(s.groupId!))?.name ?? s.name;
+      }
+    }
+    return (
+      [
+        for (final s in picked.take(limit))
+          VersionSuggestionDto(
+            group: s.groupId == null ? null : NamedRef(Ref.versions(s.groupId!), names[s.groupId]!),
+            name: s.name,
+            tracks: await _versionTracks([for (final (id, v) in s.members) (id, v, null)]),
+          ),
+      ],
+      picked.length > limit,
+    );
+  }
+
+  /// (track, version, note) as a group lists them: with album and artist, so
+  /// a reader can tell the songs apart.
+  Future<List<VersionTrackDto>> _versionTracks(List<(int, String?, String?)> members) async {
+    final rows = {
+      for (final t in await _container
+          .read(libraryRepositoryProvider)
+          .tracksByIds([for (final m in members) m.$1]))
+        t.id: t,
+    };
+    return [
+      for (final (id, variant, note) in members)
+        if (rows[id] case final t?)
+          VersionTrackDto(
+            track: NamedRef(Ref.track(id), t.title),
+            variant: variant,
+            album: t.albumId == null ? null : NamedRef(Ref.album(t.albumId!), t.albumTitle ?? ''),
+            artistName: t.mainCredits.isEmpty ? null : t.mainCredits.map((c) => c.name).join(', '),
+            note: note == null ? null : UntrustedText(note),
+          ),
+    ];
   }
 
   // ------------------------------------------------------------- copyrights
@@ -979,6 +1064,10 @@ class RepositoryControlBackend implements ControlBackend {
             ? chapters.headings.lastOrNull?.start
             : null;
         return ids(notPlaced == null ? chapters.tracks : chapters.tracks.sublist(0, notPlaced));
+      case RefKind.versions:
+        final repository = _container.read(versionRepositoryProvider);
+        if (await repository.group(ref.id) == null) return null;
+        return [for (final m in await repository.membersOf(ref.id)) m.trackId];
     }
   }
 
@@ -991,6 +1080,7 @@ class RepositoryControlBackend implements ControlBackend {
     TrackRow row, {
     List<OtherName>? otherNames,
     NamedRef? copyright,
+    List<TrackVersionDto>? versions,
   }) =>
       TrackDto(
         ref: Ref.track(row.id),
@@ -1020,6 +1110,7 @@ class RepositoryControlBackend implements ControlBackend {
         isMissing: row.isMissing,
         otherNames: otherNames,
         hasPicture: row.imagePath != null,
+        versions: versions,
       );
 
   static AlbumSummaryDto _albumSummary(AlbumCard card) => AlbumSummaryDto(

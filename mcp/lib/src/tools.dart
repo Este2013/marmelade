@@ -222,7 +222,7 @@ final readTools = <Tool>[
           'type': 'string',
           'enum': [
             for (final k in RefKind.values)
-              if (k != RefKind.part) k.name,
+              if (k != RefKind.part && k != RefKind.versions) k.name,
           ],
         },
         'description': 'Only these kinds. Omit for all.',
@@ -342,7 +342,9 @@ final readTools = <Tool>[
     title: 'Get a track',
     description:
         'One track: title, credits (name, creditedAs, role), album, number, '
-        'duration, year, franchise, other names, play count, rating.',
+        'duration, year, franchise, other names, play count, rating, and the '
+        'version groups it is in (versions refs, with which version it is; '
+        'get_versions lists the others).',
     capability: Capabilities.libraryRead,
     inputSchema: _object({'track': _refSchema(RefKind.track)},
         required: ['track']),
@@ -400,6 +402,70 @@ final readTools = <Tool>[
     },
   ),
   Tool(
+    name: 'get_versions',
+    title: 'Get a version group',
+    description:
+        'Songs that are versions of one another -- an original, its '
+        'instrumental, remixes, a music-box or live version, the same '
+        'recording on another album -- each with album, artist and which '
+        'version it is (variant; null is the original). Groups are changed '
+        'with apply_changes (versions.create, versions.addTracks, '
+        'versions.setVariant, versions.removeTracks, versions.update, '
+        'versions.delete).',
+    capability: Capabilities.libraryRead,
+    inputSchema: _object({'versions': _refSchema(RefKind.versions)},
+        required: ['versions']),
+    run: (api, args) async {
+      final ref = _ref(args, 'versions', {RefKind.versions});
+      final json = await api.get('/versions/${ref.id}') as Map;
+      return render(
+        '$ref ${_name(json)}: '
+        '${_plural((json['tracks'] as List?)?.length ?? 0, 'song')}.',
+        json,
+      );
+    },
+  ),
+  Tool(
+    name: 'suggest_versions',
+    title: 'Suggest version groups',
+    description:
+        'Songs whose titles say they are versions of one another and that '
+        'are not grouped yet: "Alicia" and "Alicia (Music Box)", a song and '
+        'its "(Instrumental)", the same title on two albums by the same '
+        'artist and about as long. Each suggestion has a name, its songs with '
+        'the version read from each title, and "group" when they belong in an '
+        'existing group. Only those touching "scope" (an album, artist, '
+        'franchise, playlist...) when given. Nothing is changed: check them, '
+        'then send versions.create / versions.addTracks with apply_changes. '
+        'Titles miss what they do not say (a remix album naming its songs '
+        'differently), and can pair songs that only share a name.',
+    capability: Capabilities.libraryRead,
+    inputSchema: _object({
+      'scope': {
+        'type': 'string',
+        'pattern': '^[a-z]+:[0-9]+\$',
+        'description': 'Only suggestions with a song in this: "album:3", '
+            '"artist:12", "copyright:7". Omit for the whole library.',
+      },
+      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 200, 'default': 50},
+    }),
+    run: (api, args) async {
+      final scope = args['scope'];
+      final json = await api.get('/versions/suggestions', {
+        if (scope is String && scope.isNotEmpty) 'scope': scope,
+        'limit': '${_int(args, 'limit', min: 1, max: 200) ?? 50}',
+      }) as Map;
+      final found = (json['suggestions'] as List?) ?? const [];
+      return render(
+        found.isEmpty
+            ? 'No version groups to suggest${scope is String ? ' in $scope' : ''}.'
+            : '${_plural(found.length, 'suggestion')}'
+                '${json['truncated'] == true ? ' (more with a higher limit)' : ''}.',
+        json,
+      );
+    },
+  ),
+  Tool(
     name: 'now_playing',
     title: 'What is playing',
     description:
@@ -438,7 +504,7 @@ final readTools = <Tool>[
     title: 'Play music',
     description:
         'Play tracks, albums, artists, franchises, parts of a franchise, '
-        'playlists or tags by ref. '
+        'version groups, playlists or tags by ref. '
         'mode "replace" (default) replaces the queue and starts playing; '
         '"next" inserts after the current track; "append" adds to the end. '
         'Refused if the user has turned playback control off.',

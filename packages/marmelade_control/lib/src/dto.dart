@@ -210,6 +210,7 @@ final class TrackDto {
     this.isMissing = false,
     this.otherNames,
     this.hasPicture = false,
+    this.versions,
   });
 
   final Ref ref;
@@ -227,6 +228,9 @@ final class TrackDto {
   final bool isMissing;
   final List<OtherName>? otherNames;
   final bool hasPicture;
+
+  /// The version groups it is in, when asked for one track.
+  final List<TrackVersionDto>? versions;
 
   Map<String, Object?> toJson() => _compact({
         'ref': ref.toJson(),
@@ -246,7 +250,117 @@ final class TrackDto {
         'otherNames': otherNames == null
             ? null
             : [for (final n in otherNames!) n.toJson()],
+        'versions': versions == null
+            ? null
+            : [for (final v in versions!) v.toJson()],
       });
+}
+
+/// A version group a track is in, and which version it is there.
+final class TrackVersionDto {
+  const TrackVersionDto({
+    required this.group,
+    required this.kind,
+    required this.trackCount,
+    this.variant,
+  });
+
+  final NamedRef group;
+  final String kind;
+
+  /// Null for the original.
+  final String? variant;
+
+  /// Songs in the group, this one included.
+  final int trackCount;
+
+  Map<String, Object?> toJson() => {
+        'group': group.toJson(),
+        'kind': kind,
+        'variant': variant,
+        'trackCount': trackCount,
+      };
+}
+
+/// Songs that are versions of one another.
+final class VersionGroupDto {
+  const VersionGroupDto({
+    required this.ref,
+    required this.name,
+    required this.kind,
+    required this.tracks,
+    this.notes,
+    this.source = 'user',
+  });
+
+  final Ref ref;
+
+  /// The song's name without a version in it.
+  final String name;
+
+  /// `versions` (a song's versions) or `thread` (a looser family, in order).
+  final String kind;
+  final UntrustedText? notes;
+  final String source;
+  final List<VersionTrackDto> tracks;
+
+  Map<String, Object?> toJson() => {
+        'ref': ref.toJson(),
+        'name': name,
+        'kind': kind,
+        'notes': ?notes?.toJson(),
+        'source': source,
+        'tracks': [for (final t in tracks) t.toJson()],
+      };
+}
+
+/// A song in a version group, and which version it is.
+final class VersionTrackDto {
+  const VersionTrackDto({
+    required this.track,
+    this.variant,
+    this.album,
+    this.artistName,
+    this.note,
+  });
+
+  final NamedRef track;
+
+  /// Null for the original.
+  final String? variant;
+  final NamedRef? album;
+
+  /// Who it is by, as a list would say it.
+  final String? artistName;
+  final UntrustedText? note;
+
+  Map<String, Object?> toJson() => {
+        'track': track.toJson(),
+        'variant': variant,
+        'album': ?album?.toJson(),
+        'artistName': ?artistName,
+        'note': ?note?.toJson(),
+      };
+}
+
+/// Songs whose titles say they are versions of one another, not yet grouped.
+final class VersionSuggestionDto {
+  const VersionSuggestionDto({
+    required this.name,
+    required this.tracks,
+    this.group,
+  });
+
+  /// The group to add them to; null for a new one.
+  final NamedRef? group;
+  final String name;
+  final List<VersionTrackDto> tracks;
+
+  Map<String, Object?> toJson() => {
+        'group': group?.toJson(),
+        'name': name,
+        'tracks': [for (final t in tracks) t.toJson()],
+      };
 }
 
 /// An album as a list shows it.

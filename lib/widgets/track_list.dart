@@ -5,6 +5,7 @@ import '../app/providers.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/db/enums.dart' show QueueSource;
 import '../domain/models/copyright_parts.dart';
+import '../domain/models/versions.dart';
 import '../domain/models/library_views.dart';
 import '../features/playlists/playlists_view.dart';
 import '../data/db/enums.dart' show HomeItemKind;
@@ -64,8 +65,9 @@ class TrackList extends ConsumerWidget {
   /// Takes the place of [groupByAlbum]'s.
   final List<ChapterHeading>? headings;
 
-  /// What each track is where it is listed ("Opening", "Boss"), aligned with
-  /// [tracks]; null where nothing is said.
+  /// What each track is where it is listed ("Opening", "Boss", "Music
+  /// Box"), aligned with [tracks], shown as given; null where nothing is
+  /// said.
   final List<String?>? roles;
 
   final EdgeInsets padding;
@@ -368,6 +370,7 @@ class _PartHeading extends StatelessWidget {
         'floor' || 'level' || 'secret-floor' || 'tier' => Icons.stairs_outlined,
         'collection' || 'album' || 'volume' => Icons.library_music_outlined,
         'mode' => Icons.tune,
+        versionHeadingKind => Icons.layers_outlined,
         null => Icons.more_horiz,
         _ => Icons.bookmark_border,
       };
@@ -378,12 +381,14 @@ class _PartHeading extends StatelessWidget {
     final scheme = theme.colorScheme;
     final top = heading.depth == 0;
     final placed = heading.partId != null;
-    final caption = [
-      if (placed && heading.kind != null && heading.kind != 'part')
-        partKindLabel(heading.kind!),
-      if (heading.releaseDate != null) heading.releaseDate!,
-      pluralize(heading.trackCount, 'track'),
-    ].join(' \u00b7 ');
+    final caption = heading.kind == versionHeadingKind
+        ? pluralize(heading.trackCount, 'version')
+        : [
+            if (placed && heading.kind != null && heading.kind != 'part')
+              partKindLabel(heading.kind!),
+            if (heading.releaseDate != null) heading.releaseDate!,
+            pluralize(heading.trackCount, 'track'),
+          ].join(' \u00b7 ');
 
     return Padding(
       padding: EdgeInsets.only(
@@ -939,7 +944,7 @@ class _RoleLabel extends StatelessWidget {
         color: scheme.secondaryContainer.withValues(alpha: 0.8),
       ),
       child: Text(
-        partKindLabel(role),
+        role,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,

@@ -108,9 +108,11 @@ settings page.
 | GET | `/artists/{id}/tracks?offset&limit` | Page of tracks, album then track order, characters' songs included |
 | GET | `/artists/{id}/albums?offset&limit` | Page of album summaries |
 | GET | `/albums/{id}` | Album summary, other names, copyrights, tracks in running order |
-| GET | `/tracks/{id}` | Track with credits, album, copyright, other names |
+| GET | `/tracks/{id}` | Track with credits, album, copyright, other names; from revision 4 its `versions`: each group it is in (`group`, `kind`, `variant`, `trackCount`) |
 | GET | `/copyrights/{id}` | Franchise, other names, characters, counts; from revision 3 its `parts` (parents first, each with `parent`, `kind`, `position`, `releaseDate`, `trackCount`) and `notPlacedCount` |
 | GET | `/parts/{id}` | One part (revision 3), with its `tracks` in order: `ref`, `name`, `role` |
+| GET | `/versions/{id}` | One version group (revision 4): `name`, `kind`, `notes` (untrusted), its `tracks` in order, each `track`, `variant` (null for the original), `album`, `artistName` |
+| GET | `/versions/suggestions?scope=album:3&limit=50` | Version groups read from titles, not yet made (revision 4): `suggestions` (each `name`, `tracks` with the `variant` read, `group` when they belong in one that exists) and `truncated`. `scope` keeps those with a song in it; 404 for a scope that is not there |
 | GET | `/player` | Status, current track (with `creditedAs`), position, volume, speed, repeat, shuffle, queue index and length |
 | GET | `/queue?offset&limit` | Page of queue entries |
 | POST | `/player/toggle`, `/play`, `/pause`, `/next`, `/previous`, `/stop` | The player afterwards |
@@ -214,7 +216,8 @@ Operations by tier (see `/v1/operations` for the arguments):
 | `notesNamesLinks` (revision 2) | `picture.set` `{target, url, crop?}` |
 | `renameKindCredits` | `artist.update`, `album.update`, `track.update`; `track.setCredits`, `track.setAlbum`; `artist.create`; `artist.addMember` / `.removeMember`; `character.setCopyright`, `.addVoice`, `.removeVoice`; `album.setCopyright`, `track.setCopyright`; `copyright.create` (revision 2) |
 | `renameKindCredits` (revision 3) | `part.create` `{copyright or parent, name, kind?, releaseDate?, notes?, position?, tracks?, albums?, role?}`, `part.update`, `part.addTracks` `{part, tracks?, albums?, role?}`, `part.removeTracks`, `part.setRole` |
-| `mergeSplitDelete` (revision 2) | `artist.merge` `{keep, merge}`, `album.merge` `{keep, merge}`; `playlist.delete`, `tag.delete`, `copyright.delete`; `part.delete` (revision 3) |
+| `renameKindCredits` (revision 4) | `versions.create` `{tracks, name?, kind?, notes?}`, `versions.update`, `versions.addTracks` `{versions, tracks}`, `versions.removeTracks`, `versions.setVariant` `{versions, tracks, variant}` |
+| `mergeSplitDelete` (revision 2) | `artist.merge` `{keep, merge}`, `album.merge` `{keep, merge}`; `playlist.delete`, `tag.delete`, `copyright.delete`; `part.delete` (revision 3); `versions.delete` (revision 4) |
 
 **Parts** (revision 3). A franchise's structure is a tree of parts -- a
 game, a season, an act, a region, a floor -- and each part holds songs in an
@@ -226,6 +229,24 @@ can be in several parts. `albums` on `part.create` and `part.addTracks` puts in
 an album's songs, in disc and track order. `parent` may be `"$N"`, a part made
 earlier in the same change, so a whole tree goes in as one change. Playing a
 `part:` ref plays it and the parts inside it in the page's order.
+
+**Versions** (revision 4). A version group holds songs that are versions of
+one song -- the original, its instrumental, remixes, a music-box or live
+version, the same recording on another album -- from anywhere in the library:
+nothing ties a group to an album, an artist or a franchise. Each song has a
+`variant`, a short label (`Instrumental`, `Music Box`, `Kubbi Remix`), or null
+for the original; a group can hold two originals when the same recording came
+out twice. `tracks` items are a track ref or `{track, variant}`; on
+`versions.addTracks` a bare ref leaves an existing song's variant alone. `kind`
+is `versions` (default) or `thread`, a looser family in order (a leitmotif); a
+song is in at most one `versions` group, and the refusal names the one it is
+in. `name` defaults to the original's title with its version read off.
+Suggestions read titles: a version at the end, in brackets or after a dash
+("(Instrumental Ver.)", "- Relics of the Past Mix"), `(Original Mix)` as the
+original, `[Bonus Track]` and `(feat. ...)` as not versions; songs pair when the
+rest matches and they share an album or someone credited, and two that name no
+version only when they also last about as long. Playing a `versions:` ref plays
+its songs in order.
 
 **Pictures** (`picture.set`). `url` is an image, or a page whose own picture
 (`og:image` and the like, as the app's link picker reads it) is used.
@@ -342,9 +363,10 @@ tools/list and tools/call.
   operations the app's `/v1/operations` offers.
 
 Reading: `find`, `get_artist`, `list_artist_tracks`, `list_artist_releases`,
-`get_album`, `get_track`, `get_copyright`, `get_part`, `list_playlists`,
-`get_playlist`, `list_tags`, `get_tag`, `get_lyrics`, `now_playing`. Parts are
-edited through `apply_changes`.
+`get_album`, `get_track`, `get_copyright`, `get_part`, `get_versions`,
+`suggest_versions`, `list_playlists`, `get_playlist`, `list_tags`, `get_tag`,
+`get_lyrics`, `now_playing`. Parts and version groups are edited through
+`apply_changes`.
 
 Playing: `play`, `playback`, `edit_queue`.
 

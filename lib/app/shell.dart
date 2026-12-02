@@ -679,6 +679,9 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     ref.listen(playerProvider.select((s) => s.hasTrack || s.hasQueue), (_, canPlay) => _syncBar(canPlay));
 
     // What apps do to the library, said where the person is looking.
+    // Kept warm, so a song's menu knows straight away whether it has other
+    // versions to offer.
+    ref.listen(trackVersionIndexProvider, (_, _) {});
     ref.listen(changeEventsProvider, (_, next) {
       final event = next.value;
       if (event != null && event.fromApp && mounted) _announceChange(event.change);

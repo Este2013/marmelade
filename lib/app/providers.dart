@@ -24,6 +24,7 @@ import '../data/indexer/library_indexer.dart';
 import '../data/indexer/search_indexer.dart';
 import '../data/repositories/copyright_repository.dart';
 import '../data/repositories/part_repository.dart';
+import '../data/repositories/version_repository.dart';
 import '../data/repositories/edit_repository.dart';
 import '../data/repositories/empty_albums_repository.dart';
 import '../data/repositories/library_repository.dart';
@@ -45,6 +46,7 @@ import '../data/transfer/library_sync.dart';
 import '../data/transfer/transfer_bundle.dart';
 import '../data/transfer/transfer_report.dart';
 import '../domain/models/copyright_parts.dart';
+import '../domain/models/versions.dart';
 import '../domain/models/home_views.dart';
 import '../domain/models/library_views.dart';
 import '../data/repositories/home_repository.dart';
@@ -1441,6 +1443,49 @@ final copyrightChaptersProvider =
     memberships: memberships.requireValue,
     tracks: tracks.requireValue,
   ));
+});
+
+final versionRepositoryProvider = Provider<VersionRepository>(
+  (ref) => VersionRepository(db: ref.watch(databaseProvider)),
+);
+
+/// The version groups holding any of a franchise's songs, with everything in
+/// them.
+final copyrightVersionsProvider = StreamProvider.family<
+    (List<VersionGroupRow>, List<VersionMemberRow>), int>((ref, copyrightId) {
+  return ref.watch(versionRepositoryProvider).watchForCopyright(copyrightId);
+});
+
+/// A franchise's songs and their other versions as a grid, a row per song in
+/// release order; empty when none of its songs have any.
+final copyrightVersionGridProvider =
+    Provider.family<AsyncValue<VersionGrid>, int>((ref, copyrightId) {
+  final versions = ref.watch(copyrightVersionsProvider(copyrightId));
+  if (versions.hasValue && versions.requireValue.$1.isEmpty) {
+    return const AsyncData(VersionGrid.empty);
+  }
+  final tracks = ref.watch(copyrightChapterTracksProvider(copyrightId));
+  for (final value in [versions, tracks]) {
+    if (value.hasError) return AsyncError(value.error!, value.stackTrace!);
+  }
+  if (!versions.hasValue || !tracks.hasValue) return const AsyncLoading();
+  final (groups, members) = versions.requireValue;
+  return AsyncData(buildVersionGrid(
+    groups: groups,
+    members: members,
+    order: [for (final t in tracks.requireValue) t.id],
+  ));
+});
+
+/// For every song with versions, how many there are (itself included).
+final trackVersionIndexProvider = StreamProvider<Map<int, int>>((ref) {
+  return ref.watch(versionRepositoryProvider).watchIndex();
+});
+
+/// The version groups one song is in, with everything in them.
+final trackVersionsProvider = StreamProvider.family<
+    (List<VersionGroupRow>, List<VersionMemberRow>), int>((ref, trackId) {
+  return ref.watch(versionRepositoryProvider).watchForTrack(trackId);
 });
 
 /// The franchises one album is in, for the chip on its page.

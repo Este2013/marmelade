@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:marmelade/app/providers.dart';
+import 'package:marmelade/domain/models/versions.dart';
 import 'package:marmelade/core/logging/app_log.dart';
 import 'package:marmelade/data/repositories/empty_albums_repository.dart';
 import 'package:marmelade/data/repositories/library_warnings.dart';
@@ -733,6 +734,19 @@ void main() {
         ),
         copyrightChapterTracksProvider.overrideWith(
           (ref, id) => Stream.value(const <TrackRow>[]),
+        ),
+        copyrightVersionsProvider.overrideWith(
+          (ref, id) => Stream.value(
+            (const <VersionGroupRow>[], const <VersionMemberRow>[]),
+          ),
+        ),
+        trackVersionsProvider.overrideWith(
+          (ref, id) => Stream.value(
+            (const <VersionGroupRow>[], const <VersionMemberRow>[]),
+          ),
+        ),
+        trackVersionIndexProvider.overrideWith(
+          (ref) => Stream.value(const <int, int>{}),
         ),
         albumCopyrightsProvider.overrideWith(
           (ref, albumId) => Stream.value(const <CopyrightRef>[]),

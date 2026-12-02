@@ -410,6 +410,66 @@ void main() {
     });
   });
 
+  group('versions', () {
+    test('a group lists its songs with album, artist and which version; a '
+        'track says the groups it is in', () async {
+      final id = await artist('HOYO-MiX');
+      final albumId = await album('Emberfire', artistId: id);
+      final song = await track('Emberfire', albumId: albumId, credits: [(id, null)]);
+      final inst = await track('Emberfire (Instrumental)', albumId: albumId, credits: [(id, null)]);
+      final versions = container.read(versionRepositoryProvider);
+      final group = await versions.create(name: 'Emberfire');
+      await versions.addTracks(group, [(song, null), (inst, 'Instrumental')]);
+
+      final (status, body) = await call('/v1/versions/$group');
+      expect(status, 200);
+      final json = asMap(body);
+      expect((json['ref'], json['kind'], json['name']), ('versions:$group', 'versions', 'Emberfire'));
+      final tracks = [for (final t in json['tracks']! as List) t as Map];
+      expect([for (final t in tracks) t['variant']], [null, 'Instrumental']);
+      expect(tracks.first['album'], {'ref': 'album:$albumId', 'name': 'Emberfire'});
+      expect(tracks.first['artistName'], 'HOYO-MiX');
+
+      final (_, trackBody) = await call('/v1/tracks/$inst');
+      expect(asMap(trackBody)['versions'], [
+        {
+          'group': {'ref': 'versions:$group', 'name': 'Emberfire'},
+          'kind': 'versions',
+          'variant': 'Instrumental',
+          'trackCount': 2,
+        },
+      ]);
+      expect((await call('/v1/versions/999')).$1, 404);
+    });
+
+    test('suggestions come from titles, only those touching the scope', () async {
+      final id = await artist('Lorien Testard');
+      final act1 = await album('Act I', artistId: id);
+      final act3 = await album('Act III', artistId: id);
+      final other = await album('Elsewhere');
+      final alicia = await track('Alicia', albumId: act1, credits: [(id, null)]);
+      final box = await track('Alicia (Music Box)', albumId: act3, credits: [(id, null)]);
+      await track('Dawn', albumId: other);
+      await track('Dawn (Instrumental)', albumId: other);
+
+      final (status, body) = await call('/v1/versions/suggestions?scope=album:$act3');
+      expect(status, 200);
+      final json = asMap(body);
+      expect(json['truncated'], false);
+      final only = (json['suggestions']! as List).single as Map;
+      expect(only['group'], isNull);
+      expect(only['name'], 'Alicia');
+      expect([for (final t in only['tracks']! as List) ((t as Map)['track'] as Map)['ref']],
+          ['track:$alicia', 'track:$box']);
+
+      final (_, everything) = await call('/v1/versions/suggestions');
+      expect((asMap(everything)['suggestions']! as List).length, 2);
+
+      expect((await call('/v1/versions/suggestions?scope=album:999')).$1, 404);
+      expect((await call('/v1/versions/suggestions?scope=nonsense')).$1, 400);
+    });
+  });
+
   // ------------------------------------------------------------ playback
 
   group('playback', () {

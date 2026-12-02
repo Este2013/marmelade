@@ -7,6 +7,9 @@ enum CopyrightTrackView {
 
   /// Under the franchise's parts.
   chapters,
+
+  /// Each song beside its other versions.
+  versions,
 }
 
 /// One part of a franchise's structure: a game, a season, an act, a region.

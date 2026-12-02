@@ -50,6 +50,7 @@ void main() {
     void Function(int)? onOpenAlbum,
     void Function(int)? onOpenArtist,
     void Function(int)? onEditTrack,
+    Map<int, int>? versionIndex,
   }) async {
     late List<MenuAction> result;
     await tester.pumpWidget(
@@ -58,10 +59,15 @@ void main() {
           databaseProvider.overrideWithValue(db),
           playbackEngineProvider.overrideWithValue(SilentEngine()),
           playerProvider.overrideWith(() => IdlePlayer(db)),
+          trackVersionIndexProvider.overrideWithValue(
+            AsyncData(versionIndex ?? const {}),
+          ),
         ],
         child: MaterialApp(
           home: Consumer(
             builder: (context, ref, _) {
+              // What the shell does in the app: keeps the index warm.
+              if (versionIndex != null) ref.watch(trackVersionIndexProvider);
               result = trackContextMenu(
                 context,
                 ref,
@@ -87,6 +93,18 @@ void main() {
       (tester) async {
     final menu = await menuFor(tester, track: trackWithCredit);
     expect(labels(menu), containsAll(['Play', 'Play next', 'Add to the queue']));
+  });
+
+  testWidgets("offers a song's other versions when it has some",
+      (tester) async {
+    final none = await menuFor(tester, track: trackWithCredit);
+    expect(labels(none).where((l) => l.contains('other version')), isEmpty);
+
+    final one = await menuFor(tester, track: trackWithCredit, versionIndex: {1: 2});
+    expect(labels(one), contains('Its other version'));
+
+    final three = await menuFor(tester, track: trackWithCredit, versionIndex: {1: 4});
+    expect(labels(three), contains('Its 3 other versions'));
   });
 
   testWidgets('offers "Edit track" when the caller can edit', (tester) async {

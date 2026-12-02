@@ -25,6 +25,7 @@ PictureTable _table(Ref ref) => switch (ref.kind) {
       RefKind.copyright => PictureTable.copyright,
       RefKind.tag => throw const OperationError('Tags have no picture.'),
       RefKind.part => throw const OperationError('Parts have no picture yet.'),
+      RefKind.versions => throw const OperationError('Version groups have no picture.'),
     };
 
 String _kindWord(Ref ref) => switch (ref.kind) {
@@ -35,6 +36,7 @@ String _kindWord(Ref ref) => switch (ref.kind) {
       RefKind.copyright => 'franchise',
       RefKind.tag => 'tag',
       RefKind.part => 'part',
+      RefKind.versions => 'version group',
     };
 
 class _SetPicture extends Operation {

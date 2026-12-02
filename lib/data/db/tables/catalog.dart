@@ -544,3 +544,53 @@ class CopyrightPartTracks extends Table {
         {partId, trackId},
       ];
 }
+
+/// Songs that are versions of one another: an original and its instrumental,
+/// its remixes, a music-box arrangement, the same recording on a second album.
+///
+/// Not tied to a franchise or an album: a group can hold songs from anywhere
+/// in the library. [kind] is an open word like a part's: `versions` (the
+/// default, and the one the app shows as a song's other versions) and `thread`
+/// (a looser family -- a leitmotif heard through a soundtrack, in order) so
+/// far.
+class VersionGroups extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get kind => text().withDefault(const Constant('versions'))();
+
+  /// What the song is called with no version in its name: "Alicia", not
+  /// "Alicia (Music Box)".
+  TextColumn get name => text()();
+  TextColumn get notes => text().nullable()();
+
+  /// `user` or `auto`, as on a part.
+  TextColumn get source => text().withDefault(const Constant('user'))();
+
+  DateTimeColumn get createdAt =>
+      dateTime().clientDefault(() => DateTime.now().toUtc())();
+  DateTimeColumn get updatedAt =>
+      dateTime().clientDefault(() => DateTime.now().toUtc())();
+}
+
+/// A song in a version group, and which version it is.
+@TableIndex(name: 'idx_version_group_tracks_track', columns: {#trackId})
+class VersionGroupTracks extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get groupId =>
+      integer().references(VersionGroups, #id, onDelete: KeyAction.cascade)();
+  IntColumn get trackId =>
+      integer().references(Tracks, #id, onDelete: KeyAction.cascade)();
+
+  /// Which version this is, as a short label: `Instrumental`, `Music Box`,
+  /// `Kubbi Remix`, `Shopkeeper`. Null for the original -- and a group can
+  /// have more than one, when the same recording came out twice.
+  TextColumn get variant => text().nullable()();
+
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get note => text().nullable()();
+  TextColumn get source => text().withDefault(const Constant('user'))();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {groupId, trackId},
+      ];
+}

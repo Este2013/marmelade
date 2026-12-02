@@ -64,6 +64,18 @@ abstract interface class ControlBackend {
   /// One part of a franchise, with its songs.
   Future<PartDto?> part(int id);
 
+  /// One version group, with its songs.
+  Future<VersionGroupDto?> versions(int id);
+
+  /// Songs whose titles say they are versions of one another and are not
+  /// grouped yet -- those with one in [scope] (an album, an artist, a
+  /// franchise...), or anywhere. Throws a not-found [ControlError] for a
+  /// [scope] that is not there. The bool says there were more than [limit].
+  Future<(List<VersionSuggestionDto>, bool)> versionSuggestions({
+    Ref? scope,
+    required int limit,
+  });
+
   /// Every playlist, folders included, in the sidebar's order.
   Future<List<PlaylistSummaryDto>> playlists();
   Future<PlaylistDto?> playlist(int id, {required int offset, required int limit});

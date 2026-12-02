@@ -12124,6 +12124,897 @@ class CopyrightPartTracksCompanion extends UpdateCompanion<CopyrightPartTrack> {
   }
 }
 
+class $VersionGroupsTable extends VersionGroups
+    with TableInfo<$VersionGroupsTable, VersionGroup> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VersionGroupsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('versions'),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('user'),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    kind,
+    name,
+    notes,
+    source,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'version_groups';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VersionGroup> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  VersionGroup map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VersionGroup(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $VersionGroupsTable createAlias(String alias) {
+    return $VersionGroupsTable(attachedDatabase, alias);
+  }
+}
+
+class VersionGroup extends DataClass implements Insertable<VersionGroup> {
+  final int id;
+  final String kind;
+
+  /// What the song is called with no version in its name: "Alicia", not
+  /// "Alicia (Music Box)".
+  final String name;
+  final String? notes;
+
+  /// `user` or `auto`, as on a part.
+  final String source;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const VersionGroup({
+    required this.id,
+    required this.kind,
+    required this.name,
+    this.notes,
+    required this.source,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['kind'] = Variable<String>(kind);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    map['source'] = Variable<String>(source);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  VersionGroupsCompanion toCompanion(bool nullToAbsent) {
+    return VersionGroupsCompanion(
+      id: Value(id),
+      kind: Value(kind),
+      name: Value(name),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      source: Value(source),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory VersionGroup.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VersionGroup(
+      id: serializer.fromJson<int>(json['id']),
+      kind: serializer.fromJson<String>(json['kind']),
+      name: serializer.fromJson<String>(json['name']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      source: serializer.fromJson<String>(json['source']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'kind': serializer.toJson<String>(kind),
+      'name': serializer.toJson<String>(name),
+      'notes': serializer.toJson<String?>(notes),
+      'source': serializer.toJson<String>(source),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  VersionGroup copyWith({
+    int? id,
+    String? kind,
+    String? name,
+    Value<String?> notes = const Value.absent(),
+    String? source,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => VersionGroup(
+    id: id ?? this.id,
+    kind: kind ?? this.kind,
+    name: name ?? this.name,
+    notes: notes.present ? notes.value : this.notes,
+    source: source ?? this.source,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  VersionGroup copyWithCompanion(VersionGroupsCompanion data) {
+    return VersionGroup(
+      id: data.id.present ? data.id.value : this.id,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      name: data.name.present ? data.name.value : this.name,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      source: data.source.present ? data.source.value : this.source,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionGroup(')
+          ..write('id: $id, ')
+          ..write('kind: $kind, ')
+          ..write('name: $name, ')
+          ..write('notes: $notes, ')
+          ..write('source: $source, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, kind, name, notes, source, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VersionGroup &&
+          other.id == this.id &&
+          other.kind == this.kind &&
+          other.name == this.name &&
+          other.notes == this.notes &&
+          other.source == this.source &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class VersionGroupsCompanion extends UpdateCompanion<VersionGroup> {
+  final Value<int> id;
+  final Value<String> kind;
+  final Value<String> name;
+  final Value<String?> notes;
+  final Value<String> source;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const VersionGroupsCompanion({
+    this.id = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.name = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.source = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  VersionGroupsCompanion.insert({
+    this.id = const Value.absent(),
+    this.kind = const Value.absent(),
+    required String name,
+    this.notes = const Value.absent(),
+    this.source = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  }) : name = Value(name);
+  static Insertable<VersionGroup> custom({
+    Expression<int>? id,
+    Expression<String>? kind,
+    Expression<String>? name,
+    Expression<String>? notes,
+    Expression<String>? source,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (kind != null) 'kind': kind,
+      if (name != null) 'name': name,
+      if (notes != null) 'notes': notes,
+      if (source != null) 'source': source,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  VersionGroupsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? kind,
+    Value<String>? name,
+    Value<String?>? notes,
+    Value<String>? source,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return VersionGroupsCompanion(
+      id: id ?? this.id,
+      kind: kind ?? this.kind,
+      name: name ?? this.name,
+      notes: notes ?? this.notes,
+      source: source ?? this.source,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionGroupsCompanion(')
+          ..write('id: $id, ')
+          ..write('kind: $kind, ')
+          ..write('name: $name, ')
+          ..write('notes: $notes, ')
+          ..write('source: $source, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $VersionGroupTracksTable extends VersionGroupTracks
+    with TableInfo<$VersionGroupTracksTable, VersionGroupTrack> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VersionGroupTracksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _groupIdMeta = const VerificationMeta(
+    'groupId',
+  );
+  @override
+  late final GeneratedColumn<int> groupId = GeneratedColumn<int>(
+    'group_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES version_groups (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _trackIdMeta = const VerificationMeta(
+    'trackId',
+  );
+  @override
+  late final GeneratedColumn<int> trackId = GeneratedColumn<int>(
+    'track_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES tracks (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _variantMeta = const VerificationMeta(
+    'variant',
+  );
+  @override
+  late final GeneratedColumn<String> variant = GeneratedColumn<String>(
+    'variant',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('user'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    groupId,
+    trackId,
+    variant,
+    sortOrder,
+    note,
+    source,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'version_group_tracks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VersionGroupTrack> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('group_id')) {
+      context.handle(
+        _groupIdMeta,
+        groupId.isAcceptableOrUnknown(data['group_id']!, _groupIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_groupIdMeta);
+    }
+    if (data.containsKey('track_id')) {
+      context.handle(
+        _trackIdMeta,
+        trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('variant')) {
+      context.handle(
+        _variantMeta,
+        variant.isAcceptableOrUnknown(data['variant']!, _variantMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {groupId, trackId},
+  ];
+  @override
+  VersionGroupTrack map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VersionGroupTrack(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      groupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}group_id'],
+      )!,
+      trackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}track_id'],
+      )!,
+      variant: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}variant'],
+      ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      ),
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+    );
+  }
+
+  @override
+  $VersionGroupTracksTable createAlias(String alias) {
+    return $VersionGroupTracksTable(attachedDatabase, alias);
+  }
+}
+
+class VersionGroupTrack extends DataClass
+    implements Insertable<VersionGroupTrack> {
+  final int id;
+  final int groupId;
+  final int trackId;
+
+  /// Which version this is, as a short label: `Instrumental`, `Music Box`,
+  /// `Kubbi Remix`, `Shopkeeper`. Null for the original -- and a group can
+  /// have more than one, when the same recording came out twice.
+  final String? variant;
+  final int sortOrder;
+  final String? note;
+  final String source;
+  const VersionGroupTrack({
+    required this.id,
+    required this.groupId,
+    required this.trackId,
+    this.variant,
+    required this.sortOrder,
+    this.note,
+    required this.source,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['group_id'] = Variable<int>(groupId);
+    map['track_id'] = Variable<int>(trackId);
+    if (!nullToAbsent || variant != null) {
+      map['variant'] = Variable<String>(variant);
+    }
+    map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    map['source'] = Variable<String>(source);
+    return map;
+  }
+
+  VersionGroupTracksCompanion toCompanion(bool nullToAbsent) {
+    return VersionGroupTracksCompanion(
+      id: Value(id),
+      groupId: Value(groupId),
+      trackId: Value(trackId),
+      variant: variant == null && nullToAbsent
+          ? const Value.absent()
+          : Value(variant),
+      sortOrder: Value(sortOrder),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      source: Value(source),
+    );
+  }
+
+  factory VersionGroupTrack.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VersionGroupTrack(
+      id: serializer.fromJson<int>(json['id']),
+      groupId: serializer.fromJson<int>(json['groupId']),
+      trackId: serializer.fromJson<int>(json['trackId']),
+      variant: serializer.fromJson<String?>(json['variant']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      note: serializer.fromJson<String?>(json['note']),
+      source: serializer.fromJson<String>(json['source']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'groupId': serializer.toJson<int>(groupId),
+      'trackId': serializer.toJson<int>(trackId),
+      'variant': serializer.toJson<String?>(variant),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'note': serializer.toJson<String?>(note),
+      'source': serializer.toJson<String>(source),
+    };
+  }
+
+  VersionGroupTrack copyWith({
+    int? id,
+    int? groupId,
+    int? trackId,
+    Value<String?> variant = const Value.absent(),
+    int? sortOrder,
+    Value<String?> note = const Value.absent(),
+    String? source,
+  }) => VersionGroupTrack(
+    id: id ?? this.id,
+    groupId: groupId ?? this.groupId,
+    trackId: trackId ?? this.trackId,
+    variant: variant.present ? variant.value : this.variant,
+    sortOrder: sortOrder ?? this.sortOrder,
+    note: note.present ? note.value : this.note,
+    source: source ?? this.source,
+  );
+  VersionGroupTrack copyWithCompanion(VersionGroupTracksCompanion data) {
+    return VersionGroupTrack(
+      id: data.id.present ? data.id.value : this.id,
+      groupId: data.groupId.present ? data.groupId.value : this.groupId,
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      variant: data.variant.present ? data.variant.value : this.variant,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      note: data.note.present ? data.note.value : this.note,
+      source: data.source.present ? data.source.value : this.source,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionGroupTrack(')
+          ..write('id: $id, ')
+          ..write('groupId: $groupId, ')
+          ..write('trackId: $trackId, ')
+          ..write('variant: $variant, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('note: $note, ')
+          ..write('source: $source')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, groupId, trackId, variant, sortOrder, note, source);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VersionGroupTrack &&
+          other.id == this.id &&
+          other.groupId == this.groupId &&
+          other.trackId == this.trackId &&
+          other.variant == this.variant &&
+          other.sortOrder == this.sortOrder &&
+          other.note == this.note &&
+          other.source == this.source);
+}
+
+class VersionGroupTracksCompanion extends UpdateCompanion<VersionGroupTrack> {
+  final Value<int> id;
+  final Value<int> groupId;
+  final Value<int> trackId;
+  final Value<String?> variant;
+  final Value<int> sortOrder;
+  final Value<String?> note;
+  final Value<String> source;
+  const VersionGroupTracksCompanion({
+    this.id = const Value.absent(),
+    this.groupId = const Value.absent(),
+    this.trackId = const Value.absent(),
+    this.variant = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.note = const Value.absent(),
+    this.source = const Value.absent(),
+  });
+  VersionGroupTracksCompanion.insert({
+    this.id = const Value.absent(),
+    required int groupId,
+    required int trackId,
+    this.variant = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.note = const Value.absent(),
+    this.source = const Value.absent(),
+  }) : groupId = Value(groupId),
+       trackId = Value(trackId);
+  static Insertable<VersionGroupTrack> custom({
+    Expression<int>? id,
+    Expression<int>? groupId,
+    Expression<int>? trackId,
+    Expression<String>? variant,
+    Expression<int>? sortOrder,
+    Expression<String>? note,
+    Expression<String>? source,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (groupId != null) 'group_id': groupId,
+      if (trackId != null) 'track_id': trackId,
+      if (variant != null) 'variant': variant,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (note != null) 'note': note,
+      if (source != null) 'source': source,
+    });
+  }
+
+  VersionGroupTracksCompanion copyWith({
+    Value<int>? id,
+    Value<int>? groupId,
+    Value<int>? trackId,
+    Value<String?>? variant,
+    Value<int>? sortOrder,
+    Value<String?>? note,
+    Value<String>? source,
+  }) {
+    return VersionGroupTracksCompanion(
+      id: id ?? this.id,
+      groupId: groupId ?? this.groupId,
+      trackId: trackId ?? this.trackId,
+      variant: variant ?? this.variant,
+      sortOrder: sortOrder ?? this.sortOrder,
+      note: note ?? this.note,
+      source: source ?? this.source,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (groupId.present) {
+      map['group_id'] = Variable<int>(groupId.value);
+    }
+    if (trackId.present) {
+      map['track_id'] = Variable<int>(trackId.value);
+    }
+    if (variant.present) {
+      map['variant'] = Variable<String>(variant.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionGroupTracksCompanion(')
+          ..write('id: $id, ')
+          ..write('groupId: $groupId, ')
+          ..write('trackId: $trackId, ')
+          ..write('variant: $variant, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('note: $note, ')
+          ..write('source: $source')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $TagCategoriesTable extends TagCategories
     with TableInfo<$TagCategoriesTable, TagCategory> {
   @override
@@ -24163,6 +25054,9 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   late final $CopyrightPartsTable copyrightParts = $CopyrightPartsTable(this);
   late final $CopyrightPartTracksTable copyrightPartTracks =
       $CopyrightPartTracksTable(this);
+  late final $VersionGroupsTable versionGroups = $VersionGroupsTable(this);
+  late final $VersionGroupTracksTable versionGroupTracks =
+      $VersionGroupTracksTable(this);
   late final $TagCategoriesTable tagCategories = $TagCategoriesTable(this);
   late final $TagsTable tags = $TagsTable(this);
   late final $TagAliasesTable tagAliases = $TagAliasesTable(this);
@@ -24306,6 +25200,10 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     'idx_copyright_part_tracks_track',
     'CREATE INDEX idx_copyright_part_tracks_track ON copyright_part_tracks (track_id)',
   );
+  late final Index idxVersionGroupTracksTrack = Index(
+    'idx_version_group_tracks_track',
+    'CREATE INDEX idx_version_group_tracks_track ON version_group_tracks (track_id)',
+  );
   late final Index idxTagsCategory = Index(
     'idx_tags_category',
     'CREATE INDEX idx_tags_category ON tags (category_id)',
@@ -24425,6 +25323,8 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     characterVoices,
     copyrightParts,
     copyrightPartTracks,
+    versionGroups,
+    versionGroupTracks,
     tagCategories,
     tags,
     tagAliases,
@@ -24476,6 +25376,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     idxCopyrightPartsCopyright,
     idxCopyrightPartsParent,
     idxCopyrightPartTracksTrack,
+    idxVersionGroupTracksTrack,
     idxTagsCategory,
     idxTagsNameKey,
     idxTagsParent,
@@ -24712,6 +25613,20 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('copyright_part_tracks', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'version_groups',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('version_group_tracks', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'tracks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('version_group_tracks', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -30320,6 +31235,27 @@ final class $$TracksTableReferences
     );
   }
 
+  static MultiTypedResultKey<$VersionGroupTracksTable, List<VersionGroupTrack>>
+  _versionGroupTracksRefsTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.versionGroupTracks,
+        aliasName: 'tracks__id__version_group_tracks__track_id',
+      );
+
+  $$VersionGroupTracksTableProcessedTableManager get versionGroupTracksRefs {
+    final manager = $$VersionGroupTracksTableTableManager(
+      $_db,
+      $_db.versionGroupTracks,
+    ).filter((f) => f.trackId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _versionGroupTracksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$TrackTagsTable, List<TrackTag>>
   _trackTagsRefsTable(_$MarmeladeDatabase db) => MultiTypedResultKey.fromTable(
     db.trackTags,
@@ -30747,6 +31683,31 @@ class $$TracksTableFilterComposer
           }) => $$CopyrightPartTracksTableFilterComposer(
             $db: $db,
             $table: $db.copyrightPartTracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> versionGroupTracksRefs(
+    Expression<bool> Function($$VersionGroupTracksTableFilterComposer f) f,
+  ) {
+    final $$VersionGroupTracksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.versionGroupTracks,
+      getReferencedColumn: (t) => t.trackId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VersionGroupTracksTableFilterComposer(
+            $db: $db,
+            $table: $db.versionGroupTracks,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -31408,6 +32369,32 @@ class $$TracksTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> versionGroupTracksRefs<T extends Object>(
+    Expression<T> Function($$VersionGroupTracksTableAnnotationComposer a) f,
+  ) {
+    final $$VersionGroupTracksTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.versionGroupTracks,
+          getReferencedColumn: (t) => t.trackId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$VersionGroupTracksTableAnnotationComposer(
+                $db: $db,
+                $table: $db.versionGroupTracks,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
   Expression<T> trackTagsRefs<T extends Object>(
     Expression<T> Function($$TrackTagsTableAnnotationComposer a) f,
   ) {
@@ -31607,6 +32594,7 @@ class $$TracksTableTableManager
             bool trackAliasesRefs,
             bool trackCreditsRefs,
             bool copyrightPartTracksRefs,
+            bool versionGroupTracksRefs,
             bool trackTagsRefs,
             bool orderedInPlaylists,
             bool playlistItemsRefs,
@@ -31747,6 +32735,7 @@ class $$TracksTableTableManager
                 trackAliasesRefs = false,
                 trackCreditsRefs = false,
                 copyrightPartTracksRefs = false,
+                versionGroupTracksRefs = false,
                 trackTagsRefs = false,
                 orderedInPlaylists = false,
                 playlistItemsRefs = false,
@@ -31762,6 +32751,7 @@ class $$TracksTableTableManager
                     if (trackAliasesRefs) db.trackAliases,
                     if (trackCreditsRefs) db.trackCredits,
                     if (copyrightPartTracksRefs) db.copyrightPartTracks,
+                    if (versionGroupTracksRefs) db.versionGroupTracks,
                     if (trackTagsRefs) db.trackTags,
                     if (orderedInPlaylists) db.playlistTrackOrder,
                     if (playlistItemsRefs) db.playlistItems,
@@ -31913,6 +32903,27 @@ class $$TracksTableTableManager
                                 table,
                                 p0,
                               ).copyrightPartTracksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.trackId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (versionGroupTracksRefs)
+                        await $_getPrefetchedData<
+                          Track,
+                          $TracksTable,
+                          VersionGroupTrack
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TracksTableReferences
+                              ._versionGroupTracksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TracksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).versionGroupTracksRefs,
                           referencedItemsForCurrentItem:
                               (item, referencedItems) => referencedItems.where(
                                 (e) => e.trackId == item.id,
@@ -32087,6 +33098,7 @@ typedef $$TracksTableProcessedTableManager =
         bool trackAliasesRefs,
         bool trackCreditsRefs,
         bool copyrightPartTracksRefs,
+        bool versionGroupTracksRefs,
         bool trackTagsRefs,
         bool orderedInPlaylists,
         bool playlistItemsRefs,
@@ -37711,6 +38723,798 @@ typedef $$CopyrightPartTracksTableProcessedTableManager =
       (CopyrightPartTrack, $$CopyrightPartTracksTableReferences),
       CopyrightPartTrack,
       PrefetchHooks Function({bool partId, bool trackId})
+    >;
+typedef $$VersionGroupsTableCreateCompanionBuilder =
+    VersionGroupsCompanion Function({
+      Value<int> id,
+      Value<String> kind,
+      required String name,
+      Value<String?> notes,
+      Value<String> source,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+typedef $$VersionGroupsTableUpdateCompanionBuilder =
+    VersionGroupsCompanion Function({
+      Value<int> id,
+      Value<String> kind,
+      Value<String> name,
+      Value<String?> notes,
+      Value<String> source,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+
+final class $$VersionGroupsTableReferences
+    extends
+        BaseReferences<_$MarmeladeDatabase, $VersionGroupsTable, VersionGroup> {
+  $$VersionGroupsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$VersionGroupTracksTable, List<VersionGroupTrack>>
+  _versionGroupTracksRefsTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.versionGroupTracks,
+        aliasName: 'version_groups__id__version_group_tracks__group_id',
+      );
+
+  $$VersionGroupTracksTableProcessedTableManager get versionGroupTracksRefs {
+    final manager = $$VersionGroupTracksTableTableManager(
+      $_db,
+      $_db.versionGroupTracks,
+    ).filter((f) => f.groupId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _versionGroupTracksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$VersionGroupsTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $VersionGroupsTable> {
+  $$VersionGroupsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> versionGroupTracksRefs(
+    Expression<bool> Function($$VersionGroupTracksTableFilterComposer f) f,
+  ) {
+    final $$VersionGroupTracksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.versionGroupTracks,
+      getReferencedColumn: (t) => t.groupId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VersionGroupTracksTableFilterComposer(
+            $db: $db,
+            $table: $db.versionGroupTracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$VersionGroupsTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $VersionGroupsTable> {
+  $$VersionGroupsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VersionGroupsTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $VersionGroupsTable> {
+  $$VersionGroupsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> versionGroupTracksRefs<T extends Object>(
+    Expression<T> Function($$VersionGroupTracksTableAnnotationComposer a) f,
+  ) {
+    final $$VersionGroupTracksTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.versionGroupTracks,
+          getReferencedColumn: (t) => t.groupId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$VersionGroupTracksTableAnnotationComposer(
+                $db: $db,
+                $table: $db.versionGroupTracks,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$VersionGroupsTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $VersionGroupsTable,
+          VersionGroup,
+          $$VersionGroupsTableFilterComposer,
+          $$VersionGroupsTableOrderingComposer,
+          $$VersionGroupsTableAnnotationComposer,
+          $$VersionGroupsTableCreateCompanionBuilder,
+          $$VersionGroupsTableUpdateCompanionBuilder,
+          (VersionGroup, $$VersionGroupsTableReferences),
+          VersionGroup,
+          PrefetchHooks Function({bool versionGroupTracksRefs})
+        > {
+  $$VersionGroupsTableTableManager(
+    _$MarmeladeDatabase db,
+    $VersionGroupsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VersionGroupsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VersionGroupsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VersionGroupsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => VersionGroupsCompanion(
+                id: id,
+                kind: kind,
+                name: name,
+                notes: notes,
+                source: source,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                required String name,
+                Value<String?> notes = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => VersionGroupsCompanion.insert(
+                id: id,
+                kind: kind,
+                name: name,
+                notes: notes,
+                source: source,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$VersionGroupsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({versionGroupTracksRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (versionGroupTracksRefs) db.versionGroupTracks,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (versionGroupTracksRefs)
+                    await $_getPrefetchedData<
+                      VersionGroup,
+                      $VersionGroupsTable,
+                      VersionGroupTrack
+                    >(
+                      currentTable: table,
+                      referencedTable: $$VersionGroupsTableReferences
+                          ._versionGroupTracksRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$VersionGroupsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).versionGroupTracksRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where((e) => e.groupId == item.id),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$VersionGroupsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $VersionGroupsTable,
+      VersionGroup,
+      $$VersionGroupsTableFilterComposer,
+      $$VersionGroupsTableOrderingComposer,
+      $$VersionGroupsTableAnnotationComposer,
+      $$VersionGroupsTableCreateCompanionBuilder,
+      $$VersionGroupsTableUpdateCompanionBuilder,
+      (VersionGroup, $$VersionGroupsTableReferences),
+      VersionGroup,
+      PrefetchHooks Function({bool versionGroupTracksRefs})
+    >;
+typedef $$VersionGroupTracksTableCreateCompanionBuilder =
+    VersionGroupTracksCompanion Function({
+      Value<int> id,
+      required int groupId,
+      required int trackId,
+      Value<String?> variant,
+      Value<int> sortOrder,
+      Value<String?> note,
+      Value<String> source,
+    });
+typedef $$VersionGroupTracksTableUpdateCompanionBuilder =
+    VersionGroupTracksCompanion Function({
+      Value<int> id,
+      Value<int> groupId,
+      Value<int> trackId,
+      Value<String?> variant,
+      Value<int> sortOrder,
+      Value<String?> note,
+      Value<String> source,
+    });
+
+final class $$VersionGroupTracksTableReferences
+    extends
+        BaseReferences<
+          _$MarmeladeDatabase,
+          $VersionGroupTracksTable,
+          VersionGroupTrack
+        > {
+  $$VersionGroupTracksTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $VersionGroupsTable _groupIdTable(_$MarmeladeDatabase db) => db
+      .versionGroups
+      .createAlias('version_group_tracks__group_id__version_groups__id');
+
+  $$VersionGroupsTableProcessedTableManager get groupId {
+    final $_column = $_itemColumn<int>('group_id')!;
+
+    final manager = $$VersionGroupsTableTableManager(
+      $_db,
+      $_db.versionGroups,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_groupIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $TracksTable _trackIdTable(_$MarmeladeDatabase db) =>
+      db.tracks.createAlias('version_group_tracks__track_id__tracks__id');
+
+  $$TracksTableProcessedTableManager get trackId {
+    final $_column = $_itemColumn<int>('track_id')!;
+
+    final manager = $$TracksTableTableManager(
+      $_db,
+      $_db.tracks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_trackIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$VersionGroupTracksTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $VersionGroupTracksTable> {
+  $$VersionGroupTracksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get variant => $composableBuilder(
+    column: $table.variant,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$VersionGroupsTableFilterComposer get groupId {
+    final $$VersionGroupsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.versionGroups,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VersionGroupsTableFilterComposer(
+            $db: $db,
+            $table: $db.versionGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TracksTableFilterComposer get trackId {
+    final $$TracksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.trackId,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableFilterComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$VersionGroupTracksTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $VersionGroupTracksTable> {
+  $$VersionGroupTracksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get variant => $composableBuilder(
+    column: $table.variant,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$VersionGroupsTableOrderingComposer get groupId {
+    final $$VersionGroupsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.versionGroups,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VersionGroupsTableOrderingComposer(
+            $db: $db,
+            $table: $db.versionGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TracksTableOrderingComposer get trackId {
+    final $$TracksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.trackId,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableOrderingComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$VersionGroupTracksTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $VersionGroupTracksTable> {
+  $$VersionGroupTracksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get variant =>
+      $composableBuilder(column: $table.variant, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  $$VersionGroupsTableAnnotationComposer get groupId {
+    final $$VersionGroupsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.versionGroups,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VersionGroupsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.versionGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TracksTableAnnotationComposer get trackId {
+    final $$TracksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.trackId,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$VersionGroupTracksTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $VersionGroupTracksTable,
+          VersionGroupTrack,
+          $$VersionGroupTracksTableFilterComposer,
+          $$VersionGroupTracksTableOrderingComposer,
+          $$VersionGroupTracksTableAnnotationComposer,
+          $$VersionGroupTracksTableCreateCompanionBuilder,
+          $$VersionGroupTracksTableUpdateCompanionBuilder,
+          (VersionGroupTrack, $$VersionGroupTracksTableReferences),
+          VersionGroupTrack,
+          PrefetchHooks Function({bool groupId, bool trackId})
+        > {
+  $$VersionGroupTracksTableTableManager(
+    _$MarmeladeDatabase db,
+    $VersionGroupTracksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VersionGroupTracksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VersionGroupTracksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VersionGroupTracksTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> groupId = const Value.absent(),
+                Value<int> trackId = const Value.absent(),
+                Value<String?> variant = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<String> source = const Value.absent(),
+              }) => VersionGroupTracksCompanion(
+                id: id,
+                groupId: groupId,
+                trackId: trackId,
+                variant: variant,
+                sortOrder: sortOrder,
+                note: note,
+                source: source,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int groupId,
+                required int trackId,
+                Value<String?> variant = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<String> source = const Value.absent(),
+              }) => VersionGroupTracksCompanion.insert(
+                id: id,
+                groupId: groupId,
+                trackId: trackId,
+                variant: variant,
+                sortOrder: sortOrder,
+                note: note,
+                source: source,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$VersionGroupTracksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({groupId = false, trackId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (groupId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.groupId,
+                        referencedTable: $$VersionGroupTracksTableReferences
+                            ._groupIdTable(db),
+                        referencedColumn: $$VersionGroupTracksTableReferences
+                            ._groupIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (trackId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.trackId,
+                        referencedTable: $$VersionGroupTracksTableReferences
+                            ._trackIdTable(db),
+                        referencedColumn: $$VersionGroupTracksTableReferences
+                            ._trackIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$VersionGroupTracksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $VersionGroupTracksTable,
+      VersionGroupTrack,
+      $$VersionGroupTracksTableFilterComposer,
+      $$VersionGroupTracksTableOrderingComposer,
+      $$VersionGroupTracksTableAnnotationComposer,
+      $$VersionGroupTracksTableCreateCompanionBuilder,
+      $$VersionGroupTracksTableUpdateCompanionBuilder,
+      (VersionGroupTrack, $$VersionGroupTracksTableReferences),
+      VersionGroupTrack,
+      PrefetchHooks Function({bool groupId, bool trackId})
     >;
 typedef $$TagCategoriesTableCreateCompanionBuilder =
     TagCategoriesCompanion Function({
@@ -47620,6 +49424,10 @@ class $MarmeladeDatabaseManager {
       $$CopyrightPartsTableTableManager(_db, _db.copyrightParts);
   $$CopyrightPartTracksTableTableManager get copyrightPartTracks =>
       $$CopyrightPartTracksTableTableManager(_db, _db.copyrightPartTracks);
+  $$VersionGroupsTableTableManager get versionGroups =>
+      $$VersionGroupsTableTableManager(_db, _db.versionGroups);
+  $$VersionGroupTracksTableTableManager get versionGroupTracks =>
+      $$VersionGroupTracksTableTableManager(_db, _db.versionGroupTracks);
   $$TagCategoriesTableTableManager get tagCategories =>
       $$TagCategoriesTableTableManager(_db, _db.tagCategories);
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);

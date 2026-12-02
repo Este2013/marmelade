@@ -8,6 +8,7 @@ import 'ops_pictures.dart';
 import 'ops_names.dart';
 import 'ops_notes.dart';
 import 'ops_parts.dart';
+import 'ops_versions.dart';
 import 'ops_playlists.dart';
 import 'ops_tags.dart';
 
@@ -27,6 +28,7 @@ class OperationRegistry {
         ...mergeOperations,
         ...pictureOperations,
         ...partOperations,
+        ...versionOperations,
       ]);
 
   final Map<String, Operation> _byName;

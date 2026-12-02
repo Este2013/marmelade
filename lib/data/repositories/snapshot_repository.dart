@@ -7,7 +7,7 @@ import '../db/database.dart';
 import '../indexer/search_indexer.dart';
 
 /// What can be captured and restored.
-enum SnapshotKind { artists, albums, playlists, tags, copyrights, parts }
+enum SnapshotKind { artists, albums, playlists, tags, copyrights, parts, versions }
 
 /// Rows of [table] that belong to the captured entities: those whose
 /// [columns] (any of them) hold one of the ids, and -- for Home tiles -- of
@@ -107,6 +107,9 @@ const _specs = <SnapshotKind, _Spec>{
   // A part's descendants are captured as parts, as a playlist's are.
   SnapshotKind.parts: _Spec('copyright_parts', rows: [
     _Rows('copyright_part_tracks', ['part_id']),
+  ]),
+  SnapshotKind.versions: _Spec('version_groups', rows: [
+    _Rows('version_group_tracks', ['group_id']),
   ]),
 };
 
@@ -400,7 +403,7 @@ class SnapshotRepository {
       SnapshotKind.tags => SearchEntity.tag,
       SnapshotKind.copyrights => SearchEntity.copyright,
       // Not searched for.
-      SnapshotKind.parts => null,
+      SnapshotKind.parts || SnapshotKind.versions => null,
     };
     if (entity == null) return;
     for (final id in snapshot.ids) {
@@ -440,6 +443,7 @@ class SnapshotRepository {
         }
       case SnapshotKind.playlists:
       case SnapshotKind.parts:
+      case SnapshotKind.versions:
         break;
     }
   }

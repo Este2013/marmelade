@@ -10,6 +10,7 @@ import '../../widgets/selection.dart' show MenuAction;
 import '../../widgets/time_text.dart';
 import '../tags/category_icons.dart';
 import '../../widgets/track_list.dart' show showAddToPlaylist;
+import 'track_versions_dialog.dart';
 
 /// Things done to several albums, songs or artists at once.
 ///
@@ -401,6 +402,11 @@ List<MenuAction> trackContextMenu(
   final selected = ids ?? [track.id];
   final many = selected.length > 1;
   final player = ref.read(playerProvider.notifier);
+  // Only once the shell has it warm: reading it here would start a database
+  // watch of its own for a menu that is gone a moment later.
+  final versions = ref.exists(trackVersionIndexProvider)
+      ? (ref.read(trackVersionIndexProvider).value?[track.id] ?? 0)
+      : 0;
 
   return [
     MenuAction(
@@ -451,6 +457,12 @@ List<MenuAction> trackContextMenu(
           label: 'Go to ${track.credits.first.name}',
           icon: Icons.person_outline,
           onSelected: () => onOpenArtist(track.credits.first.artistId),
+        ),
+      if (versions > 1)
+        MenuAction(
+          label: versions == 2 ? 'Its other version' : 'Its ${versions - 1} other versions',
+          icon: Icons.layers_outlined,
+          onSelected: () => showTrackVersions(context, track.id),
         ),
       if (onEditTrack != null)
         MenuAction(

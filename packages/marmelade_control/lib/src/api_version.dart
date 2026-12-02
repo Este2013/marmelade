@@ -26,7 +26,10 @@ const int apiVersion = 1;
 ///   from a web address, and [OperationDetail.picture].
 /// - 3: a franchise's parts: `part:` refs, `GET /v1/parts/{id}`, the `part.*`
 ///   operations, and `parts` on a franchise.
-const int apiRevision = 3;
+/// - 4: version groups: `versions:` refs, `GET /v1/versions/{id}`,
+///   `GET /v1/versions/suggestions`, the `versions.*` operations, and
+///   `versions` on a track.
+const int apiRevision = 4;
 
 /// The path every route sits under.
 const String apiPrefix = '/v$apiVersion';

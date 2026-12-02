@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/db/enums.dart' show QueueSource;
 import '../../domain/models/copyright_parts.dart';
+import '../../domain/models/versions.dart';
 import '../../domain/models/library_views.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/collapsing_header.dart';
@@ -81,10 +82,27 @@ class CopyrightDetailView extends ConsumerWidget {
             final chapters =
                 ref.watch(copyrightChaptersProvider(copyrightId)).value ??
                     Chapters.empty;
-            final byChapter = !chapters.isEmpty &&
-                ref.watch(copyrightTrackViewProvider) ==
-                    CopyrightTrackView.chapters;
-            final listed = byChapter ? chapters.tracks : items;
+            final grid =
+                ref.watch(copyrightVersionGridProvider(copyrightId)).value ??
+                    VersionGrid.empty;
+            final release =
+                ref.watch(copyrightChapterTracksProvider(copyrightId)).value ??
+                    items;
+            final versions = versionChapters(grid, release);
+            // The view chosen, when this franchise has it to offer.
+            final view = switch (ref.watch(copyrightTrackViewProvider)) {
+              CopyrightTrackView.chapters when !chapters.isEmpty =>
+                CopyrightTrackView.chapters,
+              CopyrightTrackView.versions when !versions.isEmpty =>
+                CopyrightTrackView.versions,
+              _ => CopyrightTrackView.tracks,
+            };
+            final shown = switch (view) {
+              CopyrightTrackView.chapters => chapters,
+              CopyrightTrackView.versions => versions,
+              CopyrightTrackView.tracks => null,
+            };
+            final listed = shown?.tracks ?? items;
             return Stack(
               children: [
                 Positioned.fill(
@@ -97,8 +115,17 @@ class CopyrightDetailView extends ConsumerWidget {
                 CollapsingHeader(
                   child: TrackList(
                     tracks: listed,
-                    headings: byChapter ? chapters.headings : null,
-                    roles: byChapter ? chapters.roles : null,
+                    headings: shown?.headings,
+                    roles: switch (view) {
+                      CopyrightTrackView.chapters => [
+                          for (final r in chapters.roles)
+                            r == null ? null : partKindLabel(r),
+                        ],
+                      // Versions are named as written: "A_Rival", "earthtown
+                      // Remix".
+                      CopyrightTrackView.versions => versions.roles,
+                      CopyrightTrackView.tracks => null,
+                    },
                     onOpenAlbum: onOpenAlbum,
                     onOpenArtist: onOpenArtist,
                     onEditTrack: onEditTrack,
@@ -112,7 +139,7 @@ class CopyrightDetailView extends ConsumerWidget {
                     ),
                     // Headed by release, which is also the play order: the
                     // list is what gets queued.
-                    groupByAlbum: !byChapter &&
+                    groupByAlbum: shown == null &&
                         ref.watch(copyrightTrackSortProvider) ==
                             LibrarySort.albumThenTrack,
                     queueSource: QueueSource.copyright,
@@ -121,7 +148,21 @@ class CopyrightDetailView extends ConsumerWidget {
                       copyright: card,
                       tracks: items,
                       queued: listed,
-                      hasParts: !chapters.isEmpty,
+                      views: [
+                        if (!chapters.isEmpty) CopyrightTrackView.chapters,
+                        if (!versions.isEmpty) CopyrightTrackView.versions,
+                      ],
+                      view: view,
+                      versionColumns: view != CopyrightTrackView.versions
+                          ? const []
+                          : [
+                              for (final column in grid.columns)
+                                (
+                                  column ?? originalLabel,
+                                  versionColumn(grid, column,
+                                      [for (final t in release) t.id]),
+                                ),
+                            ],
                       onEdit: onEditCopyright == null
                           ? null
                           : () => onEditCopyright!(copyrightId),
@@ -213,7 +254,9 @@ class _Header extends ConsumerWidget {
     required this.copyright,
     required this.tracks,
     required this.queued,
-    this.hasParts = false,
+    this.views = const [],
+    this.view = CopyrightTrackView.tracks,
+    this.versionColumns = const [],
     required this.onOpenArtist,
     required this.onOpenAlbum,
     this.onEdit,
@@ -227,8 +270,16 @@ class _Header extends ConsumerWidget {
   /// order (and has a song in two parts twice).
   final List<TrackRow> queued;
 
-  /// Whether the franchise has parts, so Chapters is on offer.
-  final bool hasParts;
+  /// The ways of listing the songs on offer besides the plain list: Chapters
+  /// when the franchise has parts, Versions when its songs have versions.
+  final List<CopyrightTrackView> views;
+
+  /// The one in use.
+  final CopyrightTrackView view;
+
+  /// In Versions, each kind of version and the songs in it, row by row: a
+  /// button each plays one.
+  final List<(String, List<int>)> versionColumns;
   final VoidCallback? onEdit;
   final void Function(int artistId) onOpenArtist;
   final void Function(int albumId) onOpenAlbum;
@@ -379,18 +430,18 @@ class _Header extends ConsumerWidget {
             children: [
               Text('All tracks', style: theme.textTheme.titleMedium),
               const Spacer(),
-              if (hasParts) ...[
+              if (views.isNotEmpty) ...[
                 _ViewSwitch(
-                  view: ref.watch(copyrightTrackViewProvider),
+                  views: views,
+                  view: view,
                   onChanged: (view) =>
                       ref.read(copyrightTrackViewProvider.notifier).set(view),
                 ),
                 const SizedBox(width: 4),
               ],
-              // Chapters keep their own order; sorting is the list's.
-              if (!hasParts ||
-                  ref.watch(copyrightTrackViewProvider) ==
-                      CopyrightTrackView.tracks)
+              // Chapters and versions keep their own order; sorting is the
+              // list's.
+              if (view == CopyrightTrackView.tracks)
                 PopupMenuButton<LibrarySort>(
                   tooltip: 'Sort tracks',
                   initialValue: ref.watch(copyrightTrackSortProvider),
@@ -410,6 +461,29 @@ class _Header extends ConsumerWidget {
                 ),
             ],
           ),
+          if (versionColumns.where((c) => c.$2.length > 1).length > 1) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (label, ids) in versionColumns)
+                  if (ids.length > 1)
+                    ActionChip(
+                      avatar: const Icon(Icons.play_arrow, size: 18),
+                      label: Text('$label  ${ids.length}'),
+                      tooltip: label == originalLabel
+                          ? 'Play every original, in order'
+                          : 'Play every $label version, in order',
+                      onPressed: () => player.playAll(
+                        ids,
+                        source: QueueSource.copyright,
+                        sourceRefId: copyright.id,
+                      ),
+                    ),
+              ],
+            ),
+          ],
           const SizedBox(height: 4),
         ],
       ),
@@ -417,10 +491,16 @@ class _Header extends ConsumerWidget {
   }
 }
 
-/// Chapters or the plain list, beside the All tracks heading.
+/// Chapters, Versions or the plain list, beside the All tracks heading.
 class _ViewSwitch extends StatelessWidget {
-  const _ViewSwitch({required this.view, required this.onChanged});
+  const _ViewSwitch({
+    required this.views,
+    required this.view,
+    required this.onChanged,
+  });
 
+  /// What is on offer besides the list.
+  final List<CopyrightTrackView> views;
   final CopyrightTrackView view;
   final ValueChanged<CopyrightTrackView> onChanged;
 
@@ -433,14 +513,22 @@ class _ViewSwitch extends StatelessWidget {
         visualDensity: VisualDensity.compact,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      segments: const [
-        ButtonSegment(
-          value: CopyrightTrackView.chapters,
-          icon: Icon(Icons.account_tree_outlined, size: 18),
-          label: Text('Chapters'),
-          tooltip: 'Under its games, seasons and parts',
-        ),
-        ButtonSegment(
+      segments: [
+        if (views.contains(CopyrightTrackView.chapters))
+          const ButtonSegment(
+            value: CopyrightTrackView.chapters,
+            icon: Icon(Icons.account_tree_outlined, size: 18),
+            label: Text('Chapters'),
+            tooltip: 'Under its games, seasons and parts',
+          ),
+        if (views.contains(CopyrightTrackView.versions))
+          const ButtonSegment(
+            value: CopyrightTrackView.versions,
+            icon: Icon(Icons.layers_outlined, size: 18),
+            label: Text('Versions'),
+            tooltip: 'Each song with its other versions',
+          ),
+        const ButtonSegment(
           value: CopyrightTrackView.tracks,
           icon: Icon(Icons.view_list_outlined, size: 18),
           label: Text('List'),

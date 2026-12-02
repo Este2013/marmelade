@@ -66,6 +66,8 @@ Handler buildControlHandler(
   router.get('$apiPrefix/tracks/<id|[0-9]+>/lyrics', api.lyrics);
   router.get('$apiPrefix/copyrights/<id|[0-9]+>', api.copyright);
   router.get('$apiPrefix/parts/<id|[0-9]+>', api.part);
+  router.get('$apiPrefix/versions/suggestions', api.versionSuggestions);
+  router.get('$apiPrefix/versions/<id|[0-9]+>', api.versions);
   router.get('$apiPrefix/playlists', api.playlists);
   router.get('$apiPrefix/playlists/<id|[0-9]+>', api.playlist);
   router.get('$apiPrefix/tags', api.tags);
@@ -252,6 +254,24 @@ class _Api {
 
   Future<Response> part(Request request, String id) async =>
       _found(await backend.part(int.parse(id)), 'part:$id', (p) => p.toJson());
+
+  Future<Response> versions(Request request, String id) async =>
+      _found(await backend.versions(int.parse(id)), 'versions:$id', (v) => v.toJson());
+
+  Future<Response> versionSuggestions(Request request) async {
+    final params = request.url.queryParameters;
+    final scopeText = params['scope'];
+    final scope = scopeText == null || scopeText.isEmpty ? null : Ref.tryParse(scopeText);
+    if (scopeText != null && scopeText.isNotEmpty && scope == null) {
+      throw const ControlError.badRequest('scope must be a ref like "album:12".');
+    }
+    final limit = _int(params, 'limit', fallback: 50, min: 1, max: 200);
+    final (suggestions, truncated) = await backend.versionSuggestions(scope: scope, limit: limit);
+    return _json({
+      'suggestions': [for (final s in suggestions) s.toJson()],
+      'truncated': truncated,
+    });
+  }
 
   Future<Response> playlists(Request request) async => _json({
         'playlists': [for (final p in await backend.playlists()) p.toJson()],

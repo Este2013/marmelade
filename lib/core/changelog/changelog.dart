@@ -136,6 +136,17 @@ const changelog = <ReleaseNotes>[
         "there.",
       ),
       Change.added(
+        "Songs can be grouped as versions of one another -- the original, its "
+        "instrumental, a music box arrangement, a remix, the same recording "
+        "on a single and an album -- wherever in the library they are. A "
+        "song's right-click menu offers its other versions, and a copyright "
+        "whose songs have versions can list them as Versions: each song with "
+        "its versions under it, and a button per kind (every Music Box "
+        "version, say) to play them all in order. Versions are made by "
+        "connected apps for now, which can also ask for suggestions read "
+        "from the titles.",
+      ),
+      Change.added(
         "Home sections have a third layout, Columns: the list's rows side by "
         "side in as many columns as the window holds, stretched to fill the "
         "width. A section's layout is now chosen from the edit button at the "

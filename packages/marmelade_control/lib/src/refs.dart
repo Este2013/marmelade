@@ -14,7 +14,11 @@ enum RefKind {
   tag,
 
   /// A piece of a franchise's structure: a game, a season, an act, a region.
-  part;
+  part,
+
+  /// Songs that are versions of one another: an original, its instrumental,
+  /// its remixes.
+  versions;
 
   static RefKind? tryParse(String name) {
     for (final kind in values) {
@@ -41,6 +45,7 @@ final class Ref {
   const Ref.playlist(this.id) : kind = RefKind.playlist;
   const Ref.tag(this.id) : kind = RefKind.tag;
   const Ref.part(this.id) : kind = RefKind.part;
+  const Ref.versions(this.id) : kind = RefKind.versions;
 
   final RefKind kind;
   final int id;

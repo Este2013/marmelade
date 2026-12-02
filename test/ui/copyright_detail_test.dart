@@ -7,6 +7,7 @@ import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/copyright_repository.dart';
 import 'package:marmelade/data/repositories/tag_repository.dart';
 import 'package:marmelade/domain/models/copyright_parts.dart';
+import 'package:marmelade/domain/models/versions.dart';
 import 'package:marmelade/domain/models/library_views.dart';
 import 'package:marmelade/features/library/copyright_detail_view.dart';
 import 'package:marmelade/widgets/track_list.dart';
@@ -122,6 +123,8 @@ void main() {
     int songs = 3,
     List<PartRow> partRows = const [],
     List<PartTrackRow> memberRows = const [],
+    List<VersionGroupRow> versionGroups = const [],
+    List<VersionMemberRow> versionMembers = const [],
     List<Override> more = const [],
   }) async {
     opened.clear();
@@ -151,6 +154,9 @@ void main() {
               .overrideWith((ref) => Stream.value(memberRows)),
           copyrightChapterTracksProvider(40).overrideWith(
             (ref) => Stream.value([for (var i = 1; i <= songs; i++) track(i)]),
+          ),
+          copyrightVersionsProvider(40).overrideWith(
+            (ref) => Stream.value((versionGroups, versionMembers)),
           ),
           copyrightPeopleProvider(40)
               .overrideWith((ref) => Stream.value(peopleRows)),
@@ -450,7 +456,7 @@ void main() {
 
       final list = tester.widget<TrackList>(find.byType(TrackList));
       expect([for (final t in list.tracks) t.id], [2, 1, 3]);
-      expect(list.roles, ['opening', null, null]);
+      expect(list.roles, ['Opening', null, null]);
       expect(list.groupByAlbum, isFalse);
     });
 
@@ -465,6 +471,62 @@ void main() {
       await tester.tap(find.text('Chapters'));
       await tester.pumpAndSettle();
       expect(find.text('Act I'), findsOneWidget);
+    });
+  });
+
+  group('versions', () {
+    const groups = [
+      VersionGroupRow(id: 7, name: 'First song'),
+      VersionGroupRow(id: 8, name: 'Second song'),
+    ];
+    const members = [
+      VersionMemberRow(groupId: 7, trackId: 1),
+      VersionMemberRow(groupId: 7, trackId: 3, variant: 'Music Box', sortOrder: 1),
+      VersionMemberRow(groupId: 8, trackId: 4, variant: 'Music Box'),
+      VersionMemberRow(groupId: 8, trackId: 2, sortOrder: 1),
+      // From outside the franchise: on its own page, not here.
+      VersionMemberRow(groupId: 8, trackId: 99, variant: 'Remix', sortOrder: 2),
+    ];
+    Future<void> versioned(WidgetTester tester) async {
+      await open(
+        tester,
+        songs: 5,
+        versionGroups: groups,
+        versionMembers: members,
+        characterRows: const [],
+        peopleRows: const [],
+        albumRows: const [],
+      );
+      await tester.tap(find.text('Versions'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('each song with its versions under its name, the original '
+        'first, then the songs with none', (tester) async {
+      await versioned(tester);
+
+      final list = tester.widget<TrackList>(find.byType(TrackList));
+      expect([for (final t in list.tracks) t.id], [1, 3, 2, 4, 5]);
+      expect(list.roles, [originalLabel, 'Music Box', originalLabel, 'Music Box', null]);
+      expect(find.byTooltip('Sort tracks'), findsNothing);
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('First song'), lessThan(top('Second song')));
+      expect(top('Second song'), lessThan(top(noVersionsTitle)));
+      expect(find.text('2 versions'), findsNWidgets(2));
+    });
+
+    testWidgets('a button plays every song in one version', (tester) async {
+      await versioned(tester);
+
+      expect(find.widgetWithText(ActionChip, 'Music Box  2'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, '$originalLabel  2'), findsOneWidget);
+      expect(find.byTooltip('Play every Music Box version, in order'), findsOneWidget);
+    });
+
+    testWidgets('without versions there is no Versions to switch to', (tester) async {
+      await open(tester);
+
+      expect(find.text('Versions'), findsNothing);
     });
   });
 
