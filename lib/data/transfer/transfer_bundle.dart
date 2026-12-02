@@ -771,6 +771,7 @@ class TransferCopyright extends TransferEntity {
     this.imageId,
     this.updatedAt,
     this.aliases = const [],
+    this.parts = const [],
   });
 
   final String name;
@@ -784,6 +785,11 @@ class TransferCopyright extends TransferEntity {
   final DateTime? updatedAt;
   final List<TransferAlias> aliases;
 
+  /// How the franchise is laid out -- games, seasons, areas -- as a flat list
+  /// that [TransferPart.parentId] makes a tree again. Absent from a bundle
+  /// written before parts existed, which reads as none.
+  final List<TransferPart> parts;
+
   factory TransferCopyright.fromJson(Map<String, Object?> json) =>
       TransferCopyright(
         id: _int(json['id'], -1),
@@ -793,6 +799,7 @@ class TransferCopyright extends TransferEntity {
         imageId: _intOrNull(json['imageId']),
         updatedAt: _time(json['updatedAt']),
         aliases: _list(json['aliases'], TransferAlias.fromJson),
+        parts: _list(json['parts'], TransferPart.fromJson),
       );
 
   Map<String, Object?> toJson() => _prune({
@@ -803,6 +810,96 @@ class TransferCopyright extends TransferEntity {
         'imageId': imageId,
         'updatedAt': _iso(updatedAt),
         'aliases': [for (final a in aliases) a.toJson()],
+        'parts': [for (final p in parts) p.toJson()],
+      });
+}
+
+/// One part of a franchise: a game, a season, an area inside a game.
+///
+/// Identified on the other side by its name under the same parent in the same
+/// franchise, which is how a person would tell two of them apart too.
+class TransferPart extends TransferEntity {
+  const TransferPart({
+    required super.id,
+    required this.name,
+    this.parentId,
+    this.kind = 'part',
+    this.sortOrder = 0,
+    this.releaseDate,
+    this.notes,
+    this.source = 'user',
+    this.tracks = const [],
+  });
+
+  final String name;
+
+  /// Bundle-local id of the part this one sits inside, within the same
+  /// franchise.
+  final int? parentId;
+  final String kind;
+  final int sortOrder;
+
+  /// As entered: a year, a year and month, or a full date.
+  final String? releaseDate;
+  final String? notes;
+  final String source;
+
+  /// The songs placed in it, in their order.
+  final List<TransferPartTrack> tracks;
+
+  factory TransferPart.fromJson(Map<String, Object?> json) => TransferPart(
+        id: _int(json['id'], -1),
+        name: _str(json['name']),
+        parentId: _intOrNull(json['parentId']),
+        kind: _str(json['kind'], 'part'),
+        sortOrder: _int(json['sortOrder']),
+        releaseDate: _strOrNull(json['releaseDate']),
+        notes: _strOrNull(json['notes']),
+        source: _str(json['source'], 'user'),
+        tracks: _list(json['tracks'], TransferPartTrack.fromJson),
+      );
+
+  Map<String, Object?> toJson() => _prune({
+        'id': id,
+        'name': name,
+        'parentId': parentId,
+        if (kind != 'part') 'kind': kind,
+        if (sortOrder != 0) 'sortOrder': sortOrder,
+        'releaseDate': releaseDate,
+        'notes': notes,
+        if (source != 'user') 'source': source,
+        'tracks': [for (final t in tracks) t.toJson()],
+      });
+}
+
+/// A song's place in a part, and what it is there: the area theme, a boss.
+class TransferPartTrack {
+  const TransferPartTrack({
+    required this.trackId,
+    this.role,
+    this.note,
+    this.source = 'user',
+  });
+
+  /// Bundle-local track id.
+  final int trackId;
+  final String? role;
+  final String? note;
+  final String source;
+
+  factory TransferPartTrack.fromJson(Map<String, Object?> json) =>
+      TransferPartTrack(
+        trackId: _int(json['trackId'], -1),
+        role: _strOrNull(json['role']),
+        note: _strOrNull(json['note']),
+        source: _str(json['source'], 'user'),
+      );
+
+  Map<String, Object?> toJson() => _prune({
+        'trackId': trackId,
+        'role': role,
+        'note': note,
+        if (source != 'user') 'source': source,
       });
 }
 

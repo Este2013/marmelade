@@ -241,6 +241,8 @@ class _ImportRun {
     await _applyArtists();
     await _applyAlbums();
     await _applyTracks();
+    // After the tracks, which is what a part's songs point at.
+    await _applyParts();
     if (options.importPlaylists) await _applyPlaylists();
     if (options.importHome) await _applyHome();
     await _applySplitRules();
@@ -570,6 +572,169 @@ class _ImportRun {
       update.copyWith(updatedAt: Value(DateTime.now().toUtc())),
     );
     report.copyrightsUpdated += 1;
+  }
+
+  /// Brings each franchise's parts across, and the songs placed in them.
+  ///
+  /// A part is matched by its name under the same parent in the same
+  /// franchise -- "Ending" in Silksong is not "Ending" in Hollow Knight -- and
+  /// only against what was here before the run, as playlists are. One that is
+  /// new here goes after the ones this machine already has at that level, in
+  /// the bundle's order. Songs are unioned like any other membership: a place
+  /// is added when it is missing and never taken away, and a role fills a
+  /// blank one.
+  Future<void> _applyParts() async {
+    final franchises = [
+      for (final copyright in bundle.copyrights)
+        if (copyright.parts.isNotEmpty && _copyrights[copyright.id] != null)
+          copyright,
+    ];
+    if (franchises.isEmpty) return;
+
+    final rows = await db
+        .customSelect(
+          'SELECT id, copyright_id, parent_id, kind, name, sort_order, '
+          'release_date, notes FROM copyright_parts',
+          readsFrom: {db.copyrightParts},
+        )
+        .get();
+    String key(int copyright, int? parent, String name) =>
+        '$copyright|${parent ?? ''}|${name.trim().toLowerCase()}';
+    final byKey = <String, QueryRow>{};
+    // Where a new part goes among the ones already at its level.
+    final lastAt = <String, int>{};
+    for (final row in rows) {
+      final copyright = row.read<int>('copyright_id');
+      final parent = row.readNullable<int>('parent_id');
+      byKey[key(copyright, parent, row.read<String>('name'))] = row;
+      final level = '$copyright|${parent ?? ''}';
+      final order = row.read<int>('sort_order');
+      if (order > (lastAt[level] ?? -1)) lastAt[level] = order;
+    }
+
+    for (final copyright in franchises) {
+      final local = _copyrights[copyright.id]!;
+      final parts = <int, int>{};
+      final byId = {for (final part in copyright.parts) part.id: part};
+      int depth(TransferPart part) {
+        var steps = 0;
+        final seen = <int>{part.id};
+        for (var at = byId[part.parentId];
+            at != null && seen.add(at.id);
+            at = byId[at.parentId]) {
+          steps += 1;
+        }
+        return steps;
+      }
+
+      // Parents first, so a child finds the part it sits in.
+      final ordered = [...copyright.parts]
+        ..sort((a, b) => depth(a).compareTo(depth(b)));
+      for (final part in ordered) {
+        if (part.name.trim().isEmpty) continue;
+        final parent = part.parentId == null ? null : parts[part.parentId];
+        // A parent that did not come across takes its children with it,
+        // rather than dropping them a level where they would mean something
+        // else.
+        if (part.parentId != null && parent == null) continue;
+
+        final match = byKey[key(local, parent, part.name)];
+        if (match == null) {
+          final level = '$local|${parent ?? ''}';
+          final offset = lastAt.containsKey(level) ? lastAt[level]! + 1 : 0;
+          parts[part.id] = await db.into(db.copyrightParts).insert(
+                CopyrightPartsCompanion.insert(
+                  copyrightId: local,
+                  parentId: Value(parent),
+                  name: part.name,
+                  kind: Value(part.kind),
+                  sortOrder: Value(offset + part.sortOrder),
+                  releaseDate: Value(part.releaseDate),
+                  notes: Value(part.notes),
+                  source: Value(part.source),
+                ),
+              );
+          report.partsCreated += 1;
+          continue;
+        }
+
+        final id = match.read<int>('id');
+        parts[part.id] = id;
+        final mine = match.read<String>('kind');
+        final update = CopyrightPartsCompanion(
+          // "part" is what a kind is before anyone said which.
+          kind: mine == part.kind || part.kind == 'part'
+              ? const Value.absent()
+              : mine == 'part'
+                  ? Value(part.kind)
+                  : _fill(mine, part.kind),
+          releaseDate: _fill(
+            match.readNullable<String>('release_date'),
+            part.releaseDate,
+          ),
+          notes: _fill(match.readNullable<String>('notes'), part.notes),
+        );
+        if (_hasWrites(update)) {
+          await (db.update(db.copyrightParts)..where((t) => t.id.equals(id)))
+              .write(update.copyWith(updatedAt: Value(DateTime.now().toUtc())));
+          report.partsUpdated += 1;
+        }
+      }
+
+      for (final part in copyright.parts) {
+        final id = parts[part.id];
+        if (id == null || part.tracks.isEmpty) continue;
+        await _applyPartTracks(id, part);
+      }
+    }
+  }
+
+  Future<void> _applyPartTracks(int partId, TransferPart part) async {
+    final rows = await db
+        .customSelect(
+          'SELECT id, track_id, role, sort_order FROM copyright_part_tracks '
+          'WHERE part_id = ?1',
+          variables: [Variable(partId)],
+          readsFrom: {db.copyrightPartTracks},
+        )
+        .get();
+    final present = {for (final row in rows) row.read<int>('track_id'): row};
+    final placed = <int>{};
+    var top = -1;
+    for (final row in rows) {
+      final order = row.read<int>('sort_order');
+      if (order > top) top = order;
+    }
+
+    for (final member in part.tracks) {
+      final trackId = _tracks[member.trackId];
+      if (trackId == null) continue;
+      if (!placed.add(trackId)) continue;
+      final here = present[trackId];
+      if (here != null) {
+        final role = _fill(here.readNullable<String>('role'), member.role);
+        if (role.present) {
+          await (db.update(db.copyrightPartTracks)
+                ..where((t) => t.id.equals(here.read<int>('id'))))
+              .write(CopyrightPartTracksCompanion(role: role));
+          // Counted with the parts: what a song is there is part of the part.
+          report.partsUpdated += 1;
+        }
+        continue;
+      }
+      top += 1;
+      await db.into(db.copyrightPartTracks).insert(
+            CopyrightPartTracksCompanion.insert(
+              partId: partId,
+              trackId: trackId,
+              role: Value(member.role),
+              sortOrder: Value(top),
+              note: Value(member.note),
+              source: Value(member.source),
+            ),
+          );
+      report.partPlacesAdded += 1;
+    }
   }
 
   /// The local copyright a bundle's id stands for, or null for none -- or for a

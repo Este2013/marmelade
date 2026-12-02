@@ -2369,6 +2369,220 @@ void main() {
         expect(report.copyrightsCreated, 0);
       });
     });
+
+    group('parts', () {
+      Future<int> part(
+        _Machine m,
+        String name, {
+        String franchise = 'Puella Magi Madoka Magica',
+        int? parent,
+        String kind = 'part',
+        int order = 0,
+        String? releaseDate,
+        String? notes,
+      }) async {
+        final copyright = await (m.db.select(m.db.copyrights)
+              ..where((c) => c.name.equals(franchise)))
+            .getSingle();
+        return m.db.into(m.db.copyrightParts).insert(
+              CopyrightPartsCompanion.insert(
+                copyrightId: copyright.id,
+                parentId: Value(parent),
+                name: name,
+                kind: Value(kind),
+                sortOrder: Value(order),
+                releaseDate: Value(releaseDate),
+                notes: Value(notes),
+              ),
+            );
+      }
+
+      Future<void> place(
+        _Machine m,
+        int part,
+        String title, {
+        String? role,
+        int order = 0,
+      }) async {
+        final track = await (m.db.select(m.db.tracks)
+              ..where((t) => t.title.equals(title)))
+            .getSingle();
+        await m.db.into(m.db.copyrightPartTracks).insert(
+              CopyrightPartTracksCompanion.insert(
+                partId: part,
+                trackId: track.id,
+                role: Value(role),
+                sortOrder: Value(order),
+              ),
+            );
+      }
+
+      /// Every part on [m] as "Parent / Name (kind)", in tree order, with its
+      /// songs and their roles.
+      Future<Map<String, List<String>>> tree(_Machine m) async {
+        final rows = await m.db.customSelect(
+          'SELECT p.id, p.name, p.kind, p.parent_id, p.sort_order, '
+          'q.name AS parent FROM copyright_parts p '
+          'LEFT JOIN copyright_parts q ON q.id = p.parent_id '
+          'ORDER BY p.parent_id IS NOT NULL, p.parent_id, p.sort_order, p.id',
+        ).get();
+        return {
+          for (final row in rows)
+            '${row.readNullable<String>('parent') ?? '-'} / '
+                '${row.read<String>('name')} (${row.read<String>('kind')})': [
+              for (final member in await m.db.customSelect(
+                'SELECT t.title, m.role FROM copyright_part_tracks m '
+                'JOIN tracks t ON t.id = m.track_id WHERE m.part_id = ?1 '
+                'ORDER BY m.sort_order, m.id',
+                variables: [Variable(row.read<int>('id'))],
+              ).get())
+                '${member.read<String>('title')}'
+                    '${member.readNullable<String>('role') == null ? '' : ' as ${member.read<String>('role')}'}',
+            ],
+        };
+      }
+
+      /// The anime, its first season with an opening, and a film inside it.
+      Future<void> laidOut() async {
+        await arrange();
+        final season = await part(
+          work,
+          'Season 1',
+          kind: 'season',
+          releaseDate: '2011',
+          notes: 'Twelve episodes.',
+        );
+        await place(work, season, 'Credens justitiam', role: 'score');
+        await place(work, season, 'Own Filing', role: 'opening', order: 1);
+        final film = await part(
+          work,
+          'Rebellion',
+          kind: 'movie',
+          parent: season,
+        );
+        await place(work, film, 'Own Filing', role: 'insert');
+      }
+
+      test('travel inside their franchise, as a tree with songs and roles, and '
+          'survive being written out and read back', () async {
+        await laidOut();
+
+        final bundle = TransferBundle.decode((await work.export()).encode());
+
+        final parts = bundle.copyrights.single.parts;
+        expect([for (final p in parts) (p.name, p.kind)], [
+          ('Season 1', 'season'),
+          ('Rebellion', 'movie'),
+        ]);
+        expect(parts.last.parentId, parts.first.id);
+        expect((parts.first.releaseDate, parts.first.notes),
+            ('2011', 'Twelve episodes.'));
+        final titles = {for (final t in bundle.tracks) t.id: t.title};
+        expect(
+          [for (final m in parts.first.tracks) (titles[m.trackId], m.role)],
+          [('Credens justitiam', 'score'), ('Own Filing', 'opening')],
+        );
+      });
+
+      test('a franchise without parts says nothing of them', () async {
+        await arrange();
+
+        final json = (await work.export()).toJson();
+
+        expect((json['copyrights']! as List).single, isNot(contains('parts')));
+      });
+
+      test('arrive whole on a machine that has none, and a second import '
+          'changes nothing', () async {
+        await laidOut();
+
+        final report = await home.importFrom(work);
+
+        expect(await tree(home), {
+          '- / Season 1 (season)': [
+            'Credens justitiam as score',
+            'Own Filing as opening',
+          ],
+          'Season 1 / Rebellion (movie)': ['Own Filing as insert'],
+        });
+        expect((report.partsCreated, report.partPlacesAdded), (2, 3));
+
+        final again = await home.importFrom(work);
+        expect(
+          (again.partsCreated, again.partsUpdated, again.partPlacesAdded),
+          (0, 0, 0),
+        );
+      });
+
+      test('meet the ones here by name under the same parent, keeping what is '
+          'here and adding what is not', () async {
+        await laidOut();
+        await home.importFrom(work);
+        // Home's own work since: a part of its own, a role nobody gave.
+        final homeSeason = (await (home.db.select(home.db.copyrightParts)
+                  ..where((p) => p.name.equals('Season 1')))
+                .getSingle())
+            .id;
+        await part(home, 'Season 2', kind: 'season', order: 1);
+        await home.db.update(home.db.copyrightPartTracks).write(
+              const CopyrightPartTracksCompanion(role: Value(null)),
+            );
+        // Work's: a part that is new, and the season's notes changed.
+        final workSeason = (await (work.db.select(work.db.copyrightParts)
+                  ..where((p) => p.name.equals('Season 1')))
+                .getSingle())
+            .id;
+        await part(work, 'Walpurgis', kind: 'movie');
+        await (work.db.update(work.db.copyrightParts)
+              ..where((p) => p.id.equals(workSeason)))
+            .write(const CopyrightPartsCompanion(notes: Value('Changed.')));
+
+        final report = await home.importFrom(work);
+
+        expect(await tree(home), {
+          '- / Season 1 (season)': [
+            'Credens justitiam as score',
+            'Own Filing as opening',
+          ],
+          '- / Season 2 (season)': [],
+          '- / Walpurgis (movie)': [],
+          'Season 1 / Rebellion (movie)': ['Own Filing as insert'],
+        }, reason: 'the new part after the ones here, the blank roles filled');
+        expect(
+          (await (home.db.select(home.db.copyrightParts)
+                    ..where((p) => p.id.equals(homeSeason)))
+                  .getSingle())
+              .notes,
+          'Twelve episodes.',
+          reason: 'notes this machine has are kept',
+        );
+        expect(report.conflictsKept, greaterThan(0));
+        expect(report.partsCreated, 1);
+        expect(report.partsUpdated, 3, reason: 'three roles filled');
+      });
+
+      test('a song this machine does not have leaves its place behind, not '
+          'the part', () async {
+        await laidOut();
+        final extra = await work.track('Not Here');
+        await work.file(extra, quickKey: 'qk-elsewhere');
+        final bonus = await part(work, 'Bonus');
+        await place(work, bonus, 'Not Here');
+
+        await home.importFrom(work);
+
+        expect((await tree(home))['- / Bonus (part)'], isEmpty);
+      });
+
+      test('a preview counts them and writes none', () async {
+        await laidOut();
+
+        final report = await home.import(await work.export(), preview: true);
+
+        expect((report.partsCreated, report.partPlacesAdded), (2, 3));
+        expect(await home.db.select(home.db.copyrightParts).get(), isEmpty);
+      });
+    });
   });
 }
 

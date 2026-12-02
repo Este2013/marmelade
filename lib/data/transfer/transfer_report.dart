@@ -225,6 +225,11 @@ class TransferReport {
   int copyrightsCreated = 0;
   int copyrightsUpdated = 0;
   int voicesAdded = 0;
+
+  /// A franchise's parts, and songs given a place in one.
+  int partsCreated = 0;
+  int partsUpdated = 0;
+  int partPlacesAdded = 0;
   int playlistsCreated = 0;
   int playlistsUpdated = 0;
   int playlistItemsAdded = 0;
@@ -282,6 +287,9 @@ class TransferReport {
       copyrightsCreated +
       copyrightsUpdated +
       voicesAdded +
+      partsCreated +
+      partsUpdated +
+      partPlacesAdded +
       playlistsCreated +
       playlistsUpdated +
       playlistItemsAdded +
@@ -312,6 +320,8 @@ class TransferReport {
       if (artistsCreated > 0) '$artistsCreated artists added',
       if (copyrightsCreated > 0) '$copyrightsCreated copyrights added',
       if (voicesAdded > 0) '$voicesAdded voices added',
+      if (partsCreated > 0) '$partsCreated franchise parts added',
+      if (partPlacesAdded > 0) '$partPlacesAdded songs placed in parts',
       if (playlistsCreated > 0) '$playlistsCreated playlists added',
       if (playlistItemsAdded > 0) '$playlistItemsAdded playlist entries added',
       if (artworkAttached > 0) '$artworkAttached pictures attached',

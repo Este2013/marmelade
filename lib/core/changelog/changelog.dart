@@ -131,7 +131,9 @@ const changelog = <ReleaseNotes>[
         "songs under each part, each with what it is there (opening, boss, "
         "area...), and the songs in no part last. A switch beside the heading "
         "goes back to the plain list. Parts are made and filled by connected "
-        "apps for now; there is no editor in the app yet.",
+        "apps for now; there is no editor in the app yet. Parts travel with "
+        "a library export, and an import merges them into the ones already "
+        "there.",
       ),
       Change.added(
         "Home sections have a third layout, Columns: the list's rows side by "

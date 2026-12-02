@@ -375,9 +375,11 @@ class LibraryExporter {
     ];
   }
 
-  /// The franchises, with the other titles each goes by.
+  /// The franchises, with the other titles each goes by and how each is laid
+  /// out.
   Future<List<TransferCopyright>> _copyrights() async {
     final aliases = await _aliasesBy('copyright_aliases', 'copyright_id');
+    final parts = await _parts();
     final rows = await db
         .customSelect(
           'SELECT id, name, name_key, description, image_id, updated_at '
@@ -396,8 +398,52 @@ class LibraryExporter {
           imageId: row.readNullable<int>('image_id'),
           updatedAt: row.readNullable<DateTime>('updated_at'),
           aliases: aliases[row.read<int>('id')] ?? const [],
+          parts: parts[row.read<int>('id')] ?? const [],
         ),
     ];
+  }
+
+  /// Every franchise's parts, by franchise, each with its songs in order.
+  Future<Map<int, List<TransferPart>>> _parts() async {
+    final members = _groupBy(
+      await db
+          .customSelect(
+            'SELECT part_id, track_id, role, note, source '
+            'FROM copyright_part_tracks ORDER BY part_id, sort_order, id',
+            readsFrom: {db.copyrightPartTracks},
+          )
+          .get(),
+      (row) => row.read<int>('part_id'),
+      (row) => TransferPartTrack(
+        trackId: row.read<int>('track_id'),
+        role: row.readNullable<String>('role'),
+        note: row.readNullable<String>('note'),
+        source: row.read<String>('source'),
+      ),
+    );
+    final rows = await db
+        .customSelect(
+          'SELECT id, copyright_id, parent_id, kind, name, sort_order, '
+          'release_date, notes, source FROM copyright_parts '
+          'ORDER BY copyright_id, sort_order, id',
+          readsFrom: {db.copyrightParts},
+        )
+        .get();
+    return _groupBy(
+      rows,
+      (row) => row.read<int>('copyright_id'),
+      (row) => TransferPart(
+        id: row.read<int>('id'),
+        name: row.read<String>('name'),
+        parentId: row.readNullable<int>('parent_id'),
+        kind: row.read<String>('kind'),
+        sortOrder: row.read<int>('sort_order'),
+        releaseDate: row.readNullable<String>('release_date'),
+        notes: row.readNullable<String>('notes'),
+        source: row.read<String>('source'),
+        tracks: members[row.read<int>('id')] ?? const [],
+      ),
+    );
   }
 
   Future<List<TransferAlbum>> _albums() async {
