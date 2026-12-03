@@ -431,7 +431,7 @@ class LibraryExporter {
     final rows = await db
         .customSelect(
           'SELECT id, copyright_id, parent_id, kind, name, sort_order, '
-          'release_date, notes, source FROM copyright_parts '
+          'release_date, notes, source, height, branch_of FROM copyright_parts '
           'ORDER BY copyright_id, sort_order, id',
           readsFrom: {db.copyrightParts},
         )
@@ -449,6 +449,8 @@ class LibraryExporter {
         notes: row.readNullable<String>('notes'),
         source: row.read<String>('source'),
         tracks: members[row.read<int>('id')] ?? const [],
+        height: row.readNullable<double>('height'),
+        branchOf: row.readNullable<int>('branch_of'),
       ),
     );
   }

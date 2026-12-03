@@ -557,6 +557,8 @@ final class PartDto {
     this.trackCount = 0,
     this.source = 'user',
     this.tracks,
+    this.height,
+    this.branchOf,
   });
 
   final Ref ref;
@@ -581,6 +583,12 @@ final class PartDto {
   /// Its songs in order, when asked for one part.
   final List<PartTrackDto>? tracks;
 
+  /// Where it sits on the Path, higher numbers higher up; absent when off it.
+  final double? height;
+
+  /// The stop this side path leaves the Path from.
+  final Ref? branchOf;
+
   Map<String, Object?> toJson() => {
         'ref': ref.toJson(),
         'name': name,
@@ -592,6 +600,8 @@ final class PartDto {
         'notes': ?notes?.toJson(),
         'trackCount': trackCount,
         'source': source,
+        'height': ?height,
+        'branchOf': ?branchOf?.toJson(),
         if (tracks != null) 'tracks': [for (final t in tracks!) t.toJson()],
       };
 }

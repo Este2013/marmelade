@@ -12,6 +12,7 @@ import '../features/playlists/playlists_view.dart';
 import '../data/db/enums.dart' show HomeItemKind;
 import '../features/home/library_draggable.dart';
 import 'artwork.dart';
+import 'path_steps.dart';
 import 'selection.dart';
 import 'spectrum_bars.dart';
 import 'time_text.dart';
@@ -46,6 +47,7 @@ class TrackList extends ConsumerWidget {
     this.menuFor,
     this.versionRows,
     this.versionLooks = const {},
+    this.path,
   });
 
   final List<TrackRow> tracks;
@@ -112,11 +114,19 @@ class TrackList extends ConsumerWidget {
   /// [versionLookKey].
   final Map<String, VersionLook> versionLooks;
 
+  /// Lays the list out along a franchise's Path (see [buildPath]): [tracks]
+  /// must be its [PathLayout.tracks], which play in travel order while a
+  /// climb is drawn summit first. Takes the place of [headings],
+  /// [versionRows] and [groupByAlbum].
+  final PathLayout? path;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The ids in display order, so Shift-click means between these two rows on
     // screen rather than between by id.
-    final order = [for (final track in tracks) track.id];
+    final order = path == null
+        ? [for (final track in tracks) track.id]
+        : [for (final i in path!.drawnOrder) tracks[i].id];
     final currentTrackId =
         ref.watch(playerProvider.select((s) => s.current?.trackId));
     final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
@@ -184,6 +194,20 @@ class TrackList extends ConsumerWidget {
         if (row is _PartHeadingRow) {
           return _PartHeading(heading: row.heading, isFirst: index == 0);
         }
+        if (row is _PathTrailRow) {
+          return PathTrailHeading(trail: row.trail, isFirst: index == 0);
+        }
+        if (row is _PathStepRow) {
+          return PathStepView(
+            step: row.step,
+            goesUp: row.trail.goesUp,
+            isTop: row.isTop,
+            isBottom: row.isBottom,
+            tile: (index, {compact = false}) => tile(index, compact: compact),
+            isCurrent: (index) => tracks[index].id == currentTrackId,
+            onPlay: (index) => _playFrom(ref, index),
+          );
+        }
         if (row is _HeadingRow) {
           return _AlbumHeading(
             title: row.title,
@@ -238,6 +262,29 @@ class TrackList extends ConsumerWidget {
   /// rows. That index is what play uses, and confusing the two would start
   /// playback on the wrong song by however many headings came before it.
   List<_Row> _buildRows() {
+    if (path case final path?) {
+      return [
+        for (final trail in path.trails) ...[
+          _PathTrailRow(trail),
+          for (final (i, step) in trail.steps.indexed)
+            _PathStepRow(
+              trail,
+              step,
+              isTop: i == 0,
+              isBottom: i == trail.steps.length - 1,
+            ),
+        ],
+        if (path.restStart < tracks.length) ...[
+          _PartHeadingRow(ChapterHeading(
+            start: path.restStart,
+            title: notOnPathTitle,
+            trackCount: tracks.length - path.restStart,
+          )),
+          for (var i = path.restStart; i < tracks.length; i++)
+            _TrackRowSlot(tracks[i], i),
+        ],
+      ];
+    }
     if (versionRows case final layout? when headings == null) {
       return [
         for (final cells in layout.rows)
@@ -333,6 +380,28 @@ class _PartHeadingRow extends _Row {
   const _PartHeadingRow(this.heading);
 
   final ChapterHeading heading;
+}
+
+/// Heads a trail of the Path.
+class _PathTrailRow extends _Row {
+  const _PathTrailRow(this.trail);
+
+  final PathTrail trail;
+}
+
+/// One step along a trail of the Path.
+class _PathStepRow extends _Row {
+  const _PathStepRow(
+    this.trail,
+    this.step, {
+    required this.isTop,
+    required this.isBottom,
+  });
+
+  final PathTrail trail;
+  final PathStep step;
+  final bool isTop;
+  final bool isBottom;
 }
 
 /// A song and its versions, sharing one line.
@@ -439,7 +508,10 @@ class _PartHeading extends StatelessWidget {
   final ChapterHeading heading;
   final bool isFirst;
 
-  static IconData iconFor(String? kind) => switch (kind) {
+  static IconData iconFor(String? kind) =>
+      _iconFor(kind?.trim().replaceAll(' ', '-'));
+
+  static IconData _iconFor(String? kind) => switch (kind) {
         'game' => Icons.sports_esports_outlined,
         'dlc' => Icons.extension_outlined,
         'season' || 'series' => Icons.live_tv_outlined,
@@ -447,7 +519,8 @@ class _PartHeading extends StatelessWidget {
         'act' || 'chapter' || 'campaign' => Icons.auto_stories_outlined,
         'region' || 'area' || 'sub-area' || 'zone' || 'realm' || 'hub' =>
           Icons.place_outlined,
-        'floor' || 'level' || 'secret-floor' || 'tier' => Icons.stairs_outlined,
+        'floor' || 'level' || 'secret-floor' || 'tier' || 'chamber' =>
+          Icons.stairs_outlined,
         'collection' || 'album' || 'volume' => Icons.library_music_outlined,
         'mode' => Icons.tune,
         threadHeadingKind => Icons.timeline,

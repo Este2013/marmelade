@@ -20,6 +20,12 @@ void main() {
   /// Undoes what the v17 migration added: a franchise's parts and the songs
   /// in each.
   /// Undoes what the v19 migration added: how each kind of version looks.
+  /// Undoes what the v20 migration added: a part's place on the Path.
+  Future<void> undoV20(MarmeladeDatabase db) async {
+    await db.customStatement('ALTER TABLE copyright_parts DROP COLUMN branch_of');
+    await db.customStatement('ALTER TABLE copyright_parts DROP COLUMN height');
+  }
+
   Future<void> undoV19(MarmeladeDatabase db) async {
     await db.customStatement('DROP TABLE version_looks');
   }
@@ -88,6 +94,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV20(db);
     await undoV19(db);
     await undoV18(db);
     await undoV17(db);
@@ -1000,6 +1007,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV20(db);
     await undoV19(db);
     await undoV18(db);
     await undoV17(db);
@@ -1016,7 +1024,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 19);
+    expect(await versionOf(db), 20);
     expect(await hasTable(db, 'control_changes'), isTrue);
     expect(await hasTable(db, 'idx_control_changes_status'), isTrue);
     expect(await columnsOf(db, 'control_changes'), containsAll([
@@ -1047,6 +1055,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV20(db);
     await undoV19(db);
     await undoV18(db);
     await undoV17(db);
@@ -1065,7 +1074,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 19);
+    expect(await versionOf(db), 20);
     for (final name in [
       'copyright_parts',
       'copyright_part_tracks',
@@ -1111,6 +1120,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV20(db);
     await undoV19(db);
     await undoV18(db);
     final original = await db.into(db.tracks).insert(
@@ -1131,7 +1141,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 19);
+    expect(await versionOf(db), 20);
     for (final name in [
       'version_groups',
       'version_group_tracks',
@@ -1172,6 +1182,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV20(db);
     await undoV19(db);
     final group = await db.into(db.versionGroups).insert(
           VersionGroupsCompanion.insert(name: 'Alicia'),
@@ -1185,7 +1196,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 19);
+    expect(await versionOf(db), 20);
     expect(await hasTable(db, 'version_looks'), isTrue);
     expect([for (final g in await db.select(db.versionGroups).get()) g.id], [group]);
     await db.into(db.versionLooks).insert(
@@ -1196,6 +1207,49 @@ void main() {
           ),
         );
     expect((await db.select(db.versionLooks).getSingle()).icon, 'mic_off');
+  });
+
+  test('v19 gains a place on the Path for parts, and nothing else moves', () async {
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    var db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    await undoV20(db);
+    final copyright = await db.into(db.copyrights).insert(
+          CopyrightsCompanion.insert(name: 'Celeste', nameKey: 'celeste'),
+        );
+    await db.customStatement(
+      "INSERT INTO copyright_parts (copyright_id, name, kind, sort_order, source, created_at, updated_at) "
+      "VALUES ($copyright, 'Forsaken City', 'chapter', 0, 'user', 0, 0)",
+    );
+    await db.customStatement('PRAGMA user_version = 19');
+    await db.close();
+
+    db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 20);
+    final part = await db.select(db.copyrightParts).getSingle();
+    expect((part.name, part.height, part.branchOf), ('Forsaken City', null, null));
+
+    final branch = await db.into(db.copyrightParts).insert(
+          CopyrightPartsCompanion.insert(
+            copyrightId: copyright,
+            name: 'Old Site',
+            height: const Value(2),
+            branchOf: Value(part.id),
+          ),
+        );
+    // The stop a side path leaves from going takes only the link along.
+    await (db.delete(db.copyrightParts)..where((p) => p.id.equals(part.id))).go();
+    final left = await (db.select(db.copyrightParts)..where((p) => p.id.equals(branch))).getSingle();
+    expect((left.height, left.branchOf), (2.0, null));
   });
 
   test('the cascade view is rebuilt on an existing database', () async {

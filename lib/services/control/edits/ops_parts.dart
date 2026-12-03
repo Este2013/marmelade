@@ -55,6 +55,38 @@ final _dateProperty = {
   'description': 'When it came out, as precisely as known: "2013", "2013-04" '
       'or "2013-04-05". null clears it.',
 };
+final _heightProperty = {
+  'type': ['number', 'null'],
+  'description': "Where it sits on the franchise's Path view: higher numbers "
+      'higher up. A climb counts up from its start (0, 1, 2...), a descent '
+      'down (0, -1, -2...); a side branch takes a height between the stops '
+      'it lies between (-1.5). Siblings at the same height are a fork: one '
+      'or the other. The parts with a height and the same parent make one '
+      'trail. null takes it off the Path.',
+};
+final _branchOfProperty = {
+  'type': ['string', 'null'],
+  'pattern': r'^(part:[0-9]+|\$[0-9]+)$',
+  'description': 'For a side path: the stop it leaves the Path from (a '
+      'secret floor off a chamber). Drawn beside the trail at its own '
+      'height. null makes it a stop on the Path again.',
+};
+
+/// The part [args] names in `branchOf`, checked to be another part of
+/// [copyrightId]; null when it says none.
+Future<PartRow?> _branchOf(EditContext c, Args args, int copyrightId, {int? self}) async {
+  final to = args.optionalRef('branchOf', _part);
+  if (to == null) return null;
+  if (to.id == self) throw const OperationError('A part cannot be a branch of itself.');
+  final origin = await _read(c, to);
+  if (origin.copyrightId != copyrightId) {
+    throw OperationError('$to is a part of another franchise.');
+  }
+  return origin;
+}
+
+String _height(double h) => h == h.roundToDouble() ? '${h.round()}' : '$h';
+
 Map<String, Object?> get _songsProperties => {
       'tracks': {
         'type': 'array',
@@ -158,7 +190,8 @@ class _CreatePart extends Operation {
       'region, a floor -- at the top or inside another part, and optionally '
       'puts songs in it. Its ref is in the result as "created", or "\$N" later '
       'in the same change (e.g. as the parent of the next part). The '
-      "franchise's page lists its songs under its parts (Chapters).";
+      "franchise's page lists its songs under its parts (Chapters), and "
+      'along its Path those with a height.';
   @override
   Map<String, Object?> get properties => {
         'copyright': refProperty({RefKind.copyright}, 'The franchise (or give parent)'),
@@ -167,6 +200,8 @@ class _CreatePart extends Operation {
         'kind': _kindProperty,
         'releaseDate': _dateProperty,
         'notes': {'type': 'string', 'maxLength': 20000},
+        'height': _heightProperty,
+        'branchOf': _branchOfProperty,
         'position': {
           'type': 'integer',
           'minimum': 0,
@@ -196,6 +231,8 @@ class _CreatePart extends Operation {
     final date = _releaseDate(args);
     final notes = args.optionalText('notes', max: 20000)?.trim();
     final position = args.optionalInt('position', min: 0);
+    final height = args.optionalNumber('height');
+    final branch = await _branchOf(context, args, copyrightId);
     final songs = await _songs(context, args, copyrightId, franchise);
     final where = parent == null ? '"$franchise"' : '"${parent.name}"';
     final what = 'Add the ${kind == 'part' ? 'part' : _lower(kind)} '
@@ -214,6 +251,8 @@ class _CreatePart extends Operation {
           releaseDate: date,
           notes: notes == null || notes.isEmpty ? null : notes,
           position: position,
+          height: height,
+          branchOf: branch?.id,
         );
         if (songs.isNotEmpty) await c.parts.addTracks(id, songs, role: role);
         final made = Ref.part(id);
@@ -248,7 +287,8 @@ class _UpdatePart extends Operation {
   String get title => 'Change a part';
   @override
   String get description =>
-      'Renames a part, changes its kind, date or notes, or moves it: inside '
+      'Renames a part, changes its kind, date, notes or place on the Path '
+      '(height, branchOf), or moves it: inside '
       'another part ("parent"), to the top ("parent": null), or to another '
       'place among its siblings ("position"). Only what is given changes.';
   @override
@@ -267,6 +307,8 @@ class _UpdatePart extends Operation {
           'pattern': r'^(part:[0-9]+|\$[0-9]+)$',
           'description': 'The part to move it inside, or null for the top.',
         },
+        'height': _heightProperty,
+        'branchOf': _branchOfProperty,
         'position': {'type': 'integer', 'minimum': 0, 'description': 'Where among its siblings, 0 first.'},
       };
   @override
@@ -287,6 +329,8 @@ class _UpdatePart extends Operation {
       'notes': current.notes,
       'parent': current.parentId == null ? null : '${Ref.part(current.parentId!)}',
       'position': siblings.indexOf(current.id),
+      'height': current.height,
+      'branchOf': current.branchOf == null ? null : '${Ref.part(current.branchOf!)}',
     };
     checkDrift(args, before, 'The part "${current.name}"');
 
@@ -311,6 +355,10 @@ class _UpdatePart extends Operation {
       parent = Value(to?.id);
     }
     final position = args.optionalInt('position', min: 0);
+    final height = args.has('height') ? Value(args.optionalNumber('height')) : const Value<double?>.absent();
+    final Value<PartRow?> branch = args.has('branchOf')
+        ? Value(await _branchOf(context, args, current.copyrightId, self: current.id))
+        : const Value.absent();
 
     final changes = [
       if (newName != null && newName != current.name) 'rename it "$newName"',
@@ -322,6 +370,10 @@ class _UpdatePart extends Operation {
         parent.value == null ? 'move it to the top' : 'move it into ${await nameOf(context, Ref.part(parent.value!))}',
       if (position != null && (!parent.present || parent.value == current.parentId) && position != before['position'])
         'move it to place ${position + 1}',
+      if (height.present && height.value != current.height)
+        height.value == null ? 'take it off the Path' : 'put it at height ${_height(height.value!)} on the Path',
+      if (branch.present && branch.value?.id != current.branchOf)
+        branch.value == null ? 'make it a stop on the Path' : 'make it a side branch off "${branch.value!.name}"',
     ];
     final what = 'Change the part "${current.name}": ${changes.join(', ')}';
     return Prepared(
@@ -338,6 +390,8 @@ class _UpdatePart extends Operation {
           notes: notes,
           parentId: parent,
           position: position,
+          height: height,
+          branchOf: branch.present ? Value(branch.value?.id) : const Value.absent(),
         );
         await c.settle();
         final now = await _read(c, ref);
@@ -352,6 +406,8 @@ class _UpdatePart extends Operation {
           'notes': now.notes,
           'parent': now.parentId == null ? null : '${Ref.part(now.parentId!)}',
           'position': nowSiblings.indexOf(now.id),
+          'height': now.height,
+          'branchOf': now.branchOf == null ? null : '${Ref.part(now.branchOf!)}',
         };
         return AppliedOp(
           detail: OperationDetail(op: name, description: what.replaceFirst('Change', 'Changed'), target: ref, before: before, after: after),

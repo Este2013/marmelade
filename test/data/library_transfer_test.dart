@@ -2484,6 +2484,42 @@ void main() {
         );
       });
 
+      test('carry their place on the Path, and never move one set here', () async {
+        await arrange();
+        Future<void> path(_Machine m, {required double seasonAt}) async {
+          final season = await part(m, 'Season 1', kind: 'season');
+          final film = await part(m, 'Rebellion', kind: 'movie', order: 1);
+          await place(m, season, 'Credens justitiam');
+          await place(m, film, 'Own Filing');
+          await (m.db.update(m.db.copyrightParts)..where((p) => p.id.equals(season)))
+              .write(CopyrightPartsCompanion(height: Value(seasonAt)));
+          await (m.db.update(m.db.copyrightParts)..where((p) => p.id.equals(film)))
+              .write(CopyrightPartsCompanion(height: const Value(-1.5), branchOf: Value(season)));
+        }
+
+        await path(work, seasonAt: -1);
+        final bundle = TransferBundle.decode((await work.export()).encode());
+        final sent = bundle.copyrights.single.parts;
+        expect([for (final p in sent) (p.name, p.height)], [('Season 1', -1.0), ('Rebellion', -1.5)]);
+        expect(sent.last.branchOf, sent.first.id);
+
+        await home.importFrom(work);
+        Future<Map<String, (double?, String?)>> placed(_Machine m) async => {
+              for (final row in await m.db.customSelect(
+                'SELECT p.name, p.height, b.name AS origin FROM copyright_parts p '
+                'LEFT JOIN copyright_parts b ON b.id = p.branch_of',
+              ).get())
+                row.read<String>('name'): (row.readNullable<double>('height'), row.readNullable<String>('origin')),
+            };
+        expect(await placed(home), {'Season 1': (-1.0, null), 'Rebellion': (-1.5, 'Season 1')});
+
+        // A height chosen here since stays.
+        await (home.db.update(home.db.copyrightParts)..where((p) => p.name.equals('Season 1')))
+            .write(const CopyrightPartsCompanion(height: Value(3)));
+        await home.importFrom(work);
+        expect((await placed(home))['Season 1'], (3.0, null));
+      });
+
       test('a franchise without parts says nothing of them', () async {
         await arrange();
 

@@ -245,6 +245,16 @@ class Args {
     return value;
   }
 
+  /// A number, whole or not; null when not given (or given as null).
+  double? optionalNumber(String name, {double limit = 1e6}) {
+    final value = raw[name];
+    if (value == null) return null;
+    if (value is! num || !value.isFinite || value.abs() > limit) {
+      throw OperationError('$name must be a number from ${-limit} to $limit.');
+    }
+    return value.toDouble();
+  }
+
   int integer(String name, {int? min, int? max}) =>
       optionalInt(name, min: min, max: max) ??
       (throw OperationError('$name is required.'));

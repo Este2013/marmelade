@@ -689,6 +689,8 @@ class RepositoryControlBackend implements ControlBackend {
       trackCount: trackCount,
       source: p.source,
       tracks: tracks,
+      height: p.height,
+      branchOf: p.branchOf == null ? null : Ref.part(p.branchOf!),
     );
   }
 

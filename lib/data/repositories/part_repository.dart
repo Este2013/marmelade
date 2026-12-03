@@ -138,6 +138,8 @@ class PartRepository {
     String? notes,
     String source = 'user',
     int? position,
+    double? height,
+    int? branchOf,
   }) {
     return db.transaction(() async {
       final order = await _slot(copyrightId, parentId, position);
@@ -150,6 +152,8 @@ class PartRepository {
             releaseDate: Value(releaseDate),
             notes: Value(notes),
             source: Value(source),
+            height: Value(height),
+            branchOf: Value(branchOf),
           ));
     });
   }
@@ -163,6 +167,8 @@ class PartRepository {
     Value<int?> parentId = const Value.absent(),
     Value<String?> releaseDate = const Value.absent(),
     Value<String?> notes = const Value.absent(),
+    Value<double?> height = const Value.absent(),
+    Value<int?> branchOf = const Value.absent(),
     int? position,
   }) {
     return db.transaction(() async {
@@ -177,6 +183,8 @@ class PartRepository {
           parentId: parentId,
           releaseDate: releaseDate,
           notes: notes,
+          height: height,
+          branchOf: branchOf,
           // Edited by hand now, so a rule leaves it alone.
           source: const Value('user'),
           sortOrder: moves
@@ -297,5 +305,7 @@ class PartRepository {
         releaseDate: row.read<String?>('release_date'),
         notes: row.read<String?>('notes'),
         source: row.read<String>('source'),
+        height: row.read<double?>('height'),
+        branchOf: row.read<int?>('branch_of'),
       );
 }

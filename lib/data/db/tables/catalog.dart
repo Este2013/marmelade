@@ -508,6 +508,19 @@ class CopyrightParts extends Table {
   /// Markdown, as on an artist or an album.
   TextColumn get notes => text().nullable()();
 
+  /// Where it sits on the franchise's Path: higher numbers higher up, so a
+  /// climb counts up (0, 1, 2...) and a descent down (0, -1, -2...). Parts
+  /// beside one another at the same height are a fork: one or the other.
+  /// Null keeps it off the Path.
+  RealColumn get height => real().nullable()();
+
+  /// The part a side path leaves the Path from: a secret floor off a
+  /// chamber. Null for a part on the Path itself.
+  @ReferenceName('branchParts')
+  IntColumn get branchOf => integer()
+      .nullable()
+      .references(CopyrightParts, #id, onDelete: KeyAction.setNull)();
+
   /// `user` for a part someone made, `auto` for one a rule suggested -- which a
   /// rule may redo, and a person's never.
   TextColumn get source => text().withDefault(const Constant('user'))();

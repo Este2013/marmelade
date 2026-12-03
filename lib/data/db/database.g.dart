@@ -11114,6 +11114,29 @@ class $CopyrightPartsTable extends CopyrightParts
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _heightMeta = const VerificationMeta('height');
+  @override
+  late final GeneratedColumn<double> height = GeneratedColumn<double>(
+    'height',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _branchOfMeta = const VerificationMeta(
+    'branchOf',
+  );
+  @override
+  late final GeneratedColumn<int> branchOf = GeneratedColumn<int>(
+    'branch_of',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyright_parts (id) ON DELETE SET NULL',
+    ),
+  );
   static const VerificationMeta _sourceMeta = const VerificationMeta('source');
   @override
   late final GeneratedColumn<String> source = GeneratedColumn<String>(
@@ -11158,6 +11181,8 @@ class $CopyrightPartsTable extends CopyrightParts
     sortOrder,
     releaseDate,
     notes,
+    height,
+    branchOf,
     source,
     createdAt,
     updatedAt,
@@ -11229,6 +11254,18 @@ class $CopyrightPartsTable extends CopyrightParts
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('height')) {
+      context.handle(
+        _heightMeta,
+        height.isAcceptableOrUnknown(data['height']!, _heightMeta),
+      );
+    }
+    if (data.containsKey('branch_of')) {
+      context.handle(
+        _branchOfMeta,
+        branchOf.isAcceptableOrUnknown(data['branch_of']!, _branchOfMeta),
+      );
+    }
     if (data.containsKey('source')) {
       context.handle(
         _sourceMeta,
@@ -11288,6 +11325,14 @@ class $CopyrightPartsTable extends CopyrightParts
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       ),
+      height: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}height'],
+      ),
+      branchOf: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}branch_of'],
+      ),
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source'],
@@ -11329,6 +11374,16 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
   /// Markdown, as on an artist or an album.
   final String? notes;
 
+  /// Where it sits on the franchise's Path: higher numbers higher up, so a
+  /// climb counts up (0, 1, 2...) and a descent down (0, -1, -2...). Parts
+  /// beside one another at the same height are a fork: one or the other.
+  /// Null keeps it off the Path.
+  final double? height;
+
+  /// The part a side path leaves the Path from: a secret floor off a
+  /// chamber. Null for a part on the Path itself.
+  final int? branchOf;
+
   /// `user` for a part someone made, `auto` for one a rule suggested -- which a
   /// rule may redo, and a person's never.
   final String source;
@@ -11343,6 +11398,8 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     required this.sortOrder,
     this.releaseDate,
     this.notes,
+    this.height,
+    this.branchOf,
     required this.source,
     required this.createdAt,
     required this.updatedAt,
@@ -11363,6 +11420,12 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     }
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || height != null) {
+      map['height'] = Variable<double>(height);
+    }
+    if (!nullToAbsent || branchOf != null) {
+      map['branch_of'] = Variable<int>(branchOf);
     }
     map['source'] = Variable<String>(source);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -11386,6 +11449,12 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
+      height: height == null && nullToAbsent
+          ? const Value.absent()
+          : Value(height),
+      branchOf: branchOf == null && nullToAbsent
+          ? const Value.absent()
+          : Value(branchOf),
       source: Value(source),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -11406,6 +11475,8 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       releaseDate: serializer.fromJson<String?>(json['releaseDate']),
       notes: serializer.fromJson<String?>(json['notes']),
+      height: serializer.fromJson<double?>(json['height']),
+      branchOf: serializer.fromJson<int?>(json['branchOf']),
       source: serializer.fromJson<String>(json['source']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -11423,6 +11494,8 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       'sortOrder': serializer.toJson<int>(sortOrder),
       'releaseDate': serializer.toJson<String?>(releaseDate),
       'notes': serializer.toJson<String?>(notes),
+      'height': serializer.toJson<double?>(height),
+      'branchOf': serializer.toJson<int?>(branchOf),
       'source': serializer.toJson<String>(source),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -11438,6 +11511,8 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     int? sortOrder,
     Value<String?> releaseDate = const Value.absent(),
     Value<String?> notes = const Value.absent(),
+    Value<double?> height = const Value.absent(),
+    Value<int?> branchOf = const Value.absent(),
     String? source,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -11450,6 +11525,8 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     sortOrder: sortOrder ?? this.sortOrder,
     releaseDate: releaseDate.present ? releaseDate.value : this.releaseDate,
     notes: notes.present ? notes.value : this.notes,
+    height: height.present ? height.value : this.height,
+    branchOf: branchOf.present ? branchOf.value : this.branchOf,
     source: source ?? this.source,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -11468,6 +11545,8 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
           ? data.releaseDate.value
           : this.releaseDate,
       notes: data.notes.present ? data.notes.value : this.notes,
+      height: data.height.present ? data.height.value : this.height,
+      branchOf: data.branchOf.present ? data.branchOf.value : this.branchOf,
       source: data.source.present ? data.source.value : this.source,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -11485,6 +11564,8 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
           ..write('sortOrder: $sortOrder, ')
           ..write('releaseDate: $releaseDate, ')
           ..write('notes: $notes, ')
+          ..write('height: $height, ')
+          ..write('branchOf: $branchOf, ')
           ..write('source: $source, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -11502,6 +11583,8 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     sortOrder,
     releaseDate,
     notes,
+    height,
+    branchOf,
     source,
     createdAt,
     updatedAt,
@@ -11518,6 +11601,8 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
           other.sortOrder == this.sortOrder &&
           other.releaseDate == this.releaseDate &&
           other.notes == this.notes &&
+          other.height == this.height &&
+          other.branchOf == this.branchOf &&
           other.source == this.source &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -11532,6 +11617,8 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
   final Value<int> sortOrder;
   final Value<String?> releaseDate;
   final Value<String?> notes;
+  final Value<double?> height;
+  final Value<int?> branchOf;
   final Value<String> source;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -11544,6 +11631,8 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     this.sortOrder = const Value.absent(),
     this.releaseDate = const Value.absent(),
     this.notes = const Value.absent(),
+    this.height = const Value.absent(),
+    this.branchOf = const Value.absent(),
     this.source = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -11557,6 +11646,8 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     this.sortOrder = const Value.absent(),
     this.releaseDate = const Value.absent(),
     this.notes = const Value.absent(),
+    this.height = const Value.absent(),
+    this.branchOf = const Value.absent(),
     this.source = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -11571,6 +11662,8 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     Expression<int>? sortOrder,
     Expression<String>? releaseDate,
     Expression<String>? notes,
+    Expression<double>? height,
+    Expression<int>? branchOf,
     Expression<String>? source,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -11584,6 +11677,8 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
       if (sortOrder != null) 'sort_order': sortOrder,
       if (releaseDate != null) 'release_date': releaseDate,
       if (notes != null) 'notes': notes,
+      if (height != null) 'height': height,
+      if (branchOf != null) 'branch_of': branchOf,
       if (source != null) 'source': source,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -11599,6 +11694,8 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     Value<int>? sortOrder,
     Value<String?>? releaseDate,
     Value<String?>? notes,
+    Value<double?>? height,
+    Value<int?>? branchOf,
     Value<String>? source,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -11612,6 +11709,8 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
       sortOrder: sortOrder ?? this.sortOrder,
       releaseDate: releaseDate ?? this.releaseDate,
       notes: notes ?? this.notes,
+      height: height ?? this.height,
+      branchOf: branchOf ?? this.branchOf,
       source: source ?? this.source,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -11645,6 +11744,12 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (height.present) {
+      map['height'] = Variable<double>(height.value);
+    }
+    if (branchOf.present) {
+      map['branch_of'] = Variable<int>(branchOf.value);
+    }
     if (source.present) {
       map['source'] = Variable<String>(source.value);
     }
@@ -11668,6 +11773,8 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
           ..write('sortOrder: $sortOrder, ')
           ..write('releaseDate: $releaseDate, ')
           ..write('notes: $notes, ')
+          ..write('height: $height, ')
+          ..write('branchOf: $branchOf, ')
           ..write('source: $source, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -25974,6 +26081,13 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
         'copyright_parts',
         limitUpdateKind: UpdateKind.delete,
       ),
+      result: [TableUpdate('copyright_parts', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'copyright_parts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
       result: [TableUpdate('copyright_part_tracks', kind: UpdateKind.delete)],
     ),
     WritePropagation(
@@ -38020,6 +38134,8 @@ typedef $$CopyrightPartsTableCreateCompanionBuilder =
       Value<int> sortOrder,
       Value<String?> releaseDate,
       Value<String?> notes,
+      Value<double?> height,
+      Value<int?> branchOf,
       Value<String> source,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -38034,6 +38150,8 @@ typedef $$CopyrightPartsTableUpdateCompanionBuilder =
       Value<int> sortOrder,
       Value<String?> releaseDate,
       Value<String?> notes,
+      Value<double?> height,
+      Value<int?> branchOf,
       Value<String> source,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -38082,6 +38200,24 @@ final class $$CopyrightPartsTableReferences
       $_db.copyrightParts,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_parentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CopyrightPartsTable _branchOfTable(_$MarmeladeDatabase db) => db
+      .copyrightParts
+      .createAlias('copyright_parts__branch_of__copyright_parts__id');
+
+  $$CopyrightPartsTableProcessedTableManager? get branchOf {
+    final $_column = $_itemColumn<int>('branch_of');
+    if ($_column == null) return null;
+    final manager = $$CopyrightPartsTableTableManager(
+      $_db,
+      $_db.copyrightParts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchOfTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -38152,6 +38288,11 @@ class $$CopyrightPartsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get source => $composableBuilder(
     column: $table.source,
     builder: (column) => ColumnFilters(column),
@@ -38194,6 +38335,29 @@ class $$CopyrightPartsTableFilterComposer
     final $$CopyrightPartsTableFilterComposer composer = $composerBuilder(
       composer: this,
       getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightPartsTableFilterComposer get branchOf {
+    final $$CopyrightPartsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchOf,
       referencedTable: $db.copyrightParts,
       getReferencedColumn: (t) => t.id,
       builder:
@@ -38278,6 +38442,11 @@ class $$CopyrightPartsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get height => $composableBuilder(
+    column: $table.height,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get source => $composableBuilder(
     column: $table.source,
     builder: (column) => ColumnOrderings(column),
@@ -38338,6 +38507,29 @@ class $$CopyrightPartsTableOrderingComposer
     );
     return composer;
   }
+
+  $$CopyrightPartsTableOrderingComposer get branchOf {
+    final $$CopyrightPartsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchOf,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$CopyrightPartsTableAnnotationComposer
@@ -38368,6 +38560,9 @@ class $$CopyrightPartsTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<double> get height =>
+      $composableBuilder(column: $table.height, builder: (column) => column);
 
   GeneratedColumn<String> get source =>
       $composableBuilder(column: $table.source, builder: (column) => column);
@@ -38405,6 +38600,29 @@ class $$CopyrightPartsTableAnnotationComposer
     final $$CopyrightPartsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
       getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightPartsTableAnnotationComposer get branchOf {
+    final $$CopyrightPartsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchOf,
       referencedTable: $db.copyrightParts,
       getReferencedColumn: (t) => t.id,
       builder:
@@ -38467,6 +38685,7 @@ class $$CopyrightPartsTableTableManager
           PrefetchHooks Function({
             bool copyrightId,
             bool parentId,
+            bool branchOf,
             bool copyrightPartTracksRefs,
           })
         > {
@@ -38493,6 +38712,8 @@ class $$CopyrightPartsTableTableManager
                 Value<int> sortOrder = const Value.absent(),
                 Value<String?> releaseDate = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<double?> height = const Value.absent(),
+                Value<int?> branchOf = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -38505,6 +38726,8 @@ class $$CopyrightPartsTableTableManager
                 sortOrder: sortOrder,
                 releaseDate: releaseDate,
                 notes: notes,
+                height: height,
+                branchOf: branchOf,
                 source: source,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -38519,6 +38742,8 @@ class $$CopyrightPartsTableTableManager
                 Value<int> sortOrder = const Value.absent(),
                 Value<String?> releaseDate = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<double?> height = const Value.absent(),
+                Value<int?> branchOf = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -38531,6 +38756,8 @@ class $$CopyrightPartsTableTableManager
                 sortOrder: sortOrder,
                 releaseDate: releaseDate,
                 notes: notes,
+                height: height,
+                branchOf: branchOf,
                 source: source,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -38547,6 +38774,7 @@ class $$CopyrightPartsTableTableManager
               ({
                 copyrightId = false,
                 parentId = false,
+                branchOf = false,
                 copyrightPartTracksRefs = false,
               }) {
                 return PrefetchHooks(
@@ -38589,6 +38817,17 @@ class $$CopyrightPartsTableTableManager
                                 ._parentIdTable(db),
                             referencedColumn: $$CopyrightPartsTableReferences
                                 ._parentIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (branchOf) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchOf,
+                            referencedTable: $$CopyrightPartsTableReferences
+                                ._branchOfTable(db),
+                            referencedColumn: $$CopyrightPartsTableReferences
+                                ._branchOfTable(db)
                                 .id,
                           ) as T;
                         }
@@ -38641,6 +38880,7 @@ typedef $$CopyrightPartsTableProcessedTableManager =
       PrefetchHooks Function({
         bool copyrightId,
         bool parentId,
+        bool branchOf,
         bool copyrightPartTracksRefs,
       })
     >;

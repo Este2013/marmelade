@@ -107,6 +107,9 @@ const _specs = <SnapshotKind, _Spec>{
   // A part's descendants are captured as parts, as a playlist's are.
   SnapshotKind.parts: _Spec('copyright_parts', rows: [
     _Rows('copyright_part_tracks', ['part_id']),
+  ], refs: [
+    // Side branches leaving from it, which lose only that link.
+    _Ref('copyright_parts', 'branch_of'),
   ]),
   SnapshotKind.versions: _Spec('version_groups', rows: [
     _Rows('version_group_tracks', ['group_id']),

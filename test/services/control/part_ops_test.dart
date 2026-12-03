@@ -11,6 +11,7 @@ import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/control/edits/change_service.dart';
 import 'package:marmelade/services/control/edits/operation.dart';
 import 'package:marmelade/services/control/edits/registry.dart';
+import 'package:marmelade/services/control/repository_backend.dart';
 import 'package:marmelade_control/marmelade_control.dart';
 
 import '../../support/silent_player.dart';
@@ -308,6 +309,126 @@ void main() {
       before.fingerprint,
     );
     expect(await members(area), [(songs[2], 'area')]);
+  });
+
+  group('the Path', () {
+    test('a height and a branch are set, said, and undone', () async {
+      final keep = await parts().create(copyrightId: franchise, name: 'Keep');
+      final oubliette = await parts().create(copyrightId: franchise, name: 'Oubliette');
+
+      final done = await submit([
+        {'op': 'part.update', 'part': 'part:$keep', 'height': -1},
+        {
+          'op': 'part.update',
+          'part': 'part:$oubliette',
+          'height': -1.5,
+          'branchOf': 'part:$keep',
+        },
+      ]);
+      expect(done.status, ChangeStatus.applied);
+      expect(
+        [for (final op in done.ops) op.description],
+        [
+          'Changed the part "Keep": put it at height -1 on the Path',
+          'Changed the part "Oubliette": put it at height -1.5 on the Path, '
+              'make it a side branch off "Keep"',
+        ],
+      );
+      final branch = (await parts().part(oubliette))!;
+      expect((branch.height, branch.branchOf), (-1.5, keep));
+
+      final back = await submit([
+        {'op': 'part.update', 'part': 'part:$oubliette', 'branchOf': null, 'height': null},
+      ]);
+      expect(
+        back.ops.single.description,
+        'Changed the part "Oubliette": take it off the Path, make it a stop on the Path',
+      );
+      await service.undo(back.id);
+      final again = (await parts().part(oubliette))!;
+      expect((again.height, again.branchOf), (-1.5, keep));
+
+      await service.undo(done.id);
+      final none = (await parts().part(oubliette))!;
+      expect((none.height, none.branchOf), (null, null));
+      expect((await parts().part(keep))!.height, isNull);
+    });
+
+    test('made with a place on it, the branch named by its place in the change', () async {
+      final done = await submit([
+        {'op': 'part.create', 'copyright': 'copyright:$franchise', 'name': 'Hollow', 'height': -4},
+        {
+          'op': 'part.create',
+          'copyright': 'copyright:$franchise',
+          'name': 'R&G Dept.',
+          'height': -4.5,
+          'branchOf': r'$0',
+        },
+      ]);
+      final hollow = done.ops[0].created!.id;
+      final rg = (await parts().part(done.ops[1].created!.id))!;
+      expect((rg.height, rg.branchOf), (-4.5, hollow));
+    });
+
+    test('a branch of itself or of another franchise is refused', () async {
+      final keep = await parts().create(copyrightId: franchise, name: 'Keep');
+      final other = (await container.read(copyrightRepositoryProvider).create('Celeste'))!;
+      final summit = await parts().create(copyrightId: other, name: 'Summit');
+
+      for (final (target, problem) in [
+        (keep, 'cannot be a branch of itself'),
+        (summit, 'a part of another franchise'),
+      ]) {
+        await expectLater(
+          submit([
+            {'op': 'part.update', 'part': 'part:$keep', 'branchOf': 'part:$target'},
+          ]),
+          throwsA(isA<ChangeProblems>().having((e) => '$e', 'message', contains(problem))),
+        );
+      }
+      await expectLater(
+        submit([
+          {'op': 'part.update', 'part': 'part:$keep', 'height': 'high'},
+        ]),
+        throwsA(isA<ChangeProblems>().having((e) => '$e', 'message', contains('must be a number'))),
+      );
+    });
+
+    test("deleting a stop and undoing it gives its side branches back their link", () async {
+      final keep = await parts().create(copyrightId: franchise, name: 'Keep', height: -1);
+      final oubliette = await parts().create(
+        copyrightId: franchise,
+        name: 'Oubliette',
+        height: -1.5,
+        branchOf: keep,
+      );
+
+      final pending = await submit([
+        {'op': 'part.delete', 'part': 'part:$keep'},
+      ]);
+      final done = await service.approve(pending.id);
+      expect((await parts().part(oubliette))!.branchOf, isNull);
+
+      await service.undo(done.id);
+      expect((await parts().part(keep))!.height, -1);
+      expect((await parts().part(oubliette))!.branchOf, keep);
+    });
+
+    test('a part read through the API says where it is on the Path', () async {
+      final keep = await parts().create(copyrightId: franchise, name: 'Keep', height: -1);
+      final oubliette = await parts().create(
+        copyrightId: franchise,
+        name: 'Oubliette',
+        height: -1.5,
+        branchOf: keep,
+      );
+      final backend = RepositoryControlBackend(container, appVersion: '0.0.0-test', buildMode: 'debug');
+      addTearDown(backend.dispose);
+      final json = (await backend.part(oubliette))!.toJson();
+      expect((json['height'], json['branchOf']), (-1.5, 'part:$keep'));
+      final plain = (await backend.part(keep))!.toJson();
+      expect(plain.containsKey('branchOf'), isFalse);
+    });
   });
 
   test("deleting the franchise and undoing it brings its parts back", () async {

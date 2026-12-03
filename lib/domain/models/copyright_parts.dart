@@ -13,6 +13,10 @@ enum CopyrightTrackView {
 
   /// Under each thread: the families heard through the soundtrack.
   threads,
+
+  /// Along the franchise's Path: a climb, a descent, its forks and side
+  /// branches.
+  path,
 }
 
 /// One part of a franchise's structure: a game, a season, an act, a region.
@@ -27,6 +31,8 @@ class PartRow {
     this.releaseDate,
     this.notes,
     this.source = 'user',
+    this.height,
+    this.branchOf,
   });
 
   final int id;
@@ -45,6 +51,13 @@ class PartRow {
   /// `user`, or `auto` for a part a rule suggested.
   final String source;
 
+  /// Where it sits on the Path, higher numbers higher up; null for off it.
+  /// See [buildPath].
+  final double? height;
+
+  /// The part a side path leaves the Path from, when this is one.
+  final int? branchOf;
+
   /// This part as if it were at the top: for laying out one part on its own.
   PartRow asTop() => PartRow(
         id: id,
@@ -55,6 +68,8 @@ class PartRow {
         releaseDate: releaseDate,
         notes: notes,
         source: source,
+        height: height,
+        branchOf: branchOf,
       );
 }
 
@@ -245,4 +260,265 @@ Chapters buildChapters({
     outRoles.addAll(List.filled(rest.length, null));
   }
   return Chapters(tracks: outTracks, roles: outRoles, headings: headings);
+}
+
+/// What the Path view lists the songs on no part of the Path under.
+const notOnPathTitle = 'Not on the path';
+
+/// One stop on a [PathTrail]: a part and the songs in it and under it.
+class PathNode {
+  const PathNode({
+    required this.partId,
+    required this.name,
+    required this.kind,
+    required this.height,
+    required this.cells,
+    this.branchOf,
+    this.branchOfName,
+  });
+
+  final int partId;
+  final String name;
+  final String kind;
+  final double height;
+
+  /// Indexes into [PathLayout.tracks], in play order.
+  final List<int> cells;
+
+  /// The part this side branch leaves the Path from; null for a stop on the
+  /// Path itself.
+  final int? branchOf;
+  final String? branchOfName;
+
+  bool get isBranch => branchOf != null;
+}
+
+/// A step along a trail: one stop, two or more side by side at the same
+/// height (a fork: one or the other), or a side branch.
+class PathStep {
+  const PathStep(this.nodes);
+
+  final List<PathNode> nodes;
+
+  bool get isBranch => nodes.first.isBranch;
+  bool get isFork => nodes.length > 1;
+}
+
+/// The parts on the Path that share a parent: one climb or one descent.
+class PathTrail {
+  const PathTrail({
+    required this.steps,
+    required this.goesUp,
+    required this.trackCount,
+    this.partId,
+    this.name,
+    this.kind,
+  });
+
+  /// As drawn, top of the screen first: a climb's summit, a descent's start.
+  final List<PathStep> steps;
+
+  /// A climb, drawn from the bottom up; a descent (or a road with no
+  /// heights to speak of) reads from the top down.
+  final bool goesUp;
+  final int trackCount;
+
+  /// The part the trail's stops are inside; null for the franchise's top.
+  final int? partId;
+  final String? name;
+  final String? kind;
+
+  int get stopCount => steps.fold(0, (n, s) => n + s.nodes.length);
+}
+
+/// A franchise's songs laid along its Path.
+class PathLayout {
+  const PathLayout({
+    required this.tracks,
+    required this.roles,
+    required this.trails,
+    required this.restStart,
+  });
+
+  static const empty = PathLayout(tracks: [], roles: [], trails: [], restStart: 0);
+
+  /// In travel order -- each trail from its start, a climb from the bottom --
+  /// which is what plays; then the songs on no stop. A song on two stops is
+  /// in here twice.
+  final List<TrackRow> tracks;
+
+  /// What each of [tracks] is in its part, when said: aligned with it.
+  final List<String?> roles;
+  final List<PathTrail> trails;
+
+  /// Where in [tracks] the songs on no stop begin.
+  final int restStart;
+
+  bool get isEmpty => trails.isEmpty;
+
+  /// Indexes into [tracks] in the order they are drawn.
+  List<int> get drawnOrder => [
+        for (final trail in trails)
+          for (final step in trail.steps)
+            for (final node in step.nodes) ...node.cells,
+        for (var i = restStart; i < tracks.length; i++) i,
+      ];
+}
+
+/// Lays [tracks] -- a franchise's songs, in the order the leftovers keep --
+/// along the parts of [parts] that have a height.
+///
+/// The parts with a height and one parent make a trail. It climbs when its
+/// heights add up above zero, and is travelled -- and played -- from its
+/// lowest stop up; otherwise from its highest down. Parts at one height are
+/// a fork, side by side; a part that is a branch of another is a side path,
+/// drawn off the trail at its own height. A stop holds its own songs and
+/// those of the parts inside it, unless they are on a trail of their own. A
+/// stop with no songs is left out, and a trail of none. The franchise's
+/// songs on no stop close the list, in [tracks]' order.
+PathLayout buildPath({
+  required List<PartRow> parts,
+  required List<PartTrackRow> memberships,
+  required List<TrackRow> tracks,
+}) {
+  if (!parts.any((p) => p.height != null)) return PathLayout.empty;
+  final byId = {for (final t in tracks) t.id: t};
+  final partById = {for (final p in parts) p.id: p};
+  final children = <int?, List<PartRow>>{};
+  for (final part in parts) {
+    final parent = partById.containsKey(part.parentId) ? part.parentId : null;
+    children.putIfAbsent(parent, () => []).add(part);
+  }
+  int bySiblingOrder(PartRow a, PartRow b) {
+    final order = a.sortOrder.compareTo(b.sortOrder);
+    return order != 0 ? order : a.id.compareTo(b.id);
+  }
+
+  for (final list in children.values) {
+    list.sort(bySiblingOrder);
+  }
+  final members = <int, List<PartTrackRow>>{};
+  for (final m in memberships) {
+    if (byId.containsKey(m.trackId)) {
+      members.putIfAbsent(m.partId, () => []).add(m);
+    }
+  }
+  for (final list in members.values) {
+    list.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  }
+
+  // Trails in the order their parents come in the tree, the top first.
+  final trailParents = <int?>[];
+  final seen = <int>{};
+  void walk(int? parent) {
+    final kids = children[parent] ?? const <PartRow>[];
+    if (kids.any((p) => p.height != null)) trailParents.add(parent);
+    for (final kid in kids) {
+      if (seen.add(kid.id)) walk(kid.id);
+    }
+  }
+
+  walk(null);
+
+  /// A stop's songs: its own, then those of the parts inside it that are
+  /// not on a trail of their own, each once.
+  List<PartTrackRow> songsOf(PartRow stop) {
+    final out = <PartTrackRow>[];
+    final had = <int>{};
+    final visited = <int>{};
+    void collect(PartRow part) {
+      if (!visited.add(part.id)) return;
+      for (final m in members[part.id] ?? const <PartTrackRow>[]) {
+        if (had.add(m.trackId)) out.add(m);
+      }
+      final kids = children[part.id] ?? const <PartRow>[];
+      if (kids.any((p) => p.height != null)) return;
+      for (final kid in kids) {
+        collect(kid);
+      }
+    }
+
+    collect(stop);
+    return out;
+  }
+
+  final outTracks = <TrackRow>[];
+  final outRoles = <String?>[];
+  final trails = <PathTrail>[];
+  final placed = <int>{};
+  for (final parent in trailParents) {
+    final stops = [
+      for (final p in children[parent]!)
+        if (p.height != null) p,
+    ];
+    final songs = {for (final s in stops) s.id: songsOf(s)};
+    stops.removeWhere((s) => songs[s.id]!.isEmpty);
+    if (stops.isEmpty) continue;
+    final goesUp = stops.fold<double>(0, (n, s) => n + s.height!) > 0;
+
+    // Travel order: from the start, a side branch after the stops at its
+    // height, siblings by their order.
+    stops.sort((a, b) {
+      final ha = goesUp ? a.height! : -a.height!;
+      final hb = goesUp ? b.height! : -b.height!;
+      final h = ha.compareTo(hb);
+      if (h != 0) return h;
+      final branch = (a.branchOf != null ? 1 : 0) - (b.branchOf != null ? 1 : 0);
+      return branch != 0 ? branch : bySiblingOrder(a, b);
+    });
+    final travel = <PathStep>[];
+    var trackCount = 0;
+    for (final stop in stops) {
+      final cells = <int>[];
+      for (final m in songs[stop.id]!) {
+        cells.add(outTracks.length);
+        outTracks.add(byId[m.trackId]!);
+        outRoles.add(m.role);
+        placed.add(m.trackId);
+      }
+      trackCount += cells.length;
+      final node = PathNode(
+        partId: stop.id,
+        name: stop.name,
+        kind: stop.kind,
+        height: stop.height!,
+        cells: cells,
+        branchOf: stop.branchOf,
+        branchOfName: partById[stop.branchOf]?.name,
+      );
+      final last = travel.isEmpty ? null : travel.last;
+      if (!node.isBranch &&
+          last != null &&
+          !last.isBranch &&
+          last.nodes.first.height == node.height) {
+        last.nodes.add(node);
+      } else {
+        travel.add(PathStep([node]));
+      }
+    }
+    final parentPart = partById[parent];
+    trails.add(PathTrail(
+      steps: goesUp ? travel.reversed.toList() : travel,
+      goesUp: goesUp,
+      trackCount: trackCount,
+      partId: parent,
+      name: parentPart?.name,
+      kind: parentPart?.kind,
+    ));
+  }
+  if (trails.isEmpty) return PathLayout.empty;
+
+  final restStart = outTracks.length;
+  for (final t in tracks) {
+    if (!placed.contains(t.id)) {
+      outTracks.add(t);
+      outRoles.add(null);
+    }
+  }
+  return PathLayout(
+    tracks: outTracks,
+    roles: outRoles,
+    trails: trails,
+    restStart: restStart,
+  );
 }

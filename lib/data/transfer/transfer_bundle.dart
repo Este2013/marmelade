@@ -829,6 +829,8 @@ class TransferPart extends TransferEntity {
     this.notes,
     this.source = 'user',
     this.tracks = const [],
+    this.height,
+    this.branchOf,
   });
 
   final String name;
@@ -847,6 +849,12 @@ class TransferPart extends TransferEntity {
   /// The songs placed in it, in their order.
   final List<TransferPartTrack> tracks;
 
+  /// Where it sits on the Path; null when off it.
+  final double? height;
+
+  /// Bundle-local id of the stop this side path leaves the Path from.
+  final int? branchOf;
+
   factory TransferPart.fromJson(Map<String, Object?> json) => TransferPart(
         id: _int(json['id'], -1),
         name: _str(json['name']),
@@ -857,12 +865,16 @@ class TransferPart extends TransferEntity {
         notes: _strOrNull(json['notes']),
         source: _str(json['source'], 'user'),
         tracks: _list(json['tracks'], TransferPartTrack.fromJson),
+        height: _doubleOrNull(json['height']),
+        branchOf: _intOrNull(json['branchOf']),
       );
 
   Map<String, Object?> toJson() => _prune({
         'id': id,
         'name': name,
         'parentId': parentId,
+        'height': height,
+        'branchOf': branchOf,
         if (kind != 'part') 'kind': kind,
         if (sortOrder != 0) 'sortOrder': sortOrder,
         'releaseDate': releaseDate,

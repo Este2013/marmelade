@@ -126,10 +126,12 @@ void main() {
     List<VersionGroupRow> versionGroups = const [],
     List<VersionMemberRow> versionMembers = const [],
     List<Override> more = const [],
+    double width = 1100,
   }) async {
     opened.clear();
     _RecordingPlayer.played.clear();
-    await tester.binding.setSurfaceSize(const Size(1100, 900));
+    _RecordingPlayer.startedAt.clear();
+    await tester.binding.setSurfaceSize(Size(width, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
@@ -591,6 +593,139 @@ void main() {
     });
   });
 
+  group('path', () {
+    Future<void> onPath(
+      WidgetTester tester,
+      List<PartRow> parts,
+      List<PartTrackRow> members, {
+      int songs = 3,
+      double width = 1100,
+    }) async {
+      await open(
+        tester,
+        partRows: parts,
+        memberRows: members,
+        songs: songs,
+        width: width,
+        characterRows: const [],
+        peopleRows: const [],
+        albumRows: const [],
+      );
+      await tester.tap(find.byTooltip(
+        width < 800
+            ? 'Path: Along its climb or descent, its forks and side paths'
+            : 'Along its climb or descent, its forks and side paths',
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
+    double left(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dx;
+
+    const climb = [
+      PartRow(id: 1, copyrightId: 40, name: 'Prologue', height: 0),
+      PartRow(id: 2, copyrightId: 40, name: 'Forsaken City', kind: 'chapter', height: 1),
+      PartRow(id: 3, copyrightId: 40, name: 'Old Site', kind: 'chapter', height: 2),
+    ];
+    const climbed = [
+      PartTrackRow(partId: 1, trackId: 3),
+      PartTrackRow(partId: 2, trackId: 1, role: 'area'),
+      PartTrackRow(partId: 3, trackId: 2),
+    ];
+
+    testWidgets('only parts with a height make a Path', (tester) async {
+      await open(
+        tester,
+        partRows: const [PartRow(id: 1, copyrightId: 40, name: 'Act I')],
+        memberRows: const [PartTrackRow(partId: 1, trackId: 1)],
+      );
+      expect(find.text('Chapters'), findsOneWidget);
+      expect(find.text('Path'), findsNothing);
+    });
+
+    testWidgets('a climb is drawn summit first, its start at the bottom, and '
+        'played from the start', (tester) async {
+      await onPath(tester, climb, climbed, songs: 4);
+
+      expect(find.text('The climb'), findsOneWidget);
+      expect(find.textContaining('Climbs · 3 stops · 3 tracks'), findsOneWidget);
+      expect(top(tester, 'Old Site'), lessThan(top(tester, 'Forsaken City')));
+      expect(top(tester, 'Forsaken City'), lessThan(top(tester, 'Prologue')));
+      expect(top(tester, 'Prologue'), lessThan(top(tester, notOnPathTitle)));
+      expect(top(tester, notOnPathTitle), lessThan(top(tester, 'Track 4')));
+      expect(find.text('Area'), findsOneWidget, reason: 'roles as on Chapters');
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Play'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [3, 1, 2, 4]);
+    });
+
+    testWidgets("a stop's name plays from it", (tester) async {
+      await onPath(tester, climb, climbed);
+
+      await tester.tap(find.text('Forsaken City'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [3, 1, 2]);
+      expect(_RecordingPlayer.startedAt.last, 1);
+
+      await tester.tap(find.text('Track 2'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.startedAt.last, 2, reason: 'a song plays from where it is in travel');
+    });
+
+    const descent = [
+      PartRow(id: 1, copyrightId: 40, name: 'The Breach', kind: 'hub', height: 0),
+      PartRow(id: 2, copyrightId: 40, name: 'Keep', kind: 'chamber', height: -1),
+      PartRow(id: 3, copyrightId: 40, name: 'Oubliette', kind: 'secret floor', height: -1.5, branchOf: 2),
+      PartRow(id: 4, copyrightId: 40, name: 'Village', height: -2, sortOrder: 1),
+      PartRow(id: 5, copyrightId: 40, name: 'Shrine', height: -2, sortOrder: 2),
+    ];
+    const descended = [
+      PartTrackRow(partId: 1, trackId: 1),
+      PartTrackRow(partId: 2, trackId: 2),
+      PartTrackRow(partId: 3, trackId: 3),
+      PartTrackRow(partId: 4, trackId: 4),
+      PartTrackRow(partId: 5, trackId: 5),
+    ];
+
+    testWidgets('a descent reads down, its side branch set off the rail, its '
+        'fork side by side', (tester) async {
+      await onPath(tester, descent, descended, songs: 5);
+
+      expect(find.text('The descent'), findsOneWidget);
+      expect(top(tester, 'The Breach'), lessThan(top(tester, 'Keep')));
+      expect(top(tester, 'Keep'), lessThan(top(tester, 'Oubliette')));
+      expect(top(tester, 'Oubliette'), lessThan(top(tester, 'Village')));
+      expect(find.textContaining('Secret floor · off Keep'), findsOneWidget);
+      expect(left(tester, 'Oubliette'), greaterThan(left(tester, 'Keep')), reason: 'a lane of its own');
+      expect(top(tester, 'Village'), top(tester, 'Shrine'));
+      expect(left(tester, 'Village'), lessThan(left(tester, 'Shrine')));
+      expect(find.textContaining('or · 1 track'), findsNWidgets(2));
+      expect(find.text(notOnPathTitle), findsNothing);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Play'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [1, 2, 3, 4, 5]);
+    });
+
+    testWidgets('a fork too wide for the window stacks its stops', (tester) async {
+      await onPath(tester, descent, descended, songs: 5, width: 600);
+
+      expect(top(tester, 'Village'), lessThan(top(tester, 'Shrine')));
+      expect(left(tester, 'Village'), left(tester, 'Shrine'));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Chapters'), findsNothing, reason: 'the switch is icons only here');
+    });
+
+    testWidgets('what is queued is the trail in travel order, on its own layout', (tester) async {
+      await onPath(tester, climb, climbed);
+      final list = tester.widget<TrackList>(find.byType(TrackList));
+      expect(list.path, isNotNull);
+      expect(list.headings, isNull);
+      expect([for (final t in list.tracks) t.id], [3, 1, 2]);
+    });
+  });
+
   testWidgets('a copyright that is gone says so, with a way back',
       (tester) async {
     await open(tester, copyright: null);
@@ -648,6 +783,9 @@ class _RecordingPlayer extends IdlePlayer {
 
   static final played = <List<int>>[];
 
+  /// Where in each of [played] it started.
+  static final startedAt = <int>[];
+
   @override
   Future<void> playAll(
     List<int> trackIds, {
@@ -656,5 +794,6 @@ class _RecordingPlayer extends IdlePlayer {
     int? sourceRefId,
   }) async {
     played.add(trackIds);
+    startedAt.add(startIndex);
   }
 }

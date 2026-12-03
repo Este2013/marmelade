@@ -597,7 +597,7 @@ class _ImportRun {
     final rows = await db
         .customSelect(
           'SELECT id, copyright_id, parent_id, kind, name, sort_order, '
-          'release_date, notes FROM copyright_parts',
+          'release_date, notes, height, branch_of FROM copyright_parts',
           readsFrom: {db.copyrightParts},
         )
         .get();
@@ -655,6 +655,7 @@ class _ImportRun {
                   releaseDate: Value(part.releaseDate),
                   notes: Value(part.notes),
                   source: Value(part.source),
+                  height: Value(part.height),
                 ),
               );
           report.partsCreated += 1;
@@ -676,12 +677,25 @@ class _ImportRun {
             part.releaseDate,
           ),
           notes: _fill(match.readNullable<String>('notes'), part.notes),
+          height: _fill(match.readNullable<double>('height'), part.height),
         );
         if (_hasWrites(update)) {
           await (db.update(db.copyrightParts)..where((t) => t.id.equals(id)))
               .write(update.copyWith(updatedAt: Value(DateTime.now().toUtc())));
           report.partsUpdated += 1;
         }
+      }
+
+      // Side branches once every part has come across, since one can leave
+      // from a part listed after it -- and only where none is said here.
+      for (final part in copyright.parts) {
+        final id = parts[part.id];
+        final origin = parts[part.branchOf];
+        if (id == null || origin == null || origin == id) continue;
+        final here = byKey.values.where((r) => r.read<int>('id') == id).firstOrNull;
+        if (here?.readNullable<int>('branch_of') != null) continue;
+        await (db.update(db.copyrightParts)..where((t) => t.id.equals(id)))
+            .write(CopyrightPartsCompanion(branchOf: Value(origin)));
       }
 
       for (final part in copyright.parts) {

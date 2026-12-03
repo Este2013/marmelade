@@ -101,6 +101,9 @@ class CopyrightDetailView extends ConsumerWidget {
               groups: groups,
               members: members,
             );
+            final path =
+                ref.watch(copyrightPathProvider(copyrightId)).value ??
+                    PathLayout.empty;
             // The view chosen, when this franchise has it to offer.
             final view = switch (ref.watch(copyrightTrackViewProvider)) {
               CopyrightTrackView.chapters when !chapters.isEmpty =>
@@ -109,15 +112,21 @@ class CopyrightDetailView extends ConsumerWidget {
                 CopyrightTrackView.versions,
               CopyrightTrackView.threads when !threads.isEmpty =>
                 CopyrightTrackView.threads,
+              CopyrightTrackView.path when !path.isEmpty =>
+                CopyrightTrackView.path,
               _ => CopyrightTrackView.tracks,
             };
             final shown = switch (view) {
               CopyrightTrackView.chapters => chapters,
               CopyrightTrackView.threads => threads,
-              CopyrightTrackView.versions || CopyrightTrackView.tracks => null,
+              CopyrightTrackView.versions ||
+              CopyrightTrackView.tracks ||
+              CopyrightTrackView.path =>
+                null,
             };
             final listed = switch (view) {
               CopyrightTrackView.versions => release,
+              CopyrightTrackView.path => path.tracks,
               _ => shown?.tracks ?? items,
             };
             return Stack(
@@ -142,8 +151,13 @@ class CopyrightDetailView extends ConsumerWidget {
                       // Remix".
                       CopyrightTrackView.versions => versions.roles,
                       CopyrightTrackView.threads => threads.roles,
+                      CopyrightTrackView.path => [
+                          for (final r in path.roles)
+                            r == null ? null : partKindLabel(r),
+                        ],
                       CopyrightTrackView.tracks => null,
                     },
+                    path: view == CopyrightTrackView.path ? path : null,
                     versionRows: view == CopyrightTrackView.versions
                         ? versions
                         : null,
@@ -176,6 +190,7 @@ class CopyrightDetailView extends ConsumerWidget {
                         if (!chapters.isEmpty) CopyrightTrackView.chapters,
                         if (versions.hasVersions) CopyrightTrackView.versions,
                         if (!threads.isEmpty) CopyrightTrackView.threads,
+                        if (!path.isEmpty) CopyrightTrackView.path,
                       ],
                       view: view,
                       choices: versionChoices(release, versions),
@@ -437,7 +452,21 @@ class _Header extends ConsumerWidget {
               ],
             ),
           const SizedBox(height: 24),
-          Row(
+          LayoutBuilder(
+            builder: (context, box) {
+              // The heading, the gap after it and the sort button.
+              final heading = TextPainter(
+                text: TextSpan(
+                  text: 'All tracks',
+                  style: theme.textTheme.titleMedium,
+                ),
+                textDirection: TextDirection.ltr,
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout();
+              final room = box.maxWidth - heading.width - 24 -
+                  (view == CopyrightTrackView.tracks ? 48 : 0);
+              heading.dispose();
+              return Row(
             children: [
               Text('All tracks', style: theme.textTheme.titleMedium),
               const Spacer(),
@@ -445,6 +474,7 @@ class _Header extends ConsumerWidget {
                 _ViewSwitch(
                   views: views,
                   view: view,
+                  compact: _ViewSwitch.labelledWidth(context, views) > room,
                   onChanged: (view) =>
                       ref.read(copyrightTrackViewProvider.notifier).set(view),
                 ),
@@ -471,6 +501,8 @@ class _Header extends ConsumerWidget {
                   ],
                 ),
             ],
+              );
+            },
           ),
           const SizedBox(height: 4),
         ],
@@ -479,19 +511,58 @@ class _Header extends ConsumerWidget {
   }
 }
 
-/// Chapters, Versions, Threads or the plain list, beside the All tracks
-/// heading.
+/// Chapters, Path, Versions, Threads or the plain list, beside the All
+/// tracks heading.
+///
+/// Where the window has no room for their names, the choices are icons only,
+/// each still saying what it is in its tooltip.
 class _ViewSwitch extends StatelessWidget {
   const _ViewSwitch({
     required this.views,
     required this.view,
     required this.onChanged,
+    this.compact = false,
   });
 
   /// What is on offer besides the list.
   final List<CopyrightTrackView> views;
   final CopyrightTrackView view;
   final ValueChanged<CopyrightTrackView> onChanged;
+  final bool compact;
+
+  /// Each view's icon, name and what it does, in the order offered.
+  static const _choices = [
+    (CopyrightTrackView.chapters, Icons.account_tree_outlined, 'Chapters',
+        'Under its games, seasons and parts'),
+    (CopyrightTrackView.path, Icons.route_outlined, 'Path',
+        'Along its climb or descent, its forks and side paths'),
+    (CopyrightTrackView.versions, Icons.layers_outlined, 'Versions',
+        'Each song with its other versions'),
+    (CopyrightTrackView.threads, Icons.timeline, 'Threads',
+        'The themes heard through the soundtrack'),
+    (CopyrightTrackView.tracks, Icons.view_list_outlined, 'List',
+        'One list, sorted as you choose'),
+  ];
+
+  /// How wide the switch is with its names on: icon, gap, name and padding
+  /// per choice, as the font in use sets them.
+  static double labelledWidth(BuildContext context, List<CopyrightTrackView> views) {
+    final style = Theme.of(context).textTheme.labelLarge;
+    final scaler = MediaQuery.textScalerOf(context);
+    var width = 2.0;
+    for (final (value, _, label, _) in _choices) {
+      if (value != CopyrightTrackView.tracks && !views.contains(value)) continue;
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      width += painter.width + 18 + 8 + 32;
+      painter.dispose();
+    }
+    return width;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -503,33 +574,14 @@ class _ViewSwitch extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       segments: [
-        if (views.contains(CopyrightTrackView.chapters))
-          const ButtonSegment(
-            value: CopyrightTrackView.chapters,
-            icon: Icon(Icons.account_tree_outlined, size: 18),
-            label: Text('Chapters'),
-            tooltip: 'Under its games, seasons and parts',
-          ),
-        if (views.contains(CopyrightTrackView.versions))
-          const ButtonSegment(
-            value: CopyrightTrackView.versions,
-            icon: Icon(Icons.layers_outlined, size: 18),
-            label: Text('Versions'),
-            tooltip: 'Each song with its other versions',
-          ),
-        if (views.contains(CopyrightTrackView.threads))
-          const ButtonSegment(
-            value: CopyrightTrackView.threads,
-            icon: Icon(Icons.timeline, size: 18),
-            label: Text('Threads'),
-            tooltip: 'The themes heard through the soundtrack',
-          ),
-        const ButtonSegment(
-          value: CopyrightTrackView.tracks,
-          icon: Icon(Icons.view_list_outlined, size: 18),
-          label: Text('List'),
-          tooltip: 'One list, sorted as you choose',
-        ),
+        for (final (value, icon, label, tooltip) in _choices)
+          if (value == CopyrightTrackView.tracks || views.contains(value))
+            ButtonSegment(
+              value: value,
+              icon: Icon(icon, size: 18, semanticLabel: compact ? label : null),
+              label: compact ? null : Text(label),
+              tooltip: compact ? '$label: $tooltip' : tooltip,
+            ),
       ],
       selected: {view},
       onSelectionChanged: (chosen) => onChanged(chosen.single),

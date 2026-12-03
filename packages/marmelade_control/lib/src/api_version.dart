@@ -29,7 +29,9 @@ const int apiVersion = 1;
 /// - 4: version groups: `versions:` refs, `GET /v1/versions/{id}`,
 ///   `GET /v1/versions/suggestions`, the `versions.*` operations, and
 ///   `versions` on a track.
-const int apiRevision = 4;
+/// - 5: the Path: `height` and `branchOf` on a part, read and set through
+///   `part.create` and `part.update`.
+const int apiRevision = 5;
 
 /// The path every route sits under.
 const String apiPrefix = '/v$apiVersion';

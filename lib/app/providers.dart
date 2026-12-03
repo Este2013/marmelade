@@ -1445,6 +1445,28 @@ final copyrightChaptersProvider =
   ));
 });
 
+/// A franchise's songs along its Path; empty when no part has a height.
+final copyrightPathProvider =
+    Provider.family<AsyncValue<PathLayout>, int>((ref, copyrightId) {
+  final parts = ref.watch(copyrightPartsProvider(copyrightId));
+  if (parts.hasValue && !parts.requireValue.any((p) => p.height != null)) {
+    return const AsyncData(PathLayout.empty);
+  }
+  final memberships = ref.watch(copyrightMembershipsProvider(copyrightId));
+  final tracks = ref.watch(copyrightChapterTracksProvider(copyrightId));
+  for (final value in [parts, memberships, tracks]) {
+    if (value.hasError) return AsyncError(value.error!, value.stackTrace!);
+  }
+  if (!parts.hasValue || !memberships.hasValue || !tracks.hasValue) {
+    return const AsyncLoading();
+  }
+  return AsyncData(buildPath(
+    parts: parts.requireValue,
+    memberships: memberships.requireValue,
+    tracks: tracks.requireValue,
+  ));
+});
+
 final versionRepositoryProvider = Provider<VersionRepository>(
   (ref) => VersionRepository(db: ref.watch(databaseProvider)),
 );
