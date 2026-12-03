@@ -45,7 +45,10 @@ Future<void> main(List<String> args) async {
     exitCode = 1;
     return;
   }
-  final server = McpServer(api);
+  final server = McpServer(
+    api,
+    notify: (message) => stdout.writeln(jsonEncode(message)),
+  );
 
   // stdout carries protocol messages and nothing else; anything for a human
   // goes to stderr, which MCP clients keep as the server's log.

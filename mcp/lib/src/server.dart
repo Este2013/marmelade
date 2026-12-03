@@ -22,10 +22,30 @@ const serverVersion = '1.0.0';
 /// returns the response, or null for a notification -- so the stdio loop in
 /// bin/ is a few lines and the tests need no process.
 class McpServer {
-  McpServer(this.api, {List<Tool>? only}) : _tools = only ?? tools;
+  McpServer(
+    this.api, {
+    List<Tool>? only,
+    this.notify,
+    this.recheckEvery = const Duration(minutes: 1),
+  }) : _tools = only ?? tools;
 
   final ApiClient api;
   final List<Tool> _tools;
+
+  /// Sends a message the client did not ask for: here, that the tool list
+  /// changed. Null when nothing can be sent (tests that do not care).
+  final void Function(Map<String, Object?> message)? notify;
+
+  /// How often, at most, a tool call also checks whether the running app
+  /// now offers something else than what was listed. A list taken with
+  /// marmelade closed is checked on the very next call.
+  final Duration recheckEvery;
+
+  /// What the client was last told, as [_signature] has it; null before it
+  /// asked.
+  String? _listedAs;
+  DateTime? _checkedAt;
+  static const _offline = 'offline';
 
   /// One line of input, as read from stdin. Returns the line to write back,
   /// or null when there is nothing to say.
@@ -70,11 +90,15 @@ class McpServer {
         return _result(id, const {});
       case 'tools/list':
         final (available, catalogue) = await _available();
+        _listedAs = _signature(available, catalogue);
+        _checkedAt = DateTime.now();
         return _result(id, {
           'tools': [for (final tool in available) tool.toJson(catalogue: catalogue)],
         });
       case 'tools/call':
-        return _result(id, (await _call(params)).toJson());
+        final result = await _call(params);
+        await _recheck();
+        return _result(id, result.toJson());
       default:
         return _error(id, -32601, 'Method not found: $method');
     }
@@ -93,7 +117,9 @@ class McpServer {
           ? asked
           : supportedProtocolVersions.first,
       'capabilities': {
-        'tools': {'listChanged': false},
+        // A client lists tools once, often before marmelade is open or
+        // while an older one runs: [_recheck] says when that list is stale.
+        'tools': {'listChanged': true},
       },
       'serverInfo': {
         'name': 'marmelade',
@@ -127,6 +153,36 @@ class McpServer {
     } catch (_) {
       return (_tools, null);
     }
+  }
+
+  /// The tools listed and the operations described, as one string to
+  /// compare.
+  static String _signature(List<Tool> available, List<OperationInfo>? catalogue) =>
+      catalogue == null
+          ? _offline
+          : [
+              for (final tool in available) tool.name,
+              '|',
+              for (final op in catalogue) '${op.name}:${op.tier.name}:${(op.arguments['properties'] as Map?)?.keys.join(',')}',
+            ].join(' ');
+
+  /// Tells the client to list the tools again when the running app offers
+  /// something else than what it was told: marmelade opened after the list
+  /// was taken, or a newer one replaced the one that was running.
+  Future<void> _recheck() async {
+    final listed = _listedAs;
+    if (listed == null || notify == null) return;
+    final now = DateTime.now();
+    final checked = _checkedAt;
+    if (listed != _offline && checked != null && now.difference(checked) < recheckEvery) return;
+    _checkedAt = now;
+    final (available, catalogue) = await _available();
+    // Closed again, or still closed: the list as it was is the best guess.
+    if (catalogue == null) return;
+    final fresh = _signature(available, catalogue);
+    if (fresh == listed) return;
+    _listedAs = fresh;
+    notify!({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'});
   }
 
   Future<ToolResult> _call(Map<String, Object?> params) async {

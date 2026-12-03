@@ -244,6 +244,97 @@ void main() {
     });
   });
 
+  void offerEdits([List<String> more = const []]) {
+    capabilities = [Capabilities.libraryRead, Capabilities.playerControl, Capabilities.edits, Capabilities.queueEdit];
+    answers['/v1/operations'] = (200, {
+      'operations': [
+        for (final name in ['playlist.create', 'playlist.addItems', 'playlist.rename', 'favourite.set', ...more])
+          OperationInfo(
+            name: name,
+            tier: PolicyTier.collections,
+            title: name,
+            description: name,
+            arguments: {
+              'type': 'object',
+              'properties': {'name': {'type': 'string'}, 'description': {'type': 'string'}},
+              'required': ['name'],
+            },
+          ).toJson(),
+      ],
+    });
+  }
+
+  group('a tool list gone stale', () {
+    late List<Map<String, Object?>> sent;
+
+    setUp(() {
+      sent = [];
+      server = McpServer(api, notify: sent.add, recheckEvery: const Duration(hours: 1));
+    });
+
+    Future<void> list() async {
+      await server.handleLine(jsonEncode({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}));
+    }
+
+    Future<void> anyCall() async {
+      answers['/v1/player'] = (200, const {});
+      await server.handleLine(jsonEncode({
+        'jsonrpc': '2.0',
+        'id': 2,
+        'method': 'tools/call',
+        'params': {'name': 'now_playing', 'arguments': <String, Object?>{}},
+      }));
+    }
+
+    test('the client is told its list may change', () async {
+      final reply = jsonDecode((await server.handleLine(jsonEncode({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'initialize',
+        'params': {'protocolVersion': '2025-06-18'},
+      })))!) as Map;
+      expect(((reply['result'] as Map)['capabilities'] as Map)['tools'], {'listChanged': true});
+    });
+
+    test('a list taken with marmelade closed is renewed once it opens', () async {
+      await list();
+      await anyCall();
+      expect(sent, isEmpty, reason: 'still closed: nothing better to offer');
+
+      offerEdits();
+      await startApp();
+      await anyCall();
+      expect(sent, [
+        {'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'},
+      ]);
+
+      await anyCall();
+      expect(sent, hasLength(1), reason: 'said once');
+    });
+
+    test('a newer app that offers more is noticed on the next check', () async {
+      server = McpServer(api, notify: sent.add, recheckEvery: Duration.zero);
+      offerEdits();
+      await startApp();
+      await list();
+      await anyCall();
+      expect(sent, isEmpty, reason: 'the same app');
+
+      offerEdits(['versions.create']);
+      await anyCall();
+      expect(sent, hasLength(1));
+    });
+
+    test('not more often than asked', () async {
+      offerEdits();
+      await startApp();
+      await list();
+      offerEdits(['versions.create']);
+      await anyCall();
+      expect(sent, isEmpty, reason: 'checked less than an hour ago');
+    });
+  });
+
   group('edits', () {
     Map<String, Object?> change(String status, List<Map<String, Object?>> ops, {int id = 7}) => {
           'change': ChangeDto(
@@ -256,25 +347,6 @@ void main() {
           ).toJson(),
         };
 
-    void offerEdits([List<String> more = const []]) {
-      capabilities = [Capabilities.libraryRead, Capabilities.playerControl, Capabilities.edits, Capabilities.queueEdit];
-      answers['/v1/operations'] = (200, {
-        'operations': [
-          for (final name in ['playlist.create', 'playlist.addItems', 'playlist.rename', 'favourite.set', ...more])
-            OperationInfo(
-              name: name,
-              tier: PolicyTier.collections,
-              title: name,
-              description: name,
-              arguments: {
-                'type': 'object',
-                'properties': {'name': {'type': 'string'}, 'description': {'type': 'string'}},
-                'required': ['name'],
-              },
-            ).toJson(),
-        ],
-      });
-    }
 
     Future<List<Map>> listed() async =>
         [for (final t in ((await rpc('tools/list'))['result']! as Map)['tools'] as List) t as Map];
