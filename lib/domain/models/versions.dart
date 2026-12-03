@@ -324,137 +324,223 @@ bool _related(VersionCandidate a, VersionCandidate b, Map<int, VersionTitle> rea
   return gap <= 5000 || gap <= longer ~/ 10;
 }
 
-// --------------------------------------------------------------------- grid
+// --------------------------------------------------------------------- rows
 
-/// Version groups laid out as a table: a row per song, a column per kind of
-/// version, the original first.
-class VersionGrid {
-  const VersionGrid({required this.columns, required this.rows});
+/// A page's songs arranged by version: a song with no other version on the
+/// page has a row to itself, and a song with versions shares its row with
+/// them, the original first.
+class VersionRows {
+  const VersionRows({required this.rows, required this.roles});
 
-  /// Column labels; null is the original.
-  final List<String?> columns;
-  final List<VersionGridRow> rows;
+  static const none = VersionRows(rows: [], roles: []);
 
-  bool get isEmpty => rows.isEmpty;
+  /// Indexes into the page's songs, a list per row; the first of each is
+  /// the one the row is anchored on. Every song is in exactly one row, and
+  /// rows come in the order of their first song.
+  final List<List<int>> rows;
 
-  static const empty = VersionGrid(columns: [], rows: []);
+  /// Which version each of the page's songs is, aligned with them: null for
+  /// an original and for a song with no versions.
+  final List<String?> roles;
+
+  /// Whether any row holds more than one song.
+  bool get hasVersions => rows.any((r) => r.length > 1);
 }
 
-class VersionGridRow {
-  const VersionGridRow({required this.group, required this.cells});
-
-  final VersionGroupRow group;
-
-  /// The songs in each column, in their order in the group.
-  final Map<String?, List<int>> cells;
-
-  /// Every song in the row, column by column.
-  List<int> tracksIn(List<String?> columns) => [
-        for (final c in columns) ...?cells[c],
-      ];
-}
-
-/// The `versions` groups that hold any of [order]'s songs, a row each in the
-/// order their first song comes in [order]. Columns go original first, then
-/// the versions most rows have, then by name.
-VersionGrid buildVersionGrid({
+/// Lays [tracks] -- a page's songs, in the page's order, which stays the play
+/// order -- out as [VersionRows]. Only `versions` groups count, and only
+/// songs on the page: a version on another album stays on its own page.
+/// Within a row the originals come first, then the rest, each in the
+/// group's order.
+VersionRows layOutVersions({
+  required List<TrackRow> tracks,
   required List<VersionGroupRow> groups,
   required List<VersionMemberRow> members,
-  required List<int> order,
 }) {
+  final versionGroups = {
+    for (final g in groups)
+      if (g.kind == versionsKind) g.id,
+  };
+  final memberOf = <int, VersionMemberRow>{};
+  for (final m in members) {
+    if (versionGroups.contains(m.groupId)) memberOf.putIfAbsent(m.trackId, () => m);
+  }
+  final roles = [for (final t in tracks) memberOf[t.id]?.variant];
+  if (memberOf.isEmpty) {
+    return VersionRows(rows: [for (var i = 0; i < tracks.length; i++) [i]], roles: roles);
+  }
+
+  final byGroup = <int, List<int>>{};
+  for (final (i, t) in tracks.indexed) {
+    final m = memberOf[t.id];
+    if (m != null) byGroup.putIfAbsent(m.groupId, () => []).add(i);
+  }
+  int rank(int i) {
+    final m = memberOf[tracks[i].id]!;
+    return (m.variant == null ? 0 : 1 << 30) + m.sortOrder;
+  }
+
+  final placed = <int>{};
+  final rows = <List<int>>[];
+  for (var i = 0; i < tracks.length; i++) {
+    if (!placed.add(i)) continue;
+    final m = memberOf[tracks[i].id];
+    if (m == null) {
+      rows.add([i]);
+      continue;
+    }
+    final row = [...byGroup[m.groupId]!]
+      ..sort((a, b) {
+        final byRank = rank(a).compareTo(rank(b));
+        return byRank != 0 ? byRank : a.compareTo(b);
+      });
+    placed.addAll(row);
+    rows.add(row);
+  }
+  return VersionRows(rows: rows, roles: roles);
+}
+
+/// One way of playing a page's songs: the originals, or every song in one
+/// version, row by row. A null [label] is the originals.
+class VersionChoice {
+  const VersionChoice({required this.label, required this.trackIds});
+
+  final String? label;
+  final List<int> trackIds;
+}
+
+/// What a Play button's menu offers on a page laid out as [layout]: the
+/// originals -- songs with no versions included -- then each version, the
+/// most common first. Empty when no row holds more than one song.
+List<VersionChoice> versionChoices(List<TrackRow> tracks, VersionRows layout) {
+  if (!layout.hasVersions) return const [];
+  final byLabel = <String?, List<int>>{null: []};
+  for (final row in layout.rows) {
+    for (final i in row) {
+      byLabel.putIfAbsent(layout.roles[i], () => []).add(tracks[i].id);
+    }
+  }
+  final labels = byLabel.keys.whereType<String>().toList()
+    ..sort((a, b) {
+      final byCount = byLabel[b]!.length.compareTo(byLabel[a]!.length);
+      return byCount != 0 ? byCount : a.toLowerCase().compareTo(b.toLowerCase());
+    });
+  return [
+    if (byLabel[null]!.isNotEmpty) VersionChoice(label: null, trackIds: byLabel[null]!),
+    for (final label in labels) VersionChoice(label: label, trackIds: byLabel[label]!),
+  ];
+}
+
+// ------------------------------------------------------------------- looks
+
+/// How a kind of version shows where there is no room for its name. With
+/// neither set, its initials.
+class VersionLook {
+  const VersionLook({this.icon, this.picture});
+
+  static const none = VersionLook();
+
+  /// An icon's name, from the ones the picker offers.
+  final String? icon;
+
+  /// [lookFromArtist] or [lookFromAlbum]: the song's own picture.
+  final String? picture;
+
+  bool get isNone => icon == null && picture == null;
+}
+
+const lookFromArtist = 'artist';
+const lookFromAlbum = 'album';
+
+/// What a look is stored under: "Instrumental" and "instrumental " are one.
+String versionLookKey(String label) =>
+    label.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+/// Up to two letters for a version with no look: "Music Box" is "MB",
+/// "A_Rival" is "AR", "FamilyJules7x" is "F".
+String versionInitials(String label) {
+  final words = [
+    for (final w in label.split(RegExp(r'[\s_\-./]+')))
+      if (w.isNotEmpty) w,
+  ];
+  if (words.isEmpty) return '?';
+  return [
+    for (final w in words.take(2)) String.fromCharCode(w.runes.first).toUpperCase(),
+  ].join();
+}
+
+// ----------------------------------------------------------------- threads
+
+/// The other kind of group: a family heard through a soundtrack rather than
+/// versions of one song. A song may be in several.
+const threadKind = 'thread';
+
+/// The kind a thread's heading carries, for its icon and its caption.
+const threadHeadingKind = 'thread';
+
+/// What the last heading says for the songs in no thread.
+const noThreadTitle = 'In no thread';
+
+/// [tracks] -- a franchise's songs, in the order the rest should keep --
+/// under each thread (any group that is not `versions`), in the thread's own
+/// order and in the order threads first come up; then the songs in none. A
+/// song in two threads is listed twice. Only [tracks] are listed.
+Chapters threadChapters({
+  required List<TrackRow> tracks,
+  required List<VersionGroupRow> groups,
+  required List<VersionMemberRow> members,
+}) {
+  final byId = {for (final t in tracks) t.id: t};
   final at = <int, int>{};
-  for (final (i, id) in order.indexed) {
-    at.putIfAbsent(id, () => i);
+  for (final (i, t) in tracks.indexed) {
+    at.putIfAbsent(t.id, () => i);
   }
   final byGroup = <int, List<VersionMemberRow>>{};
   for (final m in members) {
-    byGroup.putIfAbsent(m.groupId, () => []).add(m);
+    if (byId.containsKey(m.trackId)) byGroup.putIfAbsent(m.groupId, () => []).add(m);
   }
+  final threads = [
+    for (final g in groups)
+      if (g.kind != versionsKind && byGroup[g.id] != null) g,
+  ];
+  if (threads.isEmpty) return Chapters.empty;
+  int first(VersionGroupRow g) =>
+      byGroup[g.id]!.map((m) => at[m.trackId]!).reduce((a, b) => a < b ? a : b);
+  threads.sort((a, b) {
+    final byFirst = first(a).compareTo(first(b));
+    return byFirst != 0 ? byFirst : a.id.compareTo(b.id);
+  });
 
-  final rows = <(int, VersionGridRow)>[];
-  final seen = <String?, int>{};
-  for (final group in groups) {
-    if (group.kind != versionsKind) continue;
-    final inGroup = [...?byGroup[group.id]]
-      ..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : a.trackId.compareTo(b.trackId));
-    final first = [for (final m in inGroup) ?at[m.trackId]].fold<int?>(null, (a, b) => a == null || b < a ? b : a);
-    if (first == null) continue;
-    final cells = <String?, List<int>>{};
-    for (final m in inGroup) {
-      cells.putIfAbsent(m.variant, () => []).add(m.trackId);
-    }
-    for (final column in cells.keys) {
-      seen[column] = (seen[column] ?? 0) + 1;
-    }
-    rows.add((first, VersionGridRow(group: group, cells: cells)));
-  }
-  rows.sort((a, b) => a.$1.compareTo(b.$1));
-
-  final columns = seen.keys.toList()
-    ..sort((a, b) {
-      if (a == null || b == null) return a == null ? (b == null ? 0 : -1) : 1;
-      final byCount = seen[b]!.compareTo(seen[a]!);
-      return byCount != 0 ? byCount : a.toLowerCase().compareTo(b.toLowerCase());
-    });
-  return VersionGrid(columns: columns, rows: [for (final r in rows) r.$2]);
-}
-
-// --------------------------------------------------------------- as a list
-
-/// What the list's last heading says for the songs with no other version.
-const noVersionsTitle = 'No other versions';
-
-/// The kind a version heading carries, for its icon and its caption.
-const versionHeadingKind = 'versions';
-
-/// [tracks] -- a franchise's songs, in the order the rest should keep -- with
-/// each song's versions together under its name, in [grid]'s column order (the
-/// original first), each saying which version it is; then the songs with no
-/// other version. Only [tracks] are listed: a version from outside the
-/// franchise stays on its own page.
-Chapters versionChapters(VersionGrid grid, List<TrackRow> tracks) {
-  if (grid.isEmpty) return Chapters.empty;
-  final byId = {for (final t in tracks) t.id: t};
   final listed = <TrackRow>[];
   final roles = <String?>[];
   final headings = <ChapterHeading>[];
-  final grouped = <int>{};
-  for (final row in grid.rows) {
-    final start = listed.length;
-    for (final column in grid.columns) {
-      for (final id in row.cells[column] ?? const <int>[]) {
-        final track = byId[id];
-        if (track == null || !grouped.add(id)) continue;
-        listed.add(track);
-        roles.add(column ?? originalLabel);
-      }
-    }
-    if (listed.length == start) continue;
+  final threaded = <int>{};
+  for (final thread in threads) {
+    final inThread = byGroup[thread.id]!
+      ..sort((a, b) => a.sortOrder != b.sortOrder
+          ? a.sortOrder.compareTo(b.sortOrder)
+          : at[a.trackId]!.compareTo(at[b.trackId]!));
     headings.add(ChapterHeading(
-      start: start,
-      title: row.group.name,
-      trackCount: listed.length - start,
-      kind: versionHeadingKind,
-      partId: row.group.id,
+      start: listed.length,
+      title: thread.name,
+      trackCount: inThread.length,
+      kind: threadHeadingKind,
+      partId: thread.id,
     ));
+    for (final m in inThread) {
+      listed.add(byId[m.trackId]!);
+      roles.add(m.variant);
+      threaded.add(m.trackId);
+    }
   }
-  if (headings.isEmpty) return Chapters.empty;
-  final rest = [for (final t in tracks) if (!grouped.contains(t.id)) t];
+  final rest = [
+    for (final t in tracks)
+      if (!threaded.contains(t.id)) t,
+  ];
   if (rest.isNotEmpty) {
-    headings.add(ChapterHeading(start: listed.length, title: noVersionsTitle, trackCount: rest.length));
+    headings.add(ChapterHeading(start: listed.length, title: noThreadTitle, trackCount: rest.length));
     listed.addAll(rest);
     roles.addAll(List.filled(rest.length, null));
   }
   return Chapters(tracks: listed, roles: roles, headings: headings);
-}
-
-/// Every one of [tracks] in [column]'s version, row by row: what "Play every
-/// Shopkeeper version" plays. Null is the original.
-List<int> versionColumn(VersionGrid grid, String? column, Iterable<int> tracks) {
-  final within = tracks.toSet();
-  return [
-    for (final row in grid.rows)
-      for (final id in row.cells[column] ?? const <int>[])
-        if (within.contains(id)) id,
-  ];
 }

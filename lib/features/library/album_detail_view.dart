@@ -17,6 +17,8 @@ import '../../features/playlists/playlist_pickers.dart';
 import '../../widgets/track_list.dart';
 import 'bulk_actions.dart';
 import 'relation_chips.dart';
+import '../../domain/models/versions.dart';
+import '../../widgets/play_versions_button.dart';
 
 /// One album: large artwork, its details, and its tracks.
 class AlbumDetailView extends ConsumerWidget {
@@ -90,9 +92,24 @@ class AlbumDetailView extends ConsumerWidget {
                 title: 'Could not load tracks',
                 message: '$error',
               ),
-              data: (items) => CollapsingHeader(
+              data: (items) {
+                // A song with versions on the album shares its line with
+                // them; nothing to choose, the album is always shown so.
+                final (groups, members) =
+                    ref.watch(albumVersionsProvider(albumId)).value ??
+                        (const <VersionGroupRow>[], const <VersionMemberRow>[]);
+                final versions = layOutVersions(
+                  tracks: items,
+                  groups: groups,
+                  members: members,
+                );
+                return CollapsingHeader(
                 child: TrackList(
                   tracks: items,
+                  versionRows: versions.hasVersions ? versions : null,
+                  versionLooks: versions.hasVersions
+                      ? ref.watch(versionLooksProvider).value ?? const {}
+                      : const {},
                   showArtwork: false,
                   showAlbum: false,
                   showTrackNumbers: true,
@@ -111,6 +128,7 @@ class AlbumDetailView extends ConsumerWidget {
                   header: _AlbumHeader(
                     album: card,
                     tracks: items,
+                    choices: versionChoices(items, versions),
                     onOpenArtist: onOpenArtist,
                     onOpenTag: onOpenTag,
                     onOpenCopyright: onOpenCopyright,
@@ -120,7 +138,8 @@ class AlbumDetailView extends ConsumerWidget {
                     topInset: topInset,
                   ),
                 ),
-              ),
+              );
+              },
             ),
           ],
         );
@@ -243,6 +262,7 @@ class _AlbumHeader extends ConsumerWidget {
   const _AlbumHeader({
     required this.album,
     required this.tracks,
+    this.choices = const [],
     required this.onOpenArtist,
     this.onOpenTag,
     this.onOpenCopyright,
@@ -252,6 +272,10 @@ class _AlbumHeader extends ConsumerWidget {
 
   final AlbumCard album;
   final List<TrackRow> tracks;
+
+  /// What the Play button's chevron offers when songs on the album have
+  /// versions there: the originals, or every song in one version.
+  final List<VersionChoice> choices;
   final void Function(int artistId) onOpenArtist;
   final void Function(int tagId)? onOpenTag;
   final void Function(int copyrightId)? onOpenCopyright;
@@ -390,16 +414,11 @@ class _AlbumHeader extends ConsumerWidget {
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        FilledButton.icon(
-                          onPressed: trackIds.isEmpty
-                              ? null
-                              : () => player.playAll(
-                                    trackIds,
-                                    source: QueueSource.album,
-                                    sourceRefId: album.id,
-                                  ),
-                          icon: const Icon(Icons.play_arrow),
-                          label: const Text('Play'),
+                        PlayVersionsButton(
+                          trackIds: trackIds,
+                          choices: choices,
+                          source: QueueSource.album,
+                          sourceRefId: album.id,
                         ),
                         const SizedBox(width: 10),
                         OutlinedButton.icon(

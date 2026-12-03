@@ -594,3 +594,26 @@ class VersionGroupTracks extends Table {
         {groupId, trackId},
       ];
 }
+
+/// How a kind of version shows where there is no room for its name: an
+/// icon, or the picture of the song's artist or album. Keyed by the label,
+/// folded, so "Instrumental" is chosen once for the whole library.
+@DataClassName('VersionLookRow')
+class VersionLooks extends Table {
+  TextColumn get labelKey => text()();
+
+  /// The label as it was written when the look was chosen.
+  TextColumn get label => text()();
+
+  /// One of the icons the picker offers, by name.
+  TextColumn get icon => text().nullable()();
+
+  /// `artist` or `album`: the song's own picture, which wins over [icon].
+  TextColumn get picture => text().nullable()();
+
+  DateTimeColumn get updatedAt =>
+      dateTime().clientDefault(() => DateTime.now().toUtc())();
+
+  @override
+  Set<Column> get primaryKey => {labelKey};
+}

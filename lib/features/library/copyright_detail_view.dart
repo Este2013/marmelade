@@ -5,6 +5,7 @@ import '../../app/providers.dart';
 import '../../data/db/enums.dart' show QueueSource;
 import '../../domain/models/copyright_parts.dart';
 import '../../domain/models/versions.dart';
+import '../../widgets/play_versions_button.dart';
 import '../../domain/models/library_views.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/collapsing_header.dart';
@@ -82,27 +83,43 @@ class CopyrightDetailView extends ConsumerWidget {
             final chapters =
                 ref.watch(copyrightChaptersProvider(copyrightId)).value ??
                     Chapters.empty;
-            final grid =
-                ref.watch(copyrightVersionGridProvider(copyrightId)).value ??
-                    VersionGrid.empty;
+            // In release order: what Versions and Threads lay out, and the
+            // order their songs play in.
             final release =
                 ref.watch(copyrightChapterTracksProvider(copyrightId)).value ??
                     items;
-            final versions = versionChapters(grid, release);
+            final (groups, members) =
+                ref.watch(copyrightVersionsProvider(copyrightId)).value ??
+                    (const <VersionGroupRow>[], const <VersionMemberRow>[]);
+            final versions = layOutVersions(
+              tracks: release,
+              groups: groups,
+              members: members,
+            );
+            final threads = threadChapters(
+              tracks: release,
+              groups: groups,
+              members: members,
+            );
             // The view chosen, when this franchise has it to offer.
             final view = switch (ref.watch(copyrightTrackViewProvider)) {
               CopyrightTrackView.chapters when !chapters.isEmpty =>
                 CopyrightTrackView.chapters,
-              CopyrightTrackView.versions when !versions.isEmpty =>
+              CopyrightTrackView.versions when versions.hasVersions =>
                 CopyrightTrackView.versions,
+              CopyrightTrackView.threads when !threads.isEmpty =>
+                CopyrightTrackView.threads,
               _ => CopyrightTrackView.tracks,
             };
             final shown = switch (view) {
               CopyrightTrackView.chapters => chapters,
-              CopyrightTrackView.versions => versions,
-              CopyrightTrackView.tracks => null,
+              CopyrightTrackView.threads => threads,
+              CopyrightTrackView.versions || CopyrightTrackView.tracks => null,
             };
-            final listed = shown?.tracks ?? items;
+            final listed = switch (view) {
+              CopyrightTrackView.versions => release,
+              _ => shown?.tracks ?? items,
+            };
             return Stack(
               children: [
                 Positioned.fill(
@@ -124,8 +141,15 @@ class CopyrightDetailView extends ConsumerWidget {
                       // Versions are named as written: "A_Rival", "earthtown
                       // Remix".
                       CopyrightTrackView.versions => versions.roles,
+                      CopyrightTrackView.threads => threads.roles,
                       CopyrightTrackView.tracks => null,
                     },
+                    versionRows: view == CopyrightTrackView.versions
+                        ? versions
+                        : null,
+                    versionLooks: view == CopyrightTrackView.versions
+                        ? ref.watch(versionLooksProvider).value ?? const {}
+                        : const {},
                     onOpenAlbum: onOpenAlbum,
                     onOpenArtist: onOpenArtist,
                     onEditTrack: onEditTrack,
@@ -139,7 +163,7 @@ class CopyrightDetailView extends ConsumerWidget {
                     ),
                     // Headed by release, which is also the play order: the
                     // list is what gets queued.
-                    groupByAlbum: shown == null &&
+                    groupByAlbum: view == CopyrightTrackView.tracks &&
                         ref.watch(copyrightTrackSortProvider) ==
                             LibrarySort.albumThenTrack,
                     queueSource: QueueSource.copyright,
@@ -150,19 +174,11 @@ class CopyrightDetailView extends ConsumerWidget {
                       queued: listed,
                       views: [
                         if (!chapters.isEmpty) CopyrightTrackView.chapters,
-                        if (!versions.isEmpty) CopyrightTrackView.versions,
+                        if (versions.hasVersions) CopyrightTrackView.versions,
+                        if (!threads.isEmpty) CopyrightTrackView.threads,
                       ],
                       view: view,
-                      versionColumns: view != CopyrightTrackView.versions
-                          ? const []
-                          : [
-                              for (final column in grid.columns)
-                                (
-                                  column ?? originalLabel,
-                                  versionColumn(grid, column,
-                                      [for (final t in release) t.id]),
-                                ),
-                            ],
+                      choices: versionChoices(release, versions),
                       onEdit: onEditCopyright == null
                           ? null
                           : () => onEditCopyright!(copyrightId),
@@ -256,7 +272,7 @@ class _Header extends ConsumerWidget {
     required this.queued,
     this.views = const [],
     this.view = CopyrightTrackView.tracks,
-    this.versionColumns = const [],
+    this.choices = const [],
     required this.onOpenArtist,
     required this.onOpenAlbum,
     this.onEdit,
@@ -277,9 +293,9 @@ class _Header extends ConsumerWidget {
   /// The one in use.
   final CopyrightTrackView view;
 
-  /// In Versions, each kind of version and the songs in it, row by row: a
-  /// button each plays one.
-  final List<(String, List<int>)> versionColumns;
+  /// What the Play button's chevron offers when the songs have versions:
+  /// the originals, or every song in one version.
+  final List<VersionChoice> choices;
   final VoidCallback? onEdit;
   final void Function(int artistId) onOpenArtist;
   final void Function(int albumId) onOpenAlbum;
@@ -374,16 +390,11 @@ class _Header extends ConsumerWidget {
                     Row(
                       spacing: 8,
                       children: [
-                        FilledButton.icon(
-                          onPressed: trackIds.isEmpty
-                              ? null
-                              : () => player.playAll(
-                                    trackIds,
-                                    source: QueueSource.copyright,
-                                    sourceRefId: copyright.id,
-                                  ),
-                          icon: const Icon(Icons.play_arrow),
-                          label: const Text('Play'),
+                        PlayVersionsButton(
+                          trackIds: trackIds,
+                          choices: choices,
+                          source: QueueSource.copyright,
+                          sourceRefId: copyright.id,
                         ),
                         OutlinedButton.icon(
                           onPressed: trackIds.isEmpty
@@ -461,29 +472,6 @@ class _Header extends ConsumerWidget {
                 ),
             ],
           ),
-          if (versionColumns.where((c) => c.$2.length > 1).length > 1) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (label, ids) in versionColumns)
-                  if (ids.length > 1)
-                    ActionChip(
-                      avatar: const Icon(Icons.play_arrow, size: 18),
-                      label: Text('$label  ${ids.length}'),
-                      tooltip: label == originalLabel
-                          ? 'Play every original, in order'
-                          : 'Play every $label version, in order',
-                      onPressed: () => player.playAll(
-                        ids,
-                        source: QueueSource.copyright,
-                        sourceRefId: copyright.id,
-                      ),
-                    ),
-              ],
-            ),
-          ],
           const SizedBox(height: 4),
         ],
       ),
@@ -491,7 +479,8 @@ class _Header extends ConsumerWidget {
   }
 }
 
-/// Chapters, Versions or the plain list, beside the All tracks heading.
+/// Chapters, Versions, Threads or the plain list, beside the All tracks
+/// heading.
 class _ViewSwitch extends StatelessWidget {
   const _ViewSwitch({
     required this.views,
@@ -527,6 +516,13 @@ class _ViewSwitch extends StatelessWidget {
             icon: Icon(Icons.layers_outlined, size: 18),
             label: Text('Versions'),
             tooltip: 'Each song with its other versions',
+          ),
+        if (views.contains(CopyrightTrackView.threads))
+          const ButtonSegment(
+            value: CopyrightTrackView.threads,
+            icon: Icon(Icons.timeline, size: 18),
+            label: Text('Threads'),
+            tooltip: 'The themes heard through the soundtrack',
           ),
         const ButtonSegment(
           value: CopyrightTrackView.tracks,

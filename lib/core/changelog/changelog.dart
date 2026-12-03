@@ -138,15 +138,21 @@ const changelog = <ReleaseNotes>[
       Change.added(
         "Songs can be grouped as versions of one another -- the original, its "
         "instrumental, a music box arrangement, a remix, the same recording "
-        "on a single and an album -- wherever in the library they are. A "
-        "song's right-click menu offers its other versions, and a copyright "
-        "whose songs have versions can list them as Versions: each song with "
-        "its versions under it, and a button per kind (every Music Box "
-        "version, say) to play them all in order. Versions are made by "
-        "connected apps for now, which can also ask for suggestions read "
-        "from the titles. They travel with a library export; an import adds "
-        "songs to the groups already there and never changes what a song is "
-        "marked as.",
+        "on a single and an album -- wherever in the library they are. On an "
+        "album page, and in a copyright's Versions view, a song shares its "
+        "line with its versions, the original first; where the window is too "
+        "narrow, the versions fold into squares beside it, each showing an "
+        "icon, the artist's or album's picture, or its initials, as chosen "
+        "from its right-click menu once for the whole library. Play still "
+        "plays everything in order, and the chevron beside it plays one "
+        "version: the originals, or every instrumental. A song's right-click "
+        "menu also lists its other versions anywhere. Looser families of "
+        "songs -- a leitmotif heard through a soundtrack -- are threads, "
+        "which a copyright can list under each thread. Versions and threads "
+        "are made by connected apps for now, which can also ask for "
+        "suggestions read from the titles. They travel with a library "
+        "export; an import adds songs to the groups already there and never "
+        "changes what a song is marked as.",
       ),
       Change.added(
         "Home sections have a third layout, Columns: the list's rows side by "

@@ -10,6 +10,9 @@ enum CopyrightTrackView {
 
   /// Each song beside its other versions.
   versions,
+
+  /// Under each thread: the families heard through the soundtrack.
+  threads,
 }
 
 /// One part of a franchise's structure: a game, a season, an act, a region.

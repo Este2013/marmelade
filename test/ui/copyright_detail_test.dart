@@ -128,6 +128,7 @@ void main() {
     List<Override> more = const [],
   }) async {
     opened.clear();
+    _RecordingPlayer.played.clear();
     await tester.binding.setSurfaceSize(const Size(1100, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -136,7 +137,10 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(db),
           playbackEngineProvider.overrideWithValue(SilentEngine()),
-          playerProvider.overrideWith(() => IdlePlayer(db)),
+          playerProvider.overrideWith(() => _RecordingPlayer(db)),
+          versionLooksProvider.overrideWith(
+            (ref) => Stream.value(const <String, VersionLook>{}),
+          ),
           taggedProvider.overrideWith((ref) => Stream.value(const <TagCard>[])),
           tagCategoriesProvider
               .overrideWith((ref) => Stream.value(const <TagCategoryRow>[])),
@@ -501,32 +505,89 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('each song with its versions under its name, the original '
-        'first, then the songs with none', (tester) async {
+    testWidgets('a line per song, its versions beside it and the original '
+        'first; the songs keep their order, which is what plays', (tester) async {
       await versioned(tester);
 
       final list = tester.widget<TrackList>(find.byType(TrackList));
-      expect([for (final t in list.tracks) t.id], [1, 3, 2, 4, 5]);
-      expect(list.roles, [originalLabel, 'Music Box', originalLabel, 'Music Box', null]);
+      expect([for (final t in list.tracks) t.id], [1, 2, 3, 4, 5]);
+      expect(list.versionRows!.rows, [
+        [0, 2],
+        [1, 3],
+        [4],
+      ]);
+      expect(list.roles, [null, null, 'Music Box', 'Music Box', null]);
       expect(find.byTooltip('Sort tracks'), findsNothing);
+      expect(find.byType(VersionLine), findsNWidgets(2));
+
+      // Side by side, with room for both.
+      double left(String text) => tester.getTopLeft(find.text(text)).dx;
       double top(String text) => tester.getTopLeft(find.text(text)).dy;
-      expect(top('First song'), lessThan(top('Second song')));
-      expect(top('Second song'), lessThan(top(noVersionsTitle)));
-      expect(find.text('2 versions'), findsNWidgets(2));
+      expect(top('Track 1'), top('Track 3'));
+      expect(left('Track 1'), lessThan(left('Track 3')));
+      expect(top('Track 1'), lessThan(top('Track 2')));
+      expect(top('Track 2'), top('Track 4'));
+      expect(find.text('Music Box'), findsNWidgets(2));
+      expect(find.text('Track 99'), findsNothing);
     });
 
-    testWidgets('a button plays every song in one version', (tester) async {
+    testWidgets('Play plays everything; its chevron plays one version', (tester) async {
       await versioned(tester);
 
-      expect(find.widgetWithText(ActionChip, 'Music Box  2'), findsOneWidget);
-      expect(find.widgetWithText(ActionChip, '$originalLabel  2'), findsOneWidget);
-      expect(find.byTooltip('Play every Music Box version, in order'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Play'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [1, 2, 3, 4, 5]);
+
+      await tester.tap(find.byKey(const Key('play-version')));
+      await tester.pumpAndSettle();
+      expect(find.text('The originals'), findsOneWidget);
+      await tester.tap(find.text('Every Music Box version'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [3, 4]);
     });
 
-    testWidgets('without versions there is no Versions to switch to', (tester) async {
+    testWidgets('without versions there is no Versions to switch to, and no '
+        'chevron', (tester) async {
       await open(tester);
 
       expect(find.text('Versions'), findsNothing);
+      expect(find.byKey(const Key('play-version')), findsNothing);
+    });
+  });
+
+  group('threads', () {
+    const groups = [
+      VersionGroupRow(id: 9, name: 'Une vie à …', kind: threadKind),
+    ];
+    const members = [
+      VersionMemberRow(groupId: 9, trackId: 3, variant: 'I'),
+      VersionMemberRow(groupId: 9, trackId: 1, variant: 'II', sortOrder: 1),
+    ];
+
+    testWidgets('each thread with its songs in its order, then the rest', (tester) async {
+      await open(
+        tester,
+        versionGroups: groups,
+        versionMembers: members,
+        characterRows: const [],
+        peopleRows: const [],
+        albumRows: const [],
+      );
+      expect(find.text('Versions'), findsNothing, reason: 'a thread is not versions');
+      await tester.tap(find.text('Threads'));
+      await tester.pumpAndSettle();
+
+      final list = tester.widget<TrackList>(find.byType(TrackList));
+      expect([for (final t in list.tracks) t.id], [3, 1, 2]);
+      expect(list.roles, ['I', 'II', null]);
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Une vie à …'), lessThan(top('Track 3')));
+      expect(top('Track 1'), lessThan(top(noThreadTitle)));
+      expect(top(noThreadTitle), lessThan(top('Track 2')));
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Play'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [3, 1, 2], reason: 'the threads in their order');
     });
   });
 
@@ -579,4 +640,21 @@ void main() {
       );
     });
   });
+}
+
+/// Remembers what it was asked to play.
+class _RecordingPlayer extends IdlePlayer {
+  _RecordingPlayer(super.db);
+
+  static final played = <List<int>>[];
+
+  @override
+  Future<void> playAll(
+    List<int> trackIds, {
+    int startIndex = 0,
+    QueueSource source = QueueSource.user,
+    int? sourceRefId,
+  }) async {
+    played.add(trackIds);
+  }
 }

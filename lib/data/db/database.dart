@@ -137,6 +137,7 @@ class OptimizeResult {
     CopyrightPartTracks,
     VersionGroups,
     VersionGroupTracks,
+    VersionLooks,
     // Tagging
     TagCategories,
     Tags,
@@ -222,7 +223,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   }
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   /// Set when the `trigram` FTS5 tokenizer is unavailable in the linked
   /// SQLite build. Search then falls back to token and prefix matching only,
@@ -403,6 +404,9 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
             await m.createTable(versionGroups);
             await m.createTable(versionGroupTracks);
             await m.createIndex(idxVersionGroupTracksTrack);
+          }
+          if (from < 19) {
+            await m.createTable(versionLooks);
           }
         },
         beforeOpen: (details) async {

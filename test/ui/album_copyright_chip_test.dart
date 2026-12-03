@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
+import 'package:marmelade/domain/models/versions.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/tag_repository.dart';
 import 'package:marmelade/domain/models/library_views.dart';
@@ -58,6 +59,8 @@ void main() {
               .overrideWith((ref) => Stream.value(const <TrackRow>[])),
           albumCopyrightsProvider
               .overrideWith((ref, id) => Stream.value(franchises)),
+          albumVersionsProvider.overrideWith((ref, id) => Stream.value((const <VersionGroupRow>[], const <VersionMemberRow>[]))),
+          versionLooksProvider.overrideWith((ref) => Stream.value(const <String, VersionLook>{})),
         ],
         child: MaterialApp(
           home: Scaffold(

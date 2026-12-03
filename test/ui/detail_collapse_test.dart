@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
+import 'package:marmelade/domain/models/versions.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/playlist_repository.dart'
     show PlaylistEntry;
@@ -114,6 +115,7 @@ void main() {
             albumTracksProvider(3).overrideWith((ref) => Stream.value(tracks)),
             albumCopyrightsProvider(3)
                 .overrideWith((ref) => Stream.value(const <CopyrightRef>[])),
+            albumVersionsProvider(3).overrideWith((ref) => Stream.value((const <VersionGroupRow>[], const <VersionMemberRow>[]))),
           ],
           chrome: const AlbumDetailChrome(albumId: 3, onBack: _noop),
           page: AlbumDetailView(albumId: 3, onOpenArtist: _noopId),

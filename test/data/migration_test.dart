@@ -19,6 +19,11 @@ import 'package:sqlite3/sqlite3.dart' as sqlite3;
 void main() {
   /// Undoes what the v17 migration added: a franchise's parts and the songs
   /// in each.
+  /// Undoes what the v19 migration added: how each kind of version looks.
+  Future<void> undoV19(MarmeladeDatabase db) async {
+    await db.customStatement('DROP TABLE version_looks');
+  }
+
   /// Undoes what the v18 migration added: version groups.
   Future<void> undoV18(MarmeladeDatabase db) async {
     await db.customStatement('DROP INDEX idx_version_group_tracks_track');
@@ -83,6 +88,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV19(db);
     await undoV18(db);
     await undoV17(db);
     await undoV16(db);
@@ -994,6 +1000,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV19(db);
     await undoV18(db);
     await undoV17(db);
     await undoV16(db);
@@ -1009,7 +1016,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 18);
+    expect(await versionOf(db), 19);
     expect(await hasTable(db, 'control_changes'), isTrue);
     expect(await hasTable(db, 'idx_control_changes_status'), isTrue);
     expect(await columnsOf(db, 'control_changes'), containsAll([
@@ -1040,6 +1047,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV19(db);
     await undoV18(db);
     await undoV17(db);
     final franchise = await db.into(db.copyrights).insert(
@@ -1057,7 +1065,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 18);
+    expect(await versionOf(db), 19);
     for (final name in [
       'copyright_parts',
       'copyright_part_tracks',
@@ -1103,6 +1111,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV19(db);
     await undoV18(db);
     final original = await db.into(db.tracks).insert(
           TracksCompanion.insert(title: 'Alicia', nameKey: 'alicia'),
@@ -1122,7 +1131,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 18);
+    expect(await versionOf(db), 19);
     for (final name in [
       'version_groups',
       'version_group_tracks',
@@ -1153,6 +1162,40 @@ void main() {
     );
     await db.customStatement('DELETE FROM version_groups WHERE id = $group');
     expect(await db.select(db.versionGroupTracks).get(), isEmpty);
+  });
+
+  test('v18 gains version looks, and nothing else moves', () async {
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    var db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    await undoV19(db);
+    final group = await db.into(db.versionGroups).insert(
+          VersionGroupsCompanion.insert(name: 'Alicia'),
+        );
+    await db.customStatement('PRAGMA user_version = 18');
+    await db.close();
+
+    db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 19);
+    expect(await hasTable(db, 'version_looks'), isTrue);
+    expect([for (final g in await db.select(db.versionGroups).get()) g.id], [group]);
+    await db.into(db.versionLooks).insert(
+          VersionLooksCompanion.insert(
+            labelKey: 'instrumental',
+            label: 'Instrumental',
+            icon: const Value('mic_off'),
+          ),
+        );
+    expect((await db.select(db.versionLooks).getSingle()).icon, 'mic_off');
   });
 
   test('the cascade view is rebuilt on an existing database', () async {

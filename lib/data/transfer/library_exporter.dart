@@ -71,6 +71,10 @@ class LibraryExporter {
     report(3, 7, 'tracks');
     final tracks = await _tracks();
     final versions = await _versions();
+    final versionLooks = [
+      for (final row in await db.select(db.versionLooks).get())
+        TransferVersionLook(label: row.label, icon: row.icon, picture: row.picture),
+    ];
 
     report(4, 7, 'playlists');
     final playlists = await _playlists();
@@ -115,6 +119,7 @@ class LibraryExporter {
       playlists: playlists,
       copyrights: copyrights,
       versions: versions,
+      versionLooks: versionLooks,
       images: images,
       splitRules: rules,
       separators: separators,

@@ -235,6 +235,9 @@ class TransferReport {
   int versionGroupsCreated = 0;
   int versionGroupsUpdated = 0;
   int versionPlacesAdded = 0;
+
+  /// Looks chosen for a kind of version that this machine had none for.
+  int versionLooksAdded = 0;
   int playlistsCreated = 0;
   int playlistsUpdated = 0;
   int playlistItemsAdded = 0;
@@ -298,6 +301,7 @@ class TransferReport {
       versionGroupsCreated +
       versionGroupsUpdated +
       versionPlacesAdded +
+      versionLooksAdded +
       playlistsCreated +
       playlistsUpdated +
       playlistItemsAdded +

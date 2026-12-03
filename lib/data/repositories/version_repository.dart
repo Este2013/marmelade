@@ -24,6 +24,14 @@ class VersionRepository {
         {db.tracks, db.albums, db.trackCredits, db.artists},
       );
 
+  /// The groups holding any of [albumId]'s songs, and everything in them.
+  Stream<(List<VersionGroupRow>, List<VersionMemberRow>)> watchForAlbum(int albumId) => _watch(
+        'SELECT m.group_id FROM version_group_tracks m '
+        'JOIN tracks t ON t.id = m.track_id WHERE t.album_id = ?',
+        [Variable(albumId)],
+        {db.tracks},
+      );
+
   /// The groups [trackId] is in, and everything in them.
   Stream<(List<VersionGroupRow>, List<VersionMemberRow>)> watchForTrack(int trackId) => _watch(
         'SELECT group_id FROM version_group_tracks WHERE track_id = ?',
@@ -157,7 +165,32 @@ class VersionRepository {
     ];
   }
 
+  /// How each kind of version looks, by [versionLookKey].
+  Stream<Map<String, VersionLook>> watchLooks() => db.select(db.versionLooks).watch().map(
+        (rows) => {
+          for (final r in rows) r.labelKey: VersionLook(icon: r.icon, picture: r.picture),
+        },
+      );
+
   // ------------------------------------------------------------------ writing
+
+  /// Says how [label] looks wherever it is collapsed to a square: [icon] by
+  /// name, or [picture] ([lookFromArtist] / [lookFromAlbum]). Neither puts
+  /// it back to its initials.
+  Future<void> setLook(String label, {String? icon, String? picture}) async {
+    final key = versionLookKey(label);
+    if (icon == null && picture == null) {
+      await (db.delete(db.versionLooks)..where((l) => l.labelKey.equals(key))).go();
+      return;
+    }
+    await db.into(db.versionLooks).insertOnConflictUpdate(VersionLooksCompanion.insert(
+          labelKey: key,
+          label: label.trim(),
+          icon: Value(icon),
+          picture: Value(picture),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ));
+  }
 
   Future<int> create({
     required String name,

@@ -765,6 +765,8 @@ void main() {
           (ref, albumId) =>
               Stream.value(tracks.where((t) => t.albumId == albumId).toList()),
         ),
+        albumVersionsProvider.overrideWith((ref, albumId) => Stream.value((const <VersionGroupRow>[], const <VersionMemberRow>[]))),
+        versionLooksProvider.overrideWith((ref) => Stream.value(const <String, VersionLook>{})),
         albumDetailProvider.overrideWith(
           (ref, albumId) async =>
               albums.where((a) => a.id == albumId).firstOrNull,

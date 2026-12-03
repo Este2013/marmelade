@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marmelade/domain/models/library_views.dart';
 import 'package:marmelade/domain/models/versions.dart';
 
 /// Reading versions out of titles, grouping them, and laying them out. The
@@ -171,40 +172,133 @@ void main() {
     });
   });
 
-  group('the grid', () {
+  group('rows', () {
     const groups = [
       VersionGroupRow(id: 1, name: 'Disco Descent'),
       VersionGroupRow(id: 2, name: 'Crypteque'),
-      VersionGroupRow(id: 3, name: 'A thread', kind: 'thread'),
+      VersionGroupRow(id: 3, name: 'A thread', kind: threadKind),
       VersionGroupRow(id: 4, name: 'Elsewhere'),
     ];
     const members = [
       VersionMemberRow(groupId: 1, trackId: 10),
       VersionMemberRow(groupId: 1, trackId: 11, variant: 'Shopkeeper', sortOrder: 1),
       VersionMemberRow(groupId: 1, trackId: 12, variant: 'A_Rival', sortOrder: 2),
-      VersionMemberRow(groupId: 2, trackId: 20),
-      VersionMemberRow(groupId: 2, trackId: 22, variant: 'A_Rival', sortOrder: 1),
+      VersionMemberRow(groupId: 2, trackId: 20, variant: 'A_Rival', sortOrder: 1),
+      VersionMemberRow(groupId: 2, trackId: 21),
       VersionMemberRow(groupId: 3, trackId: 10),
+      VersionMemberRow(groupId: 3, trackId: 30),
       VersionMemberRow(groupId: 4, trackId: 99),
     ];
+    TrackRow song(int id) => TrackRow(id: id, title: 'Song $id', credits: const [], durationMs: 1000);
+    List<TrackRow> songs(List<int> ids) => [for (final id in ids) song(id)];
 
-    test('a row per song in the order its first version comes, the original '
-        'column first and then the most common', () {
-      final grid = buildVersionGrid(groups: groups, members: members, order: [20, 22, 10, 11, 12]);
+    /// The rows as ids, "|" between rows.
+    String rows(List<int> ids) {
+      final tracks = songs(ids);
+      final layout = layOutVersions(tracks: tracks, groups: groups, members: members);
+      return [
+        for (final row in layout.rows) [for (final i in row) tracks[i].id].join(','),
+      ].join(' | ');
+    }
 
-      expect(grid.columns, [null, 'A_Rival', 'Shopkeeper']);
-      expect([for (final r in grid.rows) r.group.name], ['Crypteque', 'Disco Descent'],
-          reason: 'threads and groups with none of the songs are left out');
-      expect(grid.rows.last.cells, {
-        null: [10],
-        'Shopkeeper': [11],
-        'A_Rival': [12],
-      });
-      expect(grid.rows.last.tracksIn(grid.columns), [10, 12, 11]);
+    test('a row per song with its versions, at the place of the first; the '
+        'original first, then the group order', () {
+      expect(rows([20, 5, 21, 12, 10, 11, 30]), '21,20 | 5 | 10,11,12 | 30',
+          reason: 'threads and groups with none of the songs do not count');
     });
 
-    test('nothing in order, nothing to show', () {
-      expect(buildVersionGrid(groups: groups, members: members, order: const []).isEmpty, isTrue);
+    test('the page keeps its order: roles line up with it, not with the rows', () {
+      final tracks = songs([12, 10, 5]);
+      final layout = layOutVersions(tracks: tracks, groups: groups, members: members);
+
+      expect(layout.roles, ['A_Rival', null, null]);
+      expect(layout.rows, [
+        [1, 0],
+        [2],
+      ]);
+      expect(layout.hasVersions, isTrue);
+    });
+
+    test('a version whose original is elsewhere is a row of its own', () {
+      final layout = layOutVersions(tracks: songs([12, 5]), groups: groups, members: members);
+
+      expect(layout.rows, [
+        [0],
+        [1],
+      ]);
+      expect(layout.roles, ['A_Rival', null]);
+      expect(layout.hasVersions, isFalse);
+    });
+
+    test('Play offers the originals, then each version, the most common first',
+        () {
+      final tracks = songs([10, 11, 12, 5, 21, 20]);
+      final layout = layOutVersions(tracks: tracks, groups: groups, members: members);
+
+      expect(
+        [
+          for (final c in versionChoices(tracks, layout)) '${c.label}: ${c.trackIds.join(',')}',
+        ],
+        ['null: 10,5,21', 'A_Rival: 12,20', 'Shopkeeper: 11'],
+      );
+      expect(versionChoices(songs([5, 12]), layOutVersions(tracks: songs([5, 12]), groups: groups, members: members)),
+          isEmpty,
+          reason: 'nothing shares a row: nothing to choose');
+    });
+  });
+
+  group('looks', () {
+    test('one per label, however it is spaced or cased', () {
+      expect(versionLookKey('  Music   Box '), versionLookKey('music box'));
+    });
+
+    test('initials for a label with no look', () {
+      expect(versionInitials('Music Box'), 'MB');
+      expect(versionInitials('A_Rival'), 'AR');
+      expect(versionInitials('FamilyJules7x'), 'F');
+      expect(versionInitials('instrumental'), 'I');
+      expect(versionInitials('鍵盤 版'), '鍵版');
+      expect(versionInitials(' '), '?');
+    });
+  });
+
+  group('threads', () {
+    const groups = [
+      VersionGroupRow(id: 1, name: 'A song and its versions'),
+      VersionGroupRow(id: 2, name: 'Une vie à …', kind: threadKind),
+      VersionGroupRow(id: 3, name: 'Lumière', kind: threadKind),
+    ];
+    const members = [
+      VersionMemberRow(groupId: 1, trackId: 1),
+      VersionMemberRow(groupId: 1, trackId: 2, variant: 'Instrumental'),
+      VersionMemberRow(groupId: 2, trackId: 4, variant: 'II', sortOrder: 1),
+      VersionMemberRow(groupId: 2, trackId: 3, variant: 'I'),
+      VersionMemberRow(groupId: 2, trackId: 99, sortOrder: 2),
+      VersionMemberRow(groupId: 3, trackId: 2),
+      VersionMemberRow(groupId: 3, trackId: 4, sortOrder: 1),
+    ];
+    TrackRow song(int id) => TrackRow(id: id, title: 'Song $id', credits: const [], durationMs: 1000);
+
+    test('each thread in its own order, in the order threads come up, then '
+        'the songs in none; a song in two threads is in both', () {
+      final chapters = threadChapters(
+        tracks: [for (final id in [1, 2, 3, 4, 5]) song(id)],
+        groups: groups,
+        members: members,
+      );
+
+      expect([for (final h in chapters.headings) '${h.title}@${h.start}/${h.trackCount}'],
+          ['Lumière@0/2', 'Une vie à …@2/2', '$noThreadTitle@4/2']);
+      expect([for (final t in chapters.tracks) t.id], [2, 4, 3, 4, 1, 5]);
+      expect(chapters.roles, [null, null, 'I', 'II', null, null]);
+      expect(chapters.headings.first.kind, threadHeadingKind);
+    });
+
+    test('no threads, nothing to show', () {
+      expect(
+        threadChapters(tracks: [song(1), song(2)], groups: groups.take(1).toList(), members: members).isEmpty,
+        isTrue,
+      );
     });
   });
 }

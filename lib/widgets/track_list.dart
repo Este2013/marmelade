@@ -7,6 +7,7 @@ import '../data/db/enums.dart' show QueueSource;
 import '../domain/models/copyright_parts.dart';
 import '../domain/models/versions.dart';
 import '../domain/models/library_views.dart';
+import '../features/library/version_look_dialog.dart';
 import '../features/playlists/playlists_view.dart';
 import '../data/db/enums.dart' show HomeItemKind;
 import '../features/home/library_draggable.dart';
@@ -14,6 +15,7 @@ import 'artwork.dart';
 import 'selection.dart';
 import 'spectrum_bars.dart';
 import 'time_text.dart';
+import 'version_icons.dart';
 
 /// A list of tracks, used by the songs view, album pages and artist pages.
 ///
@@ -42,6 +44,8 @@ class TrackList extends ConsumerWidget {
     this.removeTooltip = 'Remove',
     this.selectionScope,
     this.menuFor,
+    this.versionRows,
+    this.versionLooks = const {},
   });
 
   final List<TrackRow> tracks;
@@ -98,6 +102,16 @@ class TrackList extends ConsumerWidget {
   /// selection as it is then.
   final List<MenuAction> Function(TrackRow track)? menuFor;
 
+  /// Lays the list out a row per song, its versions beside it (see
+  /// [layOutVersions]). [tracks] keep their order, which is still what plays;
+  /// [roles] default to the versions' names. Takes the place of [headings]
+  /// and [groupByAlbum].
+  final VersionRows? versionRows;
+
+  /// How each kind of version looks once folded to a square, by
+  /// [versionLookKey].
+  final Map<String, VersionLook> versionLooks;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The ids in display order, so Shift-click means between these two rows on
@@ -108,6 +122,52 @@ class TrackList extends ConsumerWidget {
     final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
 
     final rows = _buildRows();
+    final roles = this.roles ?? versionRows?.roles;
+    String? roleOf(int index) =>
+        roles == null || index >= roles.length ? null : roles[index];
+
+    /// The row menu, and for a version, a way to choose how it looks folded.
+    List<MenuAction> Function()? menuOf(int index) {
+      final label = versionRows == null ? null : roleOf(index);
+      if (menuFor == null && label == null) return null;
+      return () => [
+            ...?menuFor?.call(tracks[index]),
+            if (label != null) ...[
+              if (menuFor != null) const MenuAction.separator(),
+              MenuAction(
+                label: 'How "$label" looks when folded',
+                icon: Icons.palette_outlined,
+                onSelected: () => chooseVersionLook(context, ref, label),
+              ),
+            ],
+          ];
+    }
+
+    Widget tile(int index, {bool alone = false, bool compact = false}) =>
+        TrackTile(
+          track: tracks[index],
+          index: index,
+          isCurrent: tracks[index].id == currentTrackId,
+          isPlaying: isPlaying,
+          // Every track under a heading carries the same cover, so a column
+          // of identical thumbnails says nothing. The heading holds the
+          // artwork and the rows get their track numbers, which is the
+          // information actually missing from a grouped list.
+          showArtwork: showArtwork && (!groupByAlbum || alone),
+          showAlbum: !compact && showAlbum && (!groupByAlbum || alone),
+          compact: compact,
+          role: roleOf(index),
+          showTrackNumber: showTrackNumbers || (groupByAlbum && !alone),
+          onOpenArtist: onOpenArtist,
+          onOpenAlbum: onOpenAlbum,
+          onEditTrack: onEditTrack,
+          onRemove: onRemoveTrack,
+          removeTooltip: removeTooltip,
+          onPlay: () => _playFrom(ref, index),
+          selectionScope: selectionScope,
+          order: order,
+          menu: menuOf(index),
+        );
 
     return ListView.builder(
       padding: padding,
@@ -135,35 +195,38 @@ class TrackList extends ConsumerWidget {
           );
         }
 
+        if (row is _VersionRowSlot) {
+          return VersionLine(
+            key: ValueKey('version-row-${tracks[row.cells.first].id}'),
+            cells: row.cells,
+            tile: (index) => tile(index, compact: true),
+            square: (index) {
+              final label = roleOf(index) ?? originalLabel;
+              return VersionSquare(
+                track: tracks[index],
+                label: label,
+                look: versionLooks[versionLookKey(label)] ?? VersionLook.none,
+                isCurrent: tracks[index].id == currentTrackId,
+                isPlaying: isPlaying,
+                onPlay: () => _playFrom(ref, index),
+                menu: menuOf(index),
+              );
+            },
+            more: (hidden) => _MoreVersions(
+              entries: [
+                for (final index in hidden)
+                  MenuAction(
+                    label: '${roleOf(index) ?? originalLabel}: ${tracks[index].title}',
+                    icon: Icons.play_arrow,
+                    onSelected: () => _playFrom(ref, index),
+                  ),
+              ],
+            ),
+          );
+        }
+
         final trackRow = row as _TrackRowSlot;
-        return TrackTile(
-          track: trackRow.track,
-          index: trackRow.trackIndex,
-          isCurrent: trackRow.track.id == currentTrackId,
-          isPlaying: isPlaying,
-          // Every track under a heading carries the same cover, so a column of
-          // identical thumbnails says nothing. The heading holds the artwork
-          // and the rows get their track numbers, which is the information
-          // actually missing from a grouped list.
-          showArtwork: showArtwork && (!groupByAlbum || trackRow.alone),
-          showAlbum: showAlbum && (!groupByAlbum || trackRow.alone),
-          role: roles == null || trackRow.trackIndex >= roles!.length
-              ? null
-              : roles![trackRow.trackIndex],
-          showTrackNumber:
-              showTrackNumbers || (groupByAlbum && !trackRow.alone),
-          onOpenArtist: onOpenArtist,
-          onOpenAlbum: onOpenAlbum,
-          onEditTrack: onEditTrack,
-          onRemove: onRemoveTrack,
-          removeTooltip: removeTooltip,
-          onPlay: () => _playFrom(ref, trackRow.trackIndex),
-          selectionScope: selectionScope,
-          order: order,
-          menu: menuFor == null
-              ? null
-              : () => menuFor!(trackRow.track),
-        );
+        return tile(trackRow.trackIndex, alone: trackRow.alone);
       },
     );
   }
@@ -175,6 +238,15 @@ class TrackList extends ConsumerWidget {
   /// rows. That index is what play uses, and confusing the two would start
   /// playback on the wrong song by however many headings came before it.
   List<_Row> _buildRows() {
+    if (versionRows case final layout? when headings == null) {
+      return [
+        for (final cells in layout.rows)
+          if (cells.length == 1)
+            _TrackRowSlot(tracks[cells.single], cells.single)
+          else
+            _VersionRowSlot(cells),
+      ];
+    }
     if (headings != null) {
       final rows = <_Row>[];
       var next = 0;
@@ -261,6 +333,14 @@ class _PartHeadingRow extends _Row {
   const _PartHeadingRow(this.heading);
 
   final ChapterHeading heading;
+}
+
+/// A song and its versions, sharing one line.
+class _VersionRowSlot extends _Row {
+  const _VersionRowSlot(this.cells);
+
+  /// Indexes into the tracks list, the original first.
+  final List<int> cells;
 }
 
 class _TrackRowSlot extends _Row {
@@ -370,7 +450,7 @@ class _PartHeading extends StatelessWidget {
         'floor' || 'level' || 'secret-floor' || 'tier' => Icons.stairs_outlined,
         'collection' || 'album' || 'volume' => Icons.library_music_outlined,
         'mode' => Icons.tune,
-        versionHeadingKind => Icons.layers_outlined,
+        threadHeadingKind => Icons.timeline,
         null => Icons.more_horiz,
         _ => Icons.bookmark_border,
       };
@@ -381,14 +461,15 @@ class _PartHeading extends StatelessWidget {
     final scheme = theme.colorScheme;
     final top = heading.depth == 0;
     final placed = heading.partId != null;
-    final caption = heading.kind == versionHeadingKind
-        ? pluralize(heading.trackCount, 'version')
-        : [
-            if (placed && heading.kind != null && heading.kind != 'part')
-              partKindLabel(heading.kind!),
-            if (heading.releaseDate != null) heading.releaseDate!,
-            pluralize(heading.trackCount, 'track'),
-          ].join(' \u00b7 ');
+    final caption = [
+      if (placed &&
+          heading.kind != null &&
+          heading.kind != 'part' &&
+          heading.kind != threadHeadingKind)
+        partKindLabel(heading.kind!),
+      if (heading.releaseDate != null) heading.releaseDate!,
+      pluralize(heading.trackCount, 'track'),
+    ].join(' \u00b7 ');
 
     return Padding(
       padding: EdgeInsets.only(
@@ -452,6 +533,7 @@ class TrackTile extends ConsumerStatefulWidget {
     this.showArtwork = true,
     this.showAlbum = true,
     this.showTrackNumber = false,
+    this.compact = false,
     this.role,
     this.onOpenArtist,
     this.onOpenAlbum,
@@ -471,6 +553,10 @@ class TrackTile extends ConsumerStatefulWidget {
   final bool showArtwork;
   final bool showAlbum;
   final bool showTrackNumber;
+
+  /// Sharing a line with its versions: no album column and no hover
+  /// actions, which would leave a third of a line no room for the title.
+  final bool compact;
 
   /// What the track is where it is listed: "opening", "boss". Shown as a
   /// label after the title.
@@ -613,20 +699,22 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                   ),
                 const SizedBox(width: 12),
                 // Row actions appear on hover, so a long list stays quiet.
-                AnimatedOpacity(
-                  opacity: _hovering ? 1 : 0,
-                  duration: const Duration(milliseconds: 120),
-                  // See the note in albums_view: dropping semantics at zero
-                  // opacity churns the accessibility tree on every hover.
-                  alwaysIncludeSemantics: true,
-                  child: _RowActions(
-                    track: track,
-                    onEdit: widget.onEditTrack,
-                    onRemove: widget.onRemove,
-                    removeTooltip: widget.removeTooltip,
+                if (!widget.compact) ...[
+                  AnimatedOpacity(
+                    opacity: _hovering ? 1 : 0,
+                    duration: const Duration(milliseconds: 120),
+                    // See the note in albums_view: dropping semantics at zero
+                    // opacity churns the accessibility tree on every hover.
+                    alwaysIncludeSemantics: true,
+                    child: _RowActions(
+                      track: track,
+                      onEdit: widget.onEditTrack,
+                      onRemove: widget.onRemove,
+                      removeTooltip: widget.removeTooltip,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                ],
                 Text(
                   formatDuration(track.duration),
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -977,6 +1065,207 @@ class _Chip extends StatelessWidget {
           letterSpacing: 0.4,
           fontWeight: FontWeight.w600,
           color: scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// A song and its versions on one line, the original first.
+///
+/// With room, each is a row of its own, the line shared equally. Without, the
+/// original keeps [minOriginal] and the others fold into squares beside it --
+/// as many as fit, the last one opening a menu of the rest.
+class VersionLine extends StatelessWidget {
+  const VersionLine({
+    super.key,
+    required this.cells,
+    required this.tile,
+    required this.square,
+    required this.more,
+  });
+
+  /// Indexes into the list's tracks, the original first.
+  final List<int> cells;
+  final Widget Function(int index) tile;
+  final Widget Function(int index) square;
+  final Widget Function(List<int> hidden) more;
+
+  /// Narrower than this, a shared row has no room for a title.
+  static const minCell = 240.0;
+
+  /// What the original always keeps when the others fold.
+  static const minOriginal = 300.0;
+  static const squareSide = 52.0;
+  static const gap = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final n = cells.length;
+        if (n * minCell + (n - 1) * gap <= width) {
+          return Row(
+            children: [
+              for (final (i, index) in cells.indexed) ...[
+                if (i > 0) const SizedBox(width: gap),
+                Expanded(child: tile(index)),
+              ],
+            ],
+          );
+        }
+
+        final rest = cells.sublist(1);
+        final fit = ((width - minOriginal) / (squareSide + gap)).floor();
+        final folded = <Widget>[
+          if (fit >= rest.length)
+            for (final index in rest) square(index)
+          else if (fit == 1)
+            more(rest)
+          else if (fit > 1) ...[
+            for (final index in rest.take(fit - 1)) square(index),
+            more(rest.sublist(fit - 1)),
+          ],
+        ];
+        return Row(
+          children: [
+            Expanded(child: tile(cells.first)),
+            for (final widget in folded) ...[
+              const SizedBox(width: gap),
+              SizedBox.square(dimension: squareSide, child: widget),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One version folded to a square: its look, the playing indicator while it
+/// plays, its name and title on hover.
+class VersionSquare extends ConsumerStatefulWidget {
+  const VersionSquare({
+    super.key,
+    required this.track,
+    required this.label,
+    required this.look,
+    required this.isCurrent,
+    required this.isPlaying,
+    required this.onPlay,
+    this.menu,
+  });
+
+  final TrackRow track;
+
+  /// Which version it is: "Instrumental".
+  final String label;
+  final VersionLook look;
+  final bool isCurrent;
+  final bool isPlaying;
+  final VoidCallback onPlay;
+  final List<MenuAction> Function()? menu;
+
+  @override
+  ConsumerState<VersionSquare> createState() => _VersionSquareState();
+}
+
+class _VersionSquareState extends ConsumerState<VersionSquare> {
+  var _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final track = widget.track;
+    final look = widget.look;
+
+    final Widget face;
+    if (widget.isCurrent) {
+      face = PlayingIndicator(isPlaying: widget.isPlaying);
+    } else if (look.picture != null) {
+      final artistId = track.mainCredits.firstOrNull?.artistId;
+      final path = look.picture == lookFromArtist
+          ? (artistId == null
+              ? null
+              : ref.watch(artistByIdProvider(artistId)).value?.imagePath)
+          : track.imagePath;
+      face = Artwork(
+        storedPath: path,
+        size: VersionLine.squareSide - 8,
+        borderRadius: 6,
+        fallbackSeed: widget.label,
+        fallbackIcon: Icons.layers_outlined,
+      );
+    } else if (versionIcon(look.icon) case final icon?) {
+      face = Icon(icon, size: 22, color: scheme.onSurfaceVariant);
+    } else {
+      face = Text(
+        versionInitials(widget.label),
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurfaceVariant,
+        ),
+      );
+    }
+
+    return Tooltip(
+      message: '${widget.label}: ${track.title}',
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovering = true),
+        onExit: (_) => setState(() => _hovering = false),
+        child: Material(
+          color: widget.isCurrent
+              ? scheme.primaryContainer.withValues(alpha: 0.35)
+              : _hovering
+                  ? scheme.surfaceContainerHighest
+                  : scheme.surfaceContainerHigh.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: widget.onPlay,
+            onSecondaryTapUp: widget.menu == null
+                ? null
+                : (details) => showItemMenu(
+                      context,
+                      details.globalPosition,
+                      widget.menu!(),
+                    ),
+            child: Center(child: face),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The last square when not every version fits: how many more, and a menu
+/// to play one of them.
+class _MoreVersions extends StatelessWidget {
+  const _MoreVersions({required this.entries});
+
+  final List<MenuAction> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: '${entries.length} more versions',
+      child: Material(
+        color: scheme.surfaceContainerHigh.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTapUp: (details) => showItemMenu(context, details.globalPosition, entries),
+          onTap: () {},
+          child: Center(
+            child: Text(
+              '+${entries.length}',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
         ),
       ),
     );

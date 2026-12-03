@@ -945,6 +945,28 @@ class TransferVersionGroup extends TransferEntity {
       });
 }
 
+/// How one kind of version looks when folded: an icon by name, or the song's
+/// artist or album picture.
+class TransferVersionLook {
+  const TransferVersionLook({required this.label, this.icon, this.picture});
+
+  final String label;
+  final String? icon;
+  final String? picture;
+
+  factory TransferVersionLook.fromJson(Map<String, Object?> json) => TransferVersionLook(
+        label: _str(json['label']),
+        icon: _strOrNull(json['icon']),
+        picture: _strOrNull(json['picture']),
+      );
+
+  Map<String, Object?> toJson() => _prune({
+        'label': label,
+        'icon': icon,
+        'picture': picture,
+      });
+}
+
 /// A song in a version group, and which version it is: null for the
 /// original.
 class TransferVersionTrack {
@@ -1550,6 +1572,7 @@ class TransferBundle {
     this.playlists = const [],
     this.copyrights = const [],
     this.versions = const [],
+    this.versionLooks = const [],
     this.images = const [],
     this.splitRules = const [],
     this.separators = const [],
@@ -1575,6 +1598,9 @@ class TransferBundle {
   /// franchise or an album. Absent from a bundle written before there were
   /// any, which reads as none.
   final List<TransferVersionGroup> versions;
+
+  /// How each kind of version looks when folded to a square.
+  final List<TransferVersionLook> versionLooks;
   final List<TransferImage> images;
   final List<TransferSplitRule> splitRules;
   final List<TransferSeparator> separators;
@@ -1617,6 +1643,7 @@ class TransferBundle {
       playlists: _list(json['playlists'], TransferPlaylist.fromJson),
       copyrights: _list(json['copyrights'], TransferCopyright.fromJson),
       versions: _list(json['versions'], TransferVersionGroup.fromJson),
+      versionLooks: _list(json['versionLooks'], TransferVersionLook.fromJson),
       images: _list(json['images'], TransferImage.fromJson),
       splitRules: _list(json['splitRules'], TransferSplitRule.fromJson),
       separators: _list(json['separators'], TransferSeparator.fromJson),
@@ -1653,6 +1680,7 @@ class TransferBundle {
         'playlists': [for (final p in playlists) p.toJson()],
         'copyrights': [for (final c in copyrights) c.toJson()],
         'versions': [for (final v in versions) v.toJson()],
+        'versionLooks': [for (final l in versionLooks) l.toJson()],
         'images': [for (final i in images) i.toJson()],
         'splitRules': [for (final r in splitRules) r.toJson()],
         'separators': [for (final s in separators) s.toJson()],

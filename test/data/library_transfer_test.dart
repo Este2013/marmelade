@@ -2800,6 +2800,30 @@ void main() {
         expect(report.versionGroupsCreated, 0);
       });
 
+      test('their looks travel too, never over one chosen here', () async {
+        await withVersions();
+        for (final (m, label, icon) in [
+          (work, 'Music Box', 'music_box'),
+          (work, 'Instrumental', 'mic_off'),
+          (home, 'instrumental', 'piano'),
+        ]) {
+          await m.db.into(m.db.versionLooks).insert(VersionLooksCompanion.insert(
+                labelKey: label.toLowerCase(),
+                label: label,
+                icon: Value(icon),
+              ));
+        }
+
+        final report = await home.importFrom(work);
+
+        expect(
+          {for (final l in await home.db.select(home.db.versionLooks).get()) l.labelKey: l.icon},
+          {'music box': 'music_box', 'instrumental': 'piano'},
+        );
+        expect(report.versionLooksAdded, 1);
+        expect((await home.importFrom(work)).versionLooksAdded, 0);
+      });
+
       test('a preview counts them and writes none', () async {
         await withVersions();
 

@@ -560,6 +560,7 @@ class _PreviewSummary extends StatelessWidget {
       ('version groups added', report.versionGroupsCreated),
       ('version groups updated', report.versionGroupsUpdated),
       ('songs grouped as versions', report.versionPlacesAdded),
+      ('version looks added', report.versionLooksAdded),
       ('tags created', report.tagsCreated),
       ('playlists added', report.playlistsCreated),
       ('playlist entries added', report.playlistItemsAdded),

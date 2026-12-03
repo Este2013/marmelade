@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/logging/app_log.dart';
+import '../../domain/models/versions.dart' show versionLookKey;
 import '../../domain/text/normalize.dart';
 import '../../services/art/art_store.dart';
 import '../db/database.dart';
@@ -244,6 +245,7 @@ class _ImportRun {
     // After the tracks, which is what a part's songs point at.
     await _applyParts();
     await _applyVersions();
+    await _applyVersionLooks();
     if (options.importPlaylists) await _applyPlaylists();
     if (options.importHome) await _applyHome();
     await _applySplitRules();
@@ -855,6 +857,27 @@ class _ImportRun {
         if (isVersions) versionsOf[id] = target;
         report.versionPlacesAdded += 1;
       }
+    }
+  }
+
+  /// How each kind of version looks: only for one this machine has no look
+  /// for, so a choice made here is never undone by an import.
+  Future<void> _applyVersionLooks() async {
+    if (bundle.versionLooks.isEmpty) return;
+    final here = {
+      for (final row in await db.select(db.versionLooks).get()) row.labelKey,
+    };
+    for (final look in bundle.versionLooks) {
+      final key = versionLookKey(look.label);
+      if (key.isEmpty || (look.icon == null && look.picture == null)) continue;
+      if (!here.add(key)) continue;
+      await db.into(db.versionLooks).insert(VersionLooksCompanion.insert(
+            labelKey: key,
+            label: look.label.trim(),
+            icon: Value(look.icon),
+            picture: Value(look.picture),
+          ));
+      report.versionLooksAdded += 1;
     }
   }
 

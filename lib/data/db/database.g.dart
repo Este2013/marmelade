@@ -13015,6 +13015,373 @@ class VersionGroupTracksCompanion extends UpdateCompanion<VersionGroupTrack> {
   }
 }
 
+class $VersionLooksTable extends VersionLooks
+    with TableInfo<$VersionLooksTable, VersionLookRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VersionLooksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _labelKeyMeta = const VerificationMeta(
+    'labelKey',
+  );
+  @override
+  late final GeneratedColumn<String> labelKey = GeneratedColumn<String>(
+    'label_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+    'label',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _iconMeta = const VerificationMeta('icon');
+  @override
+  late final GeneratedColumn<String> icon = GeneratedColumn<String>(
+    'icon',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _pictureMeta = const VerificationMeta(
+    'picture',
+  );
+  @override
+  late final GeneratedColumn<String> picture = GeneratedColumn<String>(
+    'picture',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    labelKey,
+    label,
+    icon,
+    picture,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'version_looks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VersionLookRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('label_key')) {
+      context.handle(
+        _labelKeyMeta,
+        labelKey.isAcceptableOrUnknown(data['label_key']!, _labelKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_labelKeyMeta);
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+        _labelMeta,
+        label.isAcceptableOrUnknown(data['label']!, _labelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_labelMeta);
+    }
+    if (data.containsKey('icon')) {
+      context.handle(
+        _iconMeta,
+        icon.isAcceptableOrUnknown(data['icon']!, _iconMeta),
+      );
+    }
+    if (data.containsKey('picture')) {
+      context.handle(
+        _pictureMeta,
+        picture.isAcceptableOrUnknown(data['picture']!, _pictureMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {labelKey};
+  @override
+  VersionLookRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VersionLookRow(
+      labelKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}label_key'],
+      )!,
+      label: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}label'],
+      )!,
+      icon: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}icon'],
+      ),
+      picture: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}picture'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $VersionLooksTable createAlias(String alias) {
+    return $VersionLooksTable(attachedDatabase, alias);
+  }
+}
+
+class VersionLookRow extends DataClass implements Insertable<VersionLookRow> {
+  final String labelKey;
+
+  /// The label as it was written when the look was chosen.
+  final String label;
+
+  /// One of the icons the picker offers, by name.
+  final String? icon;
+
+  /// `artist` or `album`: the song's own picture, which wins over [icon].
+  final String? picture;
+  final DateTime updatedAt;
+  const VersionLookRow({
+    required this.labelKey,
+    required this.label,
+    this.icon,
+    this.picture,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['label_key'] = Variable<String>(labelKey);
+    map['label'] = Variable<String>(label);
+    if (!nullToAbsent || icon != null) {
+      map['icon'] = Variable<String>(icon);
+    }
+    if (!nullToAbsent || picture != null) {
+      map['picture'] = Variable<String>(picture);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  VersionLooksCompanion toCompanion(bool nullToAbsent) {
+    return VersionLooksCompanion(
+      labelKey: Value(labelKey),
+      label: Value(label),
+      icon: icon == null && nullToAbsent ? const Value.absent() : Value(icon),
+      picture: picture == null && nullToAbsent
+          ? const Value.absent()
+          : Value(picture),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory VersionLookRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VersionLookRow(
+      labelKey: serializer.fromJson<String>(json['labelKey']),
+      label: serializer.fromJson<String>(json['label']),
+      icon: serializer.fromJson<String?>(json['icon']),
+      picture: serializer.fromJson<String?>(json['picture']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'labelKey': serializer.toJson<String>(labelKey),
+      'label': serializer.toJson<String>(label),
+      'icon': serializer.toJson<String?>(icon),
+      'picture': serializer.toJson<String?>(picture),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  VersionLookRow copyWith({
+    String? labelKey,
+    String? label,
+    Value<String?> icon = const Value.absent(),
+    Value<String?> picture = const Value.absent(),
+    DateTime? updatedAt,
+  }) => VersionLookRow(
+    labelKey: labelKey ?? this.labelKey,
+    label: label ?? this.label,
+    icon: icon.present ? icon.value : this.icon,
+    picture: picture.present ? picture.value : this.picture,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  VersionLookRow copyWithCompanion(VersionLooksCompanion data) {
+    return VersionLookRow(
+      labelKey: data.labelKey.present ? data.labelKey.value : this.labelKey,
+      label: data.label.present ? data.label.value : this.label,
+      icon: data.icon.present ? data.icon.value : this.icon,
+      picture: data.picture.present ? data.picture.value : this.picture,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionLookRow(')
+          ..write('labelKey: $labelKey, ')
+          ..write('label: $label, ')
+          ..write('icon: $icon, ')
+          ..write('picture: $picture, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(labelKey, label, icon, picture, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VersionLookRow &&
+          other.labelKey == this.labelKey &&
+          other.label == this.label &&
+          other.icon == this.icon &&
+          other.picture == this.picture &&
+          other.updatedAt == this.updatedAt);
+}
+
+class VersionLooksCompanion extends UpdateCompanion<VersionLookRow> {
+  final Value<String> labelKey;
+  final Value<String> label;
+  final Value<String?> icon;
+  final Value<String?> picture;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const VersionLooksCompanion({
+    this.labelKey = const Value.absent(),
+    this.label = const Value.absent(),
+    this.icon = const Value.absent(),
+    this.picture = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VersionLooksCompanion.insert({
+    required String labelKey,
+    required String label,
+    this.icon = const Value.absent(),
+    this.picture = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : labelKey = Value(labelKey),
+       label = Value(label);
+  static Insertable<VersionLookRow> custom({
+    Expression<String>? labelKey,
+    Expression<String>? label,
+    Expression<String>? icon,
+    Expression<String>? picture,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (labelKey != null) 'label_key': labelKey,
+      if (label != null) 'label': label,
+      if (icon != null) 'icon': icon,
+      if (picture != null) 'picture': picture,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VersionLooksCompanion copyWith({
+    Value<String>? labelKey,
+    Value<String>? label,
+    Value<String?>? icon,
+    Value<String?>? picture,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return VersionLooksCompanion(
+      labelKey: labelKey ?? this.labelKey,
+      label: label ?? this.label,
+      icon: icon ?? this.icon,
+      picture: picture ?? this.picture,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (labelKey.present) {
+      map['label_key'] = Variable<String>(labelKey.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    if (icon.present) {
+      map['icon'] = Variable<String>(icon.value);
+    }
+    if (picture.present) {
+      map['picture'] = Variable<String>(picture.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionLooksCompanion(')
+          ..write('labelKey: $labelKey, ')
+          ..write('label: $label, ')
+          ..write('icon: $icon, ')
+          ..write('picture: $picture, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $TagCategoriesTable extends TagCategories
     with TableInfo<$TagCategoriesTable, TagCategory> {
   @override
@@ -25057,6 +25424,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   late final $VersionGroupsTable versionGroups = $VersionGroupsTable(this);
   late final $VersionGroupTracksTable versionGroupTracks =
       $VersionGroupTracksTable(this);
+  late final $VersionLooksTable versionLooks = $VersionLooksTable(this);
   late final $TagCategoriesTable tagCategories = $TagCategoriesTable(this);
   late final $TagsTable tags = $TagsTable(this);
   late final $TagAliasesTable tagAliases = $TagAliasesTable(this);
@@ -25325,6 +25693,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     copyrightPartTracks,
     versionGroups,
     versionGroupTracks,
+    versionLooks,
     tagCategories,
     tags,
     tagAliases,
@@ -39516,6 +39885,212 @@ typedef $$VersionGroupTracksTableProcessedTableManager =
       VersionGroupTrack,
       PrefetchHooks Function({bool groupId, bool trackId})
     >;
+typedef $$VersionLooksTableCreateCompanionBuilder =
+    VersionLooksCompanion Function({
+      required String labelKey,
+      required String label,
+      Value<String?> icon,
+      Value<String?> picture,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$VersionLooksTableUpdateCompanionBuilder =
+    VersionLooksCompanion Function({
+      Value<String> labelKey,
+      Value<String> label,
+      Value<String?> icon,
+      Value<String?> picture,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$VersionLooksTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $VersionLooksTable> {
+  $$VersionLooksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get labelKey => $composableBuilder(
+    column: $table.labelKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get icon => $composableBuilder(
+    column: $table.icon,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get picture => $composableBuilder(
+    column: $table.picture,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VersionLooksTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $VersionLooksTable> {
+  $$VersionLooksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get labelKey => $composableBuilder(
+    column: $table.labelKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get icon => $composableBuilder(
+    column: $table.icon,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get picture => $composableBuilder(
+    column: $table.picture,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VersionLooksTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $VersionLooksTable> {
+  $$VersionLooksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get labelKey =>
+      $composableBuilder(column: $table.labelKey, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+
+  GeneratedColumn<String> get icon =>
+      $composableBuilder(column: $table.icon, builder: (column) => column);
+
+  GeneratedColumn<String> get picture =>
+      $composableBuilder(column: $table.picture, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$VersionLooksTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $VersionLooksTable,
+          VersionLookRow,
+          $$VersionLooksTableFilterComposer,
+          $$VersionLooksTableOrderingComposer,
+          $$VersionLooksTableAnnotationComposer,
+          $$VersionLooksTableCreateCompanionBuilder,
+          $$VersionLooksTableUpdateCompanionBuilder,
+          (
+            VersionLookRow,
+            BaseReferences<
+              _$MarmeladeDatabase,
+              $VersionLooksTable,
+              VersionLookRow
+            >,
+          ),
+          VersionLookRow,
+          PrefetchHooks Function()
+        > {
+  $$VersionLooksTableTableManager(
+    _$MarmeladeDatabase db,
+    $VersionLooksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VersionLooksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VersionLooksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VersionLooksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> labelKey = const Value.absent(),
+                Value<String> label = const Value.absent(),
+                Value<String?> icon = const Value.absent(),
+                Value<String?> picture = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VersionLooksCompanion(
+                labelKey: labelKey,
+                label: label,
+                icon: icon,
+                picture: picture,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String labelKey,
+                required String label,
+                Value<String?> icon = const Value.absent(),
+                Value<String?> picture = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VersionLooksCompanion.insert(
+                labelKey: labelKey,
+                label: label,
+                icon: icon,
+                picture: picture,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VersionLooksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $VersionLooksTable,
+      VersionLookRow,
+      $$VersionLooksTableFilterComposer,
+      $$VersionLooksTableOrderingComposer,
+      $$VersionLooksTableAnnotationComposer,
+      $$VersionLooksTableCreateCompanionBuilder,
+      $$VersionLooksTableUpdateCompanionBuilder,
+      (
+        VersionLookRow,
+        BaseReferences<_$MarmeladeDatabase, $VersionLooksTable, VersionLookRow>,
+      ),
+      VersionLookRow,
+      PrefetchHooks Function()
+    >;
 typedef $$TagCategoriesTableCreateCompanionBuilder =
     TagCategoriesCompanion Function({
       Value<int> id,
@@ -49428,6 +50003,8 @@ class $MarmeladeDatabaseManager {
       $$VersionGroupsTableTableManager(_db, _db.versionGroups);
   $$VersionGroupTracksTableTableManager get versionGroupTracks =>
       $$VersionGroupTracksTableTableManager(_db, _db.versionGroupTracks);
+  $$VersionLooksTableTableManager get versionLooks =>
+      $$VersionLooksTableTableManager(_db, _db.versionLooks);
   $$TagCategoriesTableTableManager get tagCategories =>
       $$TagCategoriesTableTableManager(_db, _db.tagCategories);
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);

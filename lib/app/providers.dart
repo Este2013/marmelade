@@ -1456,25 +1456,17 @@ final copyrightVersionsProvider = StreamProvider.family<
   return ref.watch(versionRepositoryProvider).watchForCopyright(copyrightId);
 });
 
-/// A franchise's songs and their other versions as a grid, a row per song in
-/// release order; empty when none of its songs have any.
-final copyrightVersionGridProvider =
-    Provider.family<AsyncValue<VersionGrid>, int>((ref, copyrightId) {
-  final versions = ref.watch(copyrightVersionsProvider(copyrightId));
-  if (versions.hasValue && versions.requireValue.$1.isEmpty) {
-    return const AsyncData(VersionGrid.empty);
-  }
-  final tracks = ref.watch(copyrightChapterTracksProvider(copyrightId));
-  for (final value in [versions, tracks]) {
-    if (value.hasError) return AsyncError(value.error!, value.stackTrace!);
-  }
-  if (!versions.hasValue || !tracks.hasValue) return const AsyncLoading();
-  final (groups, members) = versions.requireValue;
-  return AsyncData(buildVersionGrid(
-    groups: groups,
-    members: members,
-    order: [for (final t in tracks.requireValue) t.id],
-  ));
+/// The version groups holding any of an album's songs, with everything in
+/// them.
+final albumVersionsProvider = StreamProvider.family<
+    (List<VersionGroupRow>, List<VersionMemberRow>), int>((ref, albumId) {
+  return ref.watch(versionRepositoryProvider).watchForAlbum(albumId);
+});
+
+/// How each kind of version looks when collapsed to a square, by
+/// [versionLookKey].
+final versionLooksProvider = StreamProvider<Map<String, VersionLook>>((ref) {
+  return ref.watch(versionRepositoryProvider).watchLooks();
 });
 
 /// For every song with versions, how many there are (itself included).
