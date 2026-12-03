@@ -2583,6 +2583,232 @@ void main() {
         expect(await home.db.select(home.db.copyrightParts).get(), isEmpty);
       });
     });
+
+    group('versions', () {
+      Future<int> songId(_Machine m, String title) async =>
+          (await (m.db.select(m.db.tracks)..where((t) => t.title.equals(title)))
+                  .getSingle())
+              .id;
+
+      /// A group on [m] of [members], each "Title" or "Title=Variant".
+      Future<int> grouped(
+        _Machine m,
+        String name,
+        List<String> members, {
+        String kind = 'versions',
+        String? notes,
+      }) async {
+        final id = await m.db.into(m.db.versionGroups).insert(
+              VersionGroupsCompanion.insert(
+                name: name,
+                kind: Value(kind),
+                notes: Value(notes),
+              ),
+            );
+        var order = 0;
+        for (final member in members) {
+          final [title, ...variant] = member.split('=');
+          await m.db.into(m.db.versionGroupTracks).insert(
+                VersionGroupTracksCompanion.insert(
+                  groupId: id,
+                  trackId: await songId(m, title),
+                  variant: Value(variant.isEmpty ? null : variant.single),
+                  sortOrder: Value(order++),
+                ),
+              );
+        }
+        return id;
+      }
+
+      /// Every group on [m] as "Name (kind)", with its songs in order.
+      Future<Map<String, List<String>>> groups(_Machine m) async => {
+            for (final g in await m.db.customSelect(
+              'SELECT id, name, kind FROM version_groups ORDER BY id',
+            ).get())
+              '${g.read<String>('name')} (${g.read<String>('kind')})': [
+                for (final row in await m.db.customSelect(
+                  'SELECT t.title, m.variant FROM version_group_tracks m '
+                  'JOIN tracks t ON t.id = m.track_id WHERE m.group_id = ?1 '
+                  'ORDER BY m.sort_order, m.id',
+                  variables: [Variable(g.read<int>('id'))],
+                ).get())
+                  '${row.read<String>('title')}'
+                      '${row.readNullable<String>('variant') == null ? '' : '=${row.read<String>('variant')}'}',
+              ],
+          };
+
+      /// Both machines hold the song, its instrumental and its music box.
+      Future<void> withVersions() async {
+        await arrange();
+        for (final (title, key) in [
+          ('Own Filing (Instrumental)', 'qk-inst'),
+          ('Own Filing (Music Box)', 'qk-box'),
+        ]) {
+          await work.file(await work.track(title), quickKey: key);
+          await home.file(await home.track(title), quickKey: key);
+        }
+        await grouped(
+          work,
+          'Own Filing',
+          [
+            'Own Filing',
+            'Own Filing (Instrumental)=Instrumental',
+            'Own Filing (Music Box)=Music Box',
+          ],
+          notes: 'The opening.',
+        );
+      }
+
+      test('travel with their songs and which version each is, and survive '
+          'being written out and read back', () async {
+        await withVersions();
+
+        final bundle = TransferBundle.decode((await work.export()).encode());
+
+        final group = bundle.versions.single;
+        expect((group.name, group.kind, group.notes),
+            ('Own Filing', 'versions', 'The opening.'));
+        final titles = {for (final t in bundle.tracks) t.id: t.title};
+        expect(
+          [for (final m in group.tracks) '${titles[m.trackId]}=${m.variant}'],
+          [
+            'Own Filing=null',
+            'Own Filing (Instrumental)=Instrumental',
+            'Own Filing (Music Box)=Music Box',
+          ],
+        );
+      });
+
+      test('arrive whole on a machine that has none, and a second import '
+          'changes nothing', () async {
+        await withVersions();
+
+        final report = await home.importFrom(work);
+
+        expect(await groups(home), {
+          'Own Filing (versions)': [
+            'Own Filing',
+            'Own Filing (Instrumental)=Instrumental',
+            'Own Filing (Music Box)=Music Box',
+          ],
+        });
+        expect((report.versionGroupsCreated, report.versionPlacesAdded), (1, 3));
+
+        final again = await home.importFrom(work);
+        expect(
+          (
+            again.versionGroupsCreated,
+            again.versionGroupsUpdated,
+            again.versionPlacesAdded,
+          ),
+          (0, 0, 0),
+        );
+      });
+
+      test('join the group here that already holds their songs, keeping what '
+          'this machine says each one is', () async {
+        await withVersions();
+        await grouped(home, 'Own Filing, as here', [
+          'Own Filing',
+          'Own Filing (Instrumental)=Karaoke',
+        ]);
+
+        final report = await home.importFrom(work);
+
+        expect(await groups(home), {
+          'Own Filing, as here (versions)': [
+            'Own Filing',
+            'Own Filing (Instrumental)=Karaoke',
+            'Own Filing (Music Box)=Music Box',
+          ],
+        });
+        expect(report.versionGroupsCreated, 0);
+        expect(report.versionGroupsUpdated, 1, reason: 'its blank notes filled');
+        expect(report.versionPlacesAdded, 1);
+      });
+
+      test('a song grouped with another one here stays there, and the rest '
+          'make their own group', () async {
+        await withVersions();
+        await grouped(home, 'A box of its own', [
+          'Credens justitiam',
+          'Own Filing (Music Box)=Music Box',
+        ]);
+
+        await home.importFrom(work);
+
+        expect(await groups(home), {
+          'A box of its own (versions)': [
+            'Credens justitiam',
+            'Own Filing (Music Box)=Music Box',
+          ],
+          'Own Filing (versions)': [
+            'Own Filing',
+            'Own Filing (Instrumental)=Instrumental',
+          ],
+        });
+      });
+
+      test('looser groups meet the ones here by name', () async {
+        await withVersions();
+        await grouped(work, 'Motifs', ['Own Filing', 'Credens justitiam'],
+            kind: 'thread');
+        await grouped(home, 'motifs', ['Credens justitiam'], kind: 'thread');
+
+        await home.importFrom(work);
+
+        expect((await groups(home))['motifs (thread)'],
+            ['Credens justitiam', 'Own Filing']);
+      });
+
+      test('a single shared song does not pull the rest into a group here',
+          () async {
+        await withVersions();
+        await (work.db.delete(work.db.versionGroups)).go();
+        await grouped(work, 'Two', [
+          'Own Filing',
+          'Own Filing (Music Box)=Music Box',
+        ]);
+        await grouped(home, 'Elsewhere', [
+          'Credens justitiam',
+          'Own Filing (Music Box)=Music Box',
+        ]);
+
+        final report = await home.importFrom(work);
+
+        expect(await groups(home), {
+          'Elsewhere (versions)': [
+            'Credens justitiam',
+            'Own Filing (Music Box)=Music Box',
+          ],
+        }, reason: 'half is not enough, and one song alone is no group');
+        expect(report.versionPlacesAdded, 0);
+      });
+
+      test('a group with only one of its songs here is left behind', () async {
+        await arrange();
+        final extra = await work.track('Own Filing (Elsewhere)');
+        await work.file(extra, quickKey: 'qk-elsewhere');
+        await grouped(work, 'Own Filing', [
+          'Own Filing',
+          'Own Filing (Elsewhere)=Live',
+        ]);
+
+        final report = await home.importFrom(work);
+
+        expect(await groups(home), isEmpty);
+        expect(report.versionGroupsCreated, 0);
+      });
+
+      test('a preview counts them and writes none', () async {
+        await withVersions();
+
+        final report = await home.import(await work.export(), preview: true);
+
+        expect((report.versionGroupsCreated, report.versionPlacesAdded), (1, 3));
+        expect(await home.db.select(home.db.versionGroups).get(), isEmpty);
+      });
+    });
   });
 }
 

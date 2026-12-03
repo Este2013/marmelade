@@ -144,7 +144,9 @@ const changelog = <ReleaseNotes>[
         "its versions under it, and a button per kind (every Music Box "
         "version, say) to play them all in order. Versions are made by "
         "connected apps for now, which can also ask for suggestions read "
-        "from the titles.",
+        "from the titles. They travel with a library export; an import adds "
+        "songs to the groups already there and never changes what a song is "
+        "marked as.",
       ),
       Change.added(
         "Home sections have a third layout, Columns: the list's rows side by "

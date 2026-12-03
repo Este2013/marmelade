@@ -230,6 +230,11 @@ class TransferReport {
   int partsCreated = 0;
   int partsUpdated = 0;
   int partPlacesAdded = 0;
+
+  /// Version groups, and songs given a place in one.
+  int versionGroupsCreated = 0;
+  int versionGroupsUpdated = 0;
+  int versionPlacesAdded = 0;
   int playlistsCreated = 0;
   int playlistsUpdated = 0;
   int playlistItemsAdded = 0;
@@ -290,6 +295,9 @@ class TransferReport {
       partsCreated +
       partsUpdated +
       partPlacesAdded +
+      versionGroupsCreated +
+      versionGroupsUpdated +
+      versionPlacesAdded +
       playlistsCreated +
       playlistsUpdated +
       playlistItemsAdded +
@@ -322,6 +330,10 @@ class TransferReport {
       if (voicesAdded > 0) '$voicesAdded voices added',
       if (partsCreated > 0) '$partsCreated franchise parts added',
       if (partPlacesAdded > 0) '$partPlacesAdded songs placed in parts',
+      if (versionGroupsCreated > 0)
+        '$versionGroupsCreated version groups added',
+      if (versionPlacesAdded > 0)
+        '$versionPlacesAdded songs grouped as versions',
       if (playlistsCreated > 0) '$playlistsCreated playlists added',
       if (playlistItemsAdded > 0) '$playlistItemsAdded playlist entries added',
       if (artworkAttached > 0) '$artworkAttached pictures attached',

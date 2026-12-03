@@ -243,6 +243,7 @@ class _ImportRun {
     await _applyTracks();
     // After the tracks, which is what a part's songs point at.
     await _applyParts();
+    await _applyVersions();
     if (options.importPlaylists) await _applyPlaylists();
     if (options.importHome) await _applyHome();
     await _applySplitRules();
@@ -734,6 +735,126 @@ class _ImportRun {
             ),
           );
       report.partPlacesAdded += 1;
+    }
+  }
+
+  /// Version groups. A `versions` group joins the local one already holding
+  /// more than half of its songs here; otherwise it is made from those of its
+  /// songs grouped nowhere yet, when there are at least two. A song already
+  /// grouped elsewhere stays where it is, since a song is a version of one
+  /// song -- joining on a single shared song would make the rest versions of
+  /// something they are not. Other kinds match by kind and name. Songs are only
+  /// ever added: what a song is here (its variant) is never overwritten.
+  Future<void> _applyVersions() async {
+    if (bundle.versions.isEmpty) return;
+
+    final groups = await db
+        .customSelect(
+          'SELECT id, kind, name, notes FROM version_groups',
+          readsFrom: {db.versionGroups},
+        )
+        .get();
+    final rowOf = {for (final g in groups) g.read<int>('id'): g};
+    final members = await db
+        .customSelect(
+          'SELECT group_id, track_id, sort_order FROM version_group_tracks',
+          readsFrom: {db.versionGroupTracks},
+        )
+        .get();
+    // Who is where, kept up to date as groups grow.
+    final inGroup = <int, Set<int>>{};
+    final top = <int, int>{};
+    final versionsOf = <int, int>{};
+    for (final m in members) {
+      final group = m.read<int>('group_id');
+      final track = m.read<int>('track_id');
+      inGroup.putIfAbsent(group, () => {}).add(track);
+      final order = m.read<int>('sort_order');
+      if (order > (top[group] ?? -1)) top[group] = order;
+      if (rowOf[group]?.read<String>('kind') == 'versions') {
+        versionsOf[track] = group;
+      }
+    }
+    String key(String kind, String name) =>
+        '$kind|${name.trim().toLowerCase()}';
+    final byName = {
+      for (final g in groups)
+        key(g.read<String>('kind'), g.read<String>('name')): g.read<int>('id'),
+    };
+
+    for (final group in bundle.versions) {
+      if (group.name.trim().isEmpty) continue;
+      final seen = <int>{};
+      final here = [
+        for (final m in group.tracks)
+          if (_tracks[m.trackId] case final id? when seen.add(id)) (id, m),
+      ];
+      if (here.isEmpty) continue;
+      final isVersions = group.kind == 'versions';
+
+      int? target;
+      if (isVersions) {
+        final votes = <int, int>{};
+        for (final (id, _) in here) {
+          if (versionsOf[id] case final g?) votes[g] = (votes[g] ?? 0) + 1;
+        }
+        if (votes.isNotEmpty) {
+          final most = votes.entries.reduce((a, b) => b.value > a.value ? b : a);
+          if (most.value * 2 > here.length) target = most.key;
+        }
+      } else {
+        target = byName[key(group.kind, group.name)];
+      }
+
+      if (target == null) {
+        final free = [
+          for (final (id, _) in here)
+            if (!isVersions || !versionsOf.containsKey(id)) id,
+        ];
+        // One song is not a group: nothing to say until another arrives.
+        if (free.length < 2) continue;
+        target = await db.into(db.versionGroups).insert(
+              VersionGroupsCompanion.insert(
+                name: group.name,
+                kind: Value(group.kind),
+                notes: Value(group.notes),
+                source: Value(group.source),
+              ),
+            );
+        byName[key(group.kind, group.name)] = target;
+        report.versionGroupsCreated += 1;
+      } else {
+        final notes = _fill(rowOf[target]?.readNullable<String>('notes'), group.notes);
+        if (notes.present) {
+          await (db.update(db.versionGroups)..where((g) => g.id.equals(target!)))
+              .write(VersionGroupsCompanion(
+            notes: notes,
+            updatedAt: Value(DateTime.now().toUtc()),
+          ));
+          report.versionGroupsUpdated += 1;
+        }
+      }
+
+      final present = inGroup.putIfAbsent(target, () => {});
+      for (final (id, member) in here) {
+        if (present.contains(id)) continue;
+        if (isVersions && versionsOf.containsKey(id)) continue;
+        final order = (top[target] ?? -1) + 1;
+        top[target] = order;
+        await db.into(db.versionGroupTracks).insert(
+              VersionGroupTracksCompanion.insert(
+                groupId: target,
+                trackId: id,
+                variant: Value(member.variant),
+                sortOrder: Value(order),
+                note: Value(member.note),
+                source: Value(member.source),
+              ),
+            );
+        present.add(id);
+        if (isVersions) versionsOf[id] = target;
+        report.versionPlacesAdded += 1;
+      }
     }
   }
 

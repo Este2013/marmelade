@@ -70,6 +70,7 @@ class LibraryExporter {
 
     report(3, 7, 'tracks');
     final tracks = await _tracks();
+    final versions = await _versions();
 
     report(4, 7, 'playlists');
     final playlists = await _playlists();
@@ -113,6 +114,7 @@ class LibraryExporter {
       tags: tags,
       playlists: playlists,
       copyrights: copyrights,
+      versions: versions,
       images: images,
       splitRules: rules,
       separators: separators,
@@ -444,6 +446,42 @@ class LibraryExporter {
         tracks: members[row.read<int>('id')] ?? const [],
       ),
     );
+  }
+
+  /// Every version group, each with its songs in order.
+  Future<List<TransferVersionGroup>> _versions() async {
+    final members = _groupBy(
+      await db
+          .customSelect(
+            'SELECT group_id, track_id, variant, note, source '
+            'FROM version_group_tracks ORDER BY group_id, sort_order, id',
+            readsFrom: {db.versionGroupTracks},
+          )
+          .get(),
+      (row) => row.read<int>('group_id'),
+      (row) => TransferVersionTrack(
+        trackId: row.read<int>('track_id'),
+        variant: row.readNullable<String>('variant'),
+        note: row.readNullable<String>('note'),
+        source: row.read<String>('source'),
+      ),
+    );
+    return [
+      for (final row in await db
+          .customSelect(
+            'SELECT id, kind, name, notes, source FROM version_groups ORDER BY id',
+            readsFrom: {db.versionGroups},
+          )
+          .get())
+        TransferVersionGroup(
+          id: row.read<int>('id'),
+          name: row.read<String>('name'),
+          kind: row.read<String>('kind'),
+          notes: row.readNullable<String>('notes'),
+          source: row.read<String>('source'),
+          tracks: members[row.read<int>('id')] ?? const [],
+        ),
+    ];
   }
 
   Future<List<TransferAlbum>> _albums() async {

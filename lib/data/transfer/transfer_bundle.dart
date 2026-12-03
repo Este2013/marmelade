@@ -903,6 +903,80 @@ class TransferPartTrack {
       });
 }
 
+/// Songs that are versions of one another: an original, its instrumental,
+/// its remixes, the same recording on another album.
+class TransferVersionGroup extends TransferEntity {
+  const TransferVersionGroup({
+    required super.id,
+    required this.name,
+    this.kind = 'versions',
+    this.notes,
+    this.source = 'user',
+    this.tracks = const [],
+  });
+
+  final String name;
+
+  /// "versions" (a song is in one at most) or "thread" (looser).
+  final String kind;
+  final String? notes;
+  final String source;
+
+  /// Its songs, in their order.
+  final List<TransferVersionTrack> tracks;
+
+  factory TransferVersionGroup.fromJson(Map<String, Object?> json) =>
+      TransferVersionGroup(
+        id: _int(json['id'], -1),
+        name: _str(json['name']),
+        kind: _str(json['kind'], 'versions'),
+        notes: _strOrNull(json['notes']),
+        source: _str(json['source'], 'user'),
+        tracks: _list(json['tracks'], TransferVersionTrack.fromJson),
+      );
+
+  Map<String, Object?> toJson() => _prune({
+        'id': id,
+        'name': name,
+        if (kind != 'versions') 'kind': kind,
+        'notes': notes,
+        if (source != 'user') 'source': source,
+        'tracks': [for (final t in tracks) t.toJson()],
+      });
+}
+
+/// A song in a version group, and which version it is: null for the
+/// original.
+class TransferVersionTrack {
+  const TransferVersionTrack({
+    required this.trackId,
+    this.variant,
+    this.note,
+    this.source = 'user',
+  });
+
+  /// Bundle-local track id.
+  final int trackId;
+  final String? variant;
+  final String? note;
+  final String source;
+
+  factory TransferVersionTrack.fromJson(Map<String, Object?> json) =>
+      TransferVersionTrack(
+        trackId: _int(json['trackId'], -1),
+        variant: _strOrNull(json['variant']),
+        note: _strOrNull(json['note']),
+        source: _str(json['source'], 'user'),
+      );
+
+  Map<String, Object?> toJson() => _prune({
+        'trackId': trackId,
+        'variant': variant,
+        'note': note,
+        if (source != 'user') 'source': source,
+      });
+}
+
 /// A tag category. Identified by its slug, which is unique by schema.
 class TransferTagCategory extends TransferEntity {
   const TransferTagCategory({
@@ -1475,6 +1549,7 @@ class TransferBundle {
     this.tags = const [],
     this.playlists = const [],
     this.copyrights = const [],
+    this.versions = const [],
     this.images = const [],
     this.splitRules = const [],
     this.separators = const [],
@@ -1495,6 +1570,11 @@ class TransferBundle {
   /// The franchises, which artists, albums and tracks point at. Absent from a
   /// bundle written before there were any, which reads as none.
   final List<TransferCopyright> copyrights;
+
+  /// Songs grouped as versions of one another. Library-wide, so not under a
+  /// franchise or an album. Absent from a bundle written before there were
+  /// any, which reads as none.
+  final List<TransferVersionGroup> versions;
   final List<TransferImage> images;
   final List<TransferSplitRule> splitRules;
   final List<TransferSeparator> separators;
@@ -1536,6 +1616,7 @@ class TransferBundle {
       tags: _list(json['tags'], TransferTag.fromJson),
       playlists: _list(json['playlists'], TransferPlaylist.fromJson),
       copyrights: _list(json['copyrights'], TransferCopyright.fromJson),
+      versions: _list(json['versions'], TransferVersionGroup.fromJson),
       images: _list(json['images'], TransferImage.fromJson),
       splitRules: _list(json['splitRules'], TransferSplitRule.fromJson),
       separators: _list(json['separators'], TransferSeparator.fromJson),
@@ -1571,6 +1652,7 @@ class TransferBundle {
         'tags': [for (final t in tags) t.toJson()],
         'playlists': [for (final p in playlists) p.toJson()],
         'copyrights': [for (final c in copyrights) c.toJson()],
+        'versions': [for (final v in versions) v.toJson()],
         'images': [for (final i in images) i.toJson()],
         'splitRules': [for (final r in splitRules) r.toJson()],
         'separators': [for (final s in separators) s.toJson()],
