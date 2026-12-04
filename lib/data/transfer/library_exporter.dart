@@ -90,6 +90,8 @@ class LibraryExporter {
         for (final t in tags) ?t.imageId,
         for (final pl in playlists) ?pl.imageId,
         for (final c in copyrights) ?c.imageId,
+        for (final c in copyrights)
+          for (final p in c.parts) ?p.imageId,
         // A collection's own picture, and anything pinned to one of its
         // quarters. These are often referenced nowhere else in the library,
         // so leaving them out of this set is how a hand-chosen picture
@@ -431,7 +433,7 @@ class LibraryExporter {
     final rows = await db
         .customSelect(
           'SELECT id, copyright_id, parent_id, kind, name, sort_order, '
-          'release_date, notes, source, height, branch_of FROM copyright_parts '
+          'release_date, notes, source, height, branch_of, image_id FROM copyright_parts '
           'ORDER BY copyright_id, sort_order, id',
           readsFrom: {db.copyrightParts},
         )
@@ -451,6 +453,7 @@ class LibraryExporter {
         tracks: members[row.read<int>('id')] ?? const [],
         height: row.readNullable<double>('height'),
         branchOf: row.readNullable<int>('branch_of'),
+        imageId: row.readNullable<int>('image_id'),
       ),
     );
   }

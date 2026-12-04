@@ -582,11 +582,13 @@ final editTools = <Tool>[
     name: 'set_picture',
     title: 'Set a picture from the web',
     description:
-        'Sets the picture of an artist, album, track, playlist or franchise from '
-        'a web address: an image, or a page whose own picture to use (an '
+        'Sets the picture of an artist, album, track, playlist, franchise or part '
+        'from a web address: an image, or a page whose own picture to use (an '
         'artist\'s Bandcamp, Wikipedia or official site). Pictures are square: '
         'give "crop" to choose the square to keep, in the picture\'s own pixels; '
         'without it, a picture that is not square is kept whole with black bands. '
+        'A part\'s picture is the place, shown wide behind its tile on the Path: '
+        'it is kept as it comes, so give no crop (a wide landscape suits it best). '
         'The user may have to approve it, and can undo it.',
     capability: Capabilities.edits,
     requiredOps: const ['picture.set'],
@@ -596,7 +598,7 @@ final editTools = <Tool>[
     inputSchema: _object({
       'target': {
         'type': 'string',
-        'pattern': r'^(artist|album|track|playlist|copyright):[0-9]+$',
+        'pattern': r'^(artist|album|track|playlist|copyright|part):[0-9]+$',
       },
       'url': {'type': 'string', 'minLength': 1, 'maxLength': 4000, 'description': 'http or https.'},
       'crop': _object({
@@ -607,7 +609,7 @@ final editTools = <Tool>[
       ..._summaryProperty,
     }, required: ['target', 'url']),
     run: (api, args) async {
-      final target = _ref(args, 'target', {RefKind.artist, RefKind.album, RefKind.track, RefKind.playlist, RefKind.copyright});
+      final target = _ref(args, 'target', {RefKind.artist, RefKind.album, RefKind.track, RefKind.playlist, RefKind.copyright, RefKind.part});
       final url = args['url'];
       if (url is! String || url.trim().isEmpty) throw const ToolInputError('url must be a web address.');
       return _submit(api, [

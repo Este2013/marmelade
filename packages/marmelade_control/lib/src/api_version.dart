@@ -31,7 +31,9 @@ const int apiVersion = 1;
 ///   `versions` on a track.
 /// - 5: the Path: `height` and `branchOf` on a part, read and set through
 ///   `part.create` and `part.update`.
-const int apiRevision = 5;
+/// - 6: a part's picture: `picture.set` takes a `part:` target (kept as it
+///   comes, never made square), and `hasPicture` on a part.
+const int apiRevision = 6;
 
 /// The path every route sits under.
 const String apiPrefix = '/v$apiVersion';

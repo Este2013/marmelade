@@ -110,7 +110,7 @@ settings page.
 | GET | `/albums/{id}` | Album summary, other names, copyrights, tracks in running order |
 | GET | `/tracks/{id}` | Track with credits, album, copyright, other names; from revision 4 its `versions`: each group it is in (`group`, `kind`, `variant`, `trackCount`) |
 | GET | `/copyrights/{id}` | Franchise, other names, characters, counts; from revision 3 its `parts` (parents first, each with `parent`, `kind`, `position`, `releaseDate`, `trackCount`) and `notPlacedCount` |
-| GET | `/parts/{id}` | One part (revision 3), with its `tracks` in order: `ref`, `name`, `role`; from revision 5 its `height` and `branchOf` when it is on the Path |
+| GET | `/parts/{id}` | One part (revision 3), with its `tracks` in order: `ref`, `name`, `role`; from revision 5 its `height` and `branchOf` when it is on the Path; from revision 6 `hasPicture` |
 | GET | `/versions/{id}` | One version group (revision 4): `name`, `kind`, `notes` (untrusted), its `tracks` in order, each `track`, `variant` (null for the original), `album`, `artistName` |
 | GET | `/versions/suggestions?scope=album:3&limit=50` | Version groups read from titles, not yet made (revision 4): `suggestions` (each `name`, `tracks` with the `variant` read, `group` when they belong in one that exists) and `truncated`. `scope` keeps those with a song in it; 404 for a scope that is not there |
 | GET | `/player` | Status, current track (with `creditedAs`), position, volume, speed, repeat, shuffle, queue index and length |
@@ -213,7 +213,7 @@ Operations by tier (see `/v1/operations` for the arguments):
 |---|---|
 | `collections` | `playlist.create`, `.rename`, `.setDescription`, `.addItems`, `.removeTracks`, `.moveTrack`; `tag.create`, `.rename`, `.attach`, `.detach`; `favourite.set` |
 | `notesNamesLinks` | `{artist,album,track,copyright}.addOtherName` / `.removeOtherName`; `artist.setNotes`, `copyright.setNotes`; `artist.addLink` / `.removeLink`; `track.setLyrics` / `.removeLyrics` |
-| `notesNamesLinks` (revision 2) | `picture.set` `{target, url, crop?}` |
+| `notesNamesLinks` (revision 2) | `picture.set` `{target, url, crop?}`; from revision 6 `target` may be a part |
 | `renameKindCredits` | `artist.update`, `album.update`, `track.update`; `track.setCredits`, `track.setAlbum`; `artist.create`; `artist.addMember` / `.removeMember`; `character.setCopyright`, `.addVoice`, `.removeVoice`; `album.setCopyright`, `track.setCopyright`; `copyright.create` (revision 2) |
 | `renameKindCredits` (revision 3) | `part.create` `{copyright or parent, name, kind?, releaseDate?, notes?, position?, tracks?, albums?, role?}`, `part.update`, `part.addTracks` `{part, tracks?, albums?, role?}`, `part.removeTracks`, `part.setRole` |
 | `renameKindCredits` (revision 5) | `part.create` and `part.update` take `height` (a number, or null) and `branchOf` (a part, `"$N"`, or null) |
@@ -243,7 +243,9 @@ between, and it is drawn beside the trail there, after any stop at the same
 height. A stop holds its own songs and those of the parts inside it, unless
 those have a trail of their own; a stop with no songs is not drawn. Deleting a
 stop leaves its side branches on the Path as plain stops, and undoing the
-delete links them again.
+delete links them again. From revision 6 a part can have a picture of the
+place (`picture.set` with a `part:` target), shown behind its tile on the
+Path; without one, the tile shows the cover most of its songs share.
 
 **Versions** (revision 4). A version group holds songs that are versions of
 one song -- the original, its instrumental, remixes, a music-box or live
@@ -265,7 +267,9 @@ its songs in order.
 
 **Pictures** (`picture.set`). `url` is an image, or a page whose own picture
 (`og:image` and the like, as the app's link picker reads it) is used.
-- Pictures are square. `crop` `{x, y, size}` is the square to keep, in the
+- A part's picture is a place, shown wide: it is kept as it came, never made
+  square, and `crop` is refused for it.
+- Other pictures are square. `crop` `{x, y, size}` is the square to keep, in the
   picture's own pixels, kept inside it. Without one, a picture square to within
   2% is kept as it came; anything else is kept whole and padded with black bands
   to a square. Cut or padded pictures are PNG, at most 1024 across. The app's

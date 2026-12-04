@@ -33,6 +33,8 @@ class PartRow {
     this.source = 'user',
     this.height,
     this.branchOf,
+    this.imageId,
+    this.imagePath,
   });
 
   final int id;
@@ -58,6 +60,10 @@ class PartRow {
   /// The part a side path leaves the Path from, when this is one.
   final int? branchOf;
 
+  /// A picture of the place, shown behind its tile on the Path.
+  final int? imageId;
+  final String? imagePath;
+
   /// This part as if it were at the top: for laying out one part on its own.
   PartRow asTop() => PartRow(
         id: id,
@@ -70,6 +76,8 @@ class PartRow {
         source: source,
         height: height,
         branchOf: branchOf,
+        imageId: imageId,
+        imagePath: imagePath,
       );
 }
 
@@ -275,6 +283,7 @@ class PathNode {
     required this.cells,
     this.branchOf,
     this.branchOfName,
+    this.imagePath,
   });
 
   final int partId;
@@ -289,6 +298,10 @@ class PathNode {
   /// Path itself.
   final int? branchOf;
   final String? branchOfName;
+
+  /// The place's own picture, when it has one; its tile falls back to its
+  /// songs' cover.
+  final String? imagePath;
 
   bool get isBranch => branchOf != null;
 }
@@ -313,6 +326,7 @@ class PathTrail {
     this.partId,
     this.name,
     this.kind,
+    this.imagePath,
   });
 
   /// As drawn, top of the screen first: a climb's summit, a descent's start.
@@ -327,6 +341,9 @@ class PathTrail {
   final int? partId;
   final String? name;
   final String? kind;
+
+  /// The picture of the part the trail is inside.
+  final String? imagePath;
 
   int get stopCount => steps.fold(0, (n, s) => n + s.nodes.length);
 }
@@ -355,6 +372,48 @@ class PathLayout {
   final int restStart;
 
   bool get isEmpty => trails.isEmpty;
+
+  /// What the songs on no stop are opened as: a stop of their own, at the
+  /// foot of the Path.
+  static const restId = -1;
+
+  /// The songs on no stop, as a stop to open ([restId]); null when every
+  /// song is on one.
+  PathNode? get rest => restStart >= tracks.length
+      ? null
+      : PathNode(
+          partId: restId,
+          name: notOnPathTitle,
+          kind: 'part',
+          height: 0,
+          cells: [for (var i = restStart; i < tracks.length; i++) i],
+        );
+
+  /// Every stop, side branches and forks' alternatives included.
+  Iterable<PathNode> get nodes => [
+        for (final trail in trails)
+          for (final step in trail.steps) ...step.nodes,
+      ];
+
+  /// The stop [partId] -- or the songs on no stop, for [restId] -- or null
+  /// when it is not on the Path (any more).
+  PathNode? node(int partId) {
+    if (partId == restId) return rest;
+    for (final node in nodes) {
+      if (node.partId == partId) return node;
+    }
+    return null;
+  }
+
+  /// The trail holding the stop [partId].
+  PathTrail? trailOf(int partId) {
+    for (final trail in trails) {
+      for (final step in trail.steps) {
+        if (step.nodes.any((n) => n.partId == partId)) return trail;
+      }
+    }
+    return null;
+  }
 
   /// Indexes into [tracks] in the order they are drawn.
   List<int> get drawnOrder => [
@@ -485,6 +544,7 @@ PathLayout buildPath({
         cells: cells,
         branchOf: stop.branchOf,
         branchOfName: partById[stop.branchOf]?.name,
+        imagePath: stop.imagePath,
       );
       final last = travel.isEmpty ? null : travel.last;
       if (!node.isBranch &&
@@ -504,6 +564,7 @@ PathLayout buildPath({
       partId: parent,
       name: parentPart?.name,
       kind: parentPart?.kind,
+      imagePath: parentPart?.imagePath,
     ));
   }
   if (trails.isEmpty) return PathLayout.empty;

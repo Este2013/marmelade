@@ -11137,6 +11137,20 @@ class $CopyrightPartsTable extends CopyrightParts
       'REFERENCES copyright_parts (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _imageIdMeta = const VerificationMeta(
+    'imageId',
+  );
+  @override
+  late final GeneratedColumn<int> imageId = GeneratedColumn<int>(
+    'image_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES images (id) ON DELETE SET NULL',
+    ),
+  );
   static const VerificationMeta _sourceMeta = const VerificationMeta('source');
   @override
   late final GeneratedColumn<String> source = GeneratedColumn<String>(
@@ -11183,6 +11197,7 @@ class $CopyrightPartsTable extends CopyrightParts
     notes,
     height,
     branchOf,
+    imageId,
     source,
     createdAt,
     updatedAt,
@@ -11266,6 +11281,12 @@ class $CopyrightPartsTable extends CopyrightParts
         branchOf.isAcceptableOrUnknown(data['branch_of']!, _branchOfMeta),
       );
     }
+    if (data.containsKey('image_id')) {
+      context.handle(
+        _imageIdMeta,
+        imageId.isAcceptableOrUnknown(data['image_id']!, _imageIdMeta),
+      );
+    }
     if (data.containsKey('source')) {
       context.handle(
         _sourceMeta,
@@ -11333,6 +11354,10 @@ class $CopyrightPartsTable extends CopyrightParts
         DriftSqlType.int,
         data['${effectivePrefix}branch_of'],
       ),
+      imageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}image_id'],
+      ),
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source'],
@@ -11384,6 +11409,11 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
   /// chamber. Null for a part on the Path itself.
   final int? branchOf;
 
+  /// A picture of the place: what a stop's tile on the Path shows behind its
+  /// name. Kept as it came, not made square -- a place is wide. Null falls
+  /// back to its songs' cover.
+  final int? imageId;
+
   /// `user` for a part someone made, `auto` for one a rule suggested -- which a
   /// rule may redo, and a person's never.
   final String source;
@@ -11400,6 +11430,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     this.notes,
     this.height,
     this.branchOf,
+    this.imageId,
     required this.source,
     required this.createdAt,
     required this.updatedAt,
@@ -11426,6 +11457,9 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     }
     if (!nullToAbsent || branchOf != null) {
       map['branch_of'] = Variable<int>(branchOf);
+    }
+    if (!nullToAbsent || imageId != null) {
+      map['image_id'] = Variable<int>(imageId);
     }
     map['source'] = Variable<String>(source);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -11455,6 +11489,9 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       branchOf: branchOf == null && nullToAbsent
           ? const Value.absent()
           : Value(branchOf),
+      imageId: imageId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageId),
       source: Value(source),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -11477,6 +11514,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       notes: serializer.fromJson<String?>(json['notes']),
       height: serializer.fromJson<double?>(json['height']),
       branchOf: serializer.fromJson<int?>(json['branchOf']),
+      imageId: serializer.fromJson<int?>(json['imageId']),
       source: serializer.fromJson<String>(json['source']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -11496,6 +11534,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       'notes': serializer.toJson<String?>(notes),
       'height': serializer.toJson<double?>(height),
       'branchOf': serializer.toJson<int?>(branchOf),
+      'imageId': serializer.toJson<int?>(imageId),
       'source': serializer.toJson<String>(source),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -11513,6 +11552,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     Value<String?> notes = const Value.absent(),
     Value<double?> height = const Value.absent(),
     Value<int?> branchOf = const Value.absent(),
+    Value<int?> imageId = const Value.absent(),
     String? source,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -11527,6 +11567,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     notes: notes.present ? notes.value : this.notes,
     height: height.present ? height.value : this.height,
     branchOf: branchOf.present ? branchOf.value : this.branchOf,
+    imageId: imageId.present ? imageId.value : this.imageId,
     source: source ?? this.source,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -11547,6 +11588,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       notes: data.notes.present ? data.notes.value : this.notes,
       height: data.height.present ? data.height.value : this.height,
       branchOf: data.branchOf.present ? data.branchOf.value : this.branchOf,
+      imageId: data.imageId.present ? data.imageId.value : this.imageId,
       source: data.source.present ? data.source.value : this.source,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -11566,6 +11608,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
           ..write('notes: $notes, ')
           ..write('height: $height, ')
           ..write('branchOf: $branchOf, ')
+          ..write('imageId: $imageId, ')
           ..write('source: $source, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -11585,6 +11628,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     notes,
     height,
     branchOf,
+    imageId,
     source,
     createdAt,
     updatedAt,
@@ -11603,6 +11647,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
           other.notes == this.notes &&
           other.height == this.height &&
           other.branchOf == this.branchOf &&
+          other.imageId == this.imageId &&
           other.source == this.source &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -11619,6 +11664,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
   final Value<String?> notes;
   final Value<double?> height;
   final Value<int?> branchOf;
+  final Value<int?> imageId;
   final Value<String> source;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -11633,6 +11679,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     this.notes = const Value.absent(),
     this.height = const Value.absent(),
     this.branchOf = const Value.absent(),
+    this.imageId = const Value.absent(),
     this.source = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -11648,6 +11695,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     this.notes = const Value.absent(),
     this.height = const Value.absent(),
     this.branchOf = const Value.absent(),
+    this.imageId = const Value.absent(),
     this.source = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -11664,6 +11712,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     Expression<String>? notes,
     Expression<double>? height,
     Expression<int>? branchOf,
+    Expression<int>? imageId,
     Expression<String>? source,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -11679,6 +11728,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
       if (notes != null) 'notes': notes,
       if (height != null) 'height': height,
       if (branchOf != null) 'branch_of': branchOf,
+      if (imageId != null) 'image_id': imageId,
       if (source != null) 'source': source,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -11696,6 +11746,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     Value<String?>? notes,
     Value<double?>? height,
     Value<int?>? branchOf,
+    Value<int?>? imageId,
     Value<String>? source,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -11711,6 +11762,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
       notes: notes ?? this.notes,
       height: height ?? this.height,
       branchOf: branchOf ?? this.branchOf,
+      imageId: imageId ?? this.imageId,
       source: source ?? this.source,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -11750,6 +11802,9 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     if (branchOf.present) {
       map['branch_of'] = Variable<int>(branchOf.value);
     }
+    if (imageId.present) {
+      map['image_id'] = Variable<int>(imageId.value);
+    }
     if (source.present) {
       map['source'] = Variable<String>(source.value);
     }
@@ -11775,6 +11830,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
           ..write('notes: $notes, ')
           ..write('height: $height, ')
           ..write('branchOf: $branchOf, ')
+          ..write('imageId: $imageId, ')
           ..write('source: $source, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -26085,6 +26141,13 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
+        'images',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('copyright_parts', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
         'copyright_parts',
         limitUpdateKind: UpdateKind.delete,
       ),
@@ -27810,6 +27873,25 @@ final class $$ImagesTableReferences
     );
   }
 
+  static MultiTypedResultKey<$CopyrightPartsTable, List<CopyrightPart>>
+  _copyrightPartsRefsTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.copyrightParts,
+        aliasName: 'images__id__copyright_parts__image_id',
+      );
+
+  $$CopyrightPartsTableProcessedTableManager get copyrightPartsRefs {
+    final manager = $$CopyrightPartsTableTableManager(
+      $_db,
+      $_db.copyrightParts,
+    ).filter((f) => f.imageId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_copyrightPartsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$TagsTable, List<Tag>> _tagsRefsTable(
     _$MarmeladeDatabase db,
   ) => MultiTypedResultKey.fromTable(
@@ -28051,6 +28133,31 @@ class $$ImagesTableFilterComposer
           }) => $$TracksTableFilterComposer(
             $db: $db,
             $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> copyrightPartsRefs(
+    Expression<bool> Function($$CopyrightPartsTableFilterComposer f) f,
+  ) {
+    final $$CopyrightPartsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.imageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -28403,6 +28510,31 @@ class $$ImagesTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> copyrightPartsRefs<T extends Object>(
+    Expression<T> Function($$CopyrightPartsTableAnnotationComposer a) f,
+  ) {
+    final $$CopyrightPartsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.imageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> tagsRefs<T extends Object>(
     Expression<T> Function($$TagsTableAnnotationComposer a) f,
   ) {
@@ -28498,6 +28630,7 @@ class $$ImagesTableTableManager
             bool artistsRefs,
             bool albumsRefs,
             bool tracksRefs,
+            bool copyrightPartsRefs,
             bool tagsRefs,
             bool playlistsRefs,
             bool homeItemsRefs,
@@ -28587,6 +28720,7 @@ class $$ImagesTableTableManager
                 artistsRefs = false,
                 albumsRefs = false,
                 tracksRefs = false,
+                copyrightPartsRefs = false,
                 tagsRefs = false,
                 playlistsRefs = false,
                 homeItemsRefs = false,
@@ -28598,6 +28732,7 @@ class $$ImagesTableTableManager
                     if (artistsRefs) db.artists,
                     if (albumsRefs) db.albums,
                     if (tracksRefs) db.tracks,
+                    if (copyrightPartsRefs) db.copyrightParts,
                     if (tagsRefs) db.tags,
                     if (playlistsRefs) db.playlists,
                     if (homeItemsRefs) db.homeItems,
@@ -28698,6 +28833,27 @@ class $$ImagesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (copyrightPartsRefs)
+                        await $_getPrefetchedData<
+                          Image,
+                          $ImagesTable,
+                          CopyrightPart
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ImagesTableReferences
+                              ._copyrightPartsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ImagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).copyrightPartsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.imageId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (tagsRefs)
                         await $_getPrefetchedData<Image, $ImagesTable, Tag>(
                           currentTable: table,
@@ -28779,6 +28935,7 @@ typedef $$ImagesTableProcessedTableManager =
         bool artistsRefs,
         bool albumsRefs,
         bool tracksRefs,
+        bool copyrightPartsRefs,
         bool tagsRefs,
         bool playlistsRefs,
         bool homeItemsRefs,
@@ -38136,6 +38293,7 @@ typedef $$CopyrightPartsTableCreateCompanionBuilder =
       Value<String?> notes,
       Value<double?> height,
       Value<int?> branchOf,
+      Value<int?> imageId,
       Value<String> source,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -38152,6 +38310,7 @@ typedef $$CopyrightPartsTableUpdateCompanionBuilder =
       Value<String?> notes,
       Value<double?> height,
       Value<int?> branchOf,
+      Value<int?> imageId,
       Value<String> source,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -38218,6 +38377,23 @@ final class $$CopyrightPartsTableReferences
       $_db.copyrightParts,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_branchOfTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ImagesTable _imageIdTable(_$MarmeladeDatabase db) =>
+      db.images.createAlias('copyright_parts__image_id__images__id');
+
+  $$ImagesTableProcessedTableManager? get imageId {
+    final $_column = $_itemColumn<int>('image_id');
+    if ($_column == null) return null;
+    final manager = $$ImagesTableTableManager(
+      $_db,
+      $_db.images,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_imageIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -38368,6 +38544,29 @@ class $$CopyrightPartsTableFilterComposer
           }) => $$CopyrightPartsTableFilterComposer(
             $db: $db,
             $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ImagesTableFilterComposer get imageId {
+    final $$ImagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.imageId,
+      referencedTable: $db.images,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ImagesTableFilterComposer(
+            $db: $db,
+            $table: $db.images,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -38530,6 +38729,29 @@ class $$CopyrightPartsTableOrderingComposer
     );
     return composer;
   }
+
+  $$ImagesTableOrderingComposer get imageId {
+    final $$ImagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.imageId,
+      referencedTable: $db.images,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ImagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$CopyrightPartsTableAnnotationComposer
@@ -38642,6 +38864,29 @@ class $$CopyrightPartsTableAnnotationComposer
     return composer;
   }
 
+  $$ImagesTableAnnotationComposer get imageId {
+    final $$ImagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.imageId,
+      referencedTable: $db.images,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ImagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.images,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   Expression<T> copyrightPartTracksRefs<T extends Object>(
     Expression<T> Function($$CopyrightPartTracksTableAnnotationComposer a) f,
   ) {
@@ -38686,6 +38931,7 @@ class $$CopyrightPartsTableTableManager
             bool copyrightId,
             bool parentId,
             bool branchOf,
+            bool imageId,
             bool copyrightPartTracksRefs,
           })
         > {
@@ -38714,6 +38960,7 @@ class $$CopyrightPartsTableTableManager
                 Value<String?> notes = const Value.absent(),
                 Value<double?> height = const Value.absent(),
                 Value<int?> branchOf = const Value.absent(),
+                Value<int?> imageId = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -38728,6 +38975,7 @@ class $$CopyrightPartsTableTableManager
                 notes: notes,
                 height: height,
                 branchOf: branchOf,
+                imageId: imageId,
                 source: source,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -38744,6 +38992,7 @@ class $$CopyrightPartsTableTableManager
                 Value<String?> notes = const Value.absent(),
                 Value<double?> height = const Value.absent(),
                 Value<int?> branchOf = const Value.absent(),
+                Value<int?> imageId = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -38758,6 +39007,7 @@ class $$CopyrightPartsTableTableManager
                 notes: notes,
                 height: height,
                 branchOf: branchOf,
+                imageId: imageId,
                 source: source,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -38775,6 +39025,7 @@ class $$CopyrightPartsTableTableManager
                 copyrightId = false,
                 parentId = false,
                 branchOf = false,
+                imageId = false,
                 copyrightPartTracksRefs = false,
               }) {
                 return PrefetchHooks(
@@ -38831,6 +39082,17 @@ class $$CopyrightPartsTableTableManager
                                 .id,
                           ) as T;
                         }
+                        if (imageId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.imageId,
+                            referencedTable: $$CopyrightPartsTableReferences
+                                ._imageIdTable(db),
+                            referencedColumn: $$CopyrightPartsTableReferences
+                                ._imageIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
                         return state;
                       },
@@ -38881,6 +39143,7 @@ typedef $$CopyrightPartsTableProcessedTableManager =
         bool copyrightId,
         bool parentId,
         bool branchOf,
+        bool imageId,
         bool copyrightPartTracksRefs,
       })
     >;

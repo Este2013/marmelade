@@ -37,6 +37,31 @@ void main() {
       ];
   List<int> played(PathLayout path) => [for (final t in path.tracks) t.id];
 
+  test("a stop is found by its part, with its trail, its picture, and the "
+      "songs on no stop as one more stop", () {
+    final path = buildPath(
+      parts: [
+        part(1, 'The Breach', height: 0),
+        PartRow(id: 2, copyrightId: 1, name: 'Keep', height: -1, imageId: 7, imagePath: 'places/keep.png'),
+        part(3, 'Strawberry Jam'),
+        part(4, 'Beginner', height: 1, parent: 3),
+      ],
+      memberships: [inPart(1, 10), inPart(2, 11), inPart(4, 12)],
+      tracks: songs([10, 11, 12, 13]),
+    );
+    expect(path.node(2)!.imagePath, 'places/keep.png');
+    expect(path.node(1)!.imagePath, isNull);
+    expect(path.trailOf(4)!.name, 'Strawberry Jam');
+    expect(path.trailOf(2)!.name, isNull, reason: "the franchise's own trail");
+    expect(path.node(99), isNull);
+    expect(path.nodes.map((n) => n.name), ['The Breach', 'Keep', 'Beginner']);
+
+    final rest = path.node(PathLayout.restId)!;
+    expect(rest.name, notOnPathTitle);
+    expect([for (final i in rest.cells) path.tracks[i].id], [13]);
+    expect(path.trailOf(PathLayout.restId), isNull);
+  });
+
   test('no part with a height, no Path', () {
     final path = buildPath(
       parts: [part(1, 'Act I')],

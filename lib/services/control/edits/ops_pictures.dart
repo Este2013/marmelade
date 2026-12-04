@@ -15,7 +15,7 @@ final pictureOperations = <Operation>[
   const _RestorePicture(),
 ];
 
-const _kinds = {RefKind.artist, RefKind.album, RefKind.track, RefKind.playlist, RefKind.copyright};
+const _kinds = {RefKind.artist, RefKind.album, RefKind.track, RefKind.playlist, RefKind.copyright, RefKind.part};
 
 PictureTable _table(Ref ref) => switch (ref.kind) {
       RefKind.artist => PictureTable.artist,
@@ -24,7 +24,7 @@ PictureTable _table(Ref ref) => switch (ref.kind) {
       RefKind.playlist => PictureTable.playlist,
       RefKind.copyright => PictureTable.copyright,
       RefKind.tag => throw const OperationError('Tags have no picture.'),
-      RefKind.part => throw const OperationError('Parts have no picture yet.'),
+      RefKind.part => PictureTable.part,
       RefKind.versions => throw const OperationError('Version groups have no picture.'),
     };
 
@@ -50,11 +50,13 @@ class _SetPicture extends Operation {
   String get title => 'Set a picture from the web';
   @override
   String get description =>
-      'Sets the picture of an artist, album, song, playlist or franchise from a '
-      'web address: an image, or a page whose own picture (og:image) to use. '
-      'Pictures are square: give "crop" (a square in the picture\'s own pixels) '
-      'to choose the part to keep; without it, a picture that is not square is '
-      'kept whole, with black bands added to make it square. Undoable.';
+      'Sets the picture of an artist, album, song, playlist, franchise or part '
+      'from a web address: an image, or a page whose own picture (og:image) to '
+      'use. Pictures are square: give "crop" (a square in the picture\'s own '
+      'pixels) to choose the part to keep; without it, a picture that is not '
+      'square is kept whole, with black bands added to make it square. A '
+      'part\'s picture is a place, shown wide behind its tile on the Path: it '
+      'is kept as it comes, never made square, and takes no crop. Undoable.';
   @override
   Map<String, Object?> get properties => {
         'target': refProperty(_kinds, 'What gets the picture'),
@@ -92,6 +94,10 @@ class _SetPicture extends Operation {
     final url = args.text('url', max: 4000);
     final crop = _crop(op['crop']);
     final target = '${op['target']}';
+    final place = target.startsWith('part:');
+    if (place && crop != null) {
+      throw const OperationError("A part's picture is kept as it comes; leave out crop.");
+    }
     // A page that turns out to be a release is the right answer for an album,
     // and for an artist means "look for their own page" (LinkArtworkService).
     final subject = target.startsWith('artist:') || target.startsWith(r'$')
@@ -99,7 +105,7 @@ class _SetPicture extends Operation {
         : LinkArtworkSubject.release;
     final RemotePicture remote;
     try {
-      remote = await context.remotePictures.fetch(url, crop: crop, subject: subject);
+      remote = await context.remotePictures.fetch(url, crop: crop, subject: subject, keepShape: place);
     } on PictureFetchError catch (e) {
       throw OperationError(e.message);
     }
@@ -151,6 +157,7 @@ class _SetPicture extends Operation {
     final shaped = switch (p['shaping']) {
       'cropped' => ', the square asked for cut out of $sw × $sh',
       'padded' => ', kept whole ($sw × $sh) with black bands to make it square',
+      'kept' => ', as it is ($sw × $sh)',
       _ => '',
     };
     final what = 'Set the picture of the ${_kindWord(target)} "$targetName" from ${page?.host ?? from?.host ?? 'the web'}$shaped';

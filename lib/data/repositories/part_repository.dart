@@ -20,9 +20,11 @@ class PartRepository {
   /// arranges them.
   Stream<List<PartRow>> watchParts(int copyrightId) => db
       .customSelect(
-        'SELECT * FROM copyright_parts WHERE copyright_id = ? ORDER BY sort_order, id',
+        'SELECT p.*, im.stored_path AS image_path FROM copyright_parts p '
+        'LEFT JOIN images im ON im.id = p.image_id '
+        'WHERE p.copyright_id = ? ORDER BY p.sort_order, p.id',
         variables: [Variable(copyrightId)],
-        readsFrom: {db.copyrightParts},
+        readsFrom: {db.copyrightParts, db.images},
       )
       .watch()
       .map((rows) => [for (final row in rows) _part(row)]);
@@ -54,7 +56,11 @@ class PartRepository {
 
   Future<PartRow?> part(int id) async {
     final row = await db
-        .customSelect('SELECT * FROM copyright_parts WHERE id = ?', variables: [Variable(id)])
+        .customSelect(
+          'SELECT p.*, im.stored_path AS image_path FROM copyright_parts p '
+          'LEFT JOIN images im ON im.id = p.image_id WHERE p.id = ?',
+          variables: [Variable(id)],
+        )
         .getSingleOrNull();
     return row == null ? null : _part(row);
   }
@@ -307,5 +313,7 @@ class PartRepository {
         source: row.read<String>('source'),
         height: row.read<double?>('height'),
         branchOf: row.read<int?>('branch_of'),
+        imageId: row.read<int?>('image_id'),
+        imagePath: row.data.containsKey('image_path') ? row.read<String?>('image_path') : null,
       );
 }

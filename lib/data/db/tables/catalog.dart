@@ -521,6 +521,13 @@ class CopyrightParts extends Table {
       .nullable()
       .references(CopyrightParts, #id, onDelete: KeyAction.setNull)();
 
+  /// A picture of the place: what a stop's tile on the Path shows behind its
+  /// name. Kept as it came, not made square -- a place is wide. Null falls
+  /// back to its songs' cover.
+  IntColumn get imageId => integer()
+      .nullable()
+      .references(Images, #id, onDelete: KeyAction.setNull)();
+
   /// `user` for a part someone made, `auto` for one a rule suggested -- which a
   /// rule may redo, and a person's never.
   TextColumn get source => text().withDefault(const Constant('user'))();

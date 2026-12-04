@@ -831,6 +831,7 @@ class TransferPart extends TransferEntity {
     this.tracks = const [],
     this.height,
     this.branchOf,
+    this.imageId,
   });
 
   final String name;
@@ -855,6 +856,9 @@ class TransferPart extends TransferEntity {
   /// Bundle-local id of the stop this side path leaves the Path from.
   final int? branchOf;
 
+  /// Bundle id of the picture of the place.
+  final int? imageId;
+
   factory TransferPart.fromJson(Map<String, Object?> json) => TransferPart(
         id: _int(json['id'], -1),
         name: _str(json['name']),
@@ -867,6 +871,7 @@ class TransferPart extends TransferEntity {
         tracks: _list(json['tracks'], TransferPartTrack.fromJson),
         height: _doubleOrNull(json['height']),
         branchOf: _intOrNull(json['branchOf']),
+        imageId: _intOrNull(json['imageId']),
       );
 
   Map<String, Object?> toJson() => _prune({
@@ -875,6 +880,7 @@ class TransferPart extends TransferEntity {
         'parentId': parentId,
         'height': height,
         'branchOf': branchOf,
+        'imageId': imageId,
         if (kind != 'part') 'kind': kind,
         if (sortOrder != 0) 'sortOrder': sortOrder,
         'releaseDate': releaseDate,

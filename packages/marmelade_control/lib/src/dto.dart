@@ -559,6 +559,7 @@ final class PartDto {
     this.tracks,
     this.height,
     this.branchOf,
+    this.hasPicture = false,
   });
 
   final Ref ref;
@@ -589,6 +590,10 @@ final class PartDto {
   /// The stop this side path leaves the Path from.
   final Ref? branchOf;
 
+  /// Whether it has a picture of the place (picture.set), shown behind its
+  /// tile on the Path.
+  final bool hasPicture;
+
   Map<String, Object?> toJson() => {
         'ref': ref.toJson(),
         'name': name,
@@ -602,6 +607,7 @@ final class PartDto {
         'source': source,
         'height': ?height,
         'branchOf': ?branchOf?.toJson(),
+        'hasPicture': hasPicture,
         if (tracks != null) 'tracks': [for (final t in tracks!) t.toJson()],
       };
 }

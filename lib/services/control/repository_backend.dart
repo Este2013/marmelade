@@ -691,6 +691,7 @@ class RepositoryControlBackend implements ControlBackend {
       tracks: tracks,
       height: p.height,
       branchOf: p.branchOf == null ? null : Ref.part(p.branchOf!),
+      hasPicture: p.imageId != null,
     );
   }
 

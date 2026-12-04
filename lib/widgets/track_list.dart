@@ -48,6 +48,12 @@ class TrackList extends ConsumerWidget {
     this.versionRows,
     this.versionLooks = const {},
     this.path,
+    this.pathStop,
+    this.onOpenPathStop,
+    this.onClosePathStop,
+    this.pathMenuFor,
+    this.pathMemory,
+    this.controller,
   });
 
   final List<TrackRow> tracks;
@@ -120,13 +126,46 @@ class TrackList extends ConsumerWidget {
   /// [versionRows] and [groupByAlbum].
   final PathLayout? path;
 
+  /// The stop of [path] that is open -- its songs listed, in place of the
+  /// board of places -- by part id ([PathLayout.restId] for the songs on no
+  /// stop); null for the board.
+  final int? pathStop;
+  final void Function(PathNode node)? onOpenPathStop;
+  final VoidCallback? onClosePathStop;
+
+  /// A stop tile's right-click menu.
+  final List<MenuAction> Function(PathNode node)? pathMenuFor;
+
+  /// Where the board was left, kept by the page while a stop is open.
+  final PathBoardMemory? pathMemory;
+  final ScrollController? controller;
+
+  /// The stop of [path] that is open, while it is still on the Path.
+  PathNode? get _openStop =>
+      pathStop == null ? null : path?.node(pathStop!);
+
+  /// What a stop's tile shows: the place's own picture, or else the cover
+  /// most of its songs share.
+  String? _pictureOf(PathNode node) {
+    if (node.imagePath != null) return node.imagePath;
+    final counts = <String, int>{};
+    String? best;
+    for (final i in node.cells) {
+      final picture = tracks[i].imagePath;
+      if (picture == null) continue;
+      final n = counts[picture] = (counts[picture] ?? 0) + 1;
+      if (best == null || n > counts[best]!) best = picture;
+    }
+    return best;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The ids in display order, so Shift-click means between these two rows on
     // screen rather than between by id.
     final order = path == null
         ? [for (final track in tracks) track.id]
-        : [for (final i in path!.drawnOrder) tracks[i].id];
+        : [for (final i in _openStop?.cells ?? const <int>[]) tracks[i].id];
     final currentTrackId =
         ref.watch(playerProvider.select((s) => s.current?.trackId));
     final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
@@ -180,6 +219,7 @@ class TrackList extends ConsumerWidget {
         );
 
     return ListView.builder(
+      controller: controller,
       padding: padding,
       // One extra slot for the header, so it scrolls with the content instead
       // of eating vertical space permanently.
@@ -194,18 +234,32 @@ class TrackList extends ConsumerWidget {
         if (row is _PartHeadingRow) {
           return _PartHeading(heading: row.heading, isFirst: index == 0);
         }
-        if (row is _PathTrailRow) {
-          return PathTrailHeading(trail: row.trail, isFirst: index == 0);
+        if (row is _PathBoardRow) {
+          return _FadeIn(
+            key: const Key('path-board'),
+            child: PathBoard(
+              layout: path!,
+              pictureOf: _pictureOf,
+              isCurrent: (index) => tracks[index].id == currentTrackId,
+              onOpen: (node) => onOpenPathStop?.call(node),
+              onPlay: (index) => _playFrom(ref, index),
+              menuFor: pathMenuFor,
+              memory: pathMemory,
+            ),
+          );
         }
-        if (row is _PathStepRow) {
-          return PathStepView(
-            step: row.step,
-            goesUp: row.trail.goesUp,
-            isTop: row.isTop,
-            isBottom: row.isBottom,
-            tile: (index, {compact = false}) => tile(index, compact: compact),
-            isCurrent: (index) => tracks[index].id == currentTrackId,
-            onPlay: (index) => _playFrom(ref, index),
+        if (row is _PathStopRow) {
+          final node = row.node;
+          return _FadeIn(
+            key: ValueKey('path-open-${node.partId}'),
+            reveal: true,
+            child: PathStopHeader(
+              node: node,
+              picture: _pictureOf(node),
+              trail: path!.trailOf(node.partId),
+              onBack: () => onClosePathStop?.call(),
+              onPlay: node.cells.isEmpty ? null : () => _playFrom(ref, node.cells.first),
+            ),
           );
         }
         if (row is _HeadingRow) {
@@ -262,27 +316,12 @@ class TrackList extends ConsumerWidget {
   /// rows. That index is what play uses, and confusing the two would start
   /// playback on the wrong song by however many headings came before it.
   List<_Row> _buildRows() {
-    if (path case final path?) {
+    if (path != null) {
+      final open = _openStop;
+      if (open == null) return const [_PathBoardRow()];
       return [
-        for (final trail in path.trails) ...[
-          _PathTrailRow(trail),
-          for (final (i, step) in trail.steps.indexed)
-            _PathStepRow(
-              trail,
-              step,
-              isTop: i == 0,
-              isBottom: i == trail.steps.length - 1,
-            ),
-        ],
-        if (path.restStart < tracks.length) ...[
-          _PartHeadingRow(ChapterHeading(
-            start: path.restStart,
-            title: notOnPathTitle,
-            trackCount: tracks.length - path.restStart,
-          )),
-          for (var i = path.restStart; i < tracks.length; i++)
-            _TrackRowSlot(tracks[i], i),
-        ],
+        _PathStopRow(open),
+        for (final i in open.cells) _TrackRowSlot(tracks[i], i),
       ];
     }
     if (versionRows case final layout? when headings == null) {
@@ -382,26 +421,62 @@ class _PartHeadingRow extends _Row {
   final ChapterHeading heading;
 }
 
-/// Heads a trail of the Path.
-class _PathTrailRow extends _Row {
-  const _PathTrailRow(this.trail);
-
-  final PathTrail trail;
+/// The Path's board of places.
+class _PathBoardRow extends _Row {
+  const _PathBoardRow();
 }
 
-/// One step along a trail of the Path.
-class _PathStepRow extends _Row {
-  const _PathStepRow(
-    this.trail,
-    this.step, {
-    required this.isTop,
-    required this.isBottom,
-  });
+/// The head of an open stop of the Path; its songs follow.
+class _PathStopRow extends _Row {
+  const _PathStopRow(this.node);
 
-  final PathTrail trail;
-  final PathStep step;
-  final bool isTop;
-  final bool isBottom;
+  final PathNode node;
+}
+
+/// Fades its child in once, when it first appears: the Path's board and an
+/// open stop taking each other's place. A fade only -- nothing that moves it
+/// (see the accessibility-bridge notes on transforms).
+class _FadeIn extends StatefulWidget {
+  const _FadeIn({super.key, required this.child, this.reveal = false});
+
+  final Widget child;
+
+  /// Scrolls it into sight when it appears above the top of the list: an
+  /// open stop's head, opened from far down the board.
+  final bool reveal;
+
+  @override
+  State<_FadeIn> createState() => _FadeInState();
+}
+
+class _FadeInState extends State<_FadeIn> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  )..forward();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.reveal) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _controller, child: widget.child);
 }
 
 /// A song and its versions, sharing one line.

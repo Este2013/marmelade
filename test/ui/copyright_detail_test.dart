@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ import 'package:marmelade/domain/models/copyright_parts.dart';
 import 'package:marmelade/domain/models/versions.dart';
 import 'package:marmelade/domain/models/library_views.dart';
 import 'package:marmelade/features/library/copyright_detail_view.dart';
+import 'package:marmelade/widgets/artwork.dart';
 import 'package:marmelade/widgets/track_list.dart';
 
 import '../support/silent_player.dart';
@@ -32,11 +35,12 @@ void main() {
 
   final opened = <String>[];
 
-  TrackRow track(int id) => TrackRow(
+  TrackRow track(int id, [Map<int, String> covers = const {}]) => TrackRow(
         id: id,
         title: 'Track $id',
         credits: const [],
         durationMs: 200000,
+        imagePath: covers[id],
       );
 
   const card = CopyrightCard(
@@ -127,6 +131,7 @@ void main() {
     List<VersionMemberRow> versionMembers = const [],
     List<Override> more = const [],
     double width = 1100,
+    Map<int, String> covers = const {},
   }) async {
     opened.clear();
     _RecordingPlayer.played.clear();
@@ -159,7 +164,7 @@ void main() {
           copyrightMembershipsProvider(40)
               .overrideWith((ref) => Stream.value(memberRows)),
           copyrightChapterTracksProvider(40).overrideWith(
-            (ref) => Stream.value([for (var i = 1; i <= songs; i++) track(i)]),
+            (ref) => Stream.value([for (var i = 1; i <= songs; i++) track(i, covers)]),
           ),
           copyrightVersionsProvider(40).overrideWith(
             (ref) => Stream.value((versionGroups, versionMembers)),
@@ -600,6 +605,7 @@ void main() {
       List<PartTrackRow> members, {
       int songs = 3,
       double width = 1100,
+      Map<int, String> covers = const {},
     }) async {
       await open(
         tester,
@@ -607,6 +613,9 @@ void main() {
         memberRows: members,
         songs: songs,
         width: width,
+        covers: covers,
+        // No store: a stored path names a picture that is not on disk here.
+        more: [artworkFileProvider.overrideWith((ref, path) => null)],
         characterRows: const [],
         peopleRows: const [],
         albumRows: const [],
@@ -622,6 +631,13 @@ void main() {
     double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
     double left(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dx;
 
+    Finder tile(int partId) => find.byKey(ValueKey('path-tile-$partId'));
+
+    /// What a stop's tile shows behind its name.
+    String? pictureOn(WidgetTester tester, int partId) => tester
+        .widget<Artwork>(find.descendant(of: tile(partId), matching: find.byType(Artwork)))
+        .storedPath;
+
     const climb = [
       PartRow(id: 1, copyrightId: 40, name: 'Prologue', height: 0),
       PartRow(id: 2, copyrightId: 40, name: 'Forsaken City', kind: 'chapter', height: 1),
@@ -630,6 +646,7 @@ void main() {
     const climbed = [
       PartTrackRow(partId: 1, trackId: 3),
       PartTrackRow(partId: 2, trackId: 1, role: 'area'),
+      PartTrackRow(partId: 2, trackId: 4),
       PartTrackRow(partId: 3, trackId: 2),
     ];
 
@@ -643,34 +660,121 @@ void main() {
       expect(find.text('Path'), findsNothing);
     });
 
-    testWidgets('a climb is drawn summit first, its start at the bottom, and '
-        'played from the start', (tester) async {
-      await onPath(tester, climb, climbed, songs: 4);
+    testWidgets('a climb is a column of places, summit first, with no songs '
+        'on it; it plays from the start', (tester) async {
+      await onPath(tester, climb, climbed, songs: 5);
 
       expect(find.text('The climb'), findsOneWidget);
-      expect(find.textContaining('Climbs · 3 stops · 3 tracks'), findsOneWidget);
+      expect(find.textContaining('Climbs · 3 stops · 4 tracks'), findsOneWidget);
       expect(top(tester, 'Old Site'), lessThan(top(tester, 'Forsaken City')));
       expect(top(tester, 'Forsaken City'), lessThan(top(tester, 'Prologue')));
-      expect(top(tester, 'Prologue'), lessThan(top(tester, notOnPathTitle)));
-      expect(top(tester, notOnPathTitle), lessThan(top(tester, 'Track 4')));
-      expect(find.text('Area'), findsOneWidget, reason: 'roles as on Chapters');
+      expect(top(tester, 'Prologue'), lessThan(top(tester, notOnPathTitle)),
+          reason: 'the songs on no stop are one more tile, at the foot');
+      expect(find.textContaining('Chapter · 2 tracks'), findsOneWidget);
+      expect(find.text('Track 1'), findsNothing, reason: 'the songs are behind the tiles');
 
       await tester.tap(find.widgetWithText(FilledButton, 'Play'));
       await tester.pumpAndSettle();
-      expect(_RecordingPlayer.played.last, [3, 1, 2, 4]);
+      expect(_RecordingPlayer.played.last, [3, 1, 4, 2, 5]);
     });
 
-    testWidgets("a stop's name plays from it", (tester) async {
-      await onPath(tester, climb, climbed);
+    testWidgets("a tile's play button plays from there on", (tester) async {
+      await onPath(tester, climb, climbed, songs: 4);
+
+      await tester.tap(find.byTooltip('Play from Forsaken City'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [3, 1, 4, 2]);
+      expect(_RecordingPlayer.startedAt.last, 1);
+    });
+
+    testWidgets('a tile opens its stop: its songs in place of the board, and '
+        'a way back to it', (tester) async {
+      await onPath(tester, climb, climbed, songs: 4);
 
       await tester.tap(find.text('Forsaken City'));
       await tester.pumpAndSettle();
-      expect(_RecordingPlayer.played.last, [3, 1, 2]);
+      expect(find.text('Track 1'), findsOneWidget);
+      expect(find.text('Track 4'), findsOneWidget);
+      expect(find.text('Track 2'), findsNothing, reason: 'another stop');
+      expect(find.text('Old Site'), findsNothing, reason: 'the board is gone');
+      expect(find.text('Area'), findsOneWidget, reason: 'roles as on Chapters');
+      expect(find.text('The climb'), findsOneWidget, reason: 'the trail it is on');
+
+      await tester.tap(find.text('Track 4'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [3, 1, 4, 2]);
+      expect(_RecordingPlayer.startedAt.last, 2, reason: 'on from there along the Path');
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Play from here'));
+      await tester.pumpAndSettle();
       expect(_RecordingPlayer.startedAt.last, 1);
 
-      await tester.tap(find.text('Track 2'));
+      await tester.tap(find.byKey(const Key('path-back')));
       await tester.pumpAndSettle();
-      expect(_RecordingPlayer.startedAt.last, 2, reason: 'a song plays from where it is in travel');
+      expect(find.text('Old Site'), findsOneWidget);
+      expect(find.text('Track 1'), findsNothing);
+    });
+
+    testWidgets('Escape goes back to the board, and so does choosing another view',
+        (tester) async {
+      await onPath(tester, climb, climbed, songs: 4);
+
+      await tester.tap(find.text('Old Site'));
+      await tester.pumpAndSettle();
+      expect(find.text('Track 2'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Track 2'), findsNothing);
+      expect(find.text('Old Site'), findsOneWidget);
+
+      await tester.tap(find.text('Old Site'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Under its games, seasons and parts'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Along its climb or descent, its forks and side paths'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('path-back')), findsNothing);
+      expect(find.text('Forsaken City'), findsOneWidget);
+    });
+
+    testWidgets('the songs on no stop open like a stop', (tester) async {
+      await onPath(tester, climb, climbed, songs: 5);
+
+      await tester.tap(find.text(notOnPathTitle));
+      await tester.pumpAndSettle();
+      expect(find.text('Track 5'), findsOneWidget);
+      expect(find.text('Track 1'), findsNothing);
+    });
+
+    testWidgets("a tile shows the place's picture, or else its songs' cover",
+        (tester) async {
+      await onPath(
+        tester,
+        [
+          for (final part in climb)
+            part.id == 3
+                ? const PartRow(id: 3, copyrightId: 40, name: 'Old Site', height: 2, imageId: 9, imagePath: 'places/old-site.png')
+                : part,
+        ],
+        climbed,
+        covers: const {1: 'covers/a.png', 4: 'covers/b.png', 3: 'covers/c.png', 2: 'covers/d.png'},
+      );
+      expect(pictureOn(tester, 3), 'places/old-site.png');
+      expect(pictureOn(tester, 1), 'covers/c.png');
+      expect(pictureOn(tester, 2), 'covers/a.png', reason: 'the first cover, when no cover is more common');
+    });
+
+    testWidgets("a tile's menu opens it, plays it, and chooses the place's picture",
+        (tester) async {
+      await onPath(tester, climb, climbed, songs: 4);
+
+      await tester.tap(find.text('Prologue'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Play from here'), findsOneWidget);
+      expect(find.text('Choose a picture of the place...'), findsOneWidget);
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Track 3'), findsOneWidget);
     });
 
     const descent = [
@@ -679,6 +783,7 @@ void main() {
       PartRow(id: 3, copyrightId: 40, name: 'Oubliette', kind: 'secret floor', height: -1.5, branchOf: 2),
       PartRow(id: 4, copyrightId: 40, name: 'Village', height: -2, sortOrder: 1),
       PartRow(id: 5, copyrightId: 40, name: 'Shrine', height: -2, sortOrder: 2),
+      PartRow(id: 6, copyrightId: 40, name: 'Tower', height: -2, sortOrder: 3),
     ];
     const descended = [
       PartTrackRow(partId: 1, trackId: 1),
@@ -686,11 +791,12 @@ void main() {
       PartTrackRow(partId: 3, trackId: 3),
       PartTrackRow(partId: 4, trackId: 4),
       PartTrackRow(partId: 5, trackId: 5),
+      PartTrackRow(partId: 6, trackId: 6),
     ];
 
     testWidgets('a descent reads down, its side branch set off the rail, its '
         'fork side by side', (tester) async {
-      await onPath(tester, descent, descended, songs: 5);
+      await onPath(tester, descent, descended, songs: 6);
 
       expect(find.text('The descent'), findsOneWidget);
       expect(top(tester, 'The Breach'), lessThan(top(tester, 'Keep')));
@@ -700,16 +806,18 @@ void main() {
       expect(left(tester, 'Oubliette'), greaterThan(left(tester, 'Keep')), reason: 'a lane of its own');
       expect(top(tester, 'Village'), top(tester, 'Shrine'));
       expect(left(tester, 'Village'), lessThan(left(tester, 'Shrine')));
-      expect(find.textContaining('or · 1 track'), findsNWidgets(2));
+      expect(left(tester, 'Shrine'), lessThan(left(tester, 'Tower')));
+      expect(find.textContaining('or · 1 track'), findsNWidgets(3));
       expect(find.text(notOnPathTitle), findsNothing);
+      expect(tester.takeException(), isNull);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Play'));
       await tester.pumpAndSettle();
-      expect(_RecordingPlayer.played.last, [1, 2, 3, 4, 5]);
+      expect(_RecordingPlayer.played.last, [1, 2, 3, 4, 5, 6]);
     });
 
-    testWidgets('a fork too wide for the window stacks its stops', (tester) async {
-      await onPath(tester, descent, descended, songs: 5, width: 600);
+    testWidgets('a fork too wide for its column stacks its stops', (tester) async {
+      await onPath(tester, descent, descended, songs: 6, width: 600);
 
       expect(top(tester, 'Village'), lessThan(top(tester, 'Shrine')));
       expect(left(tester, 'Village'), left(tester, 'Shrine'));
@@ -717,12 +825,57 @@ void main() {
       expect(find.text('Chapters'), findsNothing, reason: 'the switch is icons only here');
     });
 
-    testWidgets('what is queued is the trail in travel order, on its own layout', (tester) async {
-      await onPath(tester, climb, climbed);
+    const twoTrails = [
+      ...climb,
+      PartRow(id: 10, copyrightId: 40, name: 'Strawberry Jam', kind: 'collection', sortOrder: 5),
+      PartRow(id: 11, copyrightId: 40, parentId: 10, name: 'Beginner', kind: 'tier', height: 1),
+      PartRow(id: 12, copyrightId: 40, parentId: 10, name: 'Grandmaster', kind: 'tier', height: 2),
+    ];
+    const bothTrails = [
+      ...climbed,
+      PartTrackRow(partId: 11, trackId: 5),
+      PartTrackRow(partId: 12, trackId: 6),
+    ];
+
+    testWidgets('trails sit side by side when there is room, with no tabs', (tester) async {
+      await onPath(tester, twoTrails, bothTrails, songs: 6);
+
+      expect(find.text('Strawberry Jam'), findsOneWidget);
+      expect(left(tester, 'Beginner'), greaterThan(left(tester, 'Prologue')));
+      expect(find.byKey(const Key('path-tabs')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('without room, tabs page through the trails', (tester) async {
+      await onPath(tester, twoTrails, bothTrails, songs: 6, width: 600);
+
+      expect(find.byKey(const Key('path-tabs')), findsOneWidget);
+      expect(find.text('Prologue'), findsOneWidget);
+      expect(find.text('Beginner'), findsNothing, reason: 'on the next page');
+
+      await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('path-tab-1')),
+        matching: find.text('Strawberry Jam'),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Beginner'), findsOneWidget);
+      expect(find.text('Prologue'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // The page chosen is still chosen after a stop is opened and closed.
+      await tester.tap(find.text('Grandmaster'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('path-back')));
+      await tester.pumpAndSettle();
+      expect(find.text('Beginner'), findsOneWidget);
+    });
+
+    testWidgets('what is queued is the trails in travel order, on their own layout', (tester) async {
+      await onPath(tester, climb, climbed, songs: 4);
       final list = tester.widget<TrackList>(find.byType(TrackList));
       expect(list.path, isNotNull);
       expect(list.headings, isNull);
-      expect([for (final t in list.tracks) t.id], [3, 1, 2]);
+      expect([for (final t in list.tracks) t.id], [3, 1, 4, 2]);
     });
   });
 

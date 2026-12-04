@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
@@ -11,6 +13,10 @@ import '../../widgets/artwork.dart';
 import '../../widgets/collapsing_header.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/expandable_artwork.dart';
+import '../../widgets/path_steps.dart' show PathBoardMemory;
+import '../../widgets/selection.dart' show MenuAction;
+import '../../core/logging/app_log.dart';
+import '../edit/picture_section.dart' show imageFilePickerProvider;
 import '../../widgets/time_text.dart';
 import '../../widgets/title_with_actions.dart';
 import '../../widgets/track_list.dart';
@@ -24,7 +30,7 @@ import 'collection_squares.dart';
 /// song's own filing, its album's, or a character credited on it. So the list at
 /// the bottom is the whole of it however it got there, and agrees with the count
 /// on the grid.
-class CopyrightDetailView extends ConsumerWidget {
+class CopyrightDetailView extends ConsumerStatefulWidget {
   const CopyrightDetailView({
     super.key,
     required this.copyrightId,
@@ -48,8 +54,98 @@ class CopyrightDetailView extends ConsumerWidget {
   final double topInset;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final copyright = ref.watch(copyrightProvider(copyrightId));
+  ConsumerState<CopyrightDetailView> createState() =>
+      _CopyrightDetailViewState();
+}
+
+class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
+  /// The stop of the Path that is open, by part id; null for the board.
+  int? _openStop;
+
+  /// Where the page was scrolled to when a stop was opened, to go back to.
+  double _boardOffset = 0;
+  final _scroll = ScrollController();
+  final _board = PathBoardMemory();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _openPathStop(PathNode node) {
+    _boardOffset = _scroll.hasClients ? _scroll.offset : 0;
+    setState(() => _openStop = node.partId);
+  }
+
+  void _closePathStop() {
+    if (_openStop == null) return;
+    setState(() => _openStop = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.jumpTo(_boardOffset.clamp(0.0, _scroll.position.maxScrollExtent));
+    });
+  }
+
+  /// A stop tile's right-click menu: open it, play from it, and choose the
+  /// picture of the place.
+  List<MenuAction> _stopMenu(PathNode node, void Function(int index) play) => [
+        MenuAction(
+          label: 'Open',
+          icon: Icons.open_in_full,
+          onSelected: () => _openPathStop(node),
+        ),
+        if (node.cells.isNotEmpty)
+          MenuAction(
+            label: 'Play from here',
+            icon: Icons.play_arrow,
+            onSelected: () => play(node.cells.first),
+          ),
+        if (node.partId != PathLayout.restId) ...[
+          const MenuAction.separator(),
+          MenuAction(
+            label: node.imagePath == null
+                ? 'Choose a picture of the place...'
+                : 'Change the picture of the place...',
+            icon: Icons.image_outlined,
+            onSelected: () => _choosePicture(node),
+          ),
+          if (node.imagePath != null)
+            MenuAction(
+              label: 'Remove the picture',
+              icon: Icons.hide_image_outlined,
+              onSelected: () =>
+                  ref.read(editRepositoryProvider).clearPartPicture(node.partId),
+            ),
+        ],
+      ];
+
+  /// A place's picture is kept as it is, wide: no square to choose.
+  Future<void> _choosePicture(PathNode node) async {
+    final pickFile = ref.read(imageFilePickerProvider);
+    final edits = ref.read(editRepositoryProvider);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final file = await pickFile();
+    if (file == null) return;
+    final ok = await edits.setPartPicture(node.partId, file);
+    AppLog.instance.info('place picture set', fields: {
+      'part': node.partId,
+      'accepted': ok,
+    });
+    if (!ok) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('That file could not be read as an image.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Another view chosen closes the stop, so the Path opens on its board.
+    ref.listen(copyrightTrackViewProvider, (_, _) {
+      if (_openStop != null) setState(() => _openStop = null);
+    });
+    final copyright = ref.watch(copyrightProvider(widget.copyrightId));
 
     return copyright.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -65,10 +161,10 @@ class CopyrightDetailView extends ConsumerWidget {
             title: 'That copyright is gone',
             message: 'It was deleted. Its characters, albums and songs are '
                 'still in the library.',
-            action: FilledButton(onPressed: onBack, child: const Text('Back')),
+            action: FilledButton(onPressed: widget.onBack, child: const Text('Back')),
           );
         }
-        final tracks = ref.watch(copyrightTracksProvider(copyrightId));
+        final tracks = ref.watch(copyrightTracksProvider(widget.copyrightId));
         return tracks.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => EmptyState(
@@ -81,15 +177,15 @@ class CopyrightDetailView extends ConsumerWidget {
             // the plain list otherwise -- and while the parts are loading,
             // rather than a spinner over a list that is already there.
             final chapters =
-                ref.watch(copyrightChaptersProvider(copyrightId)).value ??
+                ref.watch(copyrightChaptersProvider(widget.copyrightId)).value ??
                     Chapters.empty;
             // In release order: what Versions and Threads lay out, and the
             // order their songs play in.
             final release =
-                ref.watch(copyrightChapterTracksProvider(copyrightId)).value ??
+                ref.watch(copyrightChapterTracksProvider(widget.copyrightId)).value ??
                     items;
             final (groups, members) =
-                ref.watch(copyrightVersionsProvider(copyrightId)).value ??
+                ref.watch(copyrightVersionsProvider(widget.copyrightId)).value ??
                     (const <VersionGroupRow>[], const <VersionMemberRow>[]);
             final versions = layOutVersions(
               tracks: release,
@@ -102,7 +198,7 @@ class CopyrightDetailView extends ConsumerWidget {
               members: members,
             );
             final path =
-                ref.watch(copyrightPathProvider(copyrightId)).value ??
+                ref.watch(copyrightPathProvider(widget.copyrightId)).value ??
                     PathLayout.empty;
             // The view chosen, when this franchise has it to offer.
             final view = switch (ref.watch(copyrightTrackViewProvider)) {
@@ -129,17 +225,22 @@ class CopyrightDetailView extends ConsumerWidget {
               CopyrightTrackView.path => path.tracks,
               _ => shown?.tracks ?? items,
             };
-            return Stack(
-              children: [
-                Positioned.fill(
-                  child: ArtworkBackdrop(
-                    storedPath: card.imagePath,
-                    blur: 90,
-                    overlayOpacity: 0.88,
-                  ),
-                ),
-                CollapsingHeader(
+            // A stop that is no longer on the Path leaves the board showing.
+            final openStop = view == CopyrightTrackView.path &&
+                    _openStop != null &&
+                    path.node(_openStop!) != null
+                ? _openStop
+                : null;
+            void playPath(int index) =>
+                ref.read(playerProvider.notifier).playAll(
+                      [for (final t in path.tracks) t.id],
+                      startIndex: index,
+                      source: QueueSource.copyright,
+                      sourceRefId: widget.copyrightId,
+                    );
+            Widget page = CollapsingHeader(
                   child: TrackList(
+                    controller: _scroll,
                     tracks: listed,
                     headings: shown?.headings,
                     roles: switch (view) {
@@ -158,22 +259,27 @@ class CopyrightDetailView extends ConsumerWidget {
                       CopyrightTrackView.tracks => null,
                     },
                     path: view == CopyrightTrackView.path ? path : null,
+                    pathStop: openStop,
+                    onOpenPathStop: _openPathStop,
+                    onClosePathStop: _closePathStop,
+                    pathMenuFor: (node) => _stopMenu(node, playPath),
+                    pathMemory: _board,
                     versionRows: view == CopyrightTrackView.versions
                         ? versions
                         : null,
                     versionLooks: view == CopyrightTrackView.versions
                         ? ref.watch(versionLooksProvider).value ?? const {}
                         : const {},
-                    onOpenAlbum: onOpenAlbum,
-                    onOpenArtist: onOpenArtist,
-                    onEditTrack: onEditTrack,
+                    onOpenAlbum: widget.onOpenAlbum,
+                    onOpenArtist: widget.onOpenArtist,
+                    onEditTrack: widget.onEditTrack,
                     menuFor: (track) => trackContextMenu(
                       context,
                       ref,
                       track,
-                      onOpenAlbum: onOpenAlbum,
-                      onOpenArtist: onOpenArtist,
-                      onEditTrack: onEditTrack,
+                      onOpenAlbum: widget.onOpenAlbum,
+                      onOpenArtist: widget.onOpenArtist,
+                      onEditTrack: widget.onEditTrack,
                     ),
                     // Headed by release, which is also the play order: the
                     // list is what gets queued.
@@ -181,7 +287,7 @@ class CopyrightDetailView extends ConsumerWidget {
                         ref.watch(copyrightTrackSortProvider) ==
                             LibrarySort.albumThenTrack,
                     queueSource: QueueSource.copyright,
-                    queueSourceId: copyrightId,
+                    queueSourceId: widget.copyrightId,
                     header: _Header(
                       copyright: card,
                       tracks: items,
@@ -194,15 +300,41 @@ class CopyrightDetailView extends ConsumerWidget {
                       ],
                       view: view,
                       choices: versionChoices(release, versions),
-                      onEdit: onEditCopyright == null
+                      onEdit: widget.onEditCopyright == null
                           ? null
-                          : () => onEditCopyright!(copyrightId),
-                      onOpenArtist: onOpenArtist,
-                      onOpenAlbum: onOpenAlbum,
-                      topInset: topInset,
+                          : () => widget.onEditCopyright!(widget.copyrightId),
+                      onOpenArtist: widget.onOpenArtist,
+                      onOpenAlbum: widget.onOpenAlbum,
+                      topInset: widget.topInset,
                     ),
                   ),
+                );
+            if (openStop != null) {
+              // An open stop is a page of its own as far as going back goes:
+              // Escape, or the mouse's back button, returns to the board.
+              page = Listener(
+                onPointerDown: (event) {
+                  if (event.buttons & kBackMouseButton != 0) _closePathStop();
+                },
+                child: CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.escape):
+                        _closePathStop,
+                  },
+                  child: Focus(autofocus: true, child: page),
                 ),
+              );
+            }
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: ArtworkBackdrop(
+                    storedPath: card.imagePath,
+                    blur: 90,
+                    overlayOpacity: 0.88,
+                  ),
+                ),
+                page,
               ],
             );
           },

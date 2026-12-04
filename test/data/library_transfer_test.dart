@@ -2520,6 +2520,27 @@ void main() {
         expect((await placed(home))['Season 1'], (3.0, null));
       });
 
+      test("carry a place's picture with the others", () async {
+        await arrange();
+        final keep = await part(work, 'Season 1', kind: 'season');
+        final imageId = await work.db.into(work.db.images).insert(
+              ImagesCompanion.insert(
+                sha256: 'cafe02',
+                storedPath: 'ca/cafe02.jpg',
+                mimeType: 'image/jpeg',
+                byteSize: 10,
+                kind: ImageKind.userProvided,
+              ),
+            );
+        await (work.db.update(work.db.copyrightParts)..where((p) => p.id.equals(keep)))
+            .write(CopyrightPartsCompanion(imageId: Value(imageId)));
+
+        final bundle = TransferBundle.decode((await work.export()).encode());
+
+        expect(bundle.copyrights.single.parts.single.imageId, imageId);
+        expect([for (final i in bundle.images) i.sha256], contains('cafe02'));
+      });
+
       test('a franchise without parts says nothing of them', () async {
         await arrange();
 

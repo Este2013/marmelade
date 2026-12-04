@@ -138,13 +138,17 @@ const changelog = <ReleaseNotes>[
       Change.added(
         "A copyright whose parts have a height on the way up or down can be "
         "shown as a Path: a climb drawn summit first with its start at the "
-        "bottom, or a descent from the top down, each stop on a rail with its "
-        "songs beside it. Stops at the same height are a fork, side by side "
-        "(one under the other in a narrow window), and a side path -- a "
-        "secret floor off a chamber -- curves off the rail at its own height. "
-        "Play plays it the way it is travelled, and a stop's name plays from "
-        "there. Heights and side paths are set by connected apps for now, and "
-        "travel with a library export.",
+        "bottom, or a descent from the top down, each stop a tile on a rail "
+        "with a picture of the place behind its name. Stops at the same height "
+        "are a fork, side by side, and a side path -- a secret floor off a "
+        "chamber -- curves off the rail at its own height. Click a tile to see "
+        "its songs, with a way back (or Escape); its play button plays from "
+        "there on. Several trails sit side by side when the window has room, "
+        "and tabs page through them when it has not. Right-click a tile to "
+        "choose its picture, which is kept wide; without one it shows its "
+        "songs' cover. Play plays it the way it is travelled. Heights and "
+        "side paths are set by connected apps for now, and all of it travels "
+        "with a library export.",
       ),
       Change.added(
         "Songs can be grouped as versions of one another -- the original, its "

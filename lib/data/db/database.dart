@@ -223,7 +223,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   }
 
   @override
-  int get schemaVersion => 20;
+  int get schemaVersion => 21;
 
   /// Set when the `trigram` FTS5 tokenizer is unavailable in the linked
   /// SQLite build. Search then falls back to token and prefix matching only,
@@ -413,6 +413,9 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
           if (from >= 17 && from < 20) {
             await m.addColumn(copyrightParts, copyrightParts.height);
             await m.addColumn(copyrightParts, copyrightParts.branchOf);
+          }
+          if (from >= 17 && from < 21) {
+            await m.addColumn(copyrightParts, copyrightParts.imageId);
           }
         },
         beforeOpen: (details) async {

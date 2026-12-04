@@ -268,7 +268,7 @@ class TrackArtworkChain {
 }
 
 /// What a picture can be set on.
-enum PictureTable { artist, album, track, playlist, copyright }
+enum PictureTable { artist, album, track, playlist, copyright, part }
 
 /// Reads and writes the corrections a person makes by hand.
 ///
@@ -1662,9 +1662,20 @@ class EditRepository {
   static const _copyrightPicture =
       ('copyrights', ImageRole.front, SearchEntity.copyright);
 
+  /// A place on a franchise's Path: wide, so a banner, and not searched.
+  static const _partPicture = ('copyright_parts', ImageRole.banner, null);
+
   /// Tables whose rows have no `is_verified` to set: nothing reads a playlist's
   /// or a copyright's files, so there is no rescan to guard a picture from.
-  static const _withoutVerified = {'playlists', 'copyrights'};
+  static const _withoutVerified = {'playlists', 'copyrights', 'copyright_parts'};
+
+  /// Sets the picture of the part [partId] -- a place, shown behind its tile
+  /// on the Path -- from a file, kept as it is.
+  Future<bool> setPartPicture(int partId, File file) =>
+      _setPicture(_partPicture, partId, file);
+
+  Future<void> clearPartPicture(int partId) =>
+      _clearPicture(_partPicture, partId);
 
   Future<bool> setCopyrightPicture(int copyrightId, File file) =>
       _setPicture(_copyrightPicture, copyrightId, file);
@@ -1769,7 +1780,7 @@ class EditRepository {
   /// false when the file could not be read as an image, which is the one
   /// outcome worth telling the person about.
   Future<bool> _setPicture(
-    (String, ImageRole, SearchEntity) target,
+    (String, ImageRole, SearchEntity?) target,
     int id,
     File file,
   ) =>
@@ -1787,7 +1798,7 @@ class EditRepository {
   /// download differ only in how the store is fed, and everything after that
   /// -- the image row, the verified flag, the reindex -- is the same work.
   Future<bool> _storePicture(
-    (String, ImageRole, SearchEntity) target,
+    (String, ImageRole, SearchEntity?) target,
     int id,
     Future<StoredImage?> Function() put,
     String source,
@@ -1820,18 +1831,19 @@ class EditRepository {
           ? 'UPDATE $table SET image_id = ?1 WHERE id = ?2'
           : 'UPDATE $table SET image_id = ?1, is_verified = 1 WHERE id = ?2',
       variables: [Variable(imageId), Variable(id)],
-      updates: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights},
+      updates: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights, db.copyrightParts},
     );
-    await searchIndexer.reindexEntity(entity, id);
+    if (entity != null) await searchIndexer.reindexEntity(entity, id);
     return true;
   }
 
-  static (String, ImageRole, SearchEntity) _pictureTarget(PictureTable t) => switch (t) {
+  static (String, ImageRole, SearchEntity?) _pictureTarget(PictureTable t) => switch (t) {
         PictureTable.artist => _artistPicture,
         PictureTable.album => _albumPicture,
         PictureTable.track => _trackPicture,
         PictureTable.playlist => _playlistPicture,
         PictureTable.copyright => _copyrightPicture,
+        PictureTable.part => _partPicture,
       };
 
   /// Points [id] at a picture already in the art store -- one an app's change
@@ -1854,7 +1866,7 @@ class EditRepository {
     final row = await db.customSelect(
       'SELECT image_id${verified ? ', is_verified' : ''} FROM $table WHERE id = ?1',
       variables: [Variable(id)],
-      readsFrom: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights},
+      readsFrom: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights, db.copyrightParts},
     ).getSingleOrNull();
     if (row == null) return null;
     return (
@@ -1873,9 +1885,9 @@ class EditRepository {
           ? 'UPDATE $table SET image_id = ?1, is_verified = ?3 WHERE id = ?2'
           : 'UPDATE $table SET image_id = ?1 WHERE id = ?2',
       variables: [Variable(imageId), Variable(id), if (withVerified) Variable(isVerified ? 1 : 0)],
-      updates: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights},
+      updates: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights, db.copyrightParts},
     );
-    await searchIndexer.reindexEntity(entity, id);
+    if (entity != null) await searchIndexer.reindexEntity(entity, id);
   }
 
   /// Detaches the picture, leaving the fallback chain to find another.
@@ -1883,7 +1895,7 @@ class EditRepository {
   /// The file itself stays in the store: it is content-addressed and may be
   /// shared with a track that still uses it. Pruning is the store's job.
   Future<void> _clearPicture(
-    (String, ImageRole, SearchEntity) target,
+    (String, ImageRole, SearchEntity?) target,
     int id,
   ) async {
     final (table, _, entity) = target;
@@ -1892,9 +1904,9 @@ class EditRepository {
           ? 'UPDATE $table SET image_id = NULL WHERE id = ?1'
           : 'UPDATE $table SET image_id = NULL, is_verified = 1 WHERE id = ?1',
       variables: [Variable(id)],
-      updates: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights},
+      updates: {db.artists, db.albums, db.tracks, db.playlists, db.copyrights, db.copyrightParts},
     );
-    await searchIndexer.reindexEntity(entity, id);
+    if (entity != null) await searchIndexer.reindexEntity(entity, id);
   }
 
   // ------------------------------------------------------------------- albums

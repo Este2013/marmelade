@@ -24,6 +24,9 @@ enum SquareShaping {
 
   /// Kept whole, with black bands either side to fill the square.
   padded,
+
+  /// Not made square at all: kept as it came, for a place, which is wide.
+  kept,
 }
 
 /// A picture made square, ready for the art store.
@@ -41,6 +44,22 @@ class SquarePicture {
   final int sourceWidth;
   final int sourceHeight;
   final SquareShaping shaping;
+}
+
+/// Checks that [bytes] are a picture and measures it, keeping it as it came:
+/// for a picture of a place, which is shown wide. Null when they are not a
+/// picture.
+Future<SquarePicture?> keptPicture(Uint8List bytes) async {
+  try {
+    final codec = await ui.instantiateImageCodec(bytes);
+    final image = (await codec.getNextFrame()).image;
+    codec.dispose();
+    final (w, h) = (image.width, image.height);
+    image.dispose();
+    return SquarePicture(bytes: bytes, side: math.max(w, h), sourceWidth: w, sourceHeight: h, shaping: SquareShaping.kept);
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Makes [bytes] square without asking anybody -- for pictures an app sends,

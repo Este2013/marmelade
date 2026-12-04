@@ -4,7 +4,7 @@ import 'square_picture.dart';
 
 export 'link_artwork_service.dart' show LinkArtworkSubject;
 export 'picture_fetcher.dart' show PictureFetchError;
-export 'square_picture.dart' show PictureCrop, SquarePicture, SquareShaping;
+export 'square_picture.dart' show PictureCrop, SquarePicture, SquareShaping, keptPicture;
 
 /// A picture fetched for an app's change, made square, and where it came
 /// from.
@@ -18,13 +18,17 @@ class RemotePictures {
   final PictureFetcher _fetcher;
 
   /// Throws [PictureFetchError] with a sentence to show.
+  ///
+  /// With [keepShape], the picture is kept as it came rather than made square:
+  /// a place's, shown wide.
   Future<RemotePicture> fetch(
     String url, {
     PictureCrop? crop,
     LinkArtworkSubject subject = LinkArtworkSubject.artist,
+    bool keepShape = false,
   }) async {
     final found = await _fetcher.fetch(url, subject: subject);
-    final square = await squarePicture(found.bytes, crop: crop);
+    final square = keepShape ? await keptPicture(found.bytes) : await squarePicture(found.bytes, crop: crop);
     if (square == null) {
       throw PictureFetchError('What ${found.from.host} sent is not a picture this app can read.');
     }

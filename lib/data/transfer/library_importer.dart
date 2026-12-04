@@ -597,7 +597,7 @@ class _ImportRun {
     final rows = await db
         .customSelect(
           'SELECT id, copyright_id, parent_id, kind, name, sort_order, '
-          'release_date, notes, height, branch_of FROM copyright_parts',
+          'release_date, notes, height, branch_of, image_id FROM copyright_parts',
           readsFrom: {db.copyrightParts},
         )
         .get();
@@ -656,6 +656,9 @@ class _ImportRun {
                   notes: Value(part.notes),
                   source: Value(part.source),
                   height: Value(part.height),
+                  imageId: Value(
+                    options.importArtwork ? _images[part.imageId] : null,
+                  ),
                 ),
               );
           report.partsCreated += 1;
@@ -678,6 +681,10 @@ class _ImportRun {
           ),
           notes: _fill(match.readNullable<String>('notes'), part.notes),
           height: _fill(match.readNullable<double>('height'), part.height),
+          imageId: _fill(
+            match.readNullable<int>('image_id'),
+            options.importArtwork ? _images[part.imageId] : null,
+          ),
         );
         if (_hasWrites(update)) {
           await (db.update(db.copyrightParts)..where((t) => t.id.equals(id)))

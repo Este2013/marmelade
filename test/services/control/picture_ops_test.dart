@@ -21,13 +21,26 @@ final _png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
 class _FakePictures extends RemotePictures {
   int fetches = 0;
   String? failWith;
+  bool? keptShape;
 
   @override
-  Future<RemotePicture> fetch(String url, {PictureCrop? crop, LinkArtworkSubject subject = LinkArtworkSubject.artist}) async {
+  Future<RemotePicture> fetch(
+    String url, {
+    PictureCrop? crop,
+    LinkArtworkSubject subject = LinkArtworkSubject.artist,
+    bool keepShape = false,
+  }) async {
     fetches++;
+    keptShape = keepShape;
     if (failWith != null) throw PictureFetchError(failWith!);
     return (
-      picture: SquarePicture(bytes: _png, side: 1, sourceWidth: 3, sourceHeight: 1, shaping: SquareShaping.padded),
+      picture: SquarePicture(
+        bytes: _png,
+        side: 1,
+        sourceWidth: 3,
+        sourceHeight: 1,
+        shaping: keepShape ? SquareShaping.kept : SquareShaping.padded,
+      ),
       from: Uri.parse('https://cdn.example.com/kotonohouse.jpg'),
       page: Uri.parse(url),
     );
@@ -132,6 +145,40 @@ void main() {
         {'op': 'picture.set', 'target': 'artist:$id', 'url': 'https://example.com/b.jpg'},
       ]), client: 'Claude'),
       throwsA(isA<ChangeProblems>().having((e) => '$e', 'message', contains('answered 404'))),
+    );
+    await changes.dispose();
+  });
+
+  test("a part's picture is a place: kept as it comes, without a crop, and undone", () async {
+    final changes = service();
+    final copyright = await db.into(db.copyrights).insert(
+          CopyrightsCompanion.insert(name: 'Enter the Gungeon', nameKey: 'enter the gungeon'),
+        );
+    final part = await db.into(db.copyrightParts).insert(
+          CopyrightPartsCompanion.insert(copyrightId: copyright, name: 'Keep of the Lead Lord'),
+        );
+    Future<int?> picture() async =>
+        (await (db.select(db.copyrightParts)..where((p) => p.id.equals(part))).getSingle()).imageId;
+
+    final done = await changes.submit(ChangeRequest(ops: [
+      {'op': 'picture.set', 'target': 'part:$part', 'url': 'https://example.com/keep.jpg'},
+    ]), client: 'Claude');
+    expect(pictures.keptShape, isTrue);
+    expect(done.ops.single.description,
+        'Set the picture of the part "Keep of the Lead Lord" from example.com, as it is (3 × 1)');
+    final imageId = await picture();
+    expect(imageId, isNotNull);
+    final image = await (db.select(db.images)..where((i) => i.id.equals(imageId!))).getSingle();
+    expect(image.role, ImageRole.banner);
+
+    await changes.undo(done.id);
+    expect(await picture(), isNull);
+
+    await expectLater(
+      changes.submit(ChangeRequest(ops: [
+        {'op': 'picture.set', 'target': 'part:$part', 'url': 'https://example.com/keep.jpg', 'crop': {'x': 0, 'y': 0, 'size': 1}},
+      ]), client: 'Claude'),
+      throwsA(isA<ChangeProblems>().having((e) => '$e', 'message', contains('leave out crop'))),
     );
     await changes.dispose();
   });
