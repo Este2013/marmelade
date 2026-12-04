@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/logging/app_log.dart';
+import '../../domain/models/copyright_map.dart' show MapShape;
 import '../../services/art/art_store.dart';
 import '../db/database.dart';
 import 'transfer_bundle.dart';
@@ -430,10 +431,27 @@ class LibraryExporter {
         source: row.read<String>('source'),
       ),
     );
+    final links = _groupBy(
+      await db
+          .customSelect(
+            'SELECT from_part_id, to_part_id, label, style, one_way '
+            'FROM part_links ORDER BY from_part_id, id',
+            readsFrom: {db.partLinks},
+          )
+          .get(),
+      (row) => row.read<int>('from_part_id'),
+      (row) => TransferPartLink(
+        toPartId: row.read<int>('to_part_id'),
+        label: row.readNullable<String>('label'),
+        style: row.read<String>('style'),
+        oneWay: row.read<bool>('one_way'),
+      ),
+    );
     final rows = await db
         .customSelect(
           'SELECT id, copyright_id, parent_id, kind, name, sort_order, '
-          'release_date, notes, source, height, branch_of, image_id FROM copyright_parts '
+          'release_date, notes, source, height, branch_of, image_id, map_shape '
+          'FROM copyright_parts '
           'ORDER BY copyright_id, sort_order, id',
           readsFrom: {db.copyrightParts},
         )
@@ -454,6 +472,9 @@ class LibraryExporter {
         height: row.readNullable<double>('height'),
         branchOf: row.readNullable<int>('branch_of'),
         imageId: row.readNullable<int>('image_id'),
+        // Only a shape that reads goes across, as the app would draw it.
+        mapShape: MapShape.tryDecode(row.readNullable<String>('map_shape'))?.encode(),
+        links: links[row.read<int>('id')] ?? const [],
       ),
     );
   }

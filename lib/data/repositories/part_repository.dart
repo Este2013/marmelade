@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../domain/models/copyright_map.dart';
 import '../../domain/models/copyright_parts.dart';
 import '../db/database.dart';
 
@@ -131,7 +132,77 @@ class PartRepository {
     return [for (final r in rows) r.read<int>('id')];
   }
 
+  /// The ways between [copyrightId]'s places, in the order they were made.
+  Stream<List<PartLinkRow>> watchLinks(int copyrightId) => db
+      .customSelect(
+        _linksSql,
+        variables: [Variable(copyrightId)],
+        readsFrom: {db.partLinks, db.copyrightParts},
+      )
+      .watch()
+      .map((rows) => [for (final row in rows) _link(row)]);
+
+  Future<List<PartLinkRow>> linksOf(int copyrightId) async => [
+        for (final row in await db.customSelect(
+          _linksSql,
+          variables: [Variable(copyrightId)],
+        ).get())
+          _link(row),
+      ];
+
+  /// The way between [a] and [b], whichever way round it was made.
+  Future<PartLinkRow?> linkBetween(int a, int b) async {
+    final row = await db.customSelect(
+      'SELECT * FROM part_links WHERE (from_part_id = ?1 AND to_part_id = ?2) '
+      'OR (from_part_id = ?2 AND to_part_id = ?1) LIMIT 1',
+      variables: [Variable(a), Variable(b)],
+    ).getSingleOrNull();
+    return row == null ? null : _link(row);
+  }
+
+  static const _linksSql = '''
+      SELECT l.* FROM part_links l
+      JOIN copyright_parts p ON p.id = l.from_part_id
+      WHERE p.copyright_id = ?
+      ORDER BY l.id
+      ''';
+
   // ------------------------------------------------------------------ writing
+
+  /// Draws [partId] on its parent's map as [shape] (see [MapShape]), or
+  /// takes it off the map for null.
+  Future<void> setShape(int partId, MapShape? shape) =>
+      (db.update(db.copyrightParts)..where((p) => p.id.equals(partId))).write(
+        CopyrightPartsCompanion(
+          mapShape: Value(shape?.encode()),
+          source: const Value('user'),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+
+  /// Makes [link] the way between its two places, replacing whatever way
+  /// was between them, either way round.
+  Future<void> link(PartLinkRow link) => db.transaction(() async {
+        await unlink(link.fromPartId, link.toPartId);
+        await db.into(db.partLinks).insert(PartLinksCompanion.insert(
+              fromPartId: link.fromPartId,
+              toPartId: link.toPartId,
+              label: Value(link.label),
+              style: Value(link.style),
+              oneWay: Value(link.oneWay),
+            ));
+      });
+
+  /// Takes away the way between [a] and [b], whichever way round. Returns
+  /// whether there was one.
+  Future<bool> unlink(int a, int b) async {
+    final gone = await (db.delete(db.partLinks)
+          ..where((l) =>
+              (l.fromPartId.equals(a) & l.toPartId.equals(b)) |
+              (l.fromPartId.equals(b) & l.toPartId.equals(a))))
+        .go();
+    return gone > 0;
+  }
 
   /// Makes a part, last among its siblings unless [position] (0 is first)
   /// says otherwise.
@@ -301,6 +372,14 @@ class PartRepository {
     return at;
   }
 
+  static PartLinkRow _link(QueryRow row) => PartLinkRow(
+        fromPartId: row.read<int>('from_part_id'),
+        toPartId: row.read<int>('to_part_id'),
+        label: row.read<String?>('label'),
+        style: row.read<String>('style'),
+        oneWay: row.read<bool>('one_way'),
+      );
+
   static PartRow _part(QueryRow row) => PartRow(
         id: row.read<int>('id'),
         copyrightId: row.read<int>('copyright_id'),
@@ -315,5 +394,6 @@ class PartRepository {
         branchOf: row.read<int?>('branch_of'),
         imageId: row.read<int?>('image_id'),
         imagePath: row.data.containsKey('image_path') ? row.read<String?>('image_path') : null,
+        mapShape: row.read<String?>('map_shape'),
       );
 }

@@ -234,6 +234,9 @@ class TransferReport {
   int partsUpdated = 0;
   int partPlacesAdded = 0;
 
+  /// Ways between places on a map.
+  int partLinksAdded = 0;
+
   /// Version groups, and songs given a place in one.
   int versionGroupsCreated = 0;
   int versionGroupsUpdated = 0;
@@ -302,6 +305,7 @@ class TransferReport {
       partsCreated +
       partsUpdated +
       partPlacesAdded +
+      partLinksAdded +
       versionGroupsCreated +
       versionGroupsUpdated +
       versionPlacesAdded +
@@ -339,6 +343,7 @@ class TransferReport {
       if (subjectsAdded > 0) '$subjectsAdded themes added',
       if (partsCreated > 0) '$partsCreated franchise parts added',
       if (partPlacesAdded > 0) '$partPlacesAdded songs placed in parts',
+      if (partLinksAdded > 0) '$partLinksAdded ways added between places',
       if (versionGroupsCreated > 0)
         '$versionGroupsCreated version groups added',
       if (versionPlacesAdded > 0)

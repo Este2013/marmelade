@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/part_repository.dart';
+import 'package:marmelade/domain/models/copyright_map.dart';
 import 'package:marmelade/data/repositories/snapshot_repository.dart';
 import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/control/edits/change_service.dart';
@@ -428,6 +429,146 @@ void main() {
       expect((json['height'], json['branchOf']), (-1.5, 'part:$keep'));
       final plain = (await backend.part(keep))!.toJson();
       expect(plain.containsKey('branchOf'), isFalse);
+    });
+  });
+
+  group('the map', () {
+    test('a shape is drawn, redrawn, taken off, and each step undone', () async {
+      final crossroads = await parts().create(copyrightId: franchise, name: 'Forgotten Crossroads');
+
+      final drawn = await submit([
+        {
+          'op': 'part.setShape',
+          'part': 'part:$crossroads',
+          'shape': {
+            'outline': [[0, 0], [100, 0], [100, 80], [0, 80]],
+            'smooth': true,
+            'border': '#5d7fa3',
+          },
+        },
+      ]);
+      expect(drawn.status, ChangeStatus.applied);
+      expect(drawn.ops.single.description,
+          'Drew "Forgotten Crossroads" on the map as a smooth outline of 4 points');
+      expect((await parts().part(crossroads))!.mapShape, contains('"smooth":true'));
+
+      final moved = await submit([
+        {'op': 'part.setShape', 'part': 'part:$crossroads', 'shape': {'node': [10, 10]}},
+      ]);
+      expect(moved.ops.single.description, 'Redrew "Forgotten Crossroads" on the map as a node');
+      final off = await submit([
+        {'op': 'part.setShape', 'part': 'part:$crossroads', 'shape': null},
+      ]);
+      expect(off.ops.single.description, 'Took "Forgotten Crossroads" off the map');
+      expect((await parts().part(crossroads))!.mapShape, isNull);
+
+      await service.undo(off.id);
+      expect((await parts().part(crossroads))!.mapShape, '{"node":[10.0,10.0]}');
+      await service.undo(moved.id);
+      expect((await parts().part(crossroads))!.mapShape, contains('outline'));
+      await service.undo(drawn.id);
+      expect((await parts().part(crossroads))!.mapShape, isNull);
+    });
+
+    test('a shape that does not read is refused, saying why', () async {
+      final keep = await parts().create(copyrightId: franchise, name: 'Keep');
+      await expectLater(
+        submit([
+          {
+            'op': 'part.setShape',
+            'part': 'part:$keep',
+            'shape': {
+              'outline': [[0, 0], [1, 1]],
+            },
+          },
+        ]),
+        throwsA(isA<ChangeProblems>().having((e) => '$e', 'message', contains('at least 3'))),
+      );
+    });
+
+    test('a way is made, changed, taken away and put back; either end names it', () async {
+      final dirtmouth = await parts().create(copyrightId: franchise, name: 'Dirtmouth');
+      final crossroads = await parts().create(copyrightId: franchise, name: 'Crossroads');
+
+      final joined = await submit([
+        {'op': 'part.link', 'from': 'part:$dirtmouth', 'to': 'part:$crossroads', 'label': 'Well'},
+      ]);
+      expect(joined.ops.single.description, 'Joined "Dirtmouth" and "Crossroads" ("Well")');
+      final changed = await submit([
+        {
+          'op': 'part.link',
+          'from': 'part:$crossroads',
+          'to': 'part:$dirtmouth',
+          'style': 'dashed',
+          'oneWay': true,
+        },
+      ]);
+      expect(changed.ops.single.description,
+          'Changed the way between "Crossroads" and "Dirtmouth", dashed, one way');
+      final link = (await parts().linkBetween(dirtmouth, crossroads))!;
+      expect((link.fromPartId, link.label, link.dashed, link.oneWay), (crossroads, null, true, true),
+          reason: 'one way per pair: the new one replaced the old');
+
+      final gone = await submit([
+        {'op': 'part.unlink', 'from': 'part:$dirtmouth', 'to': 'part:$crossroads'},
+      ]);
+      expect(gone.ops.single.description, 'Took away the way between "Dirtmouth" and "Crossroads"');
+      expect(await parts().linkBetween(dirtmouth, crossroads), isNull);
+
+      await service.undo(gone.id);
+      expect((await parts().linkBetween(crossroads, dirtmouth))!.oneWay, isTrue);
+      await service.undo(changed.id);
+      final back = (await parts().linkBetween(dirtmouth, crossroads))!;
+      expect((back.fromPartId, back.label, back.oneWay), (dirtmouth, 'Well', false));
+      await service.undo(joined.id);
+      expect(await db.select(db.partLinks).get(), isEmpty);
+    });
+
+    test('a way to itself or into another franchise is refused', () async {
+      final keep = await parts().create(copyrightId: franchise, name: 'Keep');
+      final other = (await container.read(copyrightRepositoryProvider).create('Celeste'))!;
+      final summit = await parts().create(copyrightId: other, name: 'Summit');
+      for (final (target, problem) in [
+        (keep, 'two different places'),
+        (summit, 'different franchises'),
+      ]) {
+        await expectLater(
+          submit([
+            {'op': 'part.link', 'from': 'part:$keep', 'to': 'part:$target'},
+          ]),
+          throwsA(isA<ChangeProblems>().having((e) => '$e', 'message', contains(problem))),
+        );
+      }
+    });
+
+    test('deleting a place takes its ways along, and undoing it brings them back', () async {
+      final a = await parts().create(copyrightId: franchise, name: 'A');
+      final b = await parts().create(copyrightId: franchise, name: 'B');
+      await parts().link(PartLinkRow(fromPartId: a, toPartId: b, label: 'Gate'));
+      final pending = await submit([
+        {'op': 'part.delete', 'part': 'part:$b'},
+      ]);
+      final done = await service.approve(pending.id);
+      expect(await db.select(db.partLinks).get(), isEmpty);
+      await service.undo(done.id);
+      expect((await parts().linkBetween(a, b))!.label, 'Gate');
+    });
+
+    test('a place read through the API says how it is drawn and where its ways go', () async {
+      final a = await parts().create(copyrightId: franchise, name: 'A');
+      final b = await parts().create(copyrightId: franchise, name: 'B');
+      await parts().setShape(a, MapShape.parse({'node': [0, 0]}));
+      await parts().link(PartLinkRow(fromPartId: a, toPartId: b, oneWay: true));
+      final backend = RepositoryControlBackend(container, appVersion: '0.0.0-test', buildMode: 'debug');
+      addTearDown(backend.dispose);
+      final json = (await backend.part(a))!.toJson();
+      expect(json['shape'], {'node': [0.0, 0.0]});
+      expect(json['links'], [
+        {'from': 'part:$a', 'to': 'part:$b', 'style': 'solid', 'oneWay': true},
+      ]);
+      expect((await backend.part(b))!.toJson().containsKey('shape'), isFalse);
+      final whole = (await backend.copyright(franchise))!.toJson();
+      expect((whole['links']! as List).length, 1);
     });
   });
 

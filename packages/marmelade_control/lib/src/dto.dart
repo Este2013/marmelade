@@ -521,6 +521,7 @@ final class CopyrightDto {
     this.hasPicture = false,
     this.parts = const [],
     this.notPlacedCount = 0,
+    this.links = const [],
   });
 
   final Ref ref;
@@ -538,6 +539,9 @@ final class CopyrightDto {
   /// has parts.
   final int notPlacedCount;
 
+  /// The ways between its places on its maps (revision 8).
+  final List<PartLinkDto> links;
+
   Map<String, Object?> toJson() => {
         'ref': ref.toJson(),
         'name': name,
@@ -548,6 +552,34 @@ final class CopyrightDto {
         'hasPicture': hasPicture,
         'parts': [for (final p in parts) p.toJson()],
         if (parts.isNotEmpty) 'notPlacedCount': notPlacedCount,
+        if (links.isNotEmpty) 'links': [for (final l in links) l.toJson()],
+      };
+}
+
+/// A way between two places on a franchise's map: a gate, a stag line.
+final class PartLinkDto {
+  const PartLinkDto({
+    required this.from,
+    required this.to,
+    this.label,
+    this.style = 'solid',
+    this.oneWay = false,
+  });
+
+  final Ref from;
+  final Ref to;
+  final UntrustedText? label;
+
+  /// `solid` or `dashed`.
+  final String style;
+  final bool oneWay;
+
+  Map<String, Object?> toJson() => {
+        'from': from.toJson(),
+        'to': to.toJson(),
+        'label': ?label?.toJson(),
+        'style': style,
+        if (oneWay) 'oneWay': true,
       };
 }
 
@@ -568,6 +600,8 @@ final class PartDto {
     this.height,
     this.branchOf,
     this.hasPicture = false,
+    this.shape,
+    this.links,
   });
 
   final Ref ref;
@@ -602,6 +636,13 @@ final class PartDto {
   /// tile on the Path.
   final bool hasPicture;
 
+  /// Where it is drawn on its parent's map, as part.setShape takes it
+  /// (revision 8); absent when it is not on a map.
+  final Map<String, Object?>? shape;
+
+  /// The ways to and from it, when asked for one part (revision 8).
+  final List<PartLinkDto>? links;
+
   Map<String, Object?> toJson() => {
         'ref': ref.toJson(),
         'name': name,
@@ -616,6 +657,8 @@ final class PartDto {
         'height': ?height,
         'branchOf': ?branchOf?.toJson(),
         'hasPicture': hasPicture,
+        'shape': ?shape,
+        if (links != null && links!.isNotEmpty) 'links': [for (final l in links!) l.toJson()],
         if (tracks != null) 'tracks': [for (final t in tracks!) t.toJson()],
       };
 }

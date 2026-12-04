@@ -528,6 +528,12 @@ class CopyrightParts extends Table {
       .nullable()
       .references(Images, #id, onDelete: KeyAction.setNull)();
 
+  /// Where it is drawn on its parent's map, as JSON: a node
+  /// (`{"node": [x, y], "size": 40}`) or an outline
+  /// (`{"outline": [[x, y], ...], "smooth": true}`), with an optional
+  /// `border`, `fill` and `label`. See `MapShape`. Null keeps it off the map.
+  TextColumn get mapShape => text().nullable()();
+
   /// `user` for a part someone made, `auto` for one a rule suggested -- which a
   /// rule may redo, and a person's never.
   TextColumn get source => text().withDefault(const Constant('user'))();
@@ -536,6 +542,36 @@ class CopyrightParts extends Table {
       dateTime().clientDefault(() => DateTime.now().toUtc())();
   DateTimeColumn get updatedAt =>
       dateTime().clientDefault(() => DateTime.now().toUtc())();
+}
+
+/// A way between two places on a map: a gate, a stag station's line, a tram.
+/// Drawn between the two when they are on the same map.
+///
+/// One link per pair of places, whichever way round it was made; [oneWay]
+/// says it only goes from [fromPartId] to [toPartId].
+@TableIndex(name: 'idx_part_links_to', columns: {#toPartId})
+class PartLinks extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  @ReferenceName('linksFrom')
+  IntColumn get fromPartId =>
+      integer().references(CopyrightParts, #id, onDelete: KeyAction.cascade)();
+
+  @ReferenceName('linksTo')
+  IntColumn get toPartId =>
+      integer().references(CopyrightParts, #id, onDelete: KeyAction.cascade)();
+
+  /// What the way is called, when it has a name: "Gate to Shoreline".
+  TextColumn get label => text().nullable()();
+
+  /// `solid` or `dashed` (a hidden or secret way).
+  TextColumn get style => text().withDefault(const Constant('solid'))();
+  BoolColumn get oneWay => boolean().withDefault(const Constant(false))();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {fromPartId, toPartId},
+      ];
 }
 
 /// A song's place in a part, and what it is there: the opening, a boss fight,

@@ -139,6 +139,7 @@ class OptimizeResult {
     VersionGroupTracks,
     VersionLooks,
     TrackSubjects,
+    PartLinks,
     // Tagging
     TagCategories,
     Tags,
@@ -224,7 +225,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   }
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   /// Set when the `trigram` FTS5 tokenizer is unavailable in the linked
   /// SQLite build. Search then falls back to token and prefix matching only,
@@ -423,6 +424,15 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
           if (from < 22) {
             await m.createTable(trackSubjects);
             await m.createIndex(idxTrackSubjectsArtist);
+          }
+          // v23: maps -- where a part is drawn on its parent's map, and the
+          // ways between places. Nothing to backfill.
+          if (from >= 17 && from < 23) {
+            await m.addColumn(copyrightParts, copyrightParts.mapShape);
+          }
+          if (from < 23) {
+            await m.createTable(partLinks);
+            await m.createIndex(idxPartLinksTo);
           }
         },
         beforeOpen: (details) async {

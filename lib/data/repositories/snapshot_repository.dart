@@ -100,6 +100,8 @@ const _specs = <SnapshotKind, _Spec>{
     _Rows('copyright_parts', ['copyright_id']),
     _Rows('copyright_part_tracks', ['part_id'],
         via: 'SELECT id FROM copyright_parts WHERE copyright_id IN (?)'),
+    _Rows('part_links', ['from_part_id', 'to_part_id'],
+        via: 'SELECT id FROM copyright_parts WHERE copyright_id IN (?)'),
   ], refs: [
     _Ref('artists', 'copyright_id'),
     _Ref('albums', 'copyright_id'),
@@ -108,6 +110,8 @@ const _specs = <SnapshotKind, _Spec>{
   // A part's descendants are captured as parts, as a playlist's are.
   SnapshotKind.parts: _Spec('copyright_parts', rows: [
     _Rows('copyright_part_tracks', ['part_id']),
+    // The ways to and from it on its map.
+    _Rows('part_links', ['from_part_id', 'to_part_id']),
   ], refs: [
     // Side branches leaving from it, which lose only that link.
     _Ref('copyright_parts', 'branch_of'),

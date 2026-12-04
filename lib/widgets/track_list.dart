@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/providers.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/db/enums.dart' show QueueSource;
+import '../domain/models/copyright_map.dart';
 import '../domain/models/copyright_parts.dart';
 import '../domain/models/versions.dart';
 import '../domain/models/library_views.dart';
@@ -13,6 +14,7 @@ import '../data/db/enums.dart' show HomeItemKind;
 import '../features/home/library_draggable.dart';
 import 'artwork.dart';
 import 'path_steps.dart';
+import 'map_board.dart';
 import 'song_boards.dart';
 import 'selection.dart';
 import 'spectrum_bars.dart';
@@ -54,6 +56,7 @@ class TrackList extends ConsumerWidget {
     this.onCloseStop,
     this.stopMenuFor,
     this.pathMemory,
+    this.mapMemory,
     this.controller,
   });
 
@@ -141,6 +144,7 @@ class TrackList extends ConsumerWidget {
 
   /// Where the board was left, kept by the page while a stop is open.
   final PathBoardMemory? pathMemory;
+  final MapBoardMemory? mapMemory;
   final ScrollController? controller;
 
   /// The songs of the stop of [board] that is open, while it is still there.
@@ -270,6 +274,20 @@ class TrackList extends ConsumerWidget {
                       : (member) => stopMenuFor!(member.artistId),
                 ),
               ),
+            final MapLayout map => _FadeIn(
+                key: const Key('map-view'),
+                child: MapBoard(
+                  layout: map,
+                  pictureOf: (region) => _pictureOf(region.imagePath, region.cells),
+                  isCurrent: isCurrent,
+                  onOpen: (id) => onOpenStop?.call(id),
+                  onPlay: play,
+                  menuFor: stopMenuFor == null
+                      ? null
+                      : (region) => stopMenuFor!(region.partId),
+                  memory: mapMemory,
+                ),
+              ),
             _ => const SizedBox.shrink(),
           };
         }
@@ -314,6 +332,27 @@ class TrackList extends ConsumerWidget {
                 onPlay: playIt,
                 playLabel: 'Play',
                 portrait: true,
+              ),
+            final MapLayout map => BoardStopHeader(
+                backKey: const Key('board-back'),
+                backTooltip: 'Back to the map',
+                contextIcon: Icons.map_outlined,
+                contextLabel: switch (map.mapHolding(row.id)) {
+                  final level? when level.partId != null => 'Map · ${level.name}',
+                  _ => 'Map',
+                },
+                title: row.id == MapLayout.restId
+                    ? notOnMapTitle
+                    : map.regionOf(row.id)?.name ?? map.levelOf(row.id)?.name ?? '',
+                caption: pluralize(cells.length, 'song'),
+                picture: _pictureOf(
+                  map.regionOf(row.id)?.imagePath ?? map.levelOf(row.id)?.imagePath,
+                  cells,
+                ),
+                fallbackIcon: Icons.map_outlined,
+                onBack: () => onCloseStop?.call(),
+                onPlay: playIt,
+                playLabel: 'Play',
               ),
             _ => const SizedBox.shrink(),
           };

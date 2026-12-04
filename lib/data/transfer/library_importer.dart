@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/logging/app_log.dart';
+import '../../domain/models/copyright_map.dart' show MapShape;
 import '../../domain/models/versions.dart' show versionLookKey;
 import '../../domain/text/normalize.dart';
 import '../../services/art/art_store.dart';
@@ -597,7 +598,8 @@ class _ImportRun {
     final rows = await db
         .customSelect(
           'SELECT id, copyright_id, parent_id, kind, name, sort_order, '
-          'release_date, notes, height, branch_of, image_id FROM copyright_parts',
+          'release_date, notes, height, branch_of, image_id, map_shape '
+          'FROM copyright_parts',
           readsFrom: {db.copyrightParts},
         )
         .get();
@@ -635,6 +637,8 @@ class _ImportRun {
         ..sort((a, b) => depth(a).compareTo(depth(b)));
       for (final part in ordered) {
         if (part.name.trim().isEmpty) continue;
+        // Only a shape that reads, written the way the app writes it.
+        final shape = MapShape.tryDecode(part.mapShape)?.encode();
         final parent = part.parentId == null ? null : parts[part.parentId];
         // A parent that did not come across takes its children with it,
         // rather than dropping them a level where they would mean something
@@ -656,6 +660,7 @@ class _ImportRun {
                   notes: Value(part.notes),
                   source: Value(part.source),
                   height: Value(part.height),
+                  mapShape: Value(shape),
                   imageId: Value(
                     options.importArtwork ? _images[part.imageId] : null,
                   ),
@@ -681,6 +686,7 @@ class _ImportRun {
           ),
           notes: _fill(match.readNullable<String>('notes'), part.notes),
           height: _fill(match.readNullable<double>('height'), part.height),
+          mapShape: _fill(match.readNullable<String>('map_shape'), shape),
           imageId: _fill(
             match.readNullable<int>('image_id'),
             options.importArtwork ? _images[part.imageId] : null,
@@ -705,6 +711,35 @@ class _ImportRun {
             .write(CopyrightPartsCompanion(branchOf: Value(origin)));
       }
 
+      // Ways between places, once both ends are here; a pair already joined
+      // either way keeps what this machine says about it.
+      final joined = {
+        for (final row in await db
+            .customSelect(
+              'SELECT from_part_id, to_part_id FROM part_links',
+              readsFrom: {db.partLinks},
+            )
+            .get())
+          ..._pairKeys(row.read<int>('from_part_id'), row.read<int>('to_part_id')),
+      };
+      for (final part in copyright.parts) {
+        final from = parts[part.id];
+        if (from == null) continue;
+        for (final link in part.links) {
+          final to = parts[link.toPartId];
+          if (to == null || to == from || joined.contains('$from>$to')) continue;
+          await db.into(db.partLinks).insert(PartLinksCompanion.insert(
+                fromPartId: from,
+                toPartId: to,
+                label: Value(link.label),
+                style: Value(link.style == 'dashed' ? 'dashed' : 'solid'),
+                oneWay: Value(link.oneWay),
+              ));
+          joined.addAll(_pairKeys(from, to));
+          report.partLinksAdded += 1;
+        }
+      }
+
       for (final part in copyright.parts) {
         final id = parts[part.id];
         if (id == null || part.tracks.isEmpty) continue;
@@ -712,6 +747,8 @@ class _ImportRun {
       }
     }
   }
+
+  static List<String> _pairKeys(int a, int b) => ['$a>$b', '$b>$a'];
 
   Future<void> _applyPartTracks(int partId, TransferPart part) async {
     final rows = await db

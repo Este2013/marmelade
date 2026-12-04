@@ -558,6 +558,7 @@ class _PreviewSummary extends StatelessWidget {
       ('franchise parts added', report.partsCreated),
       ('franchise parts updated', report.partsUpdated),
       ('songs placed in parts', report.partPlacesAdded),
+      ('ways added between places', report.partLinksAdded),
       ('version groups added', report.versionGroupsCreated),
       ('version groups updated', report.versionGroupsUpdated),
       ('songs grouped as versions', report.versionPlacesAdded),

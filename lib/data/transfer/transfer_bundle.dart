@@ -838,6 +838,8 @@ class TransferPart extends TransferEntity {
     this.height,
     this.branchOf,
     this.imageId,
+    this.mapShape,
+    this.links = const [],
   });
 
   final String name;
@@ -865,6 +867,13 @@ class TransferPart extends TransferEntity {
   /// Bundle id of the picture of the place.
   final int? imageId;
 
+  /// How it is drawn on its parent's map, as the shape's JSON text; null when
+  /// it is on no map. Written into the bundle as an object, so it reads.
+  final String? mapShape;
+
+  /// The ways leaving it on its map.
+  final List<TransferPartLink> links;
+
   factory TransferPart.fromJson(Map<String, Object?> json) => TransferPart(
         id: _int(json['id'], -1),
         name: _str(json['name']),
@@ -878,6 +887,8 @@ class TransferPart extends TransferEntity {
         height: _doubleOrNull(json['height']),
         branchOf: _intOrNull(json['branchOf']),
         imageId: _intOrNull(json['imageId']),
+        mapShape: json['mapShape'] is Map ? jsonEncode(json['mapShape']) : null,
+        links: _list(json['links'], TransferPartLink.fromJson),
       );
 
   Map<String, Object?> toJson() => _prune({
@@ -887,12 +898,45 @@ class TransferPart extends TransferEntity {
         'height': height,
         'branchOf': branchOf,
         'imageId': imageId,
+        'mapShape': mapShape == null ? null : jsonDecode(mapShape!),
+        'links': [for (final l in links) l.toJson()],
         if (kind != 'part') 'kind': kind,
         if (sortOrder != 0) 'sortOrder': sortOrder,
         'releaseDate': releaseDate,
         'notes': notes,
         if (source != 'user') 'source': source,
         'tracks': [for (final t in tracks) t.toJson()],
+      });
+}
+
+/// A way from one place on a map to another: a gate, a road.
+class TransferPartLink {
+  const TransferPartLink({
+    required this.toPartId,
+    this.label,
+    this.style = 'solid',
+    this.oneWay = false,
+  });
+
+  /// Bundle-local id of the part it leads to, in the same franchise.
+  final int toPartId;
+  final String? label;
+  final String style;
+  final bool oneWay;
+
+  factory TransferPartLink.fromJson(Map<String, Object?> json) =>
+      TransferPartLink(
+        toPartId: _int(json['to'], -1),
+        label: _strOrNull(json['label']),
+        style: _str(json['style'], 'solid'),
+        oneWay: _bool(json['oneWay']),
+      );
+
+  Map<String, Object?> toJson() => _prune({
+        'to': toPartId,
+        'label': label,
+        if (style != 'solid') 'style': style,
+        if (oneWay) 'oneWay': true,
       });
 }
 

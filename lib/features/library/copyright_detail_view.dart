@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../data/db/enums.dart' show QueueSource;
+import '../../domain/models/copyright_map.dart';
 import '../../domain/models/copyright_parts.dart';
 import '../../domain/models/versions.dart';
 import '../../widgets/play_versions_button.dart';
@@ -13,6 +14,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/collapsing_header.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/expandable_artwork.dart';
+import '../../widgets/map_board.dart' show MapBoardMemory;
 import '../../widgets/path_steps.dart' show PathBoardMemory;
 import '../../widgets/selection.dart' show MenuAction;
 import '../../core/logging/app_log.dart';
@@ -67,6 +69,7 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
   double _boardOffset = 0;
   final _scroll = ScrollController();
   final _board = PathBoardMemory();
+  final _map = MapBoardMemory();
 
   @override
   void dispose() {
@@ -99,6 +102,10 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
     final (String? picture, String what) = switch (board) {
       final PathLayout path => (path.node(id)?.imagePath, 'of the place'),
       final SeasonsLayout seasons => (seasons.card(id)?.imagePath, ''),
+      final MapLayout map => (
+          map.regionOf(id)?.imagePath ?? map.levelOf(id)?.imagePath,
+          'of the place',
+        ),
       _ => (null, ''),
     };
     final isPart = board is! CastLayout && id != PathLayout.restId;
@@ -229,6 +236,9 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
             final cast =
                 ref.watch(copyrightCastProvider(widget.copyrightId)).value ??
                     CastLayout.empty;
+            final map =
+                ref.watch(copyrightMapProvider(widget.copyrightId)).value ??
+                    MapLayout.empty;
             // The view chosen, when this franchise has it to offer.
             final view = switch (ref.watch(copyrightTrackViewProvider)) {
               CopyrightTrackView.chapters when !chapters.isEmpty =>
@@ -243,12 +253,15 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
                 CopyrightTrackView.seasons,
               CopyrightTrackView.cast when !cast.isEmpty =>
                 CopyrightTrackView.cast,
+              CopyrightTrackView.map when !map.isEmpty =>
+                CopyrightTrackView.map,
               _ => CopyrightTrackView.tracks,
             };
             final BoardLayout? board = switch (view) {
               CopyrightTrackView.path => path,
               CopyrightTrackView.seasons => seasons,
               CopyrightTrackView.cast => cast,
+              CopyrightTrackView.map => map,
               _ => null,
             };
             final shown = switch (view) {
@@ -292,7 +305,8 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
                       CopyrightTrackView.threads => threads.roles,
                       CopyrightTrackView.path ||
                       CopyrightTrackView.seasons ||
-                      CopyrightTrackView.cast =>
+                      CopyrightTrackView.cast ||
+                      CopyrightTrackView.map =>
                         [
                           for (final r in board!.roles)
                             r == null ? null : partKindLabel(r),
@@ -307,6 +321,7 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
                         ? null
                         : (id) => _stopMenu(board, id, playOnBoard),
                     pathMemory: _board,
+                    mapMemory: _map,
                     versionRows: view == CopyrightTrackView.versions
                         ? versions
                         : null,
@@ -342,6 +357,7 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
                         if (versions.hasVersions) CopyrightTrackView.versions,
                         if (!threads.isEmpty) CopyrightTrackView.threads,
                         if (!path.isEmpty) CopyrightTrackView.path,
+                        if (!map.isEmpty) CopyrightTrackView.map,
                       ],
                       view: view,
                       choices: versionChoices(release, versions),
@@ -717,6 +733,8 @@ class _ViewSwitch extends StatelessWidget {
         'Each character with the songs they sing and the songs about them'),
     (CopyrightTrackView.path, Icons.route_outlined, 'Path',
         'Along its climb or descent, its forks and side paths'),
+    (CopyrightTrackView.map, Icons.map_outlined, 'Map',
+        'Its places on a map, each opening onto the places inside it'),
     (CopyrightTrackView.versions, Icons.layers_outlined, 'Versions',
         'Each song with its other versions'),
     (CopyrightTrackView.threads, Icons.timeline, 'Threads',

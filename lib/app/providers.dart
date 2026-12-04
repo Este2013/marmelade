@@ -45,6 +45,7 @@ import '../data/transfer/library_importer.dart';
 import '../data/transfer/library_sync.dart';
 import '../data/transfer/transfer_bundle.dart';
 import '../data/transfer/transfer_report.dart';
+import '../domain/models/copyright_map.dart';
 import '../domain/models/copyright_parts.dart';
 import '../domain/models/versions.dart';
 import '../domain/models/home_views.dart';
@@ -1442,6 +1443,40 @@ final copyrightChaptersProvider =
     parts: parts.requireValue,
     memberships: memberships.requireValue,
     tracks: tracks.requireValue,
+  ));
+});
+
+/// The ways between a franchise's places on its maps.
+final copyrightLinksProvider =
+    StreamProvider.family<List<PartLinkRow>, int>((ref, copyrightId) {
+  return ref.watch(partRepositoryProvider).watchLinks(copyrightId);
+});
+
+/// A franchise's songs on its maps; empty when no part is drawn on one.
+final copyrightMapProvider =
+    Provider.family<AsyncValue<MapLayout>, int>((ref, copyrightId) {
+  final parts = ref.watch(copyrightPartsProvider(copyrightId));
+  // The ways are only read once a part is known to be drawn: most franchises
+  // have no map, and their pages need not watch a table they never use.
+  if (parts.hasError) return AsyncError(parts.error!, parts.stackTrace!);
+  if (!parts.hasValue) return const AsyncLoading();
+  if (!parts.requireValue.any((p) => p.mapShape != null)) {
+    return const AsyncData(MapLayout.empty);
+  }
+  final memberships = ref.watch(copyrightMembershipsProvider(copyrightId));
+  final tracks = ref.watch(copyrightChapterTracksProvider(copyrightId));
+  final links = ref.watch(copyrightLinksProvider(copyrightId));
+  for (final value in [parts, memberships, tracks, links]) {
+    if (value.hasError) return AsyncError(value.error!, value.stackTrace!);
+  }
+  if (!parts.hasValue || !memberships.hasValue || !tracks.hasValue || !links.hasValue) {
+    return const AsyncLoading();
+  }
+  return AsyncData(buildMap(
+    parts: parts.requireValue,
+    memberships: memberships.requireValue,
+    tracks: tracks.requireValue,
+    links: links.requireValue,
   ));
 });
 

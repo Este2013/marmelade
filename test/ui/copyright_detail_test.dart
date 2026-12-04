@@ -8,6 +8,7 @@ import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/repositories/copyright_repository.dart';
 import 'package:marmelade/data/repositories/tag_repository.dart';
+import 'package:marmelade/domain/models/copyright_map.dart';
 import 'package:marmelade/domain/models/copyright_parts.dart';
 import 'package:marmelade/domain/models/versions.dart';
 import 'package:marmelade/domain/models/library_views.dart';
@@ -134,6 +135,7 @@ void main() {
     Map<int, String> covers = const {},
     List<CastPerson> castPeople = const [],
     List<CastLink> castLinks = const [],
+    List<PartLinkRow> linkRows = const [],
   }) async {
     opened.clear();
     _RecordingPlayer.played.clear();
@@ -174,6 +176,8 @@ void main() {
           copyrightCastLinksProvider(40).overrideWith(
             (ref) => Stream.value((castPeople, castLinks)),
           ),
+          copyrightLinksProvider(40)
+              .overrideWith((ref) => Stream.value(linkRows)),
           copyrightPeopleProvider(40)
               .overrideWith((ref) => Stream.value(peopleRows)),
           copyrightAlbumsProvider(40)
@@ -881,6 +885,147 @@ void main() {
       expect(list.board, isA<PathLayout>());
       expect(list.headings, isNull);
       expect([for (final t in list.tracks) t.id], [3, 1, 4, 2]);
+    });
+  });
+
+  group('map', () {
+    const square = '{"outline": [[0, 0], [200, 0], [200, 150], [0, 150]]}';
+    const places = [
+      PartRow(id: 1, copyrightId: 40, name: 'Dirtmouth', mapShape: '{"node": [100, -80], "size": 50}'),
+      PartRow(id: 2, copyrightId: 40, name: 'Forgotten Crossroads', sortOrder: 1, mapShape: square),
+      PartRow(
+        id: 3,
+        copyrightId: 40,
+        name: 'Greenpath',
+        sortOrder: 2,
+        mapShape: '{"outline": [[-250, 0], [-50, 0], [-50, 150], [-250, 150]], "smooth": true}',
+      ),
+      PartRow(
+        id: 4,
+        copyrightId: 40,
+        name: 'Ancestral Mound',
+        parentId: 2,
+        mapShape: '{"node": [0, 0]}',
+      ),
+      PartRow(id: 5, copyrightId: 40, name: 'Black Egg Temple', parentId: 2, sortOrder: 1, mapShape: '{"node": [120, 0]}'),
+    ];
+    const placed = [
+      PartTrackRow(partId: 1, trackId: 1),
+      PartTrackRow(partId: 2, trackId: 2, role: 'area'),
+      PartTrackRow(partId: 4, trackId: 3),
+      PartTrackRow(partId: 5, trackId: 4),
+      PartTrackRow(partId: 3, trackId: 5),
+    ];
+    const ways = [
+      PartLinkRow(fromPartId: 1, toPartId: 2, label: 'Well'),
+      PartLinkRow(fromPartId: 2, toPartId: 3),
+    ];
+
+    Finder region(int partId) => find.byKey(ValueKey('map-region-$partId'));
+
+    Future<void> onMap(WidgetTester tester, {List<PartRow> parts = places, int songs = 6}) async {
+      await open(
+        tester,
+        partRows: parts,
+        memberRows: placed,
+        linkRows: ways,
+        songs: songs,
+        more: [artworkFileProvider.overrideWith((ref, path) => null)],
+        characterRows: const [],
+        peopleRows: const [],
+        albumRows: const [],
+      );
+      await tester.tap(find.byTooltip('Its places on a map, each opening onto the places inside it'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('only a franchise with a place drawn offers a Map', (tester) async {
+      await open(
+        tester,
+        partRows: const [PartRow(id: 1, copyrightId: 40, name: 'Act I')],
+        memberRows: const [PartTrackRow(partId: 1, trackId: 1)],
+      );
+      expect(find.text('Chapters'), findsOneWidget);
+      expect(find.text('Map'), findsNothing);
+    });
+
+    testWidgets('its places are drawn, each saying what is in it; the songs '
+        'on none sit beside the map', (tester) async {
+      await onMap(tester);
+
+      expect(find.byKey(const Key('map-view')), findsOneWidget);
+      for (final id in [1, 2, 3]) {
+        expect(region(id), findsOneWidget);
+      }
+      expect(region(4), findsNothing, reason: 'inside the Crossroads, on its own map');
+      expect(find.text('Map · 3 songs'), findsOneWidget,
+          reason: 'the Crossroads opens onto a map');
+      expect(find.text('Dirtmouth'), findsOneWidget);
+      expect(find.byKey(const Key('map-rest')), findsOneWidget);
+      final canvas = tester.getRect(find.byKey(const Key('map-canvas')));
+      expect(tester.getCenter(region(3)).dx, lessThan(tester.getCenter(region(2)).dx),
+          reason: 'Greenpath is drawn to the west');
+      expect(tester.getCenter(region(1)).dy, lessThan(tester.getCenter(region(2)).dy));
+      expect(canvas.contains(tester.getCenter(region(1))), isTrue);
+    });
+
+    testWidgets('a place opens its songs, and the way back returns to the map', (tester) async {
+      await onMap(tester);
+
+      await tester.tap(region(3));
+      await tester.pumpAndSettle();
+      expect(find.text('Track 5'), findsOneWidget);
+      expect(find.text('Track 1'), findsNothing);
+      expect(region(3), findsNothing, reason: 'the map is gone');
+
+      await tester.tap(find.text('Track 5'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [5], reason: 'the place plays on its own');
+
+      await tester.tap(find.byKey(const Key('board-back')));
+      await tester.pumpAndSettle();
+      expect(region(3), findsOneWidget);
+    });
+
+    testWidgets('a place with a map inside goes into it; the bar steps back out',
+        (tester) async {
+      await onMap(tester);
+
+      await tester.tap(region(2));
+      await tester.pumpAndSettle();
+      expect(region(4), findsOneWidget);
+      expect(region(5), findsOneWidget);
+      expect(region(1), findsNothing);
+      expect(find.byKey(const Key('map-back')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('map-songs-here')));
+      await tester.pumpAndSettle();
+      expect(find.text('Track 2'), findsOneWidget);
+      expect(find.text('Track 4'), findsOneWidget);
+      expect(find.text('Track 5'), findsNothing);
+      await tester.tap(find.text('Track 3'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [2, 3, 4]);
+
+      await tester.tap(find.byKey(const Key('board-back')));
+      await tester.pumpAndSettle();
+      expect(region(4), findsOneWidget, reason: 'back to the map it was opened from');
+      await tester.tap(find.byKey(const Key('map-back')));
+      await tester.pumpAndSettle();
+      expect(region(1), findsOneWidget);
+      expect(find.byKey(const Key('map-back')), findsNothing);
+    });
+
+    testWidgets('the songs on no place open like a place', (tester) async {
+      await onMap(tester);
+
+      await tester.ensureVisible(find.byKey(const Key('map-rest')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('map-rest')));
+      await tester.pumpAndSettle();
+      expect(find.text('Track 6'), findsOneWidget);
+      expect(find.text('Track 1'), findsNothing);
+      expect(find.text(notOnMapTitle), findsOneWidget);
     });
   });
 

@@ -172,6 +172,17 @@ const changelog = <ReleaseNotes>[
         "from a tile stays with that character.",
       ),
       Change.added(
+        "A copyright whose places are drawn can be shown as a Map: each place "
+        "a node or an outline -- straight or curved -- with its own border "
+        "colour and its picture or a colour inside, and the ways between "
+        "them drawn as lines, dashed or one way, with a name halfway along. "
+        "Click a place to see its songs, or to go into the map inside it; a "
+        "bar above steps back out, and All songs plays everything on the "
+        "map you are on. Playing from a place stays in that place. Shapes "
+        "and ways are drawn by connected apps for now, and travel with a "
+        "library export.",
+      ),
+      Change.added(
         "Songs can be grouped as versions of one another -- the original, its "
         "instrumental, a music box arrangement, a remix, the same recording "
         "on a single and an album -- wherever in the library they are. On an "

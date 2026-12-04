@@ -7,6 +7,7 @@ import 'ops_merges.dart';
 import 'ops_pictures.dart';
 import 'ops_names.dart';
 import 'ops_notes.dart';
+import 'ops_maps.dart';
 import 'ops_parts.dart';
 import 'ops_versions.dart';
 import 'ops_playlists.dart';
@@ -28,6 +29,7 @@ class OperationRegistry {
         ...mergeOperations,
         ...pictureOperations,
         ...partOperations,
+        ...mapOperations,
         ...versionOperations,
       ]);
 

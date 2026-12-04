@@ -23,6 +23,10 @@ enum CopyrightTrackView {
 
   /// A tile per character: the songs they sing and the songs about them.
   cast,
+
+  /// On the franchise's maps: its places drawn as regions or nodes, the
+  /// ways between them, each going into the places inside it.
+  map,
 }
 
 /// A view laid out as a board of stops -- the Path's places, the Seasons'
@@ -61,6 +65,7 @@ class PartRow {
     this.branchOf,
     this.imageId,
     this.imagePath,
+    this.mapShape,
   });
 
   final int id;
@@ -90,6 +95,10 @@ class PartRow {
   final int? imageId;
   final String? imagePath;
 
+  /// Where it is drawn on its parent's map, as stored (JSON); see
+  /// `MapShape`. Null keeps it off the map.
+  final String? mapShape;
+
   /// This part as if it were at the top: for laying out one part on its own.
   PartRow asTop() => PartRow(
         id: id,
@@ -104,6 +113,7 @@ class PartRow {
         branchOf: branchOf,
         imageId: imageId,
         imagePath: imagePath,
+        mapShape: mapShape,
       );
 }
 

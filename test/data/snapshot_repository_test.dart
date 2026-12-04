@@ -121,6 +121,33 @@ void main() {
     expect(await count('track_tags', "tag_id = $tag AND source = 'fileMetadata' AND confidence = 0.5"), 1);
   });
 
+  test('the ways between places come back with a deleted place or franchise', () async {
+    final franchise = await db.into(db.copyrights).insert(CopyrightsCompanion.insert(name: 'Rain World', nameKey: 'rain world'));
+    Future<int> place(String name) => db.into(db.copyrightParts).insert(CopyrightPartsCompanion.insert(
+        copyrightId: franchise, name: name, mapShape: const Value('{"node": [0, 0]}')));
+    final outskirts = await place('Outskirts');
+    final industrial = await place('Industrial Complex');
+    final farm = await place('Farm Arrays');
+    await db.into(db.partLinks).insert(PartLinksCompanion.insert(
+        fromPartId: outskirts, toPartId: industrial, label: const Value('Gate'), oneWay: const Value(true)));
+    await db.into(db.partLinks).insert(PartLinksCompanion.insert(fromPartId: farm, toPartId: outskirts));
+
+    final part = await snapshots.capture(SnapshotKind.parts, [outskirts]);
+    await db.customStatement('DELETE FROM copyright_parts WHERE id = $outskirts');
+    expect(await count('part_links'), 0, reason: 'both ways went with it');
+    await snapshots.restore(part);
+    expect(await count('part_links', "from_part_id = $outskirts AND label = 'Gate' AND one_way = 1"), 1);
+    expect(await count('part_links', 'to_part_id = $outskirts'), 1);
+
+    final whole = await snapshots.capture(SnapshotKind.copyrights, [franchise]);
+    await db.customStatement('DELETE FROM copyrights WHERE id = $franchise');
+    expect(await count('part_links'), 0);
+    await snapshots.restore(whole);
+    expect((await snapshots.capture(SnapshotKind.copyrights, [franchise])).fingerprint, whole.fingerprint);
+    expect(await count('part_links'), 2);
+    expect(await count('copyright_parts', "id = $outskirts AND map_shape IS NOT NULL"), 1);
+  });
+
   test('restoring puts back what changed and lets go of what was added since', () async {
     final keep = await db.into(db.artists).insert(ArtistsCompanion.insert(name: 'Keep', nameKey: 'keep'));
     final a = await track('A');

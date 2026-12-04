@@ -9,6 +9,7 @@ import '../../data/db/database.dart';
 import '../../data/repositories/edit_repository.dart';
 import '../../data/repositories/queue_repository.dart';
 import '../../data/repositories/search_repository.dart';
+import '../../domain/models/copyright_map.dart';
 import '../../domain/models/copyright_parts.dart';
 import '../../domain/models/versions.dart';
 import '../../domain/models/library_views.dart';
@@ -653,6 +654,7 @@ class RepositoryControlBackend implements ControlBackend {
           _partDto(p, rows, members.where((m) => m.partId == p.id).length),
       ],
       notPlacedCount: notPlaced,
+      links: [for (final l in await parts.linksOf(id)) _linkDto(l)],
     );
   }
 
@@ -669,7 +671,10 @@ class RepositoryControlBackend implements ControlBackend {
           .tracksByIds([for (final m in members) m.trackId]))
         t.id: t.title,
     };
-    return _partDto(part, rows, members.length, tracks: [
+    return _partDto(part, rows, members.length, links: [
+      for (final l in await parts.linksOf(part.copyrightId))
+        if (l.fromPartId == id || l.toPartId == id) _linkDto(l),
+    ], tracks: [
       for (final m in members)
         PartTrackDto(
           track: NamedRef(Ref.track(m.trackId), titles[m.trackId] ?? ''),
@@ -679,8 +684,16 @@ class RepositoryControlBackend implements ControlBackend {
     ]);
   }
 
+  static PartLinkDto _linkDto(PartLinkRow l) => PartLinkDto(
+        from: Ref.part(l.fromPartId),
+        to: Ref.part(l.toPartId),
+        label: l.label == null ? null : UntrustedText(l.label!),
+        style: l.style,
+        oneWay: l.oneWay,
+      );
+
   static PartDto _partDto(PartRow p, List<PartRow> all, int trackCount,
-      {List<PartTrackDto>? tracks}) {
+      {List<PartTrackDto>? tracks, List<PartLinkDto>? links}) {
     final siblings = [for (final s in all) if (s.parentId == p.parentId) s.id];
     return PartDto(
       ref: Ref.part(p.id),
@@ -697,6 +710,11 @@ class RepositoryControlBackend implements ControlBackend {
       height: p.height,
       branchOf: p.branchOf == null ? null : Ref.part(p.branchOf!),
       hasPicture: p.imageId != null,
+      shape: switch (MapShape.tryDecode(p.mapShape)) {
+        final shape? => shape.toJson(),
+        null => null,
+      },
+      links: links,
     );
   }
 

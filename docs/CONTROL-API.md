@@ -109,8 +109,8 @@ settings page.
 | GET | `/artists/{id}/albums?offset&limit` | Page of album summaries |
 | GET | `/albums/{id}` | Album summary, other names, copyrights, tracks in running order |
 | GET | `/tracks/{id}` | Track with credits, album, copyright, other names; from revision 4 its `versions`: each group it is in (`group`, `kind`, `variant`, `trackCount`); from revision 7 its `subjects`, who it is about (`ref`, `name`), when it is about anyone |
-| GET | `/copyrights/{id}` | Franchise, other names, characters, counts; from revision 3 its `parts` (parents first, each with `parent`, `kind`, `position`, `releaseDate`, `trackCount`) and `notPlacedCount` |
-| GET | `/parts/{id}` | One part (revision 3), with its `tracks` in order: `ref`, `name`, `role`; from revision 5 its `height` and `branchOf` when it is on the Path; from revision 6 `hasPicture` |
+| GET | `/copyrights/{id}` | Franchise, other names, characters, counts; from revision 3 its `parts` (parents first, each with `parent`, `kind`, `position`, `releaseDate`, `trackCount`) and `notPlacedCount`; from revision 8 its map `links` (`from`, `to`, `label`, `style`, `oneWay`) |
+| GET | `/parts/{id}` | One part (revision 3), with its `tracks` in order: `ref`, `name`, `role`; from revision 5 its `height` and `branchOf` when it is on the Path; from revision 6 `hasPicture`; from revision 8 its map `shape` and the `links` touching it |
 | GET | `/versions/{id}` | One version group (revision 4): `name`, `kind`, `notes` (untrusted), its `tracks` in order, each `track`, `variant` (null for the original), `album`, `artistName` |
 | GET | `/versions/suggestions?scope=album:3&limit=50` | Version groups read from titles, not yet made (revision 4): `suggestions` (each `name`, `tracks` with the `variant` read, `group` when they belong in one that exists) and `truncated`. `scope` keeps those with a song in it; 404 for a scope that is not there |
 | GET | `/player` | Status, current track (with `creditedAs`), position, volume, speed, repeat, shuffle, queue index and length |
@@ -217,6 +217,7 @@ Operations by tier (see `/v1/operations` for the arguments):
 | `renameKindCredits` | `artist.update`, `album.update`, `track.update`; `track.setCredits`, `track.setAlbum`; `artist.create`; `artist.addMember` / `.removeMember`; `character.setCopyright`, `.addVoice`, `.removeVoice`; `album.setCopyright`, `track.setCopyright`; `copyright.create` (revision 2); `track.setSubjects` `{track, subjects}` (revision 7) |
 | `renameKindCredits` (revision 3) | `part.create` `{copyright or parent, name, kind?, releaseDate?, notes?, position?, tracks?, albums?, role?}`, `part.update`, `part.addTracks` `{part, tracks?, albums?, role?}`, `part.removeTracks`, `part.setRole` |
 | `renameKindCredits` (revision 5) | `part.create` and `part.update` take `height` (a number, or null) and `branchOf` (a part, `"$N"`, or null) |
+| `renameKindCredits` (revision 8) | `part.setShape` `{part, shape}` (null takes it off the map), `part.link` `{from, to, label?, style?, oneWay?}`, `part.unlink` `{from, to}` |
 | `renameKindCredits` (revision 4) | `versions.create` `{tracks, name?, kind?, notes?}`, `versions.update`, `versions.addTracks` `{versions, tracks}`, `versions.removeTracks`, `versions.setVariant` `{versions, tracks, variant}` |
 | `mergeSplitDelete` (revision 2) | `artist.merge` `{keep, merge}`, `album.merge` `{keep, merge}`; `playlist.delete`, `tag.delete`, `copyright.delete`; `part.delete` (revision 3); `versions.delete` (revision 4) |
 
@@ -246,6 +247,31 @@ stop leaves its side branches on the Path as plain stops, and undoing the
 delete links them again. From revision 6 a part can have a picture of the
 place (`picture.set` with a `part:` target), shown behind its tile on the
 Path; without one, the tile shows the cover most of its songs share.
+
+**Maps** (revision 8). A part with a `shape` is a place on its parent's
+map; the top-level parts with shapes make the franchise's own map. A shape is
+either a node, `{"node": [x, y], "size": 40}` (a round marker, `size` its
+radius), or an outline, `{"outline": [[x, y], ...], "smooth": false}` (at
+least 3 points, at most 400; `smooth` curves through them). Both take
+`border` (`"#RRGGBB"` or `"#AARRGGBB"`, else a colour of the app's choosing),
+`fill` (`"auto"`, the place's picture when it has one; `"picture"`; `"none"`;
+or a colour) and `label` (`[x, y]`, where its name is written). x runs right
+and y down, in any unit: each map is scaled to fit what is drawn on it, so
+only the places' positions relative to one another matter. Rain World-style
+maps are nodes; Hollow Knight-style maps are outlines that touch. A place
+whose own parts have shapes opens onto their map; any other opens its songs.
+A place holds its own songs and those of every part inside it, drawn or not;
+songs in no drawn place are listed beside the top map.
+
+`part.link` joins two places of the same franchise with a way (a gate, a
+road, a tram line): `label` is written halfway along, `style` is `"solid"`
+or `"dashed"` (a secret or hidden way), `oneWay` draws an arrow from `from` to
+`to`. A pair holds one way: linking it again, in either direction, replaces
+it, and `part.unlink` takes it away whichever end is named. A way is drawn
+only when both places are on the same map. Deleting a place takes its ways
+with it; undoing the delete brings them back. Shapes and ways travel with a
+library export; an import keeps a shape already drawn here and adds a way
+only between places not already joined.
 
 **Who a song is about** (revision 7). `track.setSubjects` says who a track
 is about -- a character's theme, a boss's battle music, a character demo --

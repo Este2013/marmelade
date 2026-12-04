@@ -2548,6 +2548,46 @@ void main() {
         expect((await placed(home))['Season 1'], (3.0, null));
       });
 
+      test('carry how places are drawn on the map and the ways between them, '
+          'keeping a shape drawn here', () async {
+        await arrange();
+        final season = await part(work, 'Season 1', kind: 'season');
+        final film = await part(work, 'Rebellion', kind: 'movie', order: 1);
+        await (work.db.update(work.db.copyrightParts)..where((p) => p.id.equals(season)))
+            .write(const CopyrightPartsCompanion(mapShape: Value('{"node":[0,0],"size":30}')));
+        await (work.db.update(work.db.copyrightParts)..where((p) => p.id.equals(film)))
+            .write(const CopyrightPartsCompanion(mapShape: Value('{"node":[100,0]}')));
+        await work.db.into(work.db.partLinks).insert(PartLinksCompanion.insert(
+            fromPartId: season, toPartId: film, label: const Value('Then'), oneWay: const Value(true)));
+
+        final json = (await work.export()).toJson();
+        final sent = ((json['copyrights']! as List).single as Map)['parts'] as List;
+        expect((sent.first as Map)['mapShape'], {'node': [0.0, 0.0], 'size': 30.0},
+            reason: 'an object in the bundle, so it reads');
+        expect((sent.first as Map)['links'], [
+          {'to': film, 'label': 'Then', 'oneWay': true},
+        ]);
+
+        final report = await home.importFrom(work);
+        Future<Map<String, String?>> shapes() async => {
+              for (final p in await home.db.select(home.db.copyrightParts).get()) p.name: p.mapShape,
+            };
+        expect(await shapes(), {
+          'Season 1': '{"node":[0.0,0.0],"size":30.0}',
+          'Rebellion': '{"node":[100.0,0.0]}',
+        });
+        final link = await home.db.select(home.db.partLinks).getSingle();
+        expect((link.label, link.oneWay, link.style), ('Then', true, 'solid'));
+        expect(report.partLinksAdded, 1);
+
+        // Home moves the film since; the next import leaves it there.
+        await (home.db.update(home.db.copyrightParts)..where((p) => p.name.equals('Rebellion')))
+            .write(const CopyrightPartsCompanion(mapShape: Value('{"node":[5,5]}')));
+        final again = await home.importFrom(work);
+        expect((await shapes())['Rebellion'], '{"node":[5,5]}');
+        expect((again.partLinksAdded, again.partsUpdated), (0, 0));
+      });
+
       test("carry a place's picture with the others", () async {
         await arrange();
         final keep = await part(work, 'Season 1', kind: 'season');

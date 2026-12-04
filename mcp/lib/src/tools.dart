@@ -361,8 +361,9 @@ final readTools = <Tool>[
         'A franchise (what the app calls a copyright): its other names, its '
         'characters (artist refs), how many albums and tracks it has, and its '
         'structure: parts (games, seasons, acts, regions...) as part refs, '
-        'parents first, with how many songs are in none (notPlacedCount). '
-        'get_part lists the songs in one.',
+        'parents first, with how many songs are in none (notPlacedCount), and '
+        'the ways between its places on its maps (links). get_part lists the '
+        'songs in one and how it is drawn on the map.',
     capability: Capabilities.libraryRead,
     inputSchema: _object({'copyright': _refSchema(RefKind.copyright)},
         required: ['copyright']),
@@ -385,9 +386,11 @@ final readTools = <Tool>[
     description:
         "One part of a franchise's structure (a game, a season, an act, a "
         'region): its kind, parent, date, and its songs in order with the role '
-        'of each (opening, boss, area...). Parts are changed with '
+        'of each (opening, boss, area...), its shape on its parent\'s map '
+        '(shape) and the ways to other places (links). Parts are changed with '
         'apply_changes (part.create, part.update, part.addTracks, '
-        'part.removeTracks, part.setRole, part.delete).',
+        'part.removeTracks, part.setRole, part.delete; part.setShape, '
+        'part.link, part.unlink draw the map).',
     capability: Capabilities.libraryRead,
     inputSchema: _object({'part': _refSchema(RefKind.part)},
         required: ['part']),

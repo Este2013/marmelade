@@ -11151,6 +11151,17 @@ class $CopyrightPartsTable extends CopyrightParts
       'REFERENCES images (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _mapShapeMeta = const VerificationMeta(
+    'mapShape',
+  );
+  @override
+  late final GeneratedColumn<String> mapShape = GeneratedColumn<String>(
+    'map_shape',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _sourceMeta = const VerificationMeta('source');
   @override
   late final GeneratedColumn<String> source = GeneratedColumn<String>(
@@ -11198,6 +11209,7 @@ class $CopyrightPartsTable extends CopyrightParts
     height,
     branchOf,
     imageId,
+    mapShape,
     source,
     createdAt,
     updatedAt,
@@ -11287,6 +11299,12 @@ class $CopyrightPartsTable extends CopyrightParts
         imageId.isAcceptableOrUnknown(data['image_id']!, _imageIdMeta),
       );
     }
+    if (data.containsKey('map_shape')) {
+      context.handle(
+        _mapShapeMeta,
+        mapShape.isAcceptableOrUnknown(data['map_shape']!, _mapShapeMeta),
+      );
+    }
     if (data.containsKey('source')) {
       context.handle(
         _sourceMeta,
@@ -11358,6 +11376,10 @@ class $CopyrightPartsTable extends CopyrightParts
         DriftSqlType.int,
         data['${effectivePrefix}image_id'],
       ),
+      mapShape: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}map_shape'],
+      ),
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source'],
@@ -11414,6 +11436,12 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
   /// back to its songs' cover.
   final int? imageId;
 
+  /// Where it is drawn on its parent's map, as JSON: a node
+  /// (`{"node": [x, y], "size": 40}`) or an outline
+  /// (`{"outline": [[x, y], ...], "smooth": true}`), with an optional
+  /// `border`, `fill` and `label`. See `MapShape`. Null keeps it off the map.
+  final String? mapShape;
+
   /// `user` for a part someone made, `auto` for one a rule suggested -- which a
   /// rule may redo, and a person's never.
   final String source;
@@ -11431,6 +11459,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     this.height,
     this.branchOf,
     this.imageId,
+    this.mapShape,
     required this.source,
     required this.createdAt,
     required this.updatedAt,
@@ -11460,6 +11489,9 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     }
     if (!nullToAbsent || imageId != null) {
       map['image_id'] = Variable<int>(imageId);
+    }
+    if (!nullToAbsent || mapShape != null) {
+      map['map_shape'] = Variable<String>(mapShape);
     }
     map['source'] = Variable<String>(source);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -11492,6 +11524,9 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       imageId: imageId == null && nullToAbsent
           ? const Value.absent()
           : Value(imageId),
+      mapShape: mapShape == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mapShape),
       source: Value(source),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -11515,6 +11550,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       height: serializer.fromJson<double?>(json['height']),
       branchOf: serializer.fromJson<int?>(json['branchOf']),
       imageId: serializer.fromJson<int?>(json['imageId']),
+      mapShape: serializer.fromJson<String?>(json['mapShape']),
       source: serializer.fromJson<String>(json['source']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -11535,6 +11571,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       'height': serializer.toJson<double?>(height),
       'branchOf': serializer.toJson<int?>(branchOf),
       'imageId': serializer.toJson<int?>(imageId),
+      'mapShape': serializer.toJson<String?>(mapShape),
       'source': serializer.toJson<String>(source),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -11553,6 +11590,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     Value<double?> height = const Value.absent(),
     Value<int?> branchOf = const Value.absent(),
     Value<int?> imageId = const Value.absent(),
+    Value<String?> mapShape = const Value.absent(),
     String? source,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -11568,6 +11606,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     height: height.present ? height.value : this.height,
     branchOf: branchOf.present ? branchOf.value : this.branchOf,
     imageId: imageId.present ? imageId.value : this.imageId,
+    mapShape: mapShape.present ? mapShape.value : this.mapShape,
     source: source ?? this.source,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -11589,6 +11628,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
       height: data.height.present ? data.height.value : this.height,
       branchOf: data.branchOf.present ? data.branchOf.value : this.branchOf,
       imageId: data.imageId.present ? data.imageId.value : this.imageId,
+      mapShape: data.mapShape.present ? data.mapShape.value : this.mapShape,
       source: data.source.present ? data.source.value : this.source,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -11609,6 +11649,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
           ..write('height: $height, ')
           ..write('branchOf: $branchOf, ')
           ..write('imageId: $imageId, ')
+          ..write('mapShape: $mapShape, ')
           ..write('source: $source, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -11629,6 +11670,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
     height,
     branchOf,
     imageId,
+    mapShape,
     source,
     createdAt,
     updatedAt,
@@ -11648,6 +11690,7 @@ class CopyrightPart extends DataClass implements Insertable<CopyrightPart> {
           other.height == this.height &&
           other.branchOf == this.branchOf &&
           other.imageId == this.imageId &&
+          other.mapShape == this.mapShape &&
           other.source == this.source &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -11665,6 +11708,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
   final Value<double?> height;
   final Value<int?> branchOf;
   final Value<int?> imageId;
+  final Value<String?> mapShape;
   final Value<String> source;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -11680,6 +11724,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     this.height = const Value.absent(),
     this.branchOf = const Value.absent(),
     this.imageId = const Value.absent(),
+    this.mapShape = const Value.absent(),
     this.source = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -11696,6 +11741,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     this.height = const Value.absent(),
     this.branchOf = const Value.absent(),
     this.imageId = const Value.absent(),
+    this.mapShape = const Value.absent(),
     this.source = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -11713,6 +11759,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     Expression<double>? height,
     Expression<int>? branchOf,
     Expression<int>? imageId,
+    Expression<String>? mapShape,
     Expression<String>? source,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -11729,6 +11776,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
       if (height != null) 'height': height,
       if (branchOf != null) 'branch_of': branchOf,
       if (imageId != null) 'image_id': imageId,
+      if (mapShape != null) 'map_shape': mapShape,
       if (source != null) 'source': source,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -11747,6 +11795,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     Value<double?>? height,
     Value<int?>? branchOf,
     Value<int?>? imageId,
+    Value<String?>? mapShape,
     Value<String>? source,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -11763,6 +11812,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
       height: height ?? this.height,
       branchOf: branchOf ?? this.branchOf,
       imageId: imageId ?? this.imageId,
+      mapShape: mapShape ?? this.mapShape,
       source: source ?? this.source,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -11805,6 +11855,9 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
     if (imageId.present) {
       map['image_id'] = Variable<int>(imageId.value);
     }
+    if (mapShape.present) {
+      map['map_shape'] = Variable<String>(mapShape.value);
+    }
     if (source.present) {
       map['source'] = Variable<String>(source.value);
     }
@@ -11831,6 +11884,7 @@ class CopyrightPartsCompanion extends UpdateCompanion<CopyrightPart> {
           ..write('height: $height, ')
           ..write('branchOf: $branchOf, ')
           ..write('imageId: $imageId, ')
+          ..write('mapShape: $mapShape, ')
           ..write('source: $source, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -13850,6 +13904,419 @@ class TrackSubjectsCompanion extends UpdateCompanion<TrackSubject> {
           ..write('trackId: $trackId, ')
           ..write('artistId: $artistId, ')
           ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PartLinksTable extends PartLinks
+    with TableInfo<$PartLinksTable, PartLink> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PartLinksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _fromPartIdMeta = const VerificationMeta(
+    'fromPartId',
+  );
+  @override
+  late final GeneratedColumn<int> fromPartId = GeneratedColumn<int>(
+    'from_part_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyright_parts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _toPartIdMeta = const VerificationMeta(
+    'toPartId',
+  );
+  @override
+  late final GeneratedColumn<int> toPartId = GeneratedColumn<int>(
+    'to_part_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES copyright_parts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+    'label',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _styleMeta = const VerificationMeta('style');
+  @override
+  late final GeneratedColumn<String> style = GeneratedColumn<String>(
+    'style',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('solid'),
+  );
+  static const VerificationMeta _oneWayMeta = const VerificationMeta('oneWay');
+  @override
+  late final GeneratedColumn<bool> oneWay = GeneratedColumn<bool>(
+    'one_way',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("one_way" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    fromPartId,
+    toPartId,
+    label,
+    style,
+    oneWay,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'part_links';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PartLink> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('from_part_id')) {
+      context.handle(
+        _fromPartIdMeta,
+        fromPartId.isAcceptableOrUnknown(
+          data['from_part_id']!,
+          _fromPartIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_fromPartIdMeta);
+    }
+    if (data.containsKey('to_part_id')) {
+      context.handle(
+        _toPartIdMeta,
+        toPartId.isAcceptableOrUnknown(data['to_part_id']!, _toPartIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_toPartIdMeta);
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+        _labelMeta,
+        label.isAcceptableOrUnknown(data['label']!, _labelMeta),
+      );
+    }
+    if (data.containsKey('style')) {
+      context.handle(
+        _styleMeta,
+        style.isAcceptableOrUnknown(data['style']!, _styleMeta),
+      );
+    }
+    if (data.containsKey('one_way')) {
+      context.handle(
+        _oneWayMeta,
+        oneWay.isAcceptableOrUnknown(data['one_way']!, _oneWayMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {fromPartId, toPartId},
+  ];
+  @override
+  PartLink map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PartLink(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      fromPartId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}from_part_id'],
+      )!,
+      toPartId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}to_part_id'],
+      )!,
+      label: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}label'],
+      ),
+      style: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}style'],
+      )!,
+      oneWay: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}one_way'],
+      )!,
+    );
+  }
+
+  @override
+  $PartLinksTable createAlias(String alias) {
+    return $PartLinksTable(attachedDatabase, alias);
+  }
+}
+
+class PartLink extends DataClass implements Insertable<PartLink> {
+  final int id;
+  final int fromPartId;
+  final int toPartId;
+
+  /// What the way is called, when it has a name: "Gate to Shoreline".
+  final String? label;
+
+  /// `solid` or `dashed` (a hidden or secret way).
+  final String style;
+  final bool oneWay;
+  const PartLink({
+    required this.id,
+    required this.fromPartId,
+    required this.toPartId,
+    this.label,
+    required this.style,
+    required this.oneWay,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['from_part_id'] = Variable<int>(fromPartId);
+    map['to_part_id'] = Variable<int>(toPartId);
+    if (!nullToAbsent || label != null) {
+      map['label'] = Variable<String>(label);
+    }
+    map['style'] = Variable<String>(style);
+    map['one_way'] = Variable<bool>(oneWay);
+    return map;
+  }
+
+  PartLinksCompanion toCompanion(bool nullToAbsent) {
+    return PartLinksCompanion(
+      id: Value(id),
+      fromPartId: Value(fromPartId),
+      toPartId: Value(toPartId),
+      label: label == null && nullToAbsent
+          ? const Value.absent()
+          : Value(label),
+      style: Value(style),
+      oneWay: Value(oneWay),
+    );
+  }
+
+  factory PartLink.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PartLink(
+      id: serializer.fromJson<int>(json['id']),
+      fromPartId: serializer.fromJson<int>(json['fromPartId']),
+      toPartId: serializer.fromJson<int>(json['toPartId']),
+      label: serializer.fromJson<String?>(json['label']),
+      style: serializer.fromJson<String>(json['style']),
+      oneWay: serializer.fromJson<bool>(json['oneWay']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'fromPartId': serializer.toJson<int>(fromPartId),
+      'toPartId': serializer.toJson<int>(toPartId),
+      'label': serializer.toJson<String?>(label),
+      'style': serializer.toJson<String>(style),
+      'oneWay': serializer.toJson<bool>(oneWay),
+    };
+  }
+
+  PartLink copyWith({
+    int? id,
+    int? fromPartId,
+    int? toPartId,
+    Value<String?> label = const Value.absent(),
+    String? style,
+    bool? oneWay,
+  }) => PartLink(
+    id: id ?? this.id,
+    fromPartId: fromPartId ?? this.fromPartId,
+    toPartId: toPartId ?? this.toPartId,
+    label: label.present ? label.value : this.label,
+    style: style ?? this.style,
+    oneWay: oneWay ?? this.oneWay,
+  );
+  PartLink copyWithCompanion(PartLinksCompanion data) {
+    return PartLink(
+      id: data.id.present ? data.id.value : this.id,
+      fromPartId: data.fromPartId.present
+          ? data.fromPartId.value
+          : this.fromPartId,
+      toPartId: data.toPartId.present ? data.toPartId.value : this.toPartId,
+      label: data.label.present ? data.label.value : this.label,
+      style: data.style.present ? data.style.value : this.style,
+      oneWay: data.oneWay.present ? data.oneWay.value : this.oneWay,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PartLink(')
+          ..write('id: $id, ')
+          ..write('fromPartId: $fromPartId, ')
+          ..write('toPartId: $toPartId, ')
+          ..write('label: $label, ')
+          ..write('style: $style, ')
+          ..write('oneWay: $oneWay')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, fromPartId, toPartId, label, style, oneWay);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PartLink &&
+          other.id == this.id &&
+          other.fromPartId == this.fromPartId &&
+          other.toPartId == this.toPartId &&
+          other.label == this.label &&
+          other.style == this.style &&
+          other.oneWay == this.oneWay);
+}
+
+class PartLinksCompanion extends UpdateCompanion<PartLink> {
+  final Value<int> id;
+  final Value<int> fromPartId;
+  final Value<int> toPartId;
+  final Value<String?> label;
+  final Value<String> style;
+  final Value<bool> oneWay;
+  const PartLinksCompanion({
+    this.id = const Value.absent(),
+    this.fromPartId = const Value.absent(),
+    this.toPartId = const Value.absent(),
+    this.label = const Value.absent(),
+    this.style = const Value.absent(),
+    this.oneWay = const Value.absent(),
+  });
+  PartLinksCompanion.insert({
+    this.id = const Value.absent(),
+    required int fromPartId,
+    required int toPartId,
+    this.label = const Value.absent(),
+    this.style = const Value.absent(),
+    this.oneWay = const Value.absent(),
+  }) : fromPartId = Value(fromPartId),
+       toPartId = Value(toPartId);
+  static Insertable<PartLink> custom({
+    Expression<int>? id,
+    Expression<int>? fromPartId,
+    Expression<int>? toPartId,
+    Expression<String>? label,
+    Expression<String>? style,
+    Expression<bool>? oneWay,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (fromPartId != null) 'from_part_id': fromPartId,
+      if (toPartId != null) 'to_part_id': toPartId,
+      if (label != null) 'label': label,
+      if (style != null) 'style': style,
+      if (oneWay != null) 'one_way': oneWay,
+    });
+  }
+
+  PartLinksCompanion copyWith({
+    Value<int>? id,
+    Value<int>? fromPartId,
+    Value<int>? toPartId,
+    Value<String?>? label,
+    Value<String>? style,
+    Value<bool>? oneWay,
+  }) {
+    return PartLinksCompanion(
+      id: id ?? this.id,
+      fromPartId: fromPartId ?? this.fromPartId,
+      toPartId: toPartId ?? this.toPartId,
+      label: label ?? this.label,
+      style: style ?? this.style,
+      oneWay: oneWay ?? this.oneWay,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (fromPartId.present) {
+      map['from_part_id'] = Variable<int>(fromPartId.value);
+    }
+    if (toPartId.present) {
+      map['to_part_id'] = Variable<int>(toPartId.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    if (style.present) {
+      map['style'] = Variable<String>(style.value);
+    }
+    if (oneWay.present) {
+      map['one_way'] = Variable<bool>(oneWay.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PartLinksCompanion(')
+          ..write('id: $id, ')
+          ..write('fromPartId: $fromPartId, ')
+          ..write('toPartId: $toPartId, ')
+          ..write('label: $label, ')
+          ..write('style: $style, ')
+          ..write('oneWay: $oneWay')
           ..write(')'))
         .toString();
   }
@@ -25899,6 +26366,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
       $VersionGroupTracksTable(this);
   late final $VersionLooksTable versionLooks = $VersionLooksTable(this);
   late final $TrackSubjectsTable trackSubjects = $TrackSubjectsTable(this);
+  late final $PartLinksTable partLinks = $PartLinksTable(this);
   late final $TagCategoriesTable tagCategories = $TagCategoriesTable(this);
   late final $TagsTable tags = $TagsTable(this);
   late final $TagAliasesTable tagAliases = $TagAliasesTable(this);
@@ -26050,6 +26518,10 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     'idx_track_subjects_artist',
     'CREATE INDEX idx_track_subjects_artist ON track_subjects (artist_id)',
   );
+  late final Index idxPartLinksTo = Index(
+    'idx_part_links_to',
+    'CREATE INDEX idx_part_links_to ON part_links (to_part_id)',
+  );
   late final Index idxTagsCategory = Index(
     'idx_tags_category',
     'CREATE INDEX idx_tags_category ON tags (category_id)',
@@ -26173,6 +26645,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     versionGroupTracks,
     versionLooks,
     trackSubjects,
+    partLinks,
     tagCategories,
     tags,
     tagAliases,
@@ -26226,6 +26699,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     idxCopyrightPartTracksTrack,
     idxVersionGroupTracksTrack,
     idxTrackSubjectsArtist,
+    idxPartLinksTo,
     idxTagsCategory,
     idxTagsNameKey,
     idxTagsParent,
@@ -26504,6 +26978,20 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('track_subjects', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'copyright_parts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('part_links', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'copyright_parts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('part_links', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -38815,6 +39303,7 @@ typedef $$CopyrightPartsTableCreateCompanionBuilder =
       Value<double?> height,
       Value<int?> branchOf,
       Value<int?> imageId,
+      Value<String?> mapShape,
       Value<String> source,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -38832,6 +39321,7 @@ typedef $$CopyrightPartsTableUpdateCompanionBuilder =
       Value<double?> height,
       Value<int?> branchOf,
       Value<int?> imageId,
+      Value<String?> mapShape,
       Value<String> source,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -38944,6 +39434,44 @@ final class $$CopyrightPartsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$PartLinksTable, List<PartLink>> _linksFromTable(
+    _$MarmeladeDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.partLinks,
+    aliasName: 'copyright_parts__id__part_links__from_part_id',
+  );
+
+  $$PartLinksTableProcessedTableManager get linksFrom {
+    final manager = $$PartLinksTableTableManager(
+      $_db,
+      $_db.partLinks,
+    ).filter((f) => f.fromPartId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_linksFromTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$PartLinksTable, List<PartLink>> _linksToTable(
+    _$MarmeladeDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.partLinks,
+    aliasName: 'copyright_parts__id__part_links__to_part_id',
+  );
+
+  $$PartLinksTableProcessedTableManager get linksTo {
+    final manager = $$PartLinksTableTableManager(
+      $_db,
+      $_db.partLinks,
+    ).filter((f) => f.toPartId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_linksToTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$CopyrightPartsTableFilterComposer
@@ -38987,6 +39515,11 @@ class $$CopyrightPartsTableFilterComposer
 
   ColumnFilters<double> get height => $composableBuilder(
     column: $table.height,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mapShape => $composableBuilder(
+    column: $table.mapShape,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -39121,6 +39654,56 @@ class $$CopyrightPartsTableFilterComposer
     );
     return f(composer);
   }
+
+  Expression<bool> linksFrom(
+    Expression<bool> Function($$PartLinksTableFilterComposer f) f,
+  ) {
+    final $$PartLinksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.partLinks,
+      getReferencedColumn: (t) => t.fromPartId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PartLinksTableFilterComposer(
+            $db: $db,
+            $table: $db.partLinks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> linksTo(
+    Expression<bool> Function($$PartLinksTableFilterComposer f) f,
+  ) {
+    final $$PartLinksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.partLinks,
+      getReferencedColumn: (t) => t.toPartId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PartLinksTableFilterComposer(
+            $db: $db,
+            $table: $db.partLinks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CopyrightPartsTableOrderingComposer
@@ -39164,6 +39747,11 @@ class $$CopyrightPartsTableOrderingComposer
 
   ColumnOrderings<double> get height => $composableBuilder(
     column: $table.height,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mapShape => $composableBuilder(
+    column: $table.mapShape,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -39307,6 +39895,9 @@ class $$CopyrightPartsTableAnnotationComposer
   GeneratedColumn<double> get height =>
       $composableBuilder(column: $table.height, builder: (column) => column);
 
+  GeneratedColumn<String> get mapShape =>
+      $composableBuilder(column: $table.mapShape, builder: (column) => column);
+
   GeneratedColumn<String> get source =>
       $composableBuilder(column: $table.source, builder: (column) => column);
 
@@ -39433,6 +40024,56 @@ class $$CopyrightPartsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> linksFrom<T extends Object>(
+    Expression<T> Function($$PartLinksTableAnnotationComposer a) f,
+  ) {
+    final $$PartLinksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.partLinks,
+      getReferencedColumn: (t) => t.fromPartId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PartLinksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.partLinks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> linksTo<T extends Object>(
+    Expression<T> Function($$PartLinksTableAnnotationComposer a) f,
+  ) {
+    final $$PartLinksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.partLinks,
+      getReferencedColumn: (t) => t.toPartId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PartLinksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.partLinks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CopyrightPartsTableTableManager
@@ -39454,6 +40095,8 @@ class $$CopyrightPartsTableTableManager
             bool branchOf,
             bool imageId,
             bool copyrightPartTracksRefs,
+            bool linksFrom,
+            bool linksTo,
           })
         > {
   $$CopyrightPartsTableTableManager(
@@ -39482,6 +40125,7 @@ class $$CopyrightPartsTableTableManager
                 Value<double?> height = const Value.absent(),
                 Value<int?> branchOf = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
+                Value<String?> mapShape = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -39497,6 +40141,7 @@ class $$CopyrightPartsTableTableManager
                 height: height,
                 branchOf: branchOf,
                 imageId: imageId,
+                mapShape: mapShape,
                 source: source,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -39514,6 +40159,7 @@ class $$CopyrightPartsTableTableManager
                 Value<double?> height = const Value.absent(),
                 Value<int?> branchOf = const Value.absent(),
                 Value<int?> imageId = const Value.absent(),
+                Value<String?> mapShape = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -39529,6 +40175,7 @@ class $$CopyrightPartsTableTableManager
                 height: height,
                 branchOf: branchOf,
                 imageId: imageId,
+                mapShape: mapShape,
                 source: source,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -39548,11 +40195,15 @@ class $$CopyrightPartsTableTableManager
                 branchOf = false,
                 imageId = false,
                 copyrightPartTracksRefs = false,
+                linksFrom = false,
+                linksTo = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (copyrightPartTracksRefs) db.copyrightPartTracks,
+                    if (linksFrom) db.partLinks,
+                    if (linksTo) db.partLinks,
                   ],
                   addJoins:
                       <
@@ -39640,6 +40291,48 @@ class $$CopyrightPartsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (linksFrom)
+                        await $_getPrefetchedData<
+                          CopyrightPart,
+                          $CopyrightPartsTable,
+                          PartLink
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CopyrightPartsTableReferences
+                              ._linksFromTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CopyrightPartsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).linksFrom,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.fromPartId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (linksTo)
+                        await $_getPrefetchedData<
+                          CopyrightPart,
+                          $CopyrightPartsTable,
+                          PartLink
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CopyrightPartsTableReferences
+                              ._linksToTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CopyrightPartsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).linksTo,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.toPartId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -39666,6 +40359,8 @@ typedef $$CopyrightPartsTableProcessedTableManager =
         bool branchOf,
         bool imageId,
         bool copyrightPartTracksRefs,
+        bool linksFrom,
+        bool linksTo,
       })
     >;
 typedef $$CopyrightPartTracksTableCreateCompanionBuilder =
@@ -41495,6 +42190,418 @@ typedef $$TrackSubjectsTableProcessedTableManager =
       (TrackSubject, $$TrackSubjectsTableReferences),
       TrackSubject,
       PrefetchHooks Function({bool trackId, bool artistId})
+    >;
+typedef $$PartLinksTableCreateCompanionBuilder = PartLinksCompanion Function({
+  Value<int> id,
+  required int fromPartId,
+  required int toPartId,
+  Value<String?> label,
+  Value<String> style,
+  Value<bool> oneWay,
+});
+typedef $$PartLinksTableUpdateCompanionBuilder = PartLinksCompanion Function({
+  Value<int> id,
+  Value<int> fromPartId,
+  Value<int> toPartId,
+  Value<String?> label,
+  Value<String> style,
+  Value<bool> oneWay,
+});
+
+final class $$PartLinksTableReferences
+    extends BaseReferences<_$MarmeladeDatabase, $PartLinksTable, PartLink> {
+  $$PartLinksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $CopyrightPartsTable _fromPartIdTable(_$MarmeladeDatabase db) => db
+      .copyrightParts
+      .createAlias('part_links__from_part_id__copyright_parts__id');
+
+  $$CopyrightPartsTableProcessedTableManager get fromPartId {
+    final $_column = $_itemColumn<int>('from_part_id')!;
+
+    final manager = $$CopyrightPartsTableTableManager(
+      $_db,
+      $_db.copyrightParts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_fromPartIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CopyrightPartsTable _toPartIdTable(_$MarmeladeDatabase db) => db
+      .copyrightParts
+      .createAlias('part_links__to_part_id__copyright_parts__id');
+
+  $$CopyrightPartsTableProcessedTableManager get toPartId {
+    final $_column = $_itemColumn<int>('to_part_id')!;
+
+    final manager = $$CopyrightPartsTableTableManager(
+      $_db,
+      $_db.copyrightParts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_toPartIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PartLinksTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $PartLinksTable> {
+  $$PartLinksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get style => $composableBuilder(
+    column: $table.style,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get oneWay => $composableBuilder(
+    column: $table.oneWay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CopyrightPartsTableFilterComposer get fromPartId {
+    final $$CopyrightPartsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fromPartId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightPartsTableFilterComposer get toPartId {
+    final $$CopyrightPartsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toPartId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableFilterComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PartLinksTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $PartLinksTable> {
+  $$PartLinksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get style => $composableBuilder(
+    column: $table.style,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get oneWay => $composableBuilder(
+    column: $table.oneWay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CopyrightPartsTableOrderingComposer get fromPartId {
+    final $$CopyrightPartsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fromPartId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightPartsTableOrderingComposer get toPartId {
+    final $$CopyrightPartsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toPartId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableOrderingComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PartLinksTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $PartLinksTable> {
+  $$PartLinksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+
+  GeneratedColumn<String> get style =>
+      $composableBuilder(column: $table.style, builder: (column) => column);
+
+  GeneratedColumn<bool> get oneWay =>
+      $composableBuilder(column: $table.oneWay, builder: (column) => column);
+
+  $$CopyrightPartsTableAnnotationComposer get fromPartId {
+    final $$CopyrightPartsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fromPartId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CopyrightPartsTableAnnotationComposer get toPartId {
+    final $$CopyrightPartsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toPartId,
+      referencedTable: $db.copyrightParts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CopyrightPartsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.copyrightParts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PartLinksTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $PartLinksTable,
+          PartLink,
+          $$PartLinksTableFilterComposer,
+          $$PartLinksTableOrderingComposer,
+          $$PartLinksTableAnnotationComposer,
+          $$PartLinksTableCreateCompanionBuilder,
+          $$PartLinksTableUpdateCompanionBuilder,
+          (PartLink, $$PartLinksTableReferences),
+          PartLink,
+          PrefetchHooks Function({bool fromPartId, bool toPartId})
+        > {
+  $$PartLinksTableTableManager(_$MarmeladeDatabase db, $PartLinksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PartLinksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PartLinksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PartLinksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> fromPartId = const Value.absent(),
+                Value<int> toPartId = const Value.absent(),
+                Value<String?> label = const Value.absent(),
+                Value<String> style = const Value.absent(),
+                Value<bool> oneWay = const Value.absent(),
+              }) => PartLinksCompanion(
+                id: id,
+                fromPartId: fromPartId,
+                toPartId: toPartId,
+                label: label,
+                style: style,
+                oneWay: oneWay,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int fromPartId,
+                required int toPartId,
+                Value<String?> label = const Value.absent(),
+                Value<String> style = const Value.absent(),
+                Value<bool> oneWay = const Value.absent(),
+              }) => PartLinksCompanion.insert(
+                id: id,
+                fromPartId: fromPartId,
+                toPartId: toPartId,
+                label: label,
+                style: style,
+                oneWay: oneWay,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$PartLinksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({fromPartId = false, toPartId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (fromPartId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.fromPartId,
+                        referencedTable: $$PartLinksTableReferences
+                            ._fromPartIdTable(db),
+                        referencedColumn: $$PartLinksTableReferences
+                            ._fromPartIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (toPartId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.toPartId,
+                        referencedTable: $$PartLinksTableReferences
+                            ._toPartIdTable(db),
+                        referencedColumn: $$PartLinksTableReferences
+                            ._toPartIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PartLinksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $PartLinksTable,
+      PartLink,
+      $$PartLinksTableFilterComposer,
+      $$PartLinksTableOrderingComposer,
+      $$PartLinksTableAnnotationComposer,
+      $$PartLinksTableCreateCompanionBuilder,
+      $$PartLinksTableUpdateCompanionBuilder,
+      (PartLink, $$PartLinksTableReferences),
+      PartLink,
+      PrefetchHooks Function({bool fromPartId, bool toPartId})
     >;
 typedef $$TagCategoriesTableCreateCompanionBuilder =
     TagCategoriesCompanion Function({
@@ -51412,6 +52519,8 @@ class $MarmeladeDatabaseManager {
       $$VersionLooksTableTableManager(_db, _db.versionLooks);
   $$TrackSubjectsTableTableManager get trackSubjects =>
       $$TrackSubjectsTableTableManager(_db, _db.trackSubjects);
+  $$PartLinksTableTableManager get partLinks =>
+      $$PartLinksTableTableManager(_db, _db.partLinks);
   $$TagCategoriesTableTableManager get tagCategories =>
       $$TagCategoriesTableTableManager(_db, _db.tagCategories);
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);
