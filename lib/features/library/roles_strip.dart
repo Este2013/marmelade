@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
+import '../../data/db/enums.dart' show QueueSource;
 
 import '../../domain/models/library_views.dart';
 import '../../widgets/artwork.dart';
@@ -295,6 +299,63 @@ class _LinkTextState extends State<_LinkText> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The songs about an artist ("theme of"): a row of cards on their page, apart
+/// from their songs -- a character's theme is not a song they sing. A card
+/// plays the themes from that one on.
+class ThemesStrip extends ConsumerWidget {
+  const ThemesStrip({super.key, required this.themes, this.artistId});
+
+  final List<TrackRow> themes;
+
+  /// Whose page it is, for where the queue says it came from.
+  final int? artistId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Themes', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: RolesStrip.height,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: themes.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final track = themes[index];
+              final who = track.mainCredits.isEmpty
+                  ? track.credits
+                  : track.mainCredits;
+              return StripCard(
+                key: ValueKey('theme-${track.id}'),
+                imagePath: track.imagePath,
+                name: track.title,
+                fallbackIcon: Icons.music_note_outlined,
+                subtitle: Text(
+                  who.map((c) => c.name).join(', '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+                onOpen: () => ref.read(playerProvider.notifier).playAll(
+                      [for (final t in themes) t.id],
+                      startIndex: index,
+                      source: QueueSource.artist,
+                      sourceRefId: artistId,
+                    ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

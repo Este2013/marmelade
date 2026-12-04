@@ -20,6 +20,12 @@ void main() {
   /// Undoes what the v17 migration added: a franchise's parts and the songs
   /// in each.
   /// Undoes what the v19 migration added: how each kind of version looks.
+  /// Undoes what the v22 migration added: who a song is about.
+  Future<void> undoV22(MarmeladeDatabase db) async {
+    await db.customStatement('DROP INDEX idx_track_subjects_artist');
+    await db.customStatement('DROP TABLE track_subjects');
+  }
+
   /// Undoes what the v21 migration added: a picture of a part's place.
   Future<void> undoV21(MarmeladeDatabase db) async {
     await db.customStatement('ALTER TABLE copyright_parts DROP COLUMN image_id');
@@ -99,6 +105,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV22(db);
     await undoV21(db);
     await undoV20(db);
     await undoV19(db);
@@ -1013,6 +1020,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV22(db);
     await undoV21(db);
     await undoV20(db);
     await undoV19(db);
@@ -1031,7 +1039,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 21);
+    expect(await versionOf(db), 22);
     expect(await hasTable(db, 'control_changes'), isTrue);
     expect(await hasTable(db, 'idx_control_changes_status'), isTrue);
     expect(await columnsOf(db, 'control_changes'), containsAll([
@@ -1062,6 +1070,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV22(db);
     await undoV21(db);
     await undoV20(db);
     await undoV19(db);
@@ -1082,7 +1091,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 21);
+    expect(await versionOf(db), 22);
     for (final name in [
       'copyright_parts',
       'copyright_part_tracks',
@@ -1128,6 +1137,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV22(db);
     await undoV21(db);
     await undoV20(db);
     await undoV19(db);
@@ -1150,7 +1160,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 21);
+    expect(await versionOf(db), 22);
     for (final name in [
       'version_groups',
       'version_group_tracks',
@@ -1191,6 +1201,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV22(db);
     await undoV21(db);
     await undoV20(db);
     await undoV19(db);
@@ -1206,7 +1217,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 21);
+    expect(await versionOf(db), 22);
     expect(await hasTable(db, 'version_looks'), isTrue);
     expect([for (final g in await db.select(db.versionGroups).get()) g.id], [group]);
     await db.into(db.versionLooks).insert(
@@ -1219,6 +1230,34 @@ void main() {
     expect((await db.select(db.versionLooks).getSingle()).icon, 'mic_off');
   });
 
+  test('v21 gains a table of who songs are about, empty', () async {
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+
+    var db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    await undoV22(db);
+    await db.customStatement('PRAGMA user_version = 21');
+    await db.close();
+
+    db = MarmeladeDatabase(
+      NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+    );
+    await db.customSelect('SELECT 1').get();
+    addTearDown(db.close);
+
+    expect(await versionOf(db), 22);
+    expect(await db.select(db.trackSubjects).get(), isEmpty);
+    final indexes = await db
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'index' "
+            "AND tbl_name = 'track_subjects' AND name NOT LIKE 'sqlite_%'")
+        .get();
+    expect([for (final r in indexes) r.read<String>('name')],
+        ['idx_track_subjects_artist']);
+  });
+
   test('v20 gains a picture for each part, none to begin with', () async {
     final file = sqlite3.sqlite3.openInMemory();
     addTearDown(file.close);
@@ -1227,6 +1266,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV22(db);
     await undoV21(db);
     final copyright = await db.into(db.copyrights).insert(
           CopyrightsCompanion.insert(name: 'Enter the Gungeon', nameKey: 'enter the gungeon'),
@@ -1244,7 +1284,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 21);
+    expect(await versionOf(db), 22);
     final part = await db.select(db.copyrightParts).getSingle();
     expect((part.name, part.height, part.imageId), ('Keep of the Lead Lord', -1.0, null));
   });
@@ -1257,6 +1297,7 @@ void main() {
       NativeDatabase.opened(file, closeUnderlyingOnClose: false),
     );
     await db.customSelect('SELECT 1').get();
+    await undoV22(db);
     await undoV21(db);
     await undoV20(db);
     final copyright = await db.into(db.copyrights).insert(
@@ -1275,7 +1316,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 21);
+    expect(await versionOf(db), 22);
     final part = await db.select(db.copyrightParts).getSingle();
     expect((part.name, part.height, part.branchOf), ('Forsaken City', null, null));
 

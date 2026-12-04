@@ -128,6 +128,7 @@ class RepositoryControlBackend implements ControlBackend {
     'tracks': 'track',
     'track_aliases': 'track',
     'track_credits': 'track',
+    'track_subjects': 'track',
     'track_tags': 'track',
     'media_files': 'track',
     'lyrics': 'track',
@@ -534,6 +535,10 @@ class RepositoryControlBackend implements ControlBackend {
             variant: members.firstWhere((m) => m.groupId == g.id && m.trackId == id).variant,
             trackCount: members.where((m) => m.groupId == g.id).length,
           ),
+      ],
+      subjects: [
+        for (final a in details?.subjects ?? const <ArtistRef>[])
+          NamedRef(Ref.artist(a.id), a.name),
       ],
     );
   }
@@ -1084,6 +1089,7 @@ class RepositoryControlBackend implements ControlBackend {
     List<OtherName>? otherNames,
     NamedRef? copyright,
     List<TrackVersionDto>? versions,
+    List<NamedRef>? subjects,
   }) =>
       TrackDto(
         ref: Ref.track(row.id),
@@ -1114,6 +1120,7 @@ class RepositoryControlBackend implements ControlBackend {
         otherNames: otherNames,
         hasPicture: row.imagePath != null,
         versions: versions,
+        subjects: subjects,
       );
 
   static AlbumSummaryDto _albumSummary(AlbumCard card) => AlbumSummaryDto(

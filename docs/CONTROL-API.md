@@ -108,7 +108,7 @@ settings page.
 | GET | `/artists/{id}/tracks?offset&limit` | Page of tracks, album then track order, characters' songs included |
 | GET | `/artists/{id}/albums?offset&limit` | Page of album summaries |
 | GET | `/albums/{id}` | Album summary, other names, copyrights, tracks in running order |
-| GET | `/tracks/{id}` | Track with credits, album, copyright, other names; from revision 4 its `versions`: each group it is in (`group`, `kind`, `variant`, `trackCount`) |
+| GET | `/tracks/{id}` | Track with credits, album, copyright, other names; from revision 4 its `versions`: each group it is in (`group`, `kind`, `variant`, `trackCount`); from revision 7 its `subjects`, who it is about (`ref`, `name`), when it is about anyone |
 | GET | `/copyrights/{id}` | Franchise, other names, characters, counts; from revision 3 its `parts` (parents first, each with `parent`, `kind`, `position`, `releaseDate`, `trackCount`) and `notPlacedCount` |
 | GET | `/parts/{id}` | One part (revision 3), with its `tracks` in order: `ref`, `name`, `role`; from revision 5 its `height` and `branchOf` when it is on the Path; from revision 6 `hasPicture` |
 | GET | `/versions/{id}` | One version group (revision 4): `name`, `kind`, `notes` (untrusted), its `tracks` in order, each `track`, `variant` (null for the original), `album`, `artistName` |
@@ -214,7 +214,7 @@ Operations by tier (see `/v1/operations` for the arguments):
 | `collections` | `playlist.create`, `.rename`, `.setDescription`, `.addItems`, `.removeTracks`, `.moveTrack`; `tag.create`, `.rename`, `.attach`, `.detach`; `favourite.set` |
 | `notesNamesLinks` | `{artist,album,track,copyright}.addOtherName` / `.removeOtherName`; `artist.setNotes`, `copyright.setNotes`; `artist.addLink` / `.removeLink`; `track.setLyrics` / `.removeLyrics` |
 | `notesNamesLinks` (revision 2) | `picture.set` `{target, url, crop?}`; from revision 6 `target` may be a part |
-| `renameKindCredits` | `artist.update`, `album.update`, `track.update`; `track.setCredits`, `track.setAlbum`; `artist.create`; `artist.addMember` / `.removeMember`; `character.setCopyright`, `.addVoice`, `.removeVoice`; `album.setCopyright`, `track.setCopyright`; `copyright.create` (revision 2) |
+| `renameKindCredits` | `artist.update`, `album.update`, `track.update`; `track.setCredits`, `track.setAlbum`; `artist.create`; `artist.addMember` / `.removeMember`; `character.setCopyright`, `.addVoice`, `.removeVoice`; `album.setCopyright`, `track.setCopyright`; `copyright.create` (revision 2); `track.setSubjects` `{track, subjects}` (revision 7) |
 | `renameKindCredits` (revision 3) | `part.create` `{copyright or parent, name, kind?, releaseDate?, notes?, position?, tracks?, albums?, role?}`, `part.update`, `part.addTracks` `{part, tracks?, albums?, role?}`, `part.removeTracks`, `part.setRole` |
 | `renameKindCredits` (revision 5) | `part.create` and `part.update` take `height` (a number, or null) and `branchOf` (a part, `"$N"`, or null) |
 | `renameKindCredits` (revision 4) | `versions.create` `{tracks, name?, kind?, notes?}`, `versions.update`, `versions.addTracks` `{versions, tracks}`, `versions.removeTracks`, `versions.setVariant` `{versions, tracks, variant}` |
@@ -246,6 +246,16 @@ stop leaves its side branches on the Path as plain stops, and undoing the
 delete links them again. From revision 6 a part can have a picture of the
 place (`picture.set` with a `part:` target), shown behind its tile on the
 Path; without one, the tile shows the cover most of its songs share.
+
+**Who a song is about** (revision 7). `track.setSubjects` says who a track
+is about -- a character's theme, a boss's battle music, a character demo --
+as a list of artist refs in order; an empty list clears it. It is not a
+credit: the track's performers, its franchise, the artists' own song lists
+and their counts are untouched. The app's Cast view on a franchise page
+shows a character's themes beside the songs they sing, and a character's
+page has a Themes row. Merging artists carries the links to the one kept;
+deleting an artist takes them with it, and undoing the delete puts them
+back.
 
 **Versions** (revision 4). A version group holds songs that are versions of
 one song -- the original, its instrumental, remixes, a music-box or live

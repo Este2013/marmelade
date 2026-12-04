@@ -63,6 +63,7 @@ const _specs = <SnapshotKind, _Spec>{
     _Rows('album_credits', ['artist_id']),
     _Rows('artist_memberships', ['group_id', 'member_id']),
     _Rows('character_voices', ['character_id', 'actor_id']),
+    _Rows('track_subjects', ['artist_id']),
     _Rows('artist_aliases', ['artist_id']),
     _Rows('artist_links', ['artist_id']),
     _Rows('artist_tags', ['artist_id']),

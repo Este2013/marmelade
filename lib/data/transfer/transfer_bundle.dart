@@ -650,11 +650,15 @@ class TransferTrack extends TransferEntity {
     this.aliases = const [],
     this.tagIds = const [],
     this.lyrics = const [],
+    this.subjects = const [],
   });
 
   final String title;
   final String nameKey;
   final String? sortTitle;
+
+  /// Bundle-local artist ids of who the song is about ("theme of"), in order.
+  final List<int> subjects;
 
   /// Bundle-local album id.
   final int? albumId;
@@ -721,6 +725,7 @@ class TransferTrack extends TransferEntity {
         aliases: _list(json['aliases'], TransferAlias.fromJson),
         tagIds: _ints(json['tagIds']),
         lyrics: _list(json['lyrics'], TransferLyrics.fromJson),
+        subjects: _ints(json['subjects']),
       );
 
   Map<String, Object?> toJson() => _prune({
@@ -752,6 +757,7 @@ class TransferTrack extends TransferEntity {
         'aliases': [for (final a in aliases) a.toJson()],
         'tagIds': tagIds,
         'lyrics': [for (final l in lyrics) l.toJson()],
+        'subjects': subjects,
       });
 }
 

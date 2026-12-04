@@ -151,6 +151,27 @@ const changelog = <ReleaseNotes>[
         "with a library export.",
       ),
       Change.added(
+        "A copyright with seasons or films can be shown as Seasons: a card "
+        "for each season, film or collection, its picture and year over its "
+        "opening, its ending and the rest of what it is remembered by, and "
+        "how many more songs it has. Click a song on a card to play from it, "
+        "or the card to see all of its songs. Right-click a card to choose "
+        "its picture.",
+      ),
+      Change.added(
+        "A song can be the theme of a character -- or a boss, or anyone -- "
+        "without being sung by them: set it under Theme of in the track "
+        "editor. It is not a credit, so it does not count among their songs; "
+        "a character's page shows their themes in a row of their own.",
+      ),
+      Change.added(
+        "A copyright with characters can be shown as Cast: a tile for each "
+        "character with a song, who voices them, how many songs they sing "
+        "and how many are about them, and where in the franchise they are "
+        "heard. Click a tile for their songs and then their themes; playing "
+        "from a tile stays with that character.",
+      ),
+      Change.added(
         "Songs can be grouped as versions of one another -- the original, its "
         "instrumental, a music box arrangement, a remix, the same recording "
         "on a single and an album -- wherever in the library they are. On an "

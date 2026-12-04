@@ -59,6 +59,7 @@ void main() {
     WidgetTester tester, {
     required ArtistCard artist,
     List<CharacterRef> roles = const [],
+    List<TrackRow> themes = const [],
     CharacterRef? character,
     List<AlbumCard> albums = const [],
     List<MemberRef> members = const [],
@@ -89,6 +90,8 @@ void main() {
           artistLinksProvider(artist.id)
               .overrideWith((ref) => Stream.value(const <LinkRow>[])),
           artistRolesProvider(artist.id).overrideWith((ref) => Stream.value(roles)),
+          artistThemesProvider(artist.id)
+              .overrideWith((ref) => Stream.value(themes)),
           characterProvider(artist.id)
               .overrideWith((ref) => Stream.value(character)),
           artistMembersProvider(artist.id)
@@ -247,6 +250,25 @@ void main() {
       await tester.tap(find.text('Voiced by: Another Voice', findRichText: true));
       await tester.pumpAndSettle();
       expect(opened, ['artist 5']);
+    });
+
+    testWidgets('has a Themes row of the songs about them, apart from '
+        'their own songs', (tester) async {
+      await open(tester, artist: kaname, character: madoka, themes: [track(11), track(12)]);
+
+      expect(find.text('Themes'), findsOneWidget);
+      expect(find.byKey(const ValueKey('theme-11')), findsOneWidget);
+      expect(find.byKey(const ValueKey('theme-12')), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Themes')).dy,
+        lessThan(tester.getTopLeft(find.text('All tracks')).dy),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('has no Themes row when no song is about them', (tester) async {
+      await open(tester, artist: kaname, character: madoka);
+      expect(find.text('Themes'), findsNothing);
     });
 
     testWidgets('says where it is from, linking to the franchise',

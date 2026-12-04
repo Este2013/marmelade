@@ -13,6 +13,7 @@ import '../data/db/enums.dart' show HomeItemKind;
 import '../features/home/library_draggable.dart';
 import 'artwork.dart';
 import 'path_steps.dart';
+import 'song_boards.dart';
 import 'selection.dart';
 import 'spectrum_bars.dart';
 import 'time_text.dart';
@@ -47,11 +48,11 @@ class TrackList extends ConsumerWidget {
     this.menuFor,
     this.versionRows,
     this.versionLooks = const {},
-    this.path,
-    this.pathStop,
-    this.onOpenPathStop,
-    this.onClosePathStop,
-    this.pathMenuFor,
+    this.board,
+    this.openStop,
+    this.onOpenStop,
+    this.onCloseStop,
+    this.stopMenuFor,
     this.pathMemory,
     this.controller,
   });
@@ -120,52 +121,44 @@ class TrackList extends ConsumerWidget {
   /// [versionLookKey].
   final Map<String, VersionLook> versionLooks;
 
-  /// Lays the list out along a franchise's Path (see [buildPath]): [tracks]
-  /// must be its [PathLayout.tracks], which play in travel order while a
-  /// climb is drawn summit first. Takes the place of [headings],
+  /// Lays the list out as a board of stops that open into their songs: a
+  /// franchise's Path ([buildPath]), its Seasons ([buildSeasons]) or its Cast
+  /// ([buildCast]). [tracks] must be the board's own
+  /// ([BoardLayout.tracks]), and playing one queues what
+  /// [BoardLayout.queueFor] says. Takes the place of [headings],
   /// [versionRows] and [groupByAlbum].
-  final PathLayout? path;
+  final BoardLayout? board;
 
-  /// The stop of [path] that is open -- its songs listed, in place of the
-  /// board of places -- by part id ([PathLayout.restId] for the songs on no
-  /// stop); null for the board.
-  final int? pathStop;
-  final void Function(PathNode node)? onOpenPathStop;
-  final VoidCallback? onClosePathStop;
+  /// The stop of [board] that is open -- its songs listed, in place of the
+  /// board -- by its id (a part's, or a character's for the Cast; -1 for the
+  /// songs on no stop); null for the board.
+  final int? openStop;
+  final void Function(int id)? onOpenStop;
+  final VoidCallback? onCloseStop;
 
-  /// A stop tile's right-click menu.
-  final List<MenuAction> Function(PathNode node)? pathMenuFor;
+  /// A stop's right-click menu, by its id.
+  final List<MenuAction> Function(int id)? stopMenuFor;
 
   /// Where the board was left, kept by the page while a stop is open.
   final PathBoardMemory? pathMemory;
   final ScrollController? controller;
 
-  /// The stop of [path] that is open, while it is still on the Path.
-  PathNode? get _openStop =>
-      pathStop == null ? null : path?.node(pathStop!);
+  /// The songs of the stop of [board] that is open, while it is still there.
+  List<int>? get _openCells =>
+      openStop == null ? null : board?.cellsOf(openStop!);
 
-  /// What a stop's tile shows: the place's own picture, or else the cover
-  /// most of its songs share.
-  String? _pictureOf(PathNode node) {
-    if (node.imagePath != null) return node.imagePath;
-    final counts = <String, int>{};
-    String? best;
-    for (final i in node.cells) {
-      final picture = tracks[i].imagePath;
-      if (picture == null) continue;
-      final n = counts[picture] = (counts[picture] ?? 0) + 1;
-      if (best == null || n > counts[best]!) best = picture;
-    }
-    return best;
-  }
+  /// What a stop shows: its own picture, or else the cover most of its songs
+  /// share.
+  String? _pictureOf(String? own, List<int> cells) =>
+      own ?? commonCover(tracks, cells);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The ids in display order, so Shift-click means between these two rows on
     // screen rather than between by id.
-    final order = path == null
+    final order = board == null
         ? [for (final track in tracks) track.id]
-        : [for (final i in _openStop?.cells ?? const <int>[]) tracks[i].id];
+        : [for (final i in _openCells ?? const <int>[]) tracks[i].id];
     final currentTrackId =
         ref.watch(playerProvider.select((s) => s.current?.trackId));
     final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
@@ -234,32 +227,100 @@ class TrackList extends ConsumerWidget {
         if (row is _PartHeadingRow) {
           return _PartHeading(heading: row.heading, isFirst: index == 0);
         }
-        if (row is _PathBoardRow) {
-          return _FadeIn(
-            key: const Key('path-board'),
-            child: PathBoard(
-              layout: path!,
-              pictureOf: _pictureOf,
-              isCurrent: (index) => tracks[index].id == currentTrackId,
-              onOpen: (node) => onOpenPathStop?.call(node),
-              onPlay: (index) => _playFrom(ref, index),
-              menuFor: pathMenuFor,
-              memory: pathMemory,
-            ),
-          );
+        if (row is _BoardRow) {
+          bool isCurrent(int index) => tracks[index].id == currentTrackId;
+          void play(int index) => _playFrom(ref, index);
+          return switch (board!) {
+            final PathLayout path => _FadeIn(
+                key: const Key('path-board'),
+                child: PathBoard(
+                  layout: path,
+                  pictureOf: (node) => _pictureOf(node.imagePath, node.cells),
+                  isCurrent: isCurrent,
+                  onOpen: (node) => onOpenStop?.call(node.partId),
+                  onPlay: play,
+                  menuFor: stopMenuFor == null
+                      ? null
+                      : (node) => stopMenuFor!(node.partId),
+                  memory: pathMemory,
+                ),
+              ),
+            final SeasonsLayout seasons => _FadeIn(
+                key: const Key('seasons-view'),
+                child: SeasonsBoard(
+                  layout: seasons,
+                  pictureOf: (card) => _pictureOf(card.imagePath, card.cells),
+                  isCurrent: isCurrent,
+                  onOpen: (card) => onOpenStop?.call(card.partId),
+                  onPlay: play,
+                  menuFor: stopMenuFor == null
+                      ? null
+                      : (card) => stopMenuFor!(card.partId),
+                ),
+              ),
+            final CastLayout cast => _FadeIn(
+                key: const Key('cast-view'),
+                child: CastBoard(
+                  layout: cast,
+                  isCurrent: isCurrent,
+                  onOpen: (member) => onOpenStop?.call(member.artistId),
+                  onPlay: play,
+                  menuFor: stopMenuFor == null
+                      ? null
+                      : (member) => stopMenuFor!(member.artistId),
+                ),
+              ),
+            _ => const SizedBox.shrink(),
+          };
         }
-        if (row is _PathStopRow) {
-          final node = row.node;
+        if (row is _StopRow) {
+          final cells = row.cells;
+          void Function()? playIt =
+              cells.isEmpty ? null : () => _playFrom(ref, cells.first);
+          final header = switch (board!) {
+            final PathLayout path => PathStopHeader(
+                node: path.node(row.id)!,
+                picture: _pictureOf(path.node(row.id)!.imagePath, cells),
+                trail: path.trailOf(row.id),
+                onBack: () => onCloseStop?.call(),
+                onPlay: playIt,
+              ),
+            final SeasonsLayout seasons => BoardStopHeader(
+                backKey: const Key('board-back'),
+                backTooltip: 'Back to the seasons',
+                contextIcon: Icons.live_tv_outlined,
+                contextLabel: 'Seasons',
+                title: seasons.card(row.id)!.name,
+                caption: seasonCaption(seasons.card(row.id)!),
+                picture: _pictureOf(seasons.card(row.id)!.imagePath, cells),
+                fallbackIcon: Icons.live_tv_outlined,
+                onBack: () => onCloseStop?.call(),
+                onPlay: playIt,
+                playLabel: 'Play',
+              ),
+            final CastLayout cast => BoardStopHeader(
+                backKey: const Key('board-back'),
+                backTooltip: 'Back to the cast',
+                contextIcon: Icons.groups_outlined,
+                contextLabel: 'Cast',
+                title: cast.member(row.id)!.person.name,
+                caption: [
+                  castVoices(cast.member(row.id)!),
+                  castCounts(cast.member(row.id)!),
+                ].where((l) => l.isNotEmpty).join('\n'),
+                picture: cast.member(row.id)!.person.imagePath,
+                fallbackIcon: Icons.person_outline,
+                onBack: () => onCloseStop?.call(),
+                onPlay: playIt,
+                playLabel: 'Play',
+                portrait: true,
+              ),
+            _ => const SizedBox.shrink(),
+          };
           return _FadeIn(
-            key: ValueKey('path-open-${node.partId}'),
+            key: ValueKey('board-open-${row.id}'),
             reveal: true,
-            child: PathStopHeader(
-              node: node,
-              picture: _pictureOf(node),
-              trail: path!.trailOf(node.partId),
-              onBack: () => onClosePathStop?.call(),
-              onPlay: node.cells.isEmpty ? null : () => _playFrom(ref, node.cells.first),
-            ),
+            child: header,
           );
         }
         if (row is _HeadingRow) {
@@ -316,12 +377,12 @@ class TrackList extends ConsumerWidget {
   /// rows. That index is what play uses, and confusing the two would start
   /// playback on the wrong song by however many headings came before it.
   List<_Row> _buildRows() {
-    if (path != null) {
-      final open = _openStop;
-      if (open == null) return const [_PathBoardRow()];
+    if (board != null) {
+      final cells = _openCells;
+      if (cells == null) return const [_BoardRow()];
       return [
-        _PathStopRow(open),
-        for (final i in open.cells) _TrackRowSlot(tracks[i], i),
+        _StopRow(openStop!, cells),
+        for (final i in cells) _TrackRowSlot(tracks[i], i),
       ];
     }
     if (versionRows case final layout? when headings == null) {
@@ -387,9 +448,14 @@ class TrackList extends ConsumerWidget {
   /// Queueing what is on screen matches the expectation that double-clicking a
   /// song in a list plays that list, not just that song.
   Future<void> _playFrom(WidgetRef ref, int index) async {
+    // A board queues what it says: the whole Path from here, or only this
+    // character's songs.
+    final queue = board?.queueFor(index);
     await ref.read(playerProvider.notifier).playAll(
-          tracks.map((t) => t.id).toList(),
-          startIndex: index,
+          queue == null
+              ? tracks.map((t) => t.id).toList()
+              : [for (final i in queue) tracks[i].id],
+          startIndex: queue == null ? index : queue.indexOf(index),
           source: queueSource,
           sourceRefId: queueSourceId,
         );
@@ -421,16 +487,17 @@ class _PartHeadingRow extends _Row {
   final ChapterHeading heading;
 }
 
-/// The Path's board of places.
-class _PathBoardRow extends _Row {
-  const _PathBoardRow();
+/// The board: the Path's places, the Seasons' cards, the Cast.
+class _BoardRow extends _Row {
+  const _BoardRow();
 }
 
-/// The head of an open stop of the Path; its songs follow.
-class _PathStopRow extends _Row {
-  const _PathStopRow(this.node);
+/// The head of an open stop of the board; its songs follow.
+class _StopRow extends _Row {
+  const _StopRow(this.id, this.cells);
 
-  final PathNode node;
+  final int id;
+  final List<int> cells;
 }
 
 /// Fades its child in once, when it first appears: the Path's board and an

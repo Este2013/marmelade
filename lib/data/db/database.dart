@@ -138,6 +138,7 @@ class OptimizeResult {
     VersionGroups,
     VersionGroupTracks,
     VersionLooks,
+    TrackSubjects,
     // Tagging
     TagCategories,
     Tags,
@@ -223,7 +224,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   }
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   /// Set when the `trigram` FTS5 tokenizer is unavailable in the linked
   /// SQLite build. Search then falls back to token and prefix matching only,
@@ -416,6 +417,12 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
           }
           if (from >= 17 && from < 21) {
             await m.addColumn(copyrightParts, copyrightParts.imageId);
+          }
+          // v22: who a song is about ("theme of"), apart from who sings it.
+          // A new table; nothing to backfill.
+          if (from < 22) {
+            await m.createTable(trackSubjects);
+            await m.createIndex(idxTrackSubjectsArtist);
           }
         },
         beforeOpen: (details) async {

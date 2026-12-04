@@ -1119,4 +1119,87 @@ void main() {
     expect(editing.trackCount, card.trackCount);
     expect(await copyrights.watchCopyrightEdit(9999).first, isNull);
   });
+
+  group('who a song is about', () {
+    Future<List<int>> artistTracks(int artistId) async {
+      final rows = await db.customSelect(
+        'SELECT track_id FROM v_artist_tracks WHERE artist_id = ?1 ORDER BY track_id',
+        variables: [Variable(artistId)],
+      ).get();
+      return [for (final r in rows) r.read<int>('track_id')];
+    }
+
+    test('kept in the order given, once each; an empty list clears them',
+        () async {
+      final lune = await character('Lune');
+      final sciel = await character('Sciel');
+      final song = await track('Lune');
+      await edit.setTrackSubjects(song, [sciel, lune, sciel]);
+      expect([for (final a in await edit.subjectsOf(song)) a.id], [sciel, lune]);
+      expect((await edit.watchTrack(song).first)!.subjects.map((a) => a.name),
+          ['Sciel', 'Lune']);
+      expect(await edit.watchThemeIds(lune).first, [song]);
+
+      await edit.setTrackSubjects(song, const []);
+      expect(await edit.subjectsOf(song), isEmpty);
+    });
+
+    test('is not a credit: no song of theirs, no franchise', () async {
+      final clair = await franchise('Clair Obscur');
+      final renoir = await character('Renoir');
+      final song = await track('Renoir');
+      await edit.setTrackSubjects(song, [renoir]);
+      await copyrights.setCharacterCopyright(renoir, clair);
+      expect(await artistTracks(renoir), isEmpty);
+      expect(await routesOf(song), isEmpty,
+          reason: 'being about a character does not file the song');
+      expect((await edit.watchTrack(song).first)!.credits, isEmpty);
+    });
+
+    test('a merge carries them to the artist kept; a delete takes them along',
+        () async {
+      final keep = await character('Maelle');
+      final gone = await character('Maëlle');
+      final one = await track('One');
+      final both = await track('Both');
+      await edit.setTrackSubjects(one, [gone]);
+      await edit.setTrackSubjects(both, [keep, gone]);
+
+      await edit.mergeArtists(keep, [gone]);
+      expect(await edit.watchThemeIds(keep).first..sort(), [one, both]..sort());
+      expect([for (final a in await edit.subjectsOf(both)) a.id], [keep]);
+
+      final verso = await character('Verso');
+      await edit.setTrackSubjects(one, [keep, verso]);
+      await edit.deleteArtistIfUnused(verso);
+      expect([for (final a in await edit.subjectsOf(one)) a.id], [keep, verso],
+          reason: 'a song about them is a use');
+      await (db.delete(db.artists)..where((a) => a.id.equals(verso))).go();
+      expect([for (final a in await edit.subjectsOf(one)) a.id], [keep]);
+    });
+
+    test("the cast: the franchise's characters' songs and the songs about "
+        'anyone, with their voices', () async {
+      final dal = await franchise('Date A Live');
+      final tohka = await character('Tohka', copyright: dal);
+      final inoue = await artist('Marina Inoue');
+      await copyrights.addVoice(tohka, inoue);
+      final mio = await character('Mio');
+      final outsider = await character('Somebody else');
+      final sung = await track('Sung');
+      await credit(sung, tohka);
+      final about = await track('About', copyright: dal);
+      await edit.setTrackSubjects(about, [mio, tohka]);
+      final elsewhere = await track('Elsewhere');
+      await edit.setTrackSubjects(elsewhere, [outsider]);
+
+      final (people, links) = await copyrights.watchCast(dal).first;
+      expect({for (final p in people) p.name}, {'Tohka', 'Mio'});
+      expect(people.firstWhere((p) => p.name == 'Tohka').voices, ['Marina Inoue']);
+      expect(
+        {for (final l in links) (l.artistId, l.trackId, l.isTheme)},
+        {(tohka, sung, false), (tohka, about, true), (mio, about, true)},
+      );
+    });
+  });
 }

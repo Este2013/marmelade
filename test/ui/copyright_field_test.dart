@@ -11,6 +11,7 @@ import 'package:marmelade/data/indexer/search_indexer.dart';
 import 'package:marmelade/data/repositories/copyright_repository.dart';
 import 'package:marmelade/data/repositories/edit_repository.dart';
 import 'package:marmelade/data/repositories/lyrics_repository.dart' show TrackLyrics;
+import 'package:marmelade/domain/models/library_views.dart' show ArtistRef;
 import 'package:marmelade/features/edit/album_editor_view.dart';
 import 'package:marmelade/features/edit/copyright_field.dart';
 import 'package:marmelade/features/edit/editor_save_state.dart';
@@ -398,6 +399,49 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.calls, ['track 1 none']);
+    });
+
+    testWidgets('says who a song is about, and a removal is written with Save',
+        (tester) async {
+      await insertTrack();
+      Future<int> character(String name) => db.into(db.artists).insert(
+          ArtistsCompanion.insert(name: name, nameKey: name.toLowerCase()));
+      final lune = await character('Lune');
+      final sciel = await character('Sciel');
+      await db.into(db.trackSubjects).insert(
+          TrackSubjectsCompanion.insert(trackId: 1, artistId: lune));
+      await db.into(db.trackSubjects).insert(TrackSubjectsCompanion.insert(
+          trackId: 1, artistId: sciel, sortOrder: const Value(1)));
+      final edit = TrackEdit(
+        id: 1,
+        title: 'Theme',
+        isVerified: false,
+        trackNo: 1,
+        albumId: 1,
+        albumTitle: 'Soundtrack',
+        credits: const [],
+        aliases: const [],
+        subjects: [ArtistRef(id: lune, name: 'Lune'), ArtistRef(id: sciel, name: 'Sciel')],
+      );
+      await open(tester, scope(editor(), track: edit));
+
+      expect(find.byKey(const Key('theme-of')), findsOneWidget);
+      expect(find.byKey(ValueKey('theme-of-$lune')), findsOneWidget);
+      expect(saveEnabled(), isFalse);
+
+      await tester.tap(find.descendant(
+        of: find.byKey(ValueKey('theme-of-$sciel')),
+        matching: find.byTooltip('Remove'),
+      ));
+      await tester.pump();
+      expect(find.byKey(ValueKey('theme-of-$sciel')), findsNothing);
+      expect(saveEnabled(), isTrue);
+
+      saveState.onSave!();
+      await tester.pumpAndSettle();
+      final rows = await db.select(db.trackSubjects).get();
+      expect([for (final r in rows) r.artistId], [lune]);
+      expect(fake.calls, isEmpty, reason: 'nothing about its franchise');
     });
   });
 }

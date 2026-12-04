@@ -1461,6 +1461,34 @@ class _ImportRun {
       }
     }
 
+    // Who it is about: added to what is here, after it, never taken away.
+    if (track.subjects.isNotEmpty) {
+      final last = await db
+          .customSelect(
+            'SELECT COALESCE(MAX(sort_order), -1) AS n FROM track_subjects '
+            'WHERE track_id = ?1',
+            variables: [Variable(id)],
+            readsFrom: {db.trackSubjects},
+          )
+          .getSingle();
+      var order = last.read<int>('n') + 1;
+      for (final subject in track.subjects) {
+        final artist = _artists[subject];
+        if (artist == null) continue;
+        final added = await _insertOrIgnore(
+          'INSERT OR IGNORE INTO track_subjects '
+          '(track_id, artist_id, sort_order) VALUES (?1, ?2, ?3)',
+          [Variable(id), Variable(artist), Variable(order)],
+          {db.trackSubjects},
+        );
+        if (added > 0) {
+          order += 1;
+          report.subjectsAdded += added;
+          changed = true;
+        }
+      }
+    }
+
     for (final alias in track.aliases) {
       final added = await _insertOrIgnore(
         'INSERT OR IGNORE INTO track_aliases '

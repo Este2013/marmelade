@@ -15,6 +15,7 @@ final identityOperations = <Operation>[
   const _UpdateAlbum(),
   const _UpdateTrack(),
   const _SetCredits(),
+  const _SetSubjects(),
   const _SetTrackAlbum(),
   const _CreateArtist(),
   const _AddMember(),
@@ -432,6 +433,74 @@ class _SetCredits extends _IdentityOp {
               '_expect': after,
             },
             for (final id in made) {'op': 'artist.deleteIfUnused', 'artist': 'artist:$id'},
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Who a song is about -- "theme of" -- which is never a credit.
+class _SetSubjects extends _IdentityOp {
+  const _SetSubjects();
+
+  @override
+  String get name => 'track.setSubjects';
+  @override
+  String get title => 'Say who a track is about';
+  @override
+  String get description =>
+      "Replaces who a track is about ('theme of': a character's theme, a "
+      "boss's battle music, a character demo) with these artists, in order; an "
+      "empty list clears it. Not a credit: the track's performers, its "
+      "franchise and the artists' own song lists are left as they are. The "
+      "franchise page's Cast view shows a character's themes beside the songs "
+      'they sing.';
+  @override
+  Map<String, Object?> get properties => {
+        'track': refProperty({RefKind.track}, 'The track'),
+        'subjects': {
+          'type': 'array',
+          'maxItems': 20,
+          'items': refProperty({RefKind.artist}, 'An artist, usually a character'),
+        },
+      };
+  @override
+  List<String> get required => const ['track', 'subjects'];
+
+  @override
+  Future<PreparedOp> prepare(EditContext context, Args args) async {
+    final ref = args.ref('track', {RefKind.track});
+    final t = await _track(context, ref);
+    final raw = args.raw['subjects'];
+    if (raw is! List) throw const OperationError('subjects must be a list (empty to clear).');
+    final wanted = <Ref>[];
+    final labels = <String>[];
+    for (var i = 0; i < raw.length; i++) {
+      final a = Args({'artist': raw[i]}, context.created);
+      final artist = a.ref('artist', {RefKind.artist});
+      if (wanted.any((w) => w.id == artist.id)) continue;
+      wanted.add(artist);
+      labels.add(await nameOf(context, artist));
+    }
+    final current = [for (final a in t.subjects) 'artist:${a.id}'];
+    final before = {'subjects': current};
+    final after = {'subjects': [for (final w in wanted) '$w']};
+    checkDrift(args, before, 'Who "${t.title}" is about');
+    final what = wanted.isEmpty
+        ? '"${t.title}" is about no one in particular'
+        : '"${t.title}" is about ${labels.join(', ')}';
+    return Prepared(
+      description: what,
+      target: ref,
+      before: before,
+      noop: current.join(',') == after['subjects']!.join(','),
+      run: (c) async {
+        await c.edits.setTrackSubjects(ref.id, [for (final w in wanted) w.id]);
+        return AppliedOp(
+          detail: OperationDetail(op: name, description: what, target: ref, before: before, after: after),
+          inverse: [
+            {'op': name, 'track': '$ref', 'subjects': current, '_expect': after},
           ],
         );
       },

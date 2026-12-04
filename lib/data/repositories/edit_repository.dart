@@ -197,12 +197,16 @@ class TrackEdit {
     this.copyrightName,
     this.albumCopyrightName,
     this.imagePath,
+    this.subjects = const [],
   });
 
   final int id;
   final String title;
   final bool isVerified;
   final List<CreditEdit> credits;
+
+  /// Who the song is about ("theme of"), in order: never a credit.
+  final List<ArtistRef> subjects;
   final List<AliasRow> aliases;
   final String? sortTitle;
   final int? trackNo;
@@ -715,6 +719,8 @@ class EditRepository {
             db.images,
             db.trackCredits,
             db.trackAliases,
+            db.trackSubjects,
+            db.artists,
           },
         )
         .watchSingleOrNull()
@@ -736,6 +742,7 @@ class EditRepository {
         imagePath: row.read<String?>('image_path'),
         credits: await _creditsOf(trackId),
         aliases: await _aliasesFrom('track_aliases', 'track_id', trackId),
+        subjects: await subjectsOf(trackId),
       );
     });
   }
@@ -1446,6 +1453,12 @@ class EditRepository {
     );
     await _carryLinks(from: from, into: into);
     await _carryVoices(from: from, into: into);
+    // The songs about it are about [into] now; one about both stays once.
+    await db.customUpdate(
+      'UPDATE OR IGNORE track_subjects SET artist_id = ?1 WHERE artist_id = ?2',
+      variables: [Variable(into), Variable(from)],
+      updates: {db.trackSubjects},
+    );
 
     final theirs = await (db.select(db.artists)
           ..where((t) => t.id.equals(from)))
@@ -1607,7 +1620,7 @@ class EditRepository {
   }
 
   /// Deletes an artist that nothing points at -- no credit, no album, no
-  /// membership, no voice. Used to take back an artist someone just made by
+  /// membership, no voice, no song about them. Used to take back an artist someone just made by
   /// mistake; an artist anything still refers to is left alone.
   Future<void> deleteArtistIfUnused(int artistId) =>
       _deleteArtistIfUnused(artistId);
@@ -1623,7 +1636,8 @@ class EditRepository {
         EXISTS (SELECT 1 FROM artist_memberships
                  WHERE group_id = ?1 OR member_id = ?1) AS memberships,
         EXISTS (SELECT 1 FROM character_voices
-                 WHERE character_id = ?1 OR actor_id = ?1) AS voices
+                 WHERE character_id = ?1 OR actor_id = ?1) AS voices,
+        EXISTS (SELECT 1 FROM track_subjects WHERE artist_id = ?1) AS subjects
       ''',
           variables: [Variable(artistId)],
           readsFrom: {
@@ -1631,6 +1645,7 @@ class EditRepository {
             db.albums,
             db.artistMemberships,
             db.characterVoices,
+            db.trackSubjects,
           },
         )
         .getSingle();
@@ -1638,7 +1653,8 @@ class EditRepository {
     final inUse = referenced.read<int>('credits') == 1 ||
         referenced.read<int>('albums') == 1 ||
         referenced.read<int>('memberships') == 1 ||
-        referenced.read<int>('voices') == 1;
+        referenced.read<int>('voices') == 1 ||
+        referenced.read<int>('subjects') == 1;
     if (inUse) return;
 
     await (db.delete(db.artists)..where((t) => t.id.equals(artistId))).go();
@@ -2326,6 +2342,65 @@ class EditRepository {
   ///
   /// Whole-list rather than per-row, because the order matters and the editor
   /// hands over what it shows.
+  /// Who [trackId] is about, in order: the artists of [artistIds], each once.
+  /// Replaces whatever it said before; an empty list says it is about no one.
+  /// Not a credit: the song's artists, its franchise and its search text are
+  /// left as they are.
+  Future<void> setTrackSubjects(int trackId, List<int> artistIds) async {
+    await db.transaction(() async {
+      await (db.delete(db.trackSubjects)
+            ..where((t) => t.trackId.equals(trackId)))
+          .go();
+      var sortOrder = 0;
+      for (final artistId in {...artistIds}) {
+        await db.into(db.trackSubjects).insert(
+              TrackSubjectsCompanion.insert(
+                trackId: trackId,
+                artistId: artistId,
+                sortOrder: Value(sortOrder++),
+              ),
+            );
+      }
+    });
+  }
+
+  /// The songs about [artistId] ("theme of"), oldest link first.
+  Stream<List<int>> watchThemeIds(int artistId) => db
+      .customSelect(
+        'SELECT track_id FROM track_subjects WHERE artist_id = ?1 '
+        'ORDER BY id',
+        variables: [Variable(artistId)],
+        readsFrom: {db.trackSubjects},
+      )
+      .watch()
+      .map((rows) => [for (final r in rows) r.read<int>('track_id')]);
+
+  /// Who [trackId] is about, in order.
+  Future<List<ArtistRef>> subjectsOf(int trackId) async {
+    final rows = await db
+        .customSelect(
+          '''
+      SELECT a.id AS id, a.name AS name, im.stored_path AS image_path
+      FROM track_subjects ts
+      JOIN artists a ON a.id = ts.artist_id
+      LEFT JOIN images im ON im.id = a.image_id
+      WHERE ts.track_id = ?1
+      ORDER BY ts.sort_order, ts.id
+      ''',
+          variables: [Variable(trackId)],
+          readsFrom: {db.trackSubjects, db.artists, db.images},
+        )
+        .get();
+    return [
+      for (final row in rows)
+        ArtistRef(
+          id: row.read<int>('id'),
+          name: row.read<String>('name'),
+          imagePath: row.read<String?>('image_path'),
+        ),
+    ];
+  }
+
   Future<void> setTrackCredits(
     int trackId,
     List<({int artistId, CreditRole role, String? creditedAs})> credits,

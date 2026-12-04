@@ -132,6 +132,8 @@ void main() {
     List<Override> more = const [],
     double width = 1100,
     Map<int, String> covers = const {},
+    List<CastPerson> castPeople = const [],
+    List<CastLink> castLinks = const [],
   }) async {
     opened.clear();
     _RecordingPlayer.played.clear();
@@ -168,6 +170,9 @@ void main() {
           ),
           copyrightVersionsProvider(40).overrideWith(
             (ref) => Stream.value((versionGroups, versionMembers)),
+          ),
+          copyrightCastLinksProvider(40).overrideWith(
+            (ref) => Stream.value((castPeople, castLinks)),
           ),
           copyrightPeopleProvider(40)
               .overrideWith((ref) => Stream.value(peopleRows)),
@@ -873,7 +878,7 @@ void main() {
     testWidgets('what is queued is the trails in travel order, on their own layout', (tester) async {
       await onPath(tester, climb, climbed, songs: 4);
       final list = tester.widget<TrackList>(find.byType(TrackList));
-      expect(list.path, isNotNull);
+      expect(list.board, isA<PathLayout>());
       expect(list.headings, isNull);
       expect([for (final t in list.tracks) t.id], [3, 1, 4, 2]);
     });
@@ -926,6 +931,239 @@ void main() {
         ),
         findsOne,
       );
+    });
+  });
+
+  group('seasons', () {
+    Future<void> onSeasons(
+      WidgetTester tester,
+      List<PartRow> parts,
+      List<PartTrackRow> members, {
+      int songs = 3,
+      double width = 1100,
+    }) async {
+      await open(
+        tester,
+        partRows: parts,
+        memberRows: members,
+        songs: songs,
+        width: width,
+        more: [artworkFileProvider.overrideWith((ref, path) => null)],
+        characterRows: const [],
+        peopleRows: const [],
+        albumRows: const [],
+      );
+      await tester.tap(find.byTooltip(
+        width < 800
+            ? 'Seasons: A card per season and film, its opening and ending first'
+            : 'A card per season and film, its opening and ending first',
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    Finder card(int partId) => find.byKey(ValueKey('season-card-$partId'));
+
+    const madoka = [
+      PartRow(id: 1, copyrightId: 40, name: 'TV series', kind: 'season', releaseDate: '2011'),
+      PartRow(id: 2, copyrightId: 40, name: 'Rebellion', kind: 'movie', sortOrder: 1, releaseDate: '2013'),
+    ];
+    const placed = [
+      PartTrackRow(partId: 1, trackId: 3, sortOrder: 0, role: 'score'),
+      PartTrackRow(partId: 1, trackId: 2, sortOrder: 1, role: 'ending'),
+      PartTrackRow(partId: 1, trackId: 1, sortOrder: 2, role: 'opening'),
+      PartTrackRow(partId: 2, trackId: 4, role: 'opening'),
+    ];
+
+    testWidgets('only a franchise with a season or film offers Seasons',
+        (tester) async {
+      await open(
+        tester,
+        partRows: const [PartRow(id: 1, copyrightId: 40, name: 'Act I', kind: 'act')],
+        memberRows: const [PartTrackRow(partId: 1, trackId: 1)],
+      );
+      expect(find.text('Chapters'), findsOneWidget);
+      expect(find.text('Seasons'), findsNothing);
+    });
+
+    testWidgets('a card per season and film, its opening and ending first, '
+        'and the songs in no part on a card of their own', (tester) async {
+      await onSeasons(tester, madoka, placed, songs: 5);
+
+      expect(card(1), findsOneWidget);
+      expect(card(2), findsOneWidget);
+      expect(card(SeasonsLayout.restId), findsOneWidget);
+      expect(find.text('Season · 2011 · 3 songs'), findsOneWidget);
+      expect(find.text('Movie · 2013 · 1 song'), findsOneWidget);
+      double top(String text) =>
+          tester.getTopLeft(find.descendant(of: card(1), matching: find.text(text))).dy;
+      expect(top('Track 1'), lessThan(top('Track 2')), reason: 'OP before ED');
+      expect(top('Track 2'), lessThan(top('Track 3')), reason: 'ED before the score');
+      expect(find.descendant(of: card(1), matching: find.text('OP')), findsOneWidget);
+      expect(find.descendant(of: card(1), matching: find.text('ED')), findsOneWidget);
+      // Side by side when there is room.
+      expect(tester.getTopLeft(card(1)).dy, tester.getTopLeft(card(2)).dy);
+      expect(tester.getTopLeft(card(1)).dx, lessThan(tester.getTopLeft(card(2)).dx));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a song on a card plays the board from it; the card\'s play '
+        'button from its first', (tester) async {
+      await onSeasons(tester, madoka, placed, songs: 4);
+
+      await tester.tap(find.descendant(of: card(1), matching: find.text('Track 2')));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [3, 2, 1, 4]);
+      expect(_RecordingPlayer.startedAt.last, 1);
+
+      await tester.tap(find.byTooltip('Play Rebellion'));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.startedAt.last, 3);
+    });
+
+    testWidgets('a long card lists a few and says what else there is; the '
+        'card opens all of its songs, with a way back', (tester) async {
+      await onSeasons(
+        tester,
+        const [PartRow(id: 1, copyrightId: 40, name: 'Mayuri Judgment', kind: 'movie')],
+        [
+          const PartTrackRow(partId: 1, trackId: 1, role: 'theme'),
+          for (var i = 2; i <= 8; i++)
+            PartTrackRow(partId: 1, trackId: i, sortOrder: i, role: 'score'),
+        ],
+        songs: 8,
+      );
+      expect(find.descendant(of: card(1), matching: find.text('Track 1')), findsOneWidget);
+      expect(find.descendant(of: card(1), matching: find.text('Track 8')), findsNothing);
+      expect(find.text('+4 · Score 4'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'All 8'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('seasons-board')), findsNothing);
+      expect(find.byKey(const ValueKey('board-open-1')), findsOneWidget);
+      expect(find.text('Track 5'), findsOneWidget, reason: 'one the card left out');
+      expect(find.byKey(const Key('board-back')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('board-back')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('seasons-board')), findsOneWidget);
+    });
+
+    testWidgets("a card's menu chooses its picture", (tester) async {
+      await onSeasons(tester, madoka, placed, songs: 4);
+      await tester.tapAt(tester.getCenter(card(2)), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a picture...'), findsOneWidget);
+      expect(find.text('Play from here'), findsOneWidget);
+    });
+
+    testWidgets('narrow, the cards stack and nothing overflows', (tester) async {
+      await onSeasons(tester, madoka, placed, songs: 4, width: 600);
+      expect(tester.getTopLeft(card(1)).dy, lessThan(tester.getTopLeft(card(2)).dy));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('cast', () {
+    Future<void> onCast(
+      WidgetTester tester, {
+      required List<CastPerson> castPeople,
+      required List<CastLink> castLinks,
+      int songs = 4,
+      double width = 1100,
+    }) async {
+      await open(
+        tester,
+        songs: songs,
+        width: width,
+        castPeople: castPeople,
+        castLinks: castLinks,
+        more: [artworkFileProvider.overrideWith((ref, path) => null)],
+        characterRows: const [],
+        peopleRows: const [],
+        albumRows: const [],
+      );
+      await tester.tap(find.byTooltip(
+        width < 800
+            ? 'Cast: Each character with the songs they sing and the songs about them'
+            : 'Each character with the songs they sing and the songs about them',
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    Finder tile(int artistId) => find.byKey(ValueKey('cast-tile-$artistId'));
+
+    const people = [
+      CastPerson(artistId: 7, name: 'Madoka Kaname', voices: ['Aoi Yuki']),
+      CastPerson(artistId: 8, name: 'Homura Akemi', voices: ['Chiwa Saito']),
+      CastPerson(artistId: 9, name: 'Mami Tomoe'),
+    ];
+    const links = [
+      CastLink(artistId: 7, trackId: 1, isTheme: false),
+      CastLink(artistId: 7, trackId: 3, isTheme: false),
+      CastLink(artistId: 8, trackId: 2, isTheme: false),
+      CastLink(artistId: 9, trackId: 4, isTheme: true),
+    ];
+
+    testWidgets('no Cast without someone in the songs', (tester) async {
+      await open(tester);
+      expect(find.text('Cast'), findsNothing);
+    });
+
+    testWidgets('a tile per character, busiest first, with their voice and '
+        'what they have', (tester) async {
+      await onCast(tester, castPeople: people, castLinks: links);
+
+      for (final id in [7, 8, 9]) {
+        expect(tile(id), findsOneWidget);
+      }
+      expect(tester.getTopLeft(tile(7)).dx, lessThan(tester.getTopLeft(tile(8)).dx));
+      expect(find.descendant(of: tile(7), matching: find.text('CV Aoi Yuki')), findsOneWidget);
+      expect(find.descendant(of: tile(7), matching: find.text('2 songs')), findsOneWidget);
+      expect(find.descendant(of: tile(9), matching: find.text('1 theme')), findsOneWidget);
+      expect(find.text('Track 1'), findsNothing, reason: 'the songs are behind the tiles');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("a tile opens their songs then their themes; playing stays "
+        "with them", (tester) async {
+      await onCast(
+        tester,
+        castPeople: people,
+        castLinks: [...links, const CastLink(artistId: 7, trackId: 4, isTheme: true)],
+      );
+
+      await tester.tap(find.text('Madoka Kaname'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cast-board')), findsNothing);
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Track 1'), lessThan(top('Track 3')));
+      expect(top('Track 3'), lessThan(top('Track 4')), reason: 'the theme after the songs');
+      expect(find.text('Track 2'), findsNothing, reason: "Homura's");
+      expect(find.text('Theme'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Play').last);
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [1, 3, 4]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cast-board')), findsOneWidget);
+    });
+
+    testWidgets("a tile's play button plays only that character", (tester) async {
+      await onCast(tester, castPeople: people, castLinks: links);
+      await tester.tap(find.byTooltip("Play Homura Akemi's songs"));
+      await tester.pumpAndSettle();
+      expect(_RecordingPlayer.played.last, [2]);
+    });
+
+    testWidgets("a tile's menu goes to their page", (tester) async {
+      await onCast(tester, castPeople: people, castLinks: links);
+      await tester.tapAt(tester.getCenter(tile(8)), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Go to their page'));
+      await tester.pumpAndSettle();
+      expect(opened, ['artist 8']);
     });
   });
 }

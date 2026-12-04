@@ -167,6 +167,26 @@ void main() {
       );
     });
 
+    test('who a song is about is set, leaves the credits alone, and undoes',
+        () async {
+      final singer = await artist('Singer');
+      final lune = await artist('Lune', kind: ArtistKind.character);
+      final sciel = await artist('Sciel', kind: ArtistKind.character);
+      final song = await track('Song');
+      await edits().setTrackCredits(song, [(artistId: singer, role: CreditRole.mainArtist, creditedAs: null)]);
+      await edits().setTrackSubjects(song, [sciel]);
+
+      final change = await apply([
+        {'op': 'track.setSubjects', 'track': 'track:$song', 'subjects': ['artist:$lune', 'artist:$sciel']},
+      ]);
+      final after = (await edits().watchTrack(song).first)!;
+      expect(after.subjects.map((a) => a.id), [lune, sciel]);
+      expect(after.credits.map((c) => c.artistId), [singer]);
+
+      await service.undo(change.id);
+      expect((await edits().watchTrack(song).first)!.subjects.map((a) => a.id), [sciel]);
+    });
+
     test('moving a track to another album, and back', () async {
       final a = await album('A');
       final b = await album('B');

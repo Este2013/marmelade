@@ -226,6 +226,9 @@ class TransferReport {
   int copyrightsUpdated = 0;
   int voicesAdded = 0;
 
+  /// Songs said to be about someone ("theme of").
+  int subjectsAdded = 0;
+
   /// A franchise's parts, and songs given a place in one.
   int partsCreated = 0;
   int partsUpdated = 0;
@@ -295,6 +298,7 @@ class TransferReport {
       copyrightsCreated +
       copyrightsUpdated +
       voicesAdded +
+      subjectsAdded +
       partsCreated +
       partsUpdated +
       partPlacesAdded +
@@ -332,6 +336,7 @@ class TransferReport {
       if (artistsCreated > 0) '$artistsCreated artists added',
       if (copyrightsCreated > 0) '$copyrightsCreated copyrights added',
       if (voicesAdded > 0) '$voicesAdded voices added',
+      if (subjectsAdded > 0) '$subjectsAdded themes added',
       if (partsCreated > 0) '$partsCreated franchise parts added',
       if (partPlacesAdded > 0) '$partPlacesAdded songs placed in parts',
       if (versionGroupsCreated > 0)

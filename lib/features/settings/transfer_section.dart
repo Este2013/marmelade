@@ -554,6 +554,7 @@ class _PreviewSummary extends StatelessWidget {
       ('copyrights added', report.copyrightsCreated),
       ('copyrights updated', report.copyrightsUpdated),
       ('voices added', report.voicesAdded),
+      ('themes added', report.subjectsAdded),
       ('franchise parts added', report.partsCreated),
       ('franchise parts updated', report.partsUpdated),
       ('songs placed in parts', report.partPlacesAdded),

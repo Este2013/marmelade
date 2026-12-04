@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../domain/models/copyright_parts.dart';
 import 'artwork.dart';
 import 'selection.dart' show MenuAction, showItemMenu;
+import 'song_boards.dart' show BoardStopHeader;
 import 'time_text.dart' show pluralize;
 
 /// A franchise's Path as a board of places: each trail a column of tiles
@@ -730,117 +731,18 @@ class PathStopHeader extends StatelessWidget {
   final VoidCallback? onPlay;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    const shadow = [Shadow(color: Color(0x99000000), blurRadius: 8)];
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              IconButton(
-                key: const Key('path-back'),
-                tooltip: 'Back to the Path',
-                onPressed: onBack,
-                icon: const Icon(Icons.arrow_back),
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                trail == null ? Icons.route_outlined : _trailIcon(trail!),
-                size: 18,
-                color: scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  trail == null ? 'The Path' : _trailTitle(trail!),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 150,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Artwork(
-                    storedPath: picture,
-                    borderRadius: 0,
-                    fallbackSeed: node.name,
-                    fallbackIcon: Icons.landscape_outlined,
-                  ),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomLeft,
-                        end: Alignment.topRight,
-                        colors: [Color(0xD9000000), Color(0x40000000)],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                pathStopCaption(node),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: Colors.white70,
-                                  shadows: shadow,
-                                ),
-                              ),
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  node.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.headlineSmall?.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    shadows: shadow,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (onPlay != null) ...[
-                          const SizedBox(width: 12),
-                          FilledButton.icon(
-                            onPressed: onPlay,
-                            icon: const Icon(Icons.play_arrow_rounded),
-                            label: const Text('Play from here'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => BoardStopHeader(
+        backKey: const Key('path-back'),
+        backTooltip: 'Back to the Path',
+        contextIcon: trail == null ? Icons.route_outlined : _trailIcon(trail!),
+        contextLabel: trail == null ? 'The Path' : _trailTitle(trail!),
+        title: node.name,
+        caption: pathStopCaption(node),
+        picture: picture,
+        fallbackIcon: Icons.landscape_outlined,
+        onBack: onBack,
+        onPlay: onPlay,
+      );
 }
 
 enum _Chevron { none, up, down }

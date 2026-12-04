@@ -13545,6 +13545,316 @@ class VersionLooksCompanion extends UpdateCompanion<VersionLookRow> {
   }
 }
 
+class $TrackSubjectsTable extends TrackSubjects
+    with TableInfo<$TrackSubjectsTable, TrackSubject> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TrackSubjectsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _trackIdMeta = const VerificationMeta(
+    'trackId',
+  );
+  @override
+  late final GeneratedColumn<int> trackId = GeneratedColumn<int>(
+    'track_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES tracks (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _artistIdMeta = const VerificationMeta(
+    'artistId',
+  );
+  @override
+  late final GeneratedColumn<int> artistId = GeneratedColumn<int>(
+    'artist_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES artists (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, trackId, artistId, sortOrder];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'track_subjects';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TrackSubject> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('track_id')) {
+      context.handle(
+        _trackIdMeta,
+        trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('artist_id')) {
+      context.handle(
+        _artistIdMeta,
+        artistId.isAcceptableOrUnknown(data['artist_id']!, _artistIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_artistIdMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {trackId, artistId},
+  ];
+  @override
+  TrackSubject map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TrackSubject(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      trackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}track_id'],
+      )!,
+      artistId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}artist_id'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+    );
+  }
+
+  @override
+  $TrackSubjectsTable createAlias(String alias) {
+    return $TrackSubjectsTable(attachedDatabase, alias);
+  }
+}
+
+class TrackSubject extends DataClass implements Insertable<TrackSubject> {
+  final int id;
+  final int trackId;
+  final int artistId;
+
+  /// Which of a song's subjects is named first.
+  final int sortOrder;
+  const TrackSubject({
+    required this.id,
+    required this.trackId,
+    required this.artistId,
+    required this.sortOrder,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['track_id'] = Variable<int>(trackId);
+    map['artist_id'] = Variable<int>(artistId);
+    map['sort_order'] = Variable<int>(sortOrder);
+    return map;
+  }
+
+  TrackSubjectsCompanion toCompanion(bool nullToAbsent) {
+    return TrackSubjectsCompanion(
+      id: Value(id),
+      trackId: Value(trackId),
+      artistId: Value(artistId),
+      sortOrder: Value(sortOrder),
+    );
+  }
+
+  factory TrackSubject.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TrackSubject(
+      id: serializer.fromJson<int>(json['id']),
+      trackId: serializer.fromJson<int>(json['trackId']),
+      artistId: serializer.fromJson<int>(json['artistId']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'trackId': serializer.toJson<int>(trackId),
+      'artistId': serializer.toJson<int>(artistId),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+    };
+  }
+
+  TrackSubject copyWith({
+    int? id,
+    int? trackId,
+    int? artistId,
+    int? sortOrder,
+  }) => TrackSubject(
+    id: id ?? this.id,
+    trackId: trackId ?? this.trackId,
+    artistId: artistId ?? this.artistId,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+  TrackSubject copyWithCompanion(TrackSubjectsCompanion data) {
+    return TrackSubject(
+      id: data.id.present ? data.id.value : this.id,
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      artistId: data.artistId.present ? data.artistId.value : this.artistId,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TrackSubject(')
+          ..write('id: $id, ')
+          ..write('trackId: $trackId, ')
+          ..write('artistId: $artistId, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, trackId, artistId, sortOrder);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TrackSubject &&
+          other.id == this.id &&
+          other.trackId == this.trackId &&
+          other.artistId == this.artistId &&
+          other.sortOrder == this.sortOrder);
+}
+
+class TrackSubjectsCompanion extends UpdateCompanion<TrackSubject> {
+  final Value<int> id;
+  final Value<int> trackId;
+  final Value<int> artistId;
+  final Value<int> sortOrder;
+  const TrackSubjectsCompanion({
+    this.id = const Value.absent(),
+    this.trackId = const Value.absent(),
+    this.artistId = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+  });
+  TrackSubjectsCompanion.insert({
+    this.id = const Value.absent(),
+    required int trackId,
+    required int artistId,
+    this.sortOrder = const Value.absent(),
+  }) : trackId = Value(trackId),
+       artistId = Value(artistId);
+  static Insertable<TrackSubject> custom({
+    Expression<int>? id,
+    Expression<int>? trackId,
+    Expression<int>? artistId,
+    Expression<int>? sortOrder,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (trackId != null) 'track_id': trackId,
+      if (artistId != null) 'artist_id': artistId,
+      if (sortOrder != null) 'sort_order': sortOrder,
+    });
+  }
+
+  TrackSubjectsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? trackId,
+    Value<int>? artistId,
+    Value<int>? sortOrder,
+  }) {
+    return TrackSubjectsCompanion(
+      id: id ?? this.id,
+      trackId: trackId ?? this.trackId,
+      artistId: artistId ?? this.artistId,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (trackId.present) {
+      map['track_id'] = Variable<int>(trackId.value);
+    }
+    if (artistId.present) {
+      map['artist_id'] = Variable<int>(artistId.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TrackSubjectsCompanion(')
+          ..write('id: $id, ')
+          ..write('trackId: $trackId, ')
+          ..write('artistId: $artistId, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $TagCategoriesTable extends TagCategories
     with TableInfo<$TagCategoriesTable, TagCategory> {
   @override
@@ -25588,6 +25898,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
   late final $VersionGroupTracksTable versionGroupTracks =
       $VersionGroupTracksTable(this);
   late final $VersionLooksTable versionLooks = $VersionLooksTable(this);
+  late final $TrackSubjectsTable trackSubjects = $TrackSubjectsTable(this);
   late final $TagCategoriesTable tagCategories = $TagCategoriesTable(this);
   late final $TagsTable tags = $TagsTable(this);
   late final $TagAliasesTable tagAliases = $TagAliasesTable(this);
@@ -25735,6 +26046,10 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     'idx_version_group_tracks_track',
     'CREATE INDEX idx_version_group_tracks_track ON version_group_tracks (track_id)',
   );
+  late final Index idxTrackSubjectsArtist = Index(
+    'idx_track_subjects_artist',
+    'CREATE INDEX idx_track_subjects_artist ON track_subjects (artist_id)',
+  );
   late final Index idxTagsCategory = Index(
     'idx_tags_category',
     'CREATE INDEX idx_tags_category ON tags (category_id)',
@@ -25857,6 +26172,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     versionGroups,
     versionGroupTracks,
     versionLooks,
+    trackSubjects,
     tagCategories,
     tags,
     tagAliases,
@@ -25909,6 +26225,7 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
     idxCopyrightPartsParent,
     idxCopyrightPartTracksTrack,
     idxVersionGroupTracksTrack,
+    idxTrackSubjectsArtist,
     idxTagsCategory,
     idxTagsNameKey,
     idxTagsParent,
@@ -26173,6 +26490,20 @@ abstract class _$MarmeladeDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('version_group_tracks', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'tracks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('track_subjects', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'artists',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('track_subjects', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -29189,6 +29520,27 @@ final class $$ArtistsTableReferences
     );
   }
 
+  static MultiTypedResultKey<$TrackSubjectsTable, List<TrackSubject>>
+  _songsAboutThisArtistTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.trackSubjects,
+        aliasName: 'artists__id__track_subjects__artist_id',
+      );
+
+  $$TrackSubjectsTableProcessedTableManager get songsAboutThisArtist {
+    final manager = $$TrackSubjectsTableTableManager(
+      $_db,
+      $_db.trackSubjects,
+    ).filter((f) => f.artistId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _songsAboutThisArtistTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$ArtistTagsTable, List<ArtistTag>>
   _artistTagsRefsTable(_$MarmeladeDatabase db) => MultiTypedResultKey.fromTable(
     db.artistTags,
@@ -29540,6 +29892,31 @@ class $$ArtistsTableFilterComposer
           }) => $$CharacterVoicesTableFilterComposer(
             $db: $db,
             $table: $db.characterVoices,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> songsAboutThisArtist(
+    Expression<bool> Function($$TrackSubjectsTableFilterComposer f) f,
+  ) {
+    final $$TrackSubjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.trackSubjects,
+      getReferencedColumn: (t) => t.artistId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TrackSubjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.trackSubjects,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -30019,6 +30396,31 @@ class $$ArtistsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> songsAboutThisArtist<T extends Object>(
+    Expression<T> Function($$TrackSubjectsTableAnnotationComposer a) f,
+  ) {
+    final $$TrackSubjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.trackSubjects,
+      getReferencedColumn: (t) => t.artistId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TrackSubjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.trackSubjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> artistTagsRefs<T extends Object>(
     Expression<T> Function($$ArtistTagsTableAnnotationComposer a) f,
   ) {
@@ -30070,6 +30472,7 @@ class $$ArtistsTableTableManager
             bool albumCreditsRefs,
             bool voicesOfThisCharacter,
             bool charactersThisArtistVoices,
+            bool songsAboutThisArtist,
             bool artistTagsRefs,
           })
         > {
@@ -30169,6 +30572,7 @@ class $$ArtistsTableTableManager
                 albumCreditsRefs = false,
                 voicesOfThisCharacter = false,
                 charactersThisArtistVoices = false,
+                songsAboutThisArtist = false,
                 artistTagsRefs = false,
               }) {
                 return PrefetchHooks(
@@ -30183,6 +30587,7 @@ class $$ArtistsTableTableManager
                     if (albumCreditsRefs) db.albumCredits,
                     if (voicesOfThisCharacter) db.characterVoices,
                     if (charactersThisArtistVoices) db.characterVoices,
+                    if (songsAboutThisArtist) db.trackSubjects,
                     if (artistTagsRefs) db.artistTags,
                   ],
                   addJoins:
@@ -30413,6 +30818,27 @@ class $$ArtistsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (songsAboutThisArtist)
+                        await $_getPrefetchedData<
+                          Artist,
+                          $ArtistsTable,
+                          TrackSubject
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ArtistsTableReferences
+                              ._songsAboutThisArtistTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ArtistsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).songsAboutThisArtist,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.artistId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (artistTagsRefs)
                         await $_getPrefetchedData<
                           Artist,
@@ -30466,6 +30892,7 @@ typedef $$ArtistsTableProcessedTableManager =
         bool albumCreditsRefs,
         bool voicesOfThisCharacter,
         bool charactersThisArtistVoices,
+        bool songsAboutThisArtist,
         bool artistTagsRefs,
       })
     >;
@@ -31896,6 +32323,25 @@ final class $$TracksTableReferences
     );
   }
 
+  static MultiTypedResultKey<$TrackSubjectsTable, List<TrackSubject>>
+  _trackSubjectsRefsTable(_$MarmeladeDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.trackSubjects,
+        aliasName: 'tracks__id__track_subjects__track_id',
+      );
+
+  $$TrackSubjectsTableProcessedTableManager get trackSubjectsRefs {
+    final manager = $$TrackSubjectsTableTableManager(
+      $_db,
+      $_db.trackSubjects,
+    ).filter((f) => f.trackId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_trackSubjectsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$TrackTagsTable, List<TrackTag>>
   _trackTagsRefsTable(_$MarmeladeDatabase db) => MultiTypedResultKey.fromTable(
     db.trackTags,
@@ -32348,6 +32794,31 @@ class $$TracksTableFilterComposer
           }) => $$VersionGroupTracksTableFilterComposer(
             $db: $db,
             $table: $db.versionGroupTracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> trackSubjectsRefs(
+    Expression<bool> Function($$TrackSubjectsTableFilterComposer f) f,
+  ) {
+    final $$TrackSubjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.trackSubjects,
+      getReferencedColumn: (t) => t.trackId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TrackSubjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.trackSubjects,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -33035,6 +33506,31 @@ class $$TracksTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> trackSubjectsRefs<T extends Object>(
+    Expression<T> Function($$TrackSubjectsTableAnnotationComposer a) f,
+  ) {
+    final $$TrackSubjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.trackSubjects,
+      getReferencedColumn: (t) => t.trackId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TrackSubjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.trackSubjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> trackTagsRefs<T extends Object>(
     Expression<T> Function($$TrackTagsTableAnnotationComposer a) f,
   ) {
@@ -33235,6 +33731,7 @@ class $$TracksTableTableManager
             bool trackCreditsRefs,
             bool copyrightPartTracksRefs,
             bool versionGroupTracksRefs,
+            bool trackSubjectsRefs,
             bool trackTagsRefs,
             bool orderedInPlaylists,
             bool playlistItemsRefs,
@@ -33376,6 +33873,7 @@ class $$TracksTableTableManager
                 trackCreditsRefs = false,
                 copyrightPartTracksRefs = false,
                 versionGroupTracksRefs = false,
+                trackSubjectsRefs = false,
                 trackTagsRefs = false,
                 orderedInPlaylists = false,
                 playlistItemsRefs = false,
@@ -33392,6 +33890,7 @@ class $$TracksTableTableManager
                     if (trackCreditsRefs) db.trackCredits,
                     if (copyrightPartTracksRefs) db.copyrightPartTracks,
                     if (versionGroupTracksRefs) db.versionGroupTracks,
+                    if (trackSubjectsRefs) db.trackSubjects,
                     if (trackTagsRefs) db.trackTags,
                     if (orderedInPlaylists) db.playlistTrackOrder,
                     if (playlistItemsRefs) db.playlistItems,
@@ -33570,6 +34069,27 @@ class $$TracksTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (trackSubjectsRefs)
+                        await $_getPrefetchedData<
+                          Track,
+                          $TracksTable,
+                          TrackSubject
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TracksTableReferences
+                              ._trackSubjectsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TracksTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).trackSubjectsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.trackId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (trackTagsRefs)
                         await $_getPrefetchedData<
                           Track,
@@ -33739,6 +34259,7 @@ typedef $$TracksTableProcessedTableManager =
         bool trackCreditsRefs,
         bool copyrightPartTracksRefs,
         bool versionGroupTracksRefs,
+        bool trackSubjectsRefs,
         bool trackTagsRefs,
         bool orderedInPlaylists,
         bool playlistItemsRefs,
@@ -40593,6 +41114,387 @@ typedef $$VersionLooksTableProcessedTableManager =
       ),
       VersionLookRow,
       PrefetchHooks Function()
+    >;
+typedef $$TrackSubjectsTableCreateCompanionBuilder =
+    TrackSubjectsCompanion Function({
+      Value<int> id,
+      required int trackId,
+      required int artistId,
+      Value<int> sortOrder,
+    });
+typedef $$TrackSubjectsTableUpdateCompanionBuilder =
+    TrackSubjectsCompanion Function({
+      Value<int> id,
+      Value<int> trackId,
+      Value<int> artistId,
+      Value<int> sortOrder,
+    });
+
+final class $$TrackSubjectsTableReferences
+    extends
+        BaseReferences<_$MarmeladeDatabase, $TrackSubjectsTable, TrackSubject> {
+  $$TrackSubjectsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $TracksTable _trackIdTable(_$MarmeladeDatabase db) =>
+      db.tracks.createAlias('track_subjects__track_id__tracks__id');
+
+  $$TracksTableProcessedTableManager get trackId {
+    final $_column = $_itemColumn<int>('track_id')!;
+
+    final manager = $$TracksTableTableManager(
+      $_db,
+      $_db.tracks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_trackIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ArtistsTable _artistIdTable(_$MarmeladeDatabase db) =>
+      db.artists.createAlias('track_subjects__artist_id__artists__id');
+
+  $$ArtistsTableProcessedTableManager get artistId {
+    final $_column = $_itemColumn<int>('artist_id')!;
+
+    final manager = $$ArtistsTableTableManager(
+      $_db,
+      $_db.artists,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_artistIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$TrackSubjectsTableFilterComposer
+    extends Composer<_$MarmeladeDatabase, $TrackSubjectsTable> {
+  $$TrackSubjectsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$TracksTableFilterComposer get trackId {
+    final $$TracksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.trackId,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableFilterComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ArtistsTableFilterComposer get artistId {
+    final $$ArtistsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.artistId,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableFilterComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TrackSubjectsTableOrderingComposer
+    extends Composer<_$MarmeladeDatabase, $TrackSubjectsTable> {
+  $$TrackSubjectsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$TracksTableOrderingComposer get trackId {
+    final $$TracksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.trackId,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableOrderingComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ArtistsTableOrderingComposer get artistId {
+    final $$ArtistsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.artistId,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableOrderingComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TrackSubjectsTableAnnotationComposer
+    extends Composer<_$MarmeladeDatabase, $TrackSubjectsTable> {
+  $$TrackSubjectsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  $$TracksTableAnnotationComposer get trackId {
+    final $$TracksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.trackId,
+      referencedTable: $db.tracks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TracksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.tracks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ArtistsTableAnnotationComposer get artistId {
+    final $$ArtistsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.artistId,
+      referencedTable: $db.artists,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ArtistsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.artists,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TrackSubjectsTableTableManager
+    extends
+        RootTableManager<
+          _$MarmeladeDatabase,
+          $TrackSubjectsTable,
+          TrackSubject,
+          $$TrackSubjectsTableFilterComposer,
+          $$TrackSubjectsTableOrderingComposer,
+          $$TrackSubjectsTableAnnotationComposer,
+          $$TrackSubjectsTableCreateCompanionBuilder,
+          $$TrackSubjectsTableUpdateCompanionBuilder,
+          (TrackSubject, $$TrackSubjectsTableReferences),
+          TrackSubject,
+          PrefetchHooks Function({bool trackId, bool artistId})
+        > {
+  $$TrackSubjectsTableTableManager(
+    _$MarmeladeDatabase db,
+    $TrackSubjectsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TrackSubjectsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TrackSubjectsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TrackSubjectsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> trackId = const Value.absent(),
+                Value<int> artistId = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+              }) => TrackSubjectsCompanion(
+                id: id,
+                trackId: trackId,
+                artistId: artistId,
+                sortOrder: sortOrder,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int trackId,
+                required int artistId,
+                Value<int> sortOrder = const Value.absent(),
+              }) => TrackSubjectsCompanion.insert(
+                id: id,
+                trackId: trackId,
+                artistId: artistId,
+                sortOrder: sortOrder,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$TrackSubjectsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({trackId = false, artistId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (trackId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.trackId,
+                        referencedTable: $$TrackSubjectsTableReferences
+                            ._trackIdTable(db),
+                        referencedColumn: $$TrackSubjectsTableReferences
+                            ._trackIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (artistId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.artistId,
+                        referencedTable: $$TrackSubjectsTableReferences
+                            ._artistIdTable(db),
+                        referencedColumn: $$TrackSubjectsTableReferences
+                            ._artistIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$TrackSubjectsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$MarmeladeDatabase,
+      $TrackSubjectsTable,
+      TrackSubject,
+      $$TrackSubjectsTableFilterComposer,
+      $$TrackSubjectsTableOrderingComposer,
+      $$TrackSubjectsTableAnnotationComposer,
+      $$TrackSubjectsTableCreateCompanionBuilder,
+      $$TrackSubjectsTableUpdateCompanionBuilder,
+      (TrackSubject, $$TrackSubjectsTableReferences),
+      TrackSubject,
+      PrefetchHooks Function({bool trackId, bool artistId})
     >;
 typedef $$TagCategoriesTableCreateCompanionBuilder =
     TagCategoriesCompanion Function({
@@ -50508,6 +51410,8 @@ class $MarmeladeDatabaseManager {
       $$VersionGroupTracksTableTableManager(_db, _db.versionGroupTracks);
   $$VersionLooksTableTableManager get versionLooks =>
       $$VersionLooksTableTableManager(_db, _db.versionLooks);
+  $$TrackSubjectsTableTableManager get trackSubjects =>
+      $$TrackSubjectsTableTableManager(_db, _db.trackSubjects);
   $$TagCategoriesTableTableManager get tagCategories =>
       $$TagCategoriesTableTableManager(_db, _db.tagCategories);
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);

@@ -159,6 +159,8 @@ void main() {
             // What the page reads about characters, faked like the rest.
             artistRolesProvider(2)
                 .overrideWith((ref) => Stream.value(const <CharacterRef>[])),
+            artistThemesProvider(2)
+                .overrideWith((ref) => Stream.value(const <TrackRow>[])),
             characterProvider(2).overrideWith((ref) => Stream.value(null)),
             // And about group membership.
             artistMembersProvider(2)

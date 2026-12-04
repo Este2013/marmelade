@@ -565,6 +565,33 @@ class CopyrightPartTracks extends Table {
       ];
 }
 
+/// Who a song is *about*: Lune's theme, a boss's battle music, a character's
+/// demo. The link says "this is X's song" without saying X sings it -- so it
+/// never counts as a credit: it is not on the artist's All tracks, not on a
+/// voice actor's, and does not make the song a franchise's. The Cast view
+/// reads it next to the songs a character sings.
+///
+/// Usually a character, but any artist can be a song's subject (a tribute to a
+/// real person reads the same).
+@TableIndex(name: 'idx_track_subjects_artist', columns: {#artistId})
+class TrackSubjects extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get trackId =>
+      integer().references(Tracks, #id, onDelete: KeyAction.cascade)();
+
+  @ReferenceName('songsAboutThisArtist')
+  IntColumn get artistId =>
+      integer().references(Artists, #id, onDelete: KeyAction.cascade)();
+
+  /// Which of a song's subjects is named first.
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {trackId, artistId},
+      ];
+}
+
 /// Songs that are versions of one another: an original and its instrumental,
 /// its remixes, a music-box arrangement, the same recording on a second album.
 ///

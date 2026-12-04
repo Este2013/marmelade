@@ -483,6 +483,34 @@ void main() {
         {'Camellia|mainArtist|かめりあ'},
       );
     });
+
+    test('who a song is about arrives after what this machine already says',
+        () async {
+      final workTrack = await sameTrackOnBoth();
+      final workLune = await work.artist('Lune');
+      final workSciel = await work.artist('Sciel');
+      for (final (order, who) in [(0, workSciel), (1, workLune)]) {
+        await work.db.into(work.db.trackSubjects).insert(TrackSubjectsCompanion.insert(
+              trackId: workTrack, artistId: who, sortOrder: Value(order)));
+      }
+      final homeTrack = await home.trackIdOf('Feel Right');
+      final homeLune = await home.artist('Lune');
+      await home.db.into(home.db.trackSubjects).insert(
+          TrackSubjectsCompanion.insert(trackId: homeTrack, artistId: homeLune));
+
+      final report = await home.importFrom(work);
+
+      final rows = await home.db.customSelect(
+        'SELECT a.name AS name FROM track_subjects ts '
+        'JOIN artists a ON a.id = ts.artist_id WHERE ts.track_id = ?1 '
+        'ORDER BY ts.sort_order, ts.id',
+        variables: [Variable(homeTrack)],
+      ).get();
+      expect([for (final r in rows) r.read<String>('name')], ['Lune', 'Sciel']);
+      expect(report.subjectsAdded, 1);
+      expect(report.summarize(), contains('theme'));
+      expect((await home.importFrom(work)).subjectsAdded, 0);
+    });
   });
 
   group('lyrics', () {

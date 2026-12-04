@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../domain/models/copyright_parts.dart' show CastLink, CastPerson;
 import '../../domain/models/library_views.dart';
 import '../../domain/text/normalize.dart';
 import '../db/database.dart';
@@ -255,6 +256,94 @@ class CopyrightRepository {
               imagePath: row.read<String?>('image_path'),
             ),
         ]);
+  }
+
+  /// Who is in a franchise's songs, for its Cast view: each character
+  /// credited on one of them and each artist one is about ("theme of"), the
+  /// franchise's own characters too even without a song, and the links
+  /// between them and the songs.
+  ///
+  /// A character's credit on a song is what makes it theirs; an artist who is
+  /// not a character is in only by a song about them -- a composer's own
+  /// credits are the Artists row's business, not the Cast's.
+  Stream<(List<CastPerson>, List<CastLink>)> watchCast(int copyrightId) {
+    return db.customSelect(
+      '''
+      SELECT tc.artist_id AS artist_id, tc.track_id AS track_id, 0 AS theme
+      FROM track_credits tc
+      JOIN artists a ON a.id = tc.artist_id AND a.kind = 'character'
+      WHERE tc.track_id IN (SELECT track_id FROM v_track_copyrights
+                             WHERE copyright_id = ?1)
+      UNION
+      SELECT ts.artist_id, ts.track_id, 1
+      FROM track_subjects ts
+      WHERE ts.track_id IN (SELECT track_id FROM v_track_copyrights
+                             WHERE copyright_id = ?1)
+      ''',
+      variables: [Variable(copyrightId)],
+      readsFrom: {
+        db.trackCredits,
+        db.trackSubjects,
+        db.artists,
+        db.tracks,
+        db.albums,
+        db.characterVoices,
+        db.images,
+      },
+    ).watch().asyncMap((rows) async {
+      final links = [
+        for (final row in rows)
+          CastLink(
+            artistId: row.read<int>('artist_id'),
+            trackId: row.read<int>('track_id'),
+            isTheme: row.read<int>('theme') == 1,
+          ),
+      ];
+      final ids = {for (final l in links) l.artistId};
+      final people = await db.customSelect(
+        '''
+        SELECT a.id AS id, a.name AS name, a.kind AS kind,
+               im.stored_path AS image_path
+        FROM artists a
+        LEFT JOIN images im ON im.id = a.image_id
+        WHERE (a.kind = 'character' AND a.copyright_id = ?1)
+           OR a.id IN (SELECT value FROM json_each(?2))
+        ''',
+        variables: [Variable(copyrightId), Variable('[${ids.join(',')}]')],
+        readsFrom: {db.artists, db.images},
+      ).get();
+      final voices = <int, List<String>>{};
+      for (final row in await db.customSelect(
+        '''
+        SELECT cv.character_id AS character_id, a.name AS name
+        FROM character_voices cv
+        JOIN artists a ON a.id = cv.actor_id
+        WHERE cv.character_id IN (SELECT value FROM json_each(?1))
+        ORDER BY cv.character_id, cv.sort_order, cv.id
+        ''',
+        variables: [
+          Variable('[${[for (final p in people) p.read<int>('id')].join(',')}]'),
+        ],
+        readsFrom: {db.characterVoices, db.artists},
+      ).get()) {
+        voices
+            .putIfAbsent(row.read<int>('character_id'), () => [])
+            .add(row.read<String>('name'));
+      }
+      return (
+        [
+          for (final row in people)
+            CastPerson(
+              artistId: row.read<int>('id'),
+              name: row.read<String>('name'),
+              imagePath: row.read<String?>('image_path'),
+              isCharacter: row.read<String>('kind') == 'character',
+              voices: voices[row.read<int>('id')] ?? const [],
+            ),
+        ],
+        links,
+      );
+    });
   }
 
   /// Everything the copyright editor shows.

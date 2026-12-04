@@ -754,6 +754,12 @@ void main() {
         artistRolesProvider.overrideWith(
           (ref, artistId) => Stream.value(const <CharacterRef>[]),
         ),
+        artistThemesProvider.overrideWith(
+          (ref, artistId) => Stream.value(const <TrackRow>[]),
+        ),
+        copyrightCastLinksProvider.overrideWith(
+          (ref, id) => Stream.value((const <CastPerson>[], const <CastLink>[])),
+        ),
         characterProvider.overrideWith((ref, artistId) => Stream.value(null)),
         artistMembersProvider.overrideWith(
           (ref, artistId) => Stream.value(const <MemberRef>[]),

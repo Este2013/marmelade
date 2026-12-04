@@ -468,8 +468,10 @@ final editTools = <Tool>[
     title: 'Edit a track',
     description:
         'Changes a track\'s title, sort title, track or disc number, year, the '
-        'album it is on, or the franchise it is filed under itself. Give only '
-        'what changes; null clears a field (album null takes it off its album).',
+        'album it is on, the franchise it is filed under itself, or who it is '
+        'about ("subjects": a character\'s theme, a boss\'s music -- artist refs, '
+        'not performers; an empty list clears it). Give only what changes; null '
+        'clears a field (album null takes it off its album).',
     capability: Capabilities.edits,
     requiredOps: const ['track.update', 'track.setAlbum', 'track.setCopyright'],
     readOnly: false,
@@ -483,6 +485,11 @@ final editTools = <Tool>[
       'year': {'type': ['integer', 'null']},
       'album': {'type': ['string', 'null'], 'description': 'An album ref, or null.'},
       'copyright': {'type': ['string', 'null'], 'description': 'A franchise ref, or null.'},
+      'subjects': {
+        'type': 'array',
+        'items': _refSchema(RefKind.artist),
+        'description': 'Who the track is about, in order (usually characters). Replaces the list.',
+      },
       ..._summaryProperty,
     }, required: ['track']),
     run: (api, args) async {
@@ -498,6 +505,7 @@ final editTools = <Tool>[
         if (fields.isNotEmpty) {'op': 'track.update', 'track': track, ...fields},
         if (args.containsKey('album')) {'op': 'track.setAlbum', 'track': track, 'album': args['album']},
         if (args.containsKey('copyright')) {'op': 'track.setCopyright', 'track': track, 'copyright': args['copyright']},
+        if (args.containsKey('subjects')) {'op': 'track.setSubjects', 'track': track, 'subjects': args['subjects']},
       ], args);
     },
   ),

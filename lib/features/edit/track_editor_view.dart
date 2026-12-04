@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/db/enums.dart';
 import '../../data/repositories/edit_repository.dart';
+import '../../domain/models/library_views.dart' show ArtistRef;
 import '../../widgets/artwork.dart';
 import '../../widgets/empty_state.dart';
 import 'artwork_chain_section.dart';
@@ -189,6 +190,9 @@ class _EditorState extends ConsumerState<_Editor> {
   late int? _copyrightId;
   late String? _copyrightName;
 
+  /// Who the song is about, as the form has it.
+  late List<ArtistRef> _subjects;
+
   var _saving = false;
 
   @override
@@ -205,6 +209,7 @@ class _EditorState extends ConsumerState<_Editor> {
     _albumTitle = edit.albumTitle;
     _copyrightId = edit.copyrightId;
     _copyrightName = edit.copyrightName;
+    _subjects = [...edit.subjects];
     for (final controller in [
       _title,
       _sortTitle,
@@ -246,6 +251,15 @@ class _EditorState extends ConsumerState<_Editor> {
     return false;
   }
 
+  bool get _subjectsChanged {
+    final stored = widget.edit.subjects;
+    if (stored.length != _subjects.length) return true;
+    for (var i = 0; i < stored.length; i++) {
+      if (stored[i].id != _subjects[i].id) return true;
+    }
+    return false;
+  }
+
   bool get _dirty {
     final edit = widget.edit;
     return _title.text.trim() != edit.title ||
@@ -255,7 +269,8 @@ class _EditorState extends ConsumerState<_Editor> {
         _year.text.trim() != (edit.releaseYear?.toString() ?? '') ||
         _albumId != edit.albumId ||
         _copyrightId != edit.copyrightId ||
-        _creditsChanged;
+        _creditsChanged ||
+        _subjectsChanged;
   }
 
   Future<void> _save() async {
@@ -288,6 +303,12 @@ class _EditorState extends ConsumerState<_Editor> {
               creditedAs: credit.creditedAs,
             ),
         ]);
+      }
+      if (_subjectsChanged) {
+        await repository.setTrackSubjects(
+          widget.edit.id,
+          [for (final subject in _subjects) subject.id],
+        );
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -404,6 +425,7 @@ class _EditorState extends ConsumerState<_Editor> {
                         ref.read(editRepositoryProvider).removeTrackAlias(id),
                   ),
                   _creditsSection(),
+                  _subjectsSection(),
                   LyricsSection(trackId: edit.id),
                 ],
               ),
@@ -490,6 +512,72 @@ class _EditorState extends ConsumerState<_Editor> {
               ],
             ),
     );
+  }
+
+  /// Who the song is about: a character's theme, a boss's music. Not a
+  /// credit, so it is kept apart from them.
+  Widget _subjectsSection() {
+    final theme = Theme.of(context);
+    return EditSection(
+      key: const Key('theme-of'),
+      title: 'Theme of',
+      subtitle: 'Who this song is about, when that is not who sings it: a '
+          'character\'s theme, a boss\'s music. It shows on the franchise\'s '
+          'Cast without counting as one of their songs.',
+      trailing: FilledButton.tonalIcon(
+        onPressed: _saving ? null : _addSubject,
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('Add'),
+      ),
+      child: _subjects.isEmpty
+          ? Text(
+              'About no one in particular.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            )
+          : Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final subject in _subjects)
+                  InputChip(
+                    key: ValueKey('theme-of-${subject.id}'),
+                    avatar: Artwork(
+                      storedPath: subject.imagePath,
+                      size: 24,
+                      borderRadius: 12,
+                      fallbackSeed: subject.name,
+                      fallbackIcon: Icons.person_outline,
+                    ),
+                    label: Text(subject.name),
+                    onDeleted: _saving
+                        ? null
+                        : () => setState(() => _subjects = [
+                              for (final s in _subjects)
+                                if (s.id != subject.id) s,
+                            ]),
+                    deleteButtonTooltipMessage: 'Remove',
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Future<void> _addSubject() async {
+    final picked = await pickArtist(
+      context,
+      ref,
+      title: 'Who is ${widget.edit.title} about?',
+      exclude: {for (final subject in _subjects) subject.id},
+    );
+    if (picked == null) return;
+    setState(() {
+      _subjects = [
+        ..._subjects,
+        ArtistRef(id: picked.id, name: picked.name),
+      ];
+    });
   }
 
   Widget _albumSection() {

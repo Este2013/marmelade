@@ -33,7 +33,9 @@ const int apiVersion = 1;
 ///   `part.create` and `part.update`.
 /// - 6: a part's picture: `picture.set` takes a `part:` target (kept as it
 ///   comes, never made square), and `hasPicture` on a part.
-const int apiRevision = 6;
+/// - 7: who a song is about ("theme of"): `subjects` on a track and the
+///   `track.setSubjects` operation.
+const int apiRevision = 7;
 
 /// The path every route sits under.
 const String apiPrefix = '/v$apiVersion';

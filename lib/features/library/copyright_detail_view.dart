@@ -59,7 +59,8 @@ class CopyrightDetailView extends ConsumerStatefulWidget {
 }
 
 class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
-  /// The stop of the Path that is open, by part id; null for the board.
+  /// The stop of the board that is open -- a part of the Path or the Seasons,
+  /// a character of the Cast -- by id; null for the board.
   int? _openStop;
 
   /// Where the page was scrolled to when a stop was opened, to go back to.
@@ -73,12 +74,12 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
     super.dispose();
   }
 
-  void _openPathStop(PathNode node) {
+  void _openBoardStop(int id) {
     _boardOffset = _scroll.hasClients ? _scroll.offset : 0;
-    setState(() => _openStop = node.partId);
+    setState(() => _openStop = id);
   }
 
-  void _closePathStop() {
+  void _closeBoardStop() {
     if (_openStop == null) return;
     setState(() => _openStop = null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -87,49 +88,71 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
     });
   }
 
-  /// A stop tile's right-click menu: open it, play from it, and choose the
-  /// picture of the place.
-  List<MenuAction> _stopMenu(PathNode node, void Function(int index) play) => [
+  /// A stop's right-click menu: open it, play it, and for a part, choose
+  /// its picture; for a character, go to their page.
+  List<MenuAction> _stopMenu(
+    BoardLayout board,
+    int id,
+    void Function(int index) play,
+  ) {
+    final cells = board.cellsOf(id) ?? const <int>[];
+    final (String? picture, String what) = switch (board) {
+      final PathLayout path => (path.node(id)?.imagePath, 'of the place'),
+      final SeasonsLayout seasons => (seasons.card(id)?.imagePath, ''),
+      _ => (null, ''),
+    };
+    final isPart = board is! CastLayout && id != PathLayout.restId;
+    final named = what.isEmpty ? '' : ' $what';
+    return [
+      MenuAction(
+        label: 'Open',
+        icon: Icons.open_in_full,
+        onSelected: () => _openBoardStop(id),
+      ),
+      if (cells.isNotEmpty)
         MenuAction(
-          label: 'Open',
-          icon: Icons.open_in_full,
-          onSelected: () => _openPathStop(node),
+          label: board is CastLayout ? 'Play their songs' : 'Play from here',
+          icon: Icons.play_arrow,
+          onSelected: () => play(cells.first),
         ),
-        if (node.cells.isNotEmpty)
+      if (board is CastLayout) ...[
+        const MenuAction.separator(),
+        MenuAction(
+          label: 'Go to their page',
+          icon: Icons.person_outline,
+          onSelected: () => widget.onOpenArtist(id),
+        ),
+      ],
+      if (isPart) ...[
+        const MenuAction.separator(),
+        MenuAction(
+          label: picture == null
+              ? 'Choose a picture$named...'
+              : 'Change the picture$named...',
+          icon: Icons.image_outlined,
+          onSelected: () => _choosePicture(id),
+        ),
+        if (picture != null)
           MenuAction(
-            label: 'Play from here',
-            icon: Icons.play_arrow,
-            onSelected: () => play(node.cells.first),
+            label: 'Remove the picture',
+            icon: Icons.hide_image_outlined,
+            onSelected: () =>
+                ref.read(editRepositoryProvider).clearPartPicture(id),
           ),
-        if (node.partId != PathLayout.restId) ...[
-          const MenuAction.separator(),
-          MenuAction(
-            label: node.imagePath == null
-                ? 'Choose a picture of the place...'
-                : 'Change the picture of the place...',
-            icon: Icons.image_outlined,
-            onSelected: () => _choosePicture(node),
-          ),
-          if (node.imagePath != null)
-            MenuAction(
-              label: 'Remove the picture',
-              icon: Icons.hide_image_outlined,
-              onSelected: () =>
-                  ref.read(editRepositoryProvider).clearPartPicture(node.partId),
-            ),
-        ],
-      ];
+      ],
+    ];
+  }
 
-  /// A place's picture is kept as it is, wide: no square to choose.
-  Future<void> _choosePicture(PathNode node) async {
+  /// A part's picture is kept as it is, wide: no square to choose.
+  Future<void> _choosePicture(int partId) async {
     final pickFile = ref.read(imageFilePickerProvider);
     final edits = ref.read(editRepositoryProvider);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final file = await pickFile();
     if (file == null) return;
-    final ok = await edits.setPartPicture(node.partId, file);
+    final ok = await edits.setPartPicture(partId, file);
     AppLog.instance.info('place picture set', fields: {
-      'part': node.partId,
+      'part': partId,
       'accepted': ok,
     });
     if (!ok) {
@@ -200,6 +223,12 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
             final path =
                 ref.watch(copyrightPathProvider(widget.copyrightId)).value ??
                     PathLayout.empty;
+            final seasons =
+                ref.watch(copyrightSeasonsProvider(widget.copyrightId)).value ??
+                    SeasonsLayout.empty;
+            final cast =
+                ref.watch(copyrightCastProvider(widget.copyrightId)).value ??
+                    CastLayout.empty;
             // The view chosen, when this franchise has it to offer.
             final view = switch (ref.watch(copyrightTrackViewProvider)) {
               CopyrightTrackView.chapters when !chapters.isEmpty =>
@@ -210,34 +239,43 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
                 CopyrightTrackView.threads,
               CopyrightTrackView.path when !path.isEmpty =>
                 CopyrightTrackView.path,
+              CopyrightTrackView.seasons when !seasons.isEmpty =>
+                CopyrightTrackView.seasons,
+              CopyrightTrackView.cast when !cast.isEmpty =>
+                CopyrightTrackView.cast,
               _ => CopyrightTrackView.tracks,
+            };
+            final BoardLayout? board = switch (view) {
+              CopyrightTrackView.path => path,
+              CopyrightTrackView.seasons => seasons,
+              CopyrightTrackView.cast => cast,
+              _ => null,
             };
             final shown = switch (view) {
               CopyrightTrackView.chapters => chapters,
               CopyrightTrackView.threads => threads,
-              CopyrightTrackView.versions ||
-              CopyrightTrackView.tracks ||
-              CopyrightTrackView.path =>
-                null,
+              _ => null,
             };
             final listed = switch (view) {
               CopyrightTrackView.versions => release,
-              CopyrightTrackView.path => path.tracks,
+              _ when board != null => board.tracks,
               _ => shown?.tracks ?? items,
             };
-            // A stop that is no longer on the Path leaves the board showing.
-            final openStop = view == CopyrightTrackView.path &&
+            // A stop that is no longer on the board leaves the board showing.
+            final openStop = board != null &&
                     _openStop != null &&
-                    path.node(_openStop!) != null
+                    board.cellsOf(_openStop!) != null
                 ? _openStop
                 : null;
-            void playPath(int index) =>
-                ref.read(playerProvider.notifier).playAll(
-                      [for (final t in path.tracks) t.id],
-                      startIndex: index,
-                      source: QueueSource.copyright,
-                      sourceRefId: widget.copyrightId,
-                    );
+            void playOnBoard(int index) {
+              final queue = board!.queueFor(index);
+              ref.read(playerProvider.notifier).playAll(
+                    [for (final i in queue) board.tracks[i].id],
+                    startIndex: queue.indexOf(index),
+                    source: QueueSource.copyright,
+                    sourceRefId: widget.copyrightId,
+                  );
+            }
             Widget page = CollapsingHeader(
                   child: TrackList(
                     controller: _scroll,
@@ -252,17 +290,22 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
                       // Remix".
                       CopyrightTrackView.versions => versions.roles,
                       CopyrightTrackView.threads => threads.roles,
-                      CopyrightTrackView.path => [
-                          for (final r in path.roles)
+                      CopyrightTrackView.path ||
+                      CopyrightTrackView.seasons ||
+                      CopyrightTrackView.cast =>
+                        [
+                          for (final r in board!.roles)
                             r == null ? null : partKindLabel(r),
                         ],
                       CopyrightTrackView.tracks => null,
                     },
-                    path: view == CopyrightTrackView.path ? path : null,
-                    pathStop: openStop,
-                    onOpenPathStop: _openPathStop,
-                    onClosePathStop: _closePathStop,
-                    pathMenuFor: (node) => _stopMenu(node, playPath),
+                    board: board,
+                    openStop: openStop,
+                    onOpenStop: _openBoardStop,
+                    onCloseStop: _closeBoardStop,
+                    stopMenuFor: board == null
+                        ? null
+                        : (id) => _stopMenu(board, id, playOnBoard),
                     pathMemory: _board,
                     versionRows: view == CopyrightTrackView.versions
                         ? versions
@@ -294,6 +337,8 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
                       queued: listed,
                       views: [
                         if (!chapters.isEmpty) CopyrightTrackView.chapters,
+                        if (!seasons.isEmpty) CopyrightTrackView.seasons,
+                        if (!cast.isEmpty) CopyrightTrackView.cast,
                         if (versions.hasVersions) CopyrightTrackView.versions,
                         if (!threads.isEmpty) CopyrightTrackView.threads,
                         if (!path.isEmpty) CopyrightTrackView.path,
@@ -314,12 +359,12 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
               // Escape, or the mouse's back button, returns to the board.
               page = Listener(
                 onPointerDown: (event) {
-                  if (event.buttons & kBackMouseButton != 0) _closePathStop();
+                  if (event.buttons & kBackMouseButton != 0) _closeBoardStop();
                 },
                 child: CallbackShortcuts(
                   bindings: {
                     const SingleActivator(LogicalKeyboardKey.escape):
-                        _closePathStop,
+                        _closeBoardStop,
                   },
                   child: Focus(autofocus: true, child: page),
                 ),
@@ -666,6 +711,10 @@ class _ViewSwitch extends StatelessWidget {
   static const _choices = [
     (CopyrightTrackView.chapters, Icons.account_tree_outlined, 'Chapters',
         'Under its games, seasons and parts'),
+    (CopyrightTrackView.seasons, Icons.live_tv_outlined, 'Seasons',
+        'A card per season and film, its opening and ending first'),
+    (CopyrightTrackView.cast, Icons.groups_outlined, 'Cast',
+        'Each character with the songs they sing and the songs about them'),
     (CopyrightTrackView.path, Icons.route_outlined, 'Path',
         'Along its climb or descent, its forks and side paths'),
     (CopyrightTrackView.versions, Icons.layers_outlined, 'Versions',

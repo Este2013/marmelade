@@ -17,6 +17,32 @@ enum CopyrightTrackView {
   /// Along the franchise's Path: a climb, a descent, its forks and side
   /// branches.
   path,
+
+  /// A card per season, film or collection, its opening and ending first.
+  seasons,
+
+  /// A tile per character: the songs they sing and the songs about them.
+  cast,
+}
+
+/// A view laid out as a board of stops -- the Path's places, the Seasons'
+/// cards, the Cast's characters -- each of which opens into its songs.
+abstract interface class BoardLayout {
+  /// Every stop's songs one after another: what the rows index into.
+  List<TrackRow> get tracks;
+
+  /// What each of [tracks] is where it stands, when said: aligned with it.
+  List<String?> get roles;
+
+  bool get isEmpty;
+
+  /// The songs of the stop [id], as indexes into [tracks]; null when there
+  /// is no such stop (any more).
+  List<int>? cellsOf(int id);
+
+  /// What playing [tracks]`[index]` queues, as indexes into [tracks]: the
+  /// whole board for the Path and the Seasons, one character for the Cast.
+  List<int> queueFor(int index);
 }
 
 /// One part of a franchise's structure: a game, a season, an act, a region.
@@ -349,7 +375,7 @@ class PathTrail {
 }
 
 /// A franchise's songs laid along its Path.
-class PathLayout {
+class PathLayout implements BoardLayout {
   const PathLayout({
     required this.tracks,
     required this.roles,
@@ -362,16 +388,26 @@ class PathLayout {
   /// In travel order -- each trail from its start, a climb from the bottom --
   /// which is what plays; then the songs on no stop. A song on two stops is
   /// in here twice.
+  @override
   final List<TrackRow> tracks;
 
   /// What each of [tracks] is in its part, when said: aligned with it.
+  @override
   final List<String?> roles;
   final List<PathTrail> trails;
 
   /// Where in [tracks] the songs on no stop begin.
   final int restStart;
 
+  @override
   bool get isEmpty => trails.isEmpty;
+
+  @override
+  List<int>? cellsOf(int id) => node(id)?.cells;
+
+  /// The whole Path, in travel order, from the song played on.
+  @override
+  List<int> queueFor(int index) => [for (var i = 0; i < tracks.length; i++) i];
 
   /// What the songs on no stop are opened as: a stop of their own, at the
   /// foot of the Path.
@@ -582,4 +618,419 @@ PathLayout buildPath({
     trails: trails,
     restStart: restStart,
   );
+}
+
+// ------------------------------------------------------------------ seasons
+
+/// Part kinds that make a franchise's Seasons view worth offering: what is
+/// broadcast or screened, as against played or read.
+const broadcastKinds = {
+  'season',
+  'series',
+  'tv',
+  'cour',
+  'arc',
+  'movie',
+  'film',
+  'ova',
+  'ona',
+  'special',
+  'broadcast',
+};
+
+/// The roles a Seasons card puts first, in this order: what a season is
+/// remembered by.
+const seasonSlotRoles = [
+  'opening',
+  'ending',
+  'theme',
+  'insert',
+  'coupling',
+  'character song',
+  'score',
+];
+
+/// Where a role sorts on a card: the slot roles in their order, then the
+/// rest, then songs with no role.
+int seasonSlotRank(String? role) {
+  if (role == null) return seasonSlotRoles.length + 1;
+  final at = seasonSlotRoles.indexOf(role.trim().toLowerCase());
+  return at < 0 ? seasonSlotRoles.length : at;
+}
+
+/// One card of the Seasons view: a top-level part and its songs.
+class SeasonCard {
+  const SeasonCard({
+    required this.partId,
+    required this.name,
+    required this.kind,
+    required this.cells,
+    this.releaseDate,
+    this.imagePath,
+  });
+
+  /// [SeasonsLayout.restId] for the songs in no part.
+  final int partId;
+  final String name;
+  final String kind;
+  final String? releaseDate;
+  final String? imagePath;
+
+  /// Indexes into [SeasonsLayout.tracks], in the part's own order.
+  final List<int> cells;
+
+  bool get isRest => partId == SeasonsLayout.restId;
+}
+
+/// A franchise's songs as cards: a season, a film, a collection each.
+class SeasonsLayout implements BoardLayout {
+  const SeasonsLayout({
+    required this.tracks,
+    required this.roles,
+    required this.cards,
+  });
+
+  static const empty = SeasonsLayout(tracks: [], roles: [], cards: []);
+
+  /// What the songs in no part are opened as.
+  static const restId = -1;
+
+  /// Card after card, each in its part's order; a song in two parts is in
+  /// here twice.
+  @override
+  final List<TrackRow> tracks;
+  @override
+  final List<String?> roles;
+  final List<SeasonCard> cards;
+
+  @override
+  bool get isEmpty => cards.isEmpty;
+
+  SeasonCard? card(int partId) {
+    for (final card in cards) {
+      if (card.partId == partId) return card;
+    }
+    return null;
+  }
+
+  @override
+  List<int>? cellsOf(int id) => card(id)?.cells;
+
+  @override
+  List<int> queueFor(int index) => [for (var i = 0; i < tracks.length; i++) i];
+
+  /// A card's songs as it shows them: the slot roles first, opening before
+  /// ending, each group in the part's order.
+  List<int> slotted(SeasonCard card) => [...card.cells]..sort((a, b) {
+      final rank = seasonSlotRank(roles[a]).compareTo(seasonSlotRank(roles[b]));
+      return rank != 0 ? rank : a.compareTo(b);
+    });
+}
+
+/// What the Seasons view calls the songs in no part.
+const otherSongsTitle = 'Other songs';
+
+/// Lays [tracks] -- a franchise's songs, in release order -- out as a card
+/// per top-level part of [parts], with every song under it (its sub-parts'
+/// too, each once), in the order of the parts.
+///
+/// Empty when none of the top-level parts is broadcast -- a season, a film
+/// ([broadcastKinds]): for a game, Chapters and the Path say it better. A
+/// part with no songs has no card; the franchise's songs in no part close the
+/// board on a card of their own.
+SeasonsLayout buildSeasons({
+  required List<PartRow> parts,
+  required List<PartTrackRow> memberships,
+  required List<TrackRow> tracks,
+}) {
+  final known = {for (final p in parts) p.id};
+  int bySiblingOrder(PartRow a, PartRow b) {
+    final order = a.sortOrder.compareTo(b.sortOrder);
+    return order != 0 ? order : a.id.compareTo(b.id);
+  }
+
+  final tops = [
+    for (final p in parts)
+      if (p.parentId == null || !known.contains(p.parentId)) p,
+  ]..sort(bySiblingOrder);
+  if (!tops.any((p) => broadcastKinds.contains(p.kind.trim().toLowerCase()))) {
+    return SeasonsLayout.empty;
+  }
+  final byId = {for (final t in tracks) t.id: t};
+  final children = <int, List<PartRow>>{};
+  for (final p in parts) {
+    if (p.parentId != null) children.putIfAbsent(p.parentId!, () => []).add(p);
+  }
+  for (final list in children.values) {
+    list.sort(bySiblingOrder);
+  }
+  final members = <int, List<PartTrackRow>>{};
+  for (final m in memberships) {
+    if (byId.containsKey(m.trackId)) {
+      members.putIfAbsent(m.partId, () => []).add(m);
+    }
+  }
+  for (final list in members.values) {
+    list.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  }
+
+  final outTracks = <TrackRow>[];
+  final outRoles = <String?>[];
+  final cards = <SeasonCard>[];
+  final placed = <int>{};
+  for (final top in tops) {
+    final cells = <int>[];
+    final had = <int>{};
+    final visited = <int>{};
+    void collect(PartRow part) {
+      if (!visited.add(part.id)) return;
+      for (final m in members[part.id] ?? const <PartTrackRow>[]) {
+        if (!had.add(m.trackId)) continue;
+        cells.add(outTracks.length);
+        outTracks.add(byId[m.trackId]!);
+        outRoles.add(m.role);
+        placed.add(m.trackId);
+      }
+      for (final child in children[part.id] ?? const <PartRow>[]) {
+        collect(child);
+      }
+    }
+
+    collect(top);
+    if (cells.isEmpty) continue;
+    cards.add(SeasonCard(
+      partId: top.id,
+      name: top.name,
+      kind: top.kind,
+      releaseDate: top.releaseDate,
+      imagePath: top.imagePath,
+      cells: cells,
+    ));
+  }
+  final rest = <int>[];
+  for (final t in tracks) {
+    if (placed.contains(t.id)) continue;
+    rest.add(outTracks.length);
+    outTracks.add(t);
+    outRoles.add(null);
+  }
+  if (rest.isNotEmpty) {
+    cards.add(SeasonCard(
+      partId: SeasonsLayout.restId,
+      name: otherSongsTitle,
+      kind: 'part',
+      cells: rest,
+    ));
+  }
+  if (cards.isEmpty) return SeasonsLayout.empty;
+  return SeasonsLayout(tracks: outTracks, roles: outRoles, cards: cards);
+}
+
+// --------------------------------------------------------------------- cast
+
+/// Someone in a franchise's Cast, as the database has them.
+class CastPerson {
+  const CastPerson({
+    required this.artistId,
+    required this.name,
+    this.imagePath,
+    this.isCharacter = true,
+    this.voices = const [],
+  });
+
+  final int artistId;
+  final String name;
+  final String? imagePath;
+  final bool isCharacter;
+
+  /// Who plays them, in order.
+  final List<String> voices;
+}
+
+/// A song and someone in it: sung by them (a credit), or about them.
+class CastLink {
+  const CastLink({
+    required this.artistId,
+    required this.trackId,
+    required this.isTheme,
+  });
+
+  final int artistId;
+  final int trackId;
+
+  /// About them ("theme of") rather than sung by them.
+  final bool isTheme;
+}
+
+/// The role a song about someone is listed with in the Cast view.
+const themeRole = 'theme';
+
+/// One tile of the Cast view.
+class CastMember {
+  const CastMember({
+    required this.person,
+    required this.cells,
+    required this.songCount,
+    required this.themeCount,
+    this.parts = const [],
+  });
+
+  final CastPerson person;
+
+  /// Indexes into [CastLayout.tracks]: the songs they sing, then the songs
+  /// about them.
+  final List<int> cells;
+  final int songCount;
+  final int themeCount;
+
+  /// The franchise's top-level parts their songs are in, in the parts' order.
+  final List<String> parts;
+
+  int get artistId => person.artistId;
+}
+
+/// A franchise's songs by who is in them.
+class CastLayout implements BoardLayout {
+  const CastLayout({
+    required this.tracks,
+    required this.roles,
+    required this.members,
+  });
+
+  static const empty = CastLayout(tracks: [], roles: [], members: []);
+
+  /// Member after member; a duet is in here once for each singer.
+  @override
+  final List<TrackRow> tracks;
+
+  /// [themeRole] for a song about the member, null for one they sing.
+  @override
+  final List<String?> roles;
+  final List<CastMember> members;
+
+  @override
+  bool get isEmpty => members.isEmpty;
+
+  CastMember? member(int artistId) {
+    for (final m in members) {
+      if (m.artistId == artistId) return m;
+    }
+    return null;
+  }
+
+  @override
+  List<int>? cellsOf(int id) => member(id)?.cells;
+
+  /// One member's songs: playing a duet from Tohka's tile goes on with
+  /// Tohka, not with the next character.
+  @override
+  List<int> queueFor(int index) {
+    for (final m in members) {
+      if (m.cells.contains(index)) return m.cells;
+    }
+    return [index];
+  }
+}
+
+/// Lays a franchise's songs out by who is in them: each person with a song
+/// credited to them or about them gets a tile, ordered by how many, then by
+/// name. [tracks] is the franchise's songs in release order, which is the
+/// order within a tile; [people] say who the ids in [links] are. A song both
+/// sung by and about someone is listed once, as theirs. Someone with no songs
+/// here has no tile.
+CastLayout buildCast({
+  required List<CastPerson> people,
+  required List<CastLink> links,
+  required List<TrackRow> tracks,
+  List<PartRow> parts = const [],
+  List<PartTrackRow> memberships = const [],
+}) {
+  if (links.isEmpty) return CastLayout.empty;
+  final position = {for (final (i, t) in tracks.indexed) t.id: i};
+  final sung = <int, Set<int>>{};
+  final about = <int, Set<int>>{};
+  for (final link in links) {
+    if (!position.containsKey(link.trackId)) continue;
+    (link.isTheme ? about : sung)
+        .putIfAbsent(link.artistId, () => {})
+        .add(link.trackId);
+  }
+
+  // The top-level part each song is in, for the names on a tile.
+  final known = {for (final p in parts) p.id: p};
+  PartRow topOf(PartRow p) {
+    var at = p;
+    final seen = <int>{};
+    while (at.parentId != null &&
+        known.containsKey(at.parentId) &&
+        seen.add(at.id)) {
+      at = known[at.parentId]!;
+    }
+    return at;
+  }
+
+  final topsOfTrack = <int, Set<int>>{};
+  for (final m in memberships) {
+    final part = known[m.partId];
+    if (part == null) continue;
+    topsOfTrack.putIfAbsent(m.trackId, () => {}).add(topOf(part).id);
+  }
+  final topOrder = [
+    for (final p in parts)
+      if (p.parentId == null || !known.containsKey(p.parentId)) p,
+  ]..sort((a, b) {
+      final order = a.sortOrder.compareTo(b.sortOrder);
+      return order != 0 ? order : a.id.compareTo(b.id);
+    });
+
+  List<int> inOrder(Iterable<int> ids) =>
+      ids.toList()..sort((a, b) => position[a]!.compareTo(position[b]!));
+
+  final drafts = <(CastPerson, List<int>, List<int>)>[];
+  for (final person in people) {
+    final songs = inOrder(sung[person.artistId] ?? const <int>{});
+    final themes =
+        inOrder({...?about[person.artistId]}..removeAll(songs));
+    if (songs.isEmpty && themes.isEmpty) continue;
+    drafts.add((person, songs, themes));
+  }
+  drafts.sort((a, b) {
+    final n = (b.$2.length + b.$3.length).compareTo(a.$2.length + a.$3.length);
+    return n != 0
+        ? n
+        : a.$1.name.toLowerCase().compareTo(b.$1.name.toLowerCase());
+  });
+
+  final byId = {for (final t in tracks) t.id: t};
+  final outTracks = <TrackRow>[];
+  final outRoles = <String?>[];
+  final members = <CastMember>[];
+  for (final (person, songs, themes) in drafts) {
+    final cells = <int>[];
+    for (final id in songs) {
+      cells.add(outTracks.length);
+      outTracks.add(byId[id]!);
+      outRoles.add(null);
+    }
+    for (final id in themes) {
+      cells.add(outTracks.length);
+      outTracks.add(byId[id]!);
+      outRoles.add(themeRole);
+    }
+    final inParts = {
+      for (final id in [...songs, ...themes]) ...?topsOfTrack[id],
+    };
+    members.add(CastMember(
+      person: person,
+      cells: cells,
+      songCount: songs.length,
+      themeCount: themes.length,
+      parts: [
+        for (final p in topOrder)
+          if (inParts.contains(p.id)) p.name,
+      ],
+    ));
+  }
+  if (members.isEmpty) return CastLayout.empty;
+  return CastLayout(tracks: outTracks, roles: outRoles, members: members);
 }

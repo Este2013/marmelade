@@ -1467,6 +1467,67 @@ final copyrightPathProvider =
   ));
 });
 
+/// A franchise's songs as Seasons cards; empty when none of its top-level
+/// parts is broadcast (see [buildSeasons]).
+final copyrightSeasonsProvider =
+    Provider.family<AsyncValue<SeasonsLayout>, int>((ref, copyrightId) {
+  final parts = ref.watch(copyrightPartsProvider(copyrightId));
+  if (parts.hasValue &&
+      !parts.requireValue.any((p) =>
+          p.parentId == null &&
+          broadcastKinds.contains(p.kind.trim().toLowerCase()))) {
+    return const AsyncData(SeasonsLayout.empty);
+  }
+  final memberships = ref.watch(copyrightMembershipsProvider(copyrightId));
+  final tracks = ref.watch(copyrightChapterTracksProvider(copyrightId));
+  for (final value in [parts, memberships, tracks]) {
+    if (value.hasError) return AsyncError(value.error!, value.stackTrace!);
+  }
+  if (!parts.hasValue || !memberships.hasValue || !tracks.hasValue) {
+    return const AsyncLoading();
+  }
+  return AsyncData(buildSeasons(
+    parts: parts.requireValue,
+    memberships: memberships.requireValue,
+    tracks: tracks.requireValue,
+  ));
+});
+
+/// Who sings in a franchise and who its songs are about.
+final copyrightCastLinksProvider = StreamProvider.family<
+    (List<CastPerson>, List<CastLink>), int>((ref, copyrightId) {
+  return ref.watch(copyrightRepositoryProvider).watchCast(copyrightId);
+});
+
+/// A franchise's songs by who is in them (see [buildCast]).
+final copyrightCastProvider =
+    Provider.family<AsyncValue<CastLayout>, int>((ref, copyrightId) {
+  final cast = ref.watch(copyrightCastLinksProvider(copyrightId));
+  if (cast.hasValue && cast.requireValue.$2.isEmpty) {
+    return const AsyncData(CastLayout.empty);
+  }
+  final parts = ref.watch(copyrightPartsProvider(copyrightId));
+  final memberships = ref.watch(copyrightMembershipsProvider(copyrightId));
+  final tracks = ref.watch(copyrightChapterTracksProvider(copyrightId));
+  for (final value in [cast, parts, memberships, tracks]) {
+    if (value.hasError) return AsyncError(value.error!, value.stackTrace!);
+  }
+  if (!cast.hasValue ||
+      !parts.hasValue ||
+      !memberships.hasValue ||
+      !tracks.hasValue) {
+    return const AsyncLoading();
+  }
+  final (people, links) = cast.requireValue;
+  return AsyncData(buildCast(
+    people: people,
+    links: links,
+    tracks: tracks.requireValue,
+    parts: parts.requireValue,
+    memberships: memberships.requireValue,
+  ));
+});
+
 final versionRepositoryProvider = Provider<VersionRepository>(
   (ref) => VersionRepository(db: ref.watch(databaseProvider)),
 );
@@ -1506,6 +1567,21 @@ final trackVersionsProvider = StreamProvider.family<
 final albumCopyrightsProvider =
     StreamProvider.family<List<CopyrightRef>, int>((ref, albumId) {
   return ref.watch(copyrightRepositoryProvider).watchCopyrightsOfAlbum(albumId);
+});
+
+/// The songs about an artist ("theme of"): their Themes row. Not their songs:
+/// see `track_subjects`.
+final artistThemesProvider =
+    StreamProvider.family<List<TrackRow>, int>((ref, artistId) {
+  final library = ref.watch(libraryRepositoryProvider);
+  return ref
+      .watch(editRepositoryProvider)
+      .watchThemeIds(artistId)
+      .asyncMap((ids) async {
+    final rows = await library.tracksByIds(ids);
+    final byId = {for (final r in rows) r.id: r};
+    return [for (final id in ids) ?byId[id]];
+  });
 });
 
 /// The characters an artist plays: their Roles row.

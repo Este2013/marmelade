@@ -627,6 +627,18 @@ class LibraryExporter {
       ),
     );
 
+    final subjects = _groupBy(
+      await db
+          .customSelect(
+            'SELECT track_id, artist_id FROM track_subjects '
+            'ORDER BY track_id, sort_order, id',
+            readsFrom: {db.trackSubjects},
+          )
+          .get(),
+      (row) => row.read<int>('track_id'),
+      (row) => row.read<int>('artist_id'),
+    );
+
     final rows = await db
         .customSelect(
           'SELECT id, title, name_key, sort_title, album_id, disc_no, '
@@ -669,6 +681,7 @@ class LibraryExporter {
           aliases: aliases[row.read<int>('id')] ?? const [],
           tagIds: tagLinks[row.read<int>('id')] ?? const [],
           lyrics: lyrics[row.read<int>('id')] ?? const [],
+          subjects: subjects[row.read<int>('id')] ?? const [],
         ),
     ];
   }

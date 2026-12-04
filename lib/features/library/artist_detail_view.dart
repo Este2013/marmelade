@@ -57,6 +57,8 @@ class ArtistDetailView extends ConsumerWidget {
     // The characters this artist plays, and -- when the artist is itself a
     // character -- who plays them and where they are from.
     final roles = ref.watch(artistRolesProvider(artistId)).value ?? const <CharacterRef>[];
+    // The songs about them, which are not theirs: a row of their own.
+    final themes = ref.watch(artistThemesProvider(artistId)).value ?? const <TrackRow>[];
     final character = ref.watch(characterProvider(artistId)).value;
     // Group membership, from whichever side this artist is on: a group's
     // members, and the groups a member is in.
@@ -94,6 +96,7 @@ class ArtistDetailView extends ConsumerWidget {
               albums: albums.value ?? const [],
               tracks: items,
               roles: roles,
+              themes: themes,
               character: character,
               members: members,
               groups: groups,
@@ -180,7 +183,7 @@ class ArtistDetailChrome extends ConsumerWidget {
 }
 
 class _ArtistHeader extends ConsumerWidget {
-  const _ArtistHeader({this.onEdit, required this.artist, required this.albums, required this.tracks, required this.onOpenAlbum, this.onOpenArtist, this.onOpenCopyright, this.roles = const [], this.character, this.members = const [], this.groups = const [], this.onOpenTag, this.topInset = 0});
+  const _ArtistHeader({this.onEdit, required this.artist, required this.albums, required this.tracks, required this.onOpenAlbum, this.onOpenArtist, this.onOpenCopyright, this.roles = const [], this.themes = const [], this.character, this.members = const [], this.groups = const [], this.onOpenTag, this.topInset = 0});
 
   final ArtistCard? artist;
   final List<AlbumCard> albums;
@@ -188,6 +191,9 @@ class _ArtistHeader extends ConsumerWidget {
 
   /// The characters this artist plays, for the row above the songs.
   final List<CharacterRef> roles;
+
+  /// The songs about them ("theme of"), for a row of their own.
+  final List<TrackRow> themes;
 
   /// This artist as a character -- their voices and franchise -- or null when
   /// they are not one.
@@ -394,6 +400,15 @@ class _ArtistHeader extends ConsumerWidget {
             const SizedBox(height: 28),
             RolesStrip(roles: roles, onOpenCharacter: onOpenArtist, onOpenCopyright: onOpenCopyright),
           ],
+          // The songs about them -- a character's theme, a boss's music --
+          // which are not among their own songs below.
+          if (themes.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            ThemesStrip(
+              themes: themes,
+              artistId: artist?.id,
+            ),
+          ],
           // A group's members, the same way: who is in it, a click from their
           // own pages. Their side of it is the "Member of" chip by their tags.
           if (members.isNotEmpty) ...[
@@ -403,7 +418,7 @@ class _ArtistHeader extends ConsumerWidget {
           // The heading above the songs belongs to whatever sits above them: it
           // came with the releases, and a row of roles or members is as good a
           // reason to say where the list starts.
-          if (albums.isNotEmpty || roles.isNotEmpty || members.isNotEmpty) ...[
+          if (albums.isNotEmpty || roles.isNotEmpty || themes.isNotEmpty || members.isNotEmpty) ...[
             const SizedBox(height: 24),
             Row(
               children: [

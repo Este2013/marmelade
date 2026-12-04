@@ -211,11 +211,16 @@ final class TrackDto {
     this.otherNames,
     this.hasPicture = false,
     this.versions,
+    this.subjects,
   });
 
   final Ref ref;
   final String title;
   final List<CreditDto> credits;
+
+  /// Who the song is about ("theme of": a character's theme, a boss's
+  /// music), when asked for one track. Not performers: see [credits].
+  final List<NamedRef>? subjects;
   final int durationMs;
   final NamedRef? album;
   final int? trackNo;
@@ -253,6 +258,9 @@ final class TrackDto {
         'versions': versions == null
             ? null
             : [for (final v in versions!) v.toJson()],
+        'subjects': subjects == null || subjects!.isEmpty
+            ? null
+            : [for (final s in subjects!) s.toJson()],
       });
 }
 
