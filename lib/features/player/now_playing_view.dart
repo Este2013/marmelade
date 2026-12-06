@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../services/audio/player_controller.dart';
+import '../living_art/living_art_lab_fab.dart';
 import 'lyrics_pane.dart';
 import '../../data/repositories/queue_repository.dart';
 import '../../domain/models/library_views.dart';
@@ -55,7 +57,7 @@ class NowPlayingView extends ConsumerWidget {
     final queueVisible = ref.watch(queuePaneVisibleProvider);
     final lyricsVisible = ref.watch(lyricsPaneVisibleProvider);
 
-    return ArtworkBackdrop(
+    final shade = ArtworkBackdrop(
       storedPath: player.current?.imagePath,
       blur: 90,
       // Light enough that the release's colours actually reach the screen --
@@ -124,6 +126,16 @@ class NowPlayingView extends ConsumerWidget {
           );
         },
       ),
+    );
+
+    // Debug only, and deliberately not reachable any other way -- see
+    // LivingArtLabFab's own doc comment.
+    if (!kDebugMode) return shade;
+    return Stack(
+      children: [
+        shade,
+        const Positioned(right: 16, bottom: 16, child: LivingArtLabFab()),
+      ],
     );
   }
 }
