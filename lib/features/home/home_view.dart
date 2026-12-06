@@ -103,6 +103,10 @@ class _PageState extends ConsumerState<_Page> {
   Widget build(BuildContext context) {
     final sections = widget.sections;
     final dragging = ref.watch(homeDragProvider);
+    // Gated on more than "something is in flight": a collection panel open
+    // on top makes the page underneath unreachable, and a marker lit up
+    // there would be answering a question nobody can act on.
+    final showMarkers = ref.watch(homeDragMarkersVisibleProvider);
 
     // A section made from the title bar is put at the top, which is no use if
     // the page is scrolled somewhere else -- it would be created out of
@@ -153,11 +157,11 @@ class _PageState extends ConsumerState<_Page> {
           // unchanged. Before every section as well as after the last: a new
           // section is as likely to belong at the top as anywhere.
           NewSectionGap(
-            active: dragging != null,
+            active: showMarkers,
             onDrop: (dropped) => _newSectionWith(dropped, beforeId: sections[i].id),
           ),
           blocks[i],
-          if (i == blocks.length - 1) NewSectionGap(active: dragging != null, onDrop: _newSectionWith),
+          if (i == blocks.length - 1) NewSectionGap(active: showMarkers, onDrop: _newSectionWith),
         ],
       ),
       ),

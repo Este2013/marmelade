@@ -37,17 +37,20 @@ class HomeActions {
   /// What the collection panel uses to send albums, artists and playlists to
   /// a panel on top instead of to the page behind it -- the page being
   /// exactly where they would land underneath the collection still open.
+  /// [openCollection] is swapped the same way, so a collection opened from
+  /// inside another one knows that one as its parent.
   HomeActions copyWith({
     void Function(int albumId)? openAlbum,
     void Function(int artistId)? openArtist,
     void Function(int playlistId)? openPlaylist,
+    void Function(BuildContext from, HomeItemView collection)? openCollection,
   }) =>
       HomeActions(
         openAlbum: openAlbum ?? this.openAlbum,
         openArtist: openArtist ?? this.openArtist,
         openPlaylist: openPlaylist ?? this.openPlaylist,
         play: play,
-        openCollection: openCollection,
+        openCollection: openCollection ?? this.openCollection,
       );
 
   /// Routes an item to whichever of the above it belongs to.

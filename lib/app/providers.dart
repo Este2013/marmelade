@@ -190,6 +190,46 @@ class HomeDragState extends Notifier<HomeDrag?> {
   void stop() => state = null;
 }
 
+/// How many collection panels are currently stacked open on the home page.
+///
+/// A panel pushes on [State.initState] and pops on [State.dispose], so this
+/// counts the Navigator stack of them regardless of how many are nested.
+final homeOverlayDepthProvider =
+    NotifierProvider<HomeOverlayDepth, int>(HomeOverlayDepth.new);
+
+class HomeOverlayDepth extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  // Both calls are deferred a microtask by their caller (Riverpod forbids
+  // writing state from initState/dispose), which is long enough for the
+  // whole provider scope to have been torn down already -- a widget test's
+  // final unmount does exactly that. ref.mounted is what makes the stray
+  // write a no-op instead of "Cannot use the Ref ... after it has been
+  // disposed."
+  void push() {
+    if (ref.mounted) state++;
+  }
+
+  void pop() {
+    if (ref.mounted) state = (state - 1).clamp(0, 1 << 30);
+  }
+}
+
+/// Whether the home page's own drag markers -- the gaps between sections,
+/// the end-of-run drop zones, the insertion bars on a tile -- should be
+/// drawn right now.
+///
+/// Something has to be in flight, and nothing is allowed to be true at the
+/// same time: a collection panel sits on top of the page and makes it
+/// unreachable, so a marker lit up underneath is an answer to a question
+/// nobody can act on.
+final homeDragMarkersVisibleProvider = Provider<bool>((ref) {
+  final dragging = ref.watch(homeDragProvider) != null;
+  final covered = ref.watch(homeOverlayDepthProvider) > 0;
+  return dragging && !covered;
+});
+
 /// Resolves a search item into the items it currently matches.
 ///
 /// One place, used by both halves: the collection panel shows these and

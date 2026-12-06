@@ -30,28 +30,154 @@ import 'home_tile.dart';
 Future<void> showHomeCollection(
   BuildContext from,
   HomeItemView collection,
-  HomeActions actions,
-) {
+  HomeActions actions, {
+  /// The collection this one sits inside of, or null when it was opened
+  /// straight from a section. What "drag something out of this collection"
+  /// means -- there is nowhere to put it below without knowing what encloses
+  /// it.
+  int? parentId,
+}) {
+  final linger = _CollectionLinger();
   return showHomeOverlay<void>(
     from,
     label: 'Close ${collection.title}',
-    builder: (context) =>
-        _CollectionPanel(collection: collection, actions: actions),
+    builder: (context) => _CollectionPanel(
+      collection: collection,
+      actions: actions,
+      parentId: parentId,
+      linger: linger,
+    ),
+    // The darkened area around the panel means the same thing as its close
+    // button: take the dropped item out of this collection. Built here,
+    // rather than reached into the panel's own state, because this exists
+    // before the panel itself has been built even once.
+    onDropOutside: (ref, context, dragged) => _moveCollectionOut(
+      ref,
+      context,
+      collection: collection,
+      parentId: parentId,
+      dragged: dragged,
+    ),
+    // Same reasoning: lingering out here has to reach the panel's own
+    // "back out one level" logic, but this is built before that panel's
+    // State exists to hand a reference to. [linger] is the go-between --
+    // the panel registers its handler once it is built, and this just calls
+    // whatever that turns out to be.
+    onLingerOutside: linger.trigger,
   );
+}
+
+/// Lets something built before the panel's own `State` exists -- the
+/// darkened area around it -- trigger the same "back out one level" the
+/// panel's own close button does when lingered on. Registered once the
+/// panel is built; triggering before then is a no-op, since there is
+/// nothing open yet to back out of.
+class _CollectionLinger {
+  VoidCallback? _handler;
+  void trigger() => _handler?.call();
+}
+
+/// Finds an item anywhere in the tree by id, against the page as it is right
+/// now rather than as it was whenever the caller last looked. Shared by the
+/// panel's own live lookups and by dropping something on the darkened area
+/// around it, which has no panel state of its own to ask.
+HomeItemView? _lookUpItemId(List<HomeSectionView>? page, int id) {
+  if (page == null) return null;
+  HomeItemView? walk(List<HomeItemView> items, int depth) {
+    if (depth > 8) return null;
+    for (final item in items) {
+      if (item.id == id) return item;
+      final found = walk(item.children, depth + 1);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  for (final section in page) {
+    final found = walk(section.items, 0);
+    if (found != null) return found;
+  }
+  return null;
+}
+
+/// Drops something out of [collection] and right after it, in whatever scope
+/// encloses it -- [parentId]'s children, or the section's own top-level
+/// items when it has none -- then closes the panel. Shared by the close
+/// button (inside the panel's own tree, with a `State` to call this from)
+/// and the darkened area around it (built by [showHomeCollection] itself,
+/// before any panel exists to ask) -- both are "take this out of here",
+/// landing in the same place.
+void _moveCollectionOut(
+  WidgetRef ref,
+  BuildContext context, {
+  required HomeItemView collection,
+  required int? parentId,
+  required HomeDrag dragged,
+}) {
+  final page = ref.read(homeProvider).value;
+  final current = _lookUpItemId(page, collection.id) ?? collection;
+  final siblings = parentId == null
+      ? page
+              ?.where((section) => section.id == current.sectionId)
+              .firstOrNull
+              ?.items ??
+          const <HomeItemView>[]
+      : _lookUpItemId(page, parentId)?.children ?? const <HomeItemView>[];
+
+  final at = siblings.indexWhere((c) => c.id == current.id);
+  final next = at >= 0 && at + 1 < siblings.length ? siblings[at + 1] : null;
+  applyHomeDrop(
+    ref.read(homeRepositoryProvider),
+    dragged,
+    sectionId: current.sectionId,
+    parentId: parentId,
+    beforeId: next?.id,
+  );
+  Navigator.of(context).pop();
 }
 
 /// The expanded contents of one collection.
 class _CollectionPanel extends ConsumerStatefulWidget {
-  const _CollectionPanel({required this.collection, required this.actions});
+  const _CollectionPanel({
+    required this.collection,
+    required this.actions,
+    required this.linger,
+    this.parentId,
+  });
 
   final HomeItemView collection;
   final HomeActions actions;
+  final int? parentId;
+
+  /// The go-between for the darkened area outside this panel, built before
+  /// this widget's own `State` exists to hand it a reference directly.
+  final _CollectionLinger linger;
 
   @override
   ConsumerState<_CollectionPanel> createState() => _CollectionPanelState();
 }
 
 class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
+  /// Captured in [initState] rather than read again in [dispose]: by the
+  /// time a whole tree is torn down (every panel at once, as a test's final
+  /// unmount does), this widget's own `ref` can already be flagged unsafe to
+  /// use even just to read from, while the plain notifier object captured
+  /// earlier is still perfectly fine to call.
+  late final HomeOverlayDepth _depth;
+
+  /// Set once lingering (on the close button or the darkened area outside)
+  /// has decided this panel should back out, but before it has actually
+  /// been popped.
+  ///
+  /// Not popped straight away: `Navigator.pop()` cancels every pointer
+  /// currently down app-wide (`Navigator._cancelActivePointers`, not just
+  /// the ones inside the popped route), which would end the very drag that
+  /// triggered this. Going invisible and click-through instead reads as
+  /// "already gone" to the user and to the drag's own hit-testing -- it
+  /// falls through to whatever this panel was covering -- while the actual
+  /// pop waits for [_popOnceDragEnds] to see the drag finish elsewhere.
+  var _softClosed = false;
+
   /// The grid is held back until the zoom has finished.
   ///
   /// Not for looks: a `ScaleTransition` is a `Transform`, and a transform
@@ -91,7 +217,9 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
   ///
   /// A panel opened from here hands the same rule on by itself -- the detail
   /// panel's own links call back into [showHomeDetail] -- so this needs no
-  /// recursion of its own.
+  /// recursion of its own. [openCollection] is swapped too, so a collection
+  /// opened from inside this one is told that this one is its parent -- the
+  /// only way it can know what "drag it out" means for anything inside it.
   HomeActions get _actions => widget.actions.copyWith(
         openAlbum: (id) =>
             showHomeDetail(context, kind: HomeItemKind.album, refId: id),
@@ -99,10 +227,29 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
             showHomeDetail(context, kind: HomeItemKind.artist, refId: id),
         openPlaylist: (id) =>
             showHomeDetail(context, kind: HomeItemKind.playlist, refId: id),
+        openCollection: _openNestedCollection,
       );
+
+  /// Opens a collection found inside this one, telling it that this one is
+  /// its parent. A tear-off rather than inlined in [_actions] itself: that
+  /// getter calling back into itself to build the value it hands to this
+  /// method reads as infinite recursion to the analyzer, even though nothing
+  /// actually runs until a tile further down is opened.
+  void _openNestedCollection(BuildContext from, HomeItemView child) =>
+      showHomeCollection(from, child, _actions, parentId: widget.collection.id);
 
   @override
   void dispose() {
+    // Also deferred a tick: Riverpod refuses to modify a provider's state
+    // from a widget lifecycle method, dispose included, and a whole tree
+    // being torn down at once (every panel together, as a test's final
+    // unmount does) is exactly when this would otherwise fire.
+    //
+    // Skipped once [_softClosed] already counted this panel out -- that
+    // happened the moment it backed out, well before this (possibly much
+    // later) real pop, and counting it twice would tell the page one more
+    // panel had closed than actually did.
+    if (!_softClosed) Future.microtask(_depth.pop);
     _scroll.dispose();
     super.dispose();
   }
@@ -110,6 +257,13 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
   @override
   void initState() {
     super.initState();
+    // Tracked so the page underneath knows to hide its own drag markers --
+    // see homeDragMarkersVisibleProvider. A plain counter rather than a
+    // bool: this panel can itself have another one of these open on top of
+    // it, and the page needs to stay hidden until every level has closed.
+    // Captured now and deferred, for the same reason dispose below is.
+    _depth = ref.read(homeOverlayDepthProvider.notifier);
+    Future.microtask(_depth.push);
     Future<void>.delayed(const Duration(milliseconds: 330), () {
       if (mounted) setState(() => _settled = true);
     });
@@ -122,32 +276,35 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
       (_, _) => _syncSearches(),
       fireImmediately: true,
     );
+
+    // Once soft-closed, the real pop waits for whatever drag triggered it to
+    // actually finish (dropped or cancelled, anywhere) -- see [_softClosed].
+    ref.listenManual(homeDragProvider, (_, dragged) {
+      if (_softClosed && dragged == null && mounted) {
+        Navigator.of(context).pop();
+      }
+    });
+
+    widget.linger._handler = _softClose;
   }
 
-  /// The collection as it is now, rather than as it was when the panel opened.
+  /// Lingering (on the close button or the darkened area outside) landed
+  /// without a drop -- see [_softClosed].
+  void _softClose() {
+    if (_softClosed || !mounted) return;
+    setState(() => _softClosed = true);
+    Future.microtask(_depth.pop);
+  }
+
+  /// Looks this panel's own collection up by id against the page as it is
+  /// now, rather than as it was when this panel opened.
   ///
   /// The panel is a dialog route: nothing rebuilds it when the page behind
   /// changes, so holding the [HomeItemView] it was handed meant a search
   /// added from in here was written to the database and never shown. Looking
-  /// the collection up by id on every build is what makes the panel live.
-  HomeItemView? _lookUp(List<HomeSectionView>? page) {
-    if (page == null) return null;
-    HomeItemView? walk(List<HomeItemView> items, int depth) {
-      if (depth > 8) return null;
-      for (final item in items) {
-        if (item.id == widget.collection.id) return item;
-        final found = walk(item.children, depth + 1);
-        if (found != null) return found;
-      }
-      return null;
-    }
-
-    for (final section in page) {
-      final found = walk(section.items, 0);
-      if (found != null) return found;
-    }
-    return null;
-  }
+  /// it up on every build is what makes the panel live.
+  HomeItemView? _lookUp(List<HomeSectionView>? page) =>
+      _lookUpItemId(page, widget.collection.id);
 
   /// Runs any search whose results are missing or were found for an older
   /// version of its query, and forgets the ones whose rule has been deleted.
@@ -266,6 +423,24 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
     _move(dragged, parentId: collection.id, beforeId: next?.id);
   }
 
+  /// Drops something onto the close button: out of this collection and
+  /// right after it, in whatever encloses it, then closes the panel -- see
+  /// [_moveCollectionOut], which the darkened area around the panel also
+  /// calls, for the same gesture landing the same way. A drag is a single
+  /// gesture: going further out than one level just means doing this again
+  /// from the level it lands on, which is exactly reachable once this panel
+  /// is out of the way.
+  void _moveOutAndClose(HomeDrag dragged) {
+    if (!mounted) return;
+    _moveCollectionOut(
+      ref,
+      context,
+      collection: _lookUp(ref.read(homeProvider).value) ?? widget.collection,
+      parentId: widget.parentId,
+      dragged: dragged,
+    );
+  }
+
   /// The collection's contents, broken into the blocks that make it up.
   ///
   /// A run of hand-picked items is one block; each search is a block of its
@@ -298,7 +473,8 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
     return blocks;
   }
 
-  Widget _body(ThemeData theme, HomeItemView collection, bool dragging) {
+  Widget _body(ThemeData theme, HomeItemView collection, HomeDrag? dragged) {
+    final dragging = dragged != null;
     final blocks = _blocks(collection);
     if (blocks.isEmpty) {
       return Padding(
@@ -344,7 +520,7 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
               _PickedBlock(
                 items: block.items,
                 collection: collection,
-                dragging: dragging,
+                dragged: dragged,
                 actions: _actions,
                 onOpenMenu: _menuForChild,
                 onBefore: (dragged, before) => _move(
@@ -358,8 +534,9 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
                 onAfterLast: (dragged) => _afterRun(dragged, collection, block),
               ),
           // The way to put something at the very end, which every other
-          // target's "before this one" leaves unreachable.
-          if (dragging)
+          // target's "before this one" leaves unreachable -- unless the
+          // thing in hand is already there.
+          if (dragging && !isDraggingTheLastOf(dragged, collection.children))
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: HomeDropEnd(
@@ -465,12 +642,16 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
 
   @override
   Widget build(BuildContext context) {
+    if (_softClosed) {
+      // Invisible and click-through, as if this had already been popped --
+      // see [_softClosed] for why the real pop has to wait.
+      return const IgnorePointer(child: SizedBox.shrink());
+    }
+
     final theme = Theme.of(context);
     final page = ref.watch(homeProvider).value;
     final collection = _lookUp(page) ?? widget.collection;
-    final dragging = ref.watch(homeDragProvider) != null;
-
-
+    final dragged = ref.watch(homeDragProvider);
 
     return HomeOverlayCard(
       child: Column(
@@ -482,9 +663,11 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
             onAddItems: _addItems,
             onPickPicture: () =>
                 pickCollectionPicture(context, ref, collection),
+            onDropOut: _moveOutAndClose,
+            onLinger: _softClose,
           ),
           const Divider(height: 1),
-          Flexible(child: _body(theme, collection, dragging)),
+          Flexible(child: _body(theme, collection, dragged)),
         ],
       ),
     );
@@ -497,6 +680,8 @@ class _Header extends StatelessWidget {
     required this.actions,
     required this.onAddItems,
     required this.onPickPicture,
+    required this.onDropOut,
+    required this.onLinger,
   });
 
   final HomeItemView collection;
@@ -504,6 +689,13 @@ class _Header extends StatelessWidget {
 
   final VoidCallback onAddItems;
   final VoidCallback onPickPicture;
+
+  /// Something dragged onto the close button: take it out of this
+  /// collection and close the panel.
+  final void Function(HomeDrag dragged) onDropOut;
+
+  /// Lingered on the close button without a drop: back out one level.
+  final VoidCallback onLinger;
 
   @override
   Widget build(BuildContext context) {
@@ -545,12 +737,48 @@ class _Header extends StatelessWidget {
             label: const Text('Play all'),
           ),
           const SizedBox(width: 8),
-          IconButton(
-            tooltip: 'Close',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close),
-          ),
+          _CloseButton(onDropOut: onDropOut, onLinger: onLinger),
         ],
+      ),
+    );
+  }
+}
+
+/// Closes the panel -- and, alongside the darkened area around it
+/// (`home_overlay.dart`'s `_OutsideDropTarget`), doubles as a place "drag
+/// this out of the collection" lands, taking a dropped item out of it first.
+/// Either one reads as "I am done looking at what's inside this", so both
+/// mean the same thing. Lingering without dropping instead backs out one
+/// level, leaving the drag itself alone -- see [HomeLingerDropTarget].
+class _CloseButton extends StatelessWidget {
+  const _CloseButton({required this.onDropOut, required this.onLinger});
+
+  final void Function(HomeDrag dragged) onDropOut;
+  final VoidCallback onLinger;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return HomeLingerDropTarget<HomeDrag>(
+      onDrop: onDropOut,
+      onLinger: onLinger,
+      builder: (context, hovering) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: hovering
+              ? scheme.primary.withValues(alpha: 0.16)
+              : Colors.transparent,
+        ),
+        child: IconButton(
+          tooltip: hovering ? 'Drop to take this out, and close' : 'Close',
+          onPressed: () => Navigator.of(context).pop(),
+          icon: Icon(
+            Icons.close,
+            color: hovering ? scheme.primary : null,
+          ),
+        ),
       ),
     );
   }
@@ -632,7 +860,7 @@ class _PickedBlock extends StatelessWidget {
   const _PickedBlock({
     required this.items,
     required this.collection,
-    required this.dragging,
+    required this.dragged,
     required this.actions,
     required this.onOpenMenu,
     required this.onBefore,
@@ -644,9 +872,11 @@ class _PickedBlock extends StatelessWidget {
   final List<HomeItemView> items;
   final HomeItemView collection;
 
-  /// Whether something is in flight, which is the only time the trailing
-  /// slot is worth the space it takes.
-  final bool dragging;
+  /// What is currently in flight, if anything -- null is the only time the
+  /// trailing slot is not worth the space it takes. Also checked against
+  /// [items]' own last entry: offering to move something to right where it
+  /// already is is not a target worth showing either.
+  final HomeDrag? dragged;
 
   final HomeActions actions;
   final List<MenuAction> Function(HomeItemView) onOpenMenu;
@@ -660,6 +890,9 @@ class _PickedBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final showEnd =
+        dragged != null && !isDraggingTheLastOf(dragged, items);
+
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -673,15 +906,13 @@ class _PickedBlock extends StatelessWidget {
       // One extra cell while dragging, so the position *after* the last item
       // is reachable -- every other target means "before this one", which
       // leaves the end of a run with nothing to aim at.
-      itemCount: items.length + (dragging ? 1 : 0),
+      itemCount: items.length + (showEnd ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == items.length) {
-          return Center(
-            child: HomeDropEnd(
-              enabled: true,
-              axis: Axis.horizontal,
-              onDrop: onAfterLast,
-            ),
+          return HomeDropEnd(
+            enabled: true,
+            axis: Axis.horizontal,
+            onDrop: onAfterLast,
           );
         }
         final child = items[index];

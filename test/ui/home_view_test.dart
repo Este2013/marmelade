@@ -10,6 +10,7 @@ import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/domain/models/home_views.dart';
 import 'package:marmelade/data/repositories/home_repository.dart';
 import 'package:marmelade/features/home/home_drag.dart';
+import 'package:marmelade/features/home/home_overlay.dart';
 import 'package:marmelade/features/home/drag_scroll.dart';
 import 'package:marmelade/features/library/album_detail_view.dart';
 import 'package:marmelade/features/library/artist_detail_view.dart';
@@ -45,22 +46,29 @@ void main() {
     if (artRoot.existsSync()) artRoot.deleteSync(recursive: true);
   });
 
-  HomeItemView album(String title, {int id = 1}) => HomeItemView(
+  HomeItemView album(String title, {int id = 1, int sectionId = 0}) =>
+      HomeItemView(
         id: id,
         kind: HomeItemKind.album,
         title: title,
         refId: id,
         subtitle: 'PinocchioP',
+        sectionId: sectionId,
       );
 
-  HomeItemView collectionItem(String title, List<HomeItemView> children,
-          {int id = 90}) =>
+  HomeItemView collectionItem(
+    String title,
+    List<HomeItemView> children, {
+    int id = 90,
+    int sectionId = 0,
+  }) =>
       HomeItemView(
         id: id,
         kind: HomeItemKind.collection,
         title: title,
         children: children,
         subtitle: '${children.length} items',
+        sectionId: sectionId,
       );
 
   HomeSectionView sectionOf(
@@ -252,8 +260,418 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  
-  
+  group('dragging something out of a collection', () {
+    /// Picks [from] up and holds, long enough for the drag to start.
+    /// Returns the gesture so the caller can keep moving it; [from] itself
+    /// becomes ambiguous the moment the drag starts, since the floating
+    /// preview chip echoes the same title.
+    Future<TestGesture> startDrag(WidgetTester tester, Finder from) async {
+      final gesture = await tester.startGesture(tester.getCenter(from));
+      await tester.pump(const Duration(milliseconds: 300));
+      return gesture;
+    }
+
+    testWidgets(
+        'dropping on the close button moves it to just after the '
+        'collection, in its own section, and closes the panel',
+        (tester) async {
+      final moves = <({int id, int? before, int? parent})>[];
+      await open(
+        tester,
+        [
+          sectionOf([
+            collectionItem(
+              'Box',
+              [album('Boxed', id: 5)],
+              id: 9,
+              sectionId: 1,
+            ),
+            album('After', id: 7, sectionId: 1),
+          ]),
+        ],
+        onMove: (id, before, parent) =>
+            moves.add((id: id, before: before, parent: parent)),
+      );
+
+      await tester.tap(find.text('Box'));
+      await tester.pumpAndSettle();
+      expect(find.text('Boxed'), findsOneWidget);
+      expect(find.text('Play all'), findsOneWidget);
+
+      final closeButton = tester.getCenter(find.byTooltip('Close'));
+      final gesture = await startDrag(tester, find.text('Boxed'));
+      await gesture.moveTo(closeButton);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(closeButton);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(moves.single.id, 5);
+      expect(moves.single.parent, isNull, reason: 'back to the section');
+      expect(
+        moves.single.before,
+        7,
+        reason: 'right after the collection it came out of',
+      );
+      expect(
+        find.text('Play all'),
+        findsNothing,
+        reason: 'dropping on Close also closes the panel, like pressing it',
+      );
+    });
+
+    testWidgets(
+        'dropping on the darkened area outside the dialog moves it out and '
+        'closes the panel, the same as the close button', (tester) async {
+      final moves = <({int id, int? before, int? parent})>[];
+      await open(
+        tester,
+        [
+          sectionOf([
+            collectionItem(
+              'Box',
+              [album('Boxed', id: 5)],
+              id: 9,
+              sectionId: 1,
+            ),
+            album('After', id: 7, sectionId: 1),
+          ]),
+        ],
+        onMove: (id, before, parent) =>
+            moves.add((id: id, before: before, parent: parent)),
+      );
+
+      await tester.tap(find.text('Box'));
+      await tester.pumpAndSettle();
+      expect(find.text('Play all'), findsOneWidget);
+
+      // Well clear of the card, which is centred with 48px of padding
+      // around a 940x720 box inside the 1200x900 surface `open` sets up.
+      const outside = Offset(20, 20);
+      final gesture = await startDrag(tester, find.text('Boxed'));
+      await gesture.moveTo(outside);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(outside);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(moves.single.id, 5);
+      expect(moves.single.parent, isNull, reason: 'back to the section');
+      expect(
+        moves.single.before,
+        7,
+        reason: 'right after the collection it came out of',
+      );
+      expect(
+        find.text('Play all'),
+        findsNothing,
+        reason: 'dropping outside also closes the panel',
+      );
+    });
+
+    testWidgets(
+        'hovering outside the dialog without dropping closes the panel '
+        'after a delay, but keeps the drag going so it can still be placed '
+        'elsewhere', (tester) async {
+      final moves = <({int id, int? before, int? parent})>[];
+      await open(
+        tester,
+        [
+          sectionOf([
+            collectionItem(
+              'Box',
+              [album('Boxed', id: 5)],
+              id: 9,
+              sectionId: 1,
+            ),
+            album('After', id: 7, sectionId: 1),
+          ]),
+        ],
+        onMove: (id, before, parent) =>
+            moves.add((id: id, before: before, parent: parent)),
+      );
+
+      await tester.tap(find.text('Box'));
+      await tester.pumpAndSettle();
+      expect(find.text('Play all'), findsOneWidget);
+
+      const outside = Offset(20, 20);
+      final gesture = await startDrag(tester, find.text('Boxed'));
+      await gesture.moveTo(outside);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(outside);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(
+        find.text('Play all'),
+        findsOneWidget,
+        reason: 'still short of the linger delay',
+      );
+      expect(moves, isEmpty);
+
+      // Past the linger delay, and settled the rest of the way so the
+      // dialog's own closing transition finishes.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Play all'),
+        findsNothing,
+        reason: 'lingering closed the panel on its own',
+      );
+      expect(moves, isEmpty, reason: 'but did not move anything by itself');
+      expect(
+        find.byType(HomeDragPreview),
+        findsWidgets,
+        reason: 'the drag itself is still going -- popping a route does not '
+            'cancel it',
+      );
+
+      // Dropped on the page's own end-of-section target, now that the
+      // panel is out of the way -- proving the item never left the hand.
+      final sectionEnd = tester.getCenter(find.byType(HomeDropEnd).first);
+      await gesture.moveTo(sectionEnd);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(sectionEnd);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(moves.single.id, 5);
+      expect(moves.single.parent, isNull, reason: 'landed on the page');
+    });
+
+    testWidgets(
+        'lingering on the close button closes the panel the same way, '
+        'without moving anything', (tester) async {
+      final moves = <int>[];
+      await open(
+        tester,
+        [
+          sectionOf([
+            collectionItem('Box', [album('Boxed', id: 5)], id: 9),
+          ]),
+        ],
+        onMove: (id, before, parent) => moves.add(id),
+      );
+
+      await tester.tap(find.text('Box'));
+      await tester.pumpAndSettle();
+      expect(find.text('Play all'), findsOneWidget);
+
+      final closeButton = tester.getCenter(find.byTooltip('Close'));
+      final gesture = await startDrag(tester, find.text('Boxed'));
+      await gesture.moveTo(closeButton);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(closeButton);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Play all'), findsOneWidget, reason: 'too soon');
+
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Play all'),
+        findsNothing,
+        reason: 'the panel reads as closed',
+      );
+      expect(moves, isEmpty, reason: 'lingering is not a drop');
+      expect(
+        find.byType(HomeDragPreview),
+        findsWidgets,
+        reason: 'the drag survived -- a real Navigator.pop() here would '
+            'have cancelled it along with every other pointer down',
+      );
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(moves, isEmpty, reason: 'released over nothing in particular');
+    });
+
+    testWidgets(
+        'with collections nested two deep, lingering on the close button '
+        'backs out one level at a time, not all the way to the page',
+        (tester) async {
+      await open(tester, [
+        sectionOf([
+          collectionItem(
+            'Outer',
+            [
+              collectionItem('Inner', [album('Deep', id: 3)], id: 91),
+            ],
+            id: 90,
+          ),
+        ]),
+      ]);
+
+      await tester.tap(find.text('Outer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inner'));
+      await tester.pumpAndSettle();
+      expect(find.text('Deep'), findsOneWidget);
+      // One close button per open panel, Inner's own on top.
+      expect(find.byTooltip('Close'), findsNWidgets(2));
+
+      final innerClose = tester.getCenter(find.byTooltip('Close').last);
+      final gesture = await startDrag(tester, find.text('Deep'));
+      await gesture.moveTo(innerClose);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(innerClose);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byTooltip('Close'),
+        findsOneWidget,
+        reason: 'Inner closed, Outer is still open underneath',
+      );
+      expect(find.byType(HomeDragPreview), findsWidgets);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'from a nested collection, it moves one level out -- to the parent, '
+        'not all the way to the page', (tester) async {
+      final moves = <({int id, int? before, int? parent})>[];
+      await open(
+        tester,
+        [
+          sectionOf([
+            collectionItem(
+              'Outer',
+              [
+                collectionItem('Inner', [album('Deep', id: 3)], id: 91),
+              ],
+              id: 90,
+            ),
+          ]),
+        ],
+        onMove: (id, before, parent) =>
+            moves.add((id: id, before: before, parent: parent)),
+      );
+
+      await tester.tap(find.text('Outer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inner'));
+      await tester.pumpAndSettle();
+      expect(find.text('Deep'), findsOneWidget);
+
+      // Two close buttons are stacked now, Outer's and Inner's -- the last
+      // one in the tree is the innermost panel's, the one on top.
+      final closeButton = tester.getCenter(find.byTooltip('Close').last);
+      final gesture = await startDrag(tester, find.text('Deep'));
+      await gesture.moveTo(closeButton);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(closeButton);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(moves.single.id, 3);
+      expect(moves.single.parent, 90, reason: 'Outer, not the section');
+      expect(moves.single.before, isNull, reason: 'Inner was the last child');
+    });
+
+    testWidgets(
+        'the close button shows a hover state while something is dragged '
+        'onto it', (tester) async {
+      await open(tester, [
+        sectionOf([
+          collectionItem('Box', [album('Boxed', id: 5)], id: 9),
+        ]),
+      ]);
+
+      await tester.tap(find.text('Box'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close'), findsOneWidget);
+
+      final closeButton = tester.getCenter(find.byTooltip('Close'));
+      final gesture = await startDrag(tester, find.text('Boxed'));
+      await gesture.moveTo(closeButton);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(closeButton);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byTooltip('Drop to take this out, and close'), findsOneWidget);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+  });
+
+  testWidgets(
+      "the page's own drag markers stay hidden while a collection is open",
+      (tester) async {
+    await open(tester, [
+      sectionOf([
+        album('Loose', id: 1),
+        collectionItem('Box', [album('Boxed', id: 5)], id: 9),
+      ]),
+    ]);
+
+    await tester.tap(find.text('Box'));
+    await tester.pumpAndSettle();
+
+    // Captured before the drag starts: the floating preview chip echoes the
+    // same title once it has, which makes find.text('Boxed') ambiguous.
+    final start = tester.getCenter(find.text('Boxed'));
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.moveTo(start + const Offset(0, 10));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Every end-drop zone on screen is inside the open panel -- the
+    // collection's own are unaffected by any of this, there just happen to
+    // be two of them (one per block, and one for the collection as a
+    // whole). None of them is the page's own: that would normally appear
+    // the moment something is in flight, and does not here, because the
+    // collection open on top of the page makes it unreachable.
+    final onScreen = find.byType(HomeDropEnd);
+    final insidePanel = find.descendant(
+      of: find.byType(HomeOverlayCard),
+      matching: find.byType(HomeDropEnd),
+    );
+    expect(onScreen.evaluate().length, insidePanel.evaluate().length);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'the end-drop zone in a grid is as wide as the tiles beside it, not '
+      'squeezed down to its icon', (tester) async {
+    // Two items, dragging the first -- it is not already last, which is
+    // its own, separately tested rule.
+    await open(tester, [
+      sectionOf([album('One', id: 1), album('Two', id: 2)]),
+    ]);
+
+    final tileWidth = tester.getSize(find.byType(HomeTile).first).width;
+
+    final start = tester.getCenter(find.text('One'));
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.moveTo(start + const Offset(0, 10));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Close to the tile's own width (a few pixels of slack for whatever
+    // padding sits inside each), and decisively past the old fixed 44px box
+    // -- the actual bug, not just a rounding difference.
+    final dropEndWidth = tester.getSize(find.byType(HomeDropEnd)).width;
+    expect(dropEndWidth, moreOrLessEquals(tileWidth, epsilon: 10));
+    expect(dropEndWidth, greaterThan(100));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a computed section offers no way to add to it', (tester) async {
     // Its contents are a fact about what was played, so there is nothing to
     // put in it by hand and no plus to offer.
@@ -556,8 +974,10 @@ void main() {
     });
 
     testWidgets('an end-drop zone appears only while dragging', (tester) async {
+      // Two items, and the first one dragged -- it is not already last,
+      // which is its own, separately tested rule.
       await open(tester, [
-        sectionOf([album('One', id: 1)]),
+        sectionOf([album('One', id: 1), album('Two', id: 2)]),
       ]);
       expect(find.byType(HomeDropEnd), findsNothing);
 
@@ -568,6 +988,30 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(HomeDropEnd), findsOneWidget);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'the end-drop zone does not appear when the dragged item is '
+        'already last', (tester) async {
+      await open(tester, [
+        sectionOf([album('One', id: 1), album('Two', id: 2)]),
+      ]);
+
+      final start = tester.getCenter(find.text('Two'));
+      final gesture = await tester.startGesture(start);
+      await tester.pump(const Duration(milliseconds: 300));
+      await gesture.moveTo(start + const Offset(0, 30));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(
+        find.byType(HomeDropEnd),
+        findsNothing,
+        reason: "Two is already the last item -- there is nowhere for "
+            '"move to the end" to usefully go',
+      );
 
       await gesture.up();
       await tester.pumpAndSettle();

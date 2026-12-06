@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -88,6 +90,84 @@ enum HomeDropMode {
   /// when neither is a container yet: the two belong together, so make
   /// somewhere for them to be together.
   combine,
+}
+
+/// A drop target that also backs out one level when hovered without a drop.
+///
+/// Shared by the two places "take this out of the collection" can land --
+/// the panel's close button and the darkened area around it -- so dropping
+/// either moves the item, but merely lingering on either, for
+/// [lingerDelay], instead pops whatever this target sits in and leaves the
+/// drag running. That is what lets someone nested two or three collections
+/// deep choose a level rather than having every panel vanish under the
+/// pointer at once: popping a route does not cancel an in-flight
+/// `Draggable`, whose avatar lives in the root `Overlay` and is driven by
+/// the pointer, not by the widget that started it.
+class HomeLingerDropTarget<T extends Object> extends StatefulWidget {
+  const HomeLingerDropTarget({
+    super.key,
+    required this.builder,
+    required this.onDrop,
+    required this.onLinger,
+    this.lingerDelay = const Duration(milliseconds: 550),
+  });
+
+  /// `hovering` is purely cosmetic -- true for the whole hover, drop or
+  /// eventual linger alike, since the visitor cannot tell which it will be
+  /// until it happens.
+  final Widget Function(BuildContext context, bool hovering) builder;
+
+  final void Function(T dragged) onDrop;
+
+  /// Hovered for [lingerDelay] without a drop.
+  final VoidCallback onLinger;
+
+  final Duration lingerDelay;
+
+  @override
+  State<HomeLingerDropTarget<T>> createState() =>
+      _HomeLingerDropTargetState<T>();
+}
+
+class _HomeLingerDropTargetState<T extends Object>
+    extends State<HomeLingerDropTarget<T>> {
+  var _hovering = false;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startHover() {
+    setState(() => _hovering = true);
+    _timer?.cancel();
+    _timer = Timer(widget.lingerDelay, widget.onLinger);
+  }
+
+  void _endHover() {
+    _timer?.cancel();
+    _timer = null;
+    if (mounted) setState(() => _hovering = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DragTarget<T>(
+      onWillAcceptWithDetails: (_) {
+        _startHover();
+        return true;
+      },
+      onLeave: (_) => _endHover(),
+      onAcceptWithDetails: (details) {
+        _endHover();
+        widget.onDrop(details.data);
+      },
+      builder: (context, candidate, rejected) =>
+          widget.builder(context, _hovering),
+    );
+  }
 }
 
 /// Wraps a tile or row so it can be picked up and dropped on.
@@ -378,8 +458,12 @@ class _HomeDropEndState extends State<HomeDropEnd> {
       },
       builder: (context, candidate, rejected) => AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        width: widget.axis == Axis.horizontal ? 44 : double.infinity,
+        // Fills the width either way now -- in a grid this is a cell among
+        // others, and a 44px box centred in one looked smooshed down next to
+        // tiles that fill theirs.
+        width: double.infinity,
         height: widget.axis == Axis.horizontal ? double.infinity : 44,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
@@ -443,6 +527,17 @@ class HomeDragPreview extends StatelessWidget {
     );
   }
 }
+
+/// Whether dropping [dragged] at the end of [items] would be a no-op --
+/// it is already there.
+///
+/// Only ever true for something already on the page: an item arriving from
+/// the library cannot already be the last thing in a list it is not on yet.
+/// Checked wherever a run offers a [HomeDropEnd], so the target disappears
+/// rather than sitting there promising a move that would land exactly where
+/// its own drag started.
+bool isDraggingTheLastOf(HomeDrag? dragged, List<HomeItemView> items) =>
+    dragged is HomeMove && items.isNotEmpty && items.last.id == dragged.item.id;
 
 /// Carries out a drop.
 ///

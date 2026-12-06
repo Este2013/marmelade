@@ -42,8 +42,10 @@ class HomeSectionBlock extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Watched here, where a rebuild is cheap, and handed down: the end-drop
     // zones exist only while something is in flight, and the layouts below
-    // are plain widgets with no provider access of their own.
-    final dragging = ref.watch(homeDragProvider) != null;
+    // are plain widgets with no provider access of their own. Also false
+    // while a collection panel covers the page -- see
+    // homeDragMarkersVisibleProvider.
+    final dragging = ref.watch(homeDragMarkersVisibleProvider);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 28),
@@ -156,12 +158,10 @@ class _Grid extends StatelessWidget {
       itemCount: items.length + (_showEnd ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == items.length) {
-          return Center(
-            child: HomeDropEnd(
-              enabled: true,
-              axis: Axis.horizontal,
-              onDrop: (dragged) => _move(dragged, beforeId: null),
-            ),
+          return HomeDropEnd(
+            enabled: true,
+            axis: Axis.horizontal,
+            onDrop: (dragged) => _move(dragged, beforeId: null),
           );
         }
         final item = items[index];
@@ -202,7 +202,13 @@ class _Grid extends StatelessWidget {
   /// played, and dragging it would promise something the next play undoes.
   bool get _rearrangeable => section.source.isCurated;
 
-  bool get _showEnd => _rearrangeable && dragging;
+  /// Also false when the dragged item is already the last thing here --
+  /// the target would only ever promise a move that lands exactly where it
+  /// started.
+  bool get _showEnd =>
+      _rearrangeable &&
+      dragging &&
+      !isDraggingTheLastOf(ref.watch(homeDragProvider), section.preview);
 
   void _move(HomeDrag dragged, {int? beforeId, int? parentId}) {
     applyHomeDrop(
@@ -340,7 +346,12 @@ class _List extends StatelessWidget {
   /// never are.
   bool get _rearrangeable => section.source.isCurated;
 
-  bool get _showEnd => _rearrangeable && dragging;
+  /// Also false when the dragged item is already the last thing here --
+  /// see the grid's own note.
+  bool get _showEnd =>
+      _rearrangeable &&
+      dragging &&
+      !isDraggingTheLastOf(ref.watch(homeDragProvider), section.preview);
 
   void _move(HomeDrag dragged, {int? beforeId, int? parentId}) {
     applyHomeDrop(
