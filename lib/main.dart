@@ -21,6 +21,7 @@ import 'core/os/accessibility_watch.dart';
 import 'core/os/platform_support.dart';
 import 'core/os/sleep_watch.dart';
 import 'data/repositories/settings_repository.dart';
+import 'services/audio/media_session.dart';
 import 'services/control/control_service.dart';
 import 'services/updates/windows_update_installer.dart';
 
@@ -120,6 +121,8 @@ Future<void> main(List<String> args) async {
         controlDirectoryProvider.overrideWithValue(controlDirectory),
       ],
     );
+
+    startMediaSession(container);
 
     // Marks suspends in the log. This app is routinely left running for days,
     // so "nothing happened for two hours" needs to be distinguishable from

@@ -30,6 +30,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AppUpdates.register(flutterEngine, applicationContext)
+        MediaControls.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "marmelade/storage")
             .setMethodCallHandler { call, result ->
                 if (call.method == "requestAudioAccess") {

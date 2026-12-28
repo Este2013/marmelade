@@ -57,4 +57,10 @@ pictures of them.
 - Adding a folder asks for the "music and audio" permission. That covers audio
   files only, so lyrics and pictures lying beside them are not readable.
 - Settings > Connections and "Open in Explorer" are hidden.
-- Playback has no media notification and no lock-screen controls.
+- What is playing is in the notifications and on the lock screen, and headset
+  buttons work. `MediaControls.kt` holds Android's own media session and decides
+  when to give way: a call pauses the music and gives it back, another player or
+  unplugged headphones only pause it. It does nothing to the player itself, but
+  asks `lib/services/audio/media_session.dart`, which also tells it what to show.
+- `PlaybackService` is what lets the music go on with the app out of sight. Ten
+  minutes into a pause it stops, and leaves its notification behind.
