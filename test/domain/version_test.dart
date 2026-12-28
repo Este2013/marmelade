@@ -7,6 +7,16 @@ import 'package:marmelade/domain/version.dart';
 /// running; wrong in the other is never mentioning a real release. Both are
 /// worse than the feature not existing.
 void main() {
+  test('the number Android orders builds by grows with the version', () {
+    final codes = [
+      for (final version in ['0.5.3', '0.5.4-beta.1', '0.5.4-beta.12', '0.5.4', '0.6.0', '1.0.0'])
+        AppVersion.tryParse(version)!.androidVersionCode,
+    ];
+    expect(codes, [...codes]..sort());
+    expect(codes.toSet(), hasLength(codes.length));
+    expect(codes.first, 50399);
+  });
+
   AppVersion v(String text) => AppVersion.tryParse(text)!;
 
   group('parsing', () {

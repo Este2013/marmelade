@@ -11,7 +11,15 @@ import 'package:path_provider/path_provider.dart';
 /// tools and tested without a Flutter binding.
 abstract final class StoragePaths {
   /// Root of the app's private data.
-  static Future<Directory> appSupport() => getApplicationSupportDirectory();
+  ///
+  /// `MARMELADE_DATA` puts it somewhere else, so a build can be tried without
+  /// going near the library of the person trying it.
+  static Future<Directory> appSupport() async {
+    final elsewhere = Platform.environment['MARMELADE_DATA'];
+    return elsewhere == null || elsewhere.isEmpty
+        ? getApplicationSupportDirectory()
+        : Directory(elsewhere);
+  }
 
   /// The library database.
   static Future<String> databaseFile() async =>
@@ -28,9 +36,16 @@ abstract final class StoragePaths {
   static Future<Directory> lyricsDirectory() async =>
       Directory(p.join((await appSupport()).path, 'lyrics'));
 
-  /// Scratch space for downloads, such as an update package.
-  static Future<Directory> downloadsDirectory() async =>
-      Directory(p.join((await appSupport()).path, 'downloads'));
+  /// Where an update is downloaded and made ready. Emptied afterwards.
+  ///
+  /// The Android side shares files out of this folder with the system
+  /// installer, by name: see `res/xml/update_paths.xml`.
+  static Future<Directory> updatesDirectory() async =>
+      Directory(p.join((await appSupport()).path, 'updates'));
+
+  /// Copies of the library, taken before an update changes the app.
+  static Future<Directory> backupsDirectory() async =>
+      Directory(p.join((await appSupport()).path, 'backups'));
 
   /// Where the control API writes how to reach it, one file per instance.
   static Future<Directory> controlDirectory() async =>

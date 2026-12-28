@@ -541,6 +541,12 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
     await _createSearchIndexes();
   }
 
+  /// Writes a complete copy of the library to [path], which must not exist.
+  ///
+  /// One consistent moment of it, taken while the app goes on using it.
+  Future<void> copyTo(String path) =>
+      customStatement('VACUUM INTO ?', [path]);
+
   /// Folds the write-ahead log back into the database file.
   ///
   /// Closing the last connection does this too, so under normal shutdown

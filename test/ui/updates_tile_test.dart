@@ -86,7 +86,7 @@ void main() {
     await pump(tester, body: releases('v1.0.0'));
 
     expect(find.text('marmelade 1.0.0'), findsOneWidget);
-    expect(find.textContaining('Nothing is downloaded'), findsOneWidget);
+    expect(find.textContaining('Nothing is downloaded until'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -123,7 +123,38 @@ void main() {
   testWidgets('the pre-release switch is off until asked for', (tester) async {
     await pump(tester, body: releases('v1.0.0'));
 
-    final toggle = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+    final toggle = tester.widget<SwitchListTile>(
+        find.widgetWithText(SwitchListTile, 'Include pre-releases'));
     expect(toggle.value, isFalse);
+  });
+
+  testWidgets('looking by itself is on until switched off', (tester) async {
+    await pump(tester, body: releases('v1.0.0'));
+    final finder =
+        find.widgetWithText(SwitchListTile, 'Look for updates automatically');
+    expect(tester.widget<SwitchListTile>(finder).value, isTrue);
+
+    await tester.tap(finder);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.widget<SwitchListTile>(finder).value, isFalse);
+  });
+
+  testWidgets('a release with a file for this computer can be installed here',
+      (tester) async {
+    final body = releases('v1.4.0');
+    body.first['assets'] = [
+      {
+        'name': 'marmelade-1.4.0-windows-x64.zip',
+        'state': 'uploaded',
+        'size': 20 * 1024 * 1024,
+        'digest': 'sha256:${'a' * 64}',
+        'browser_download_url': 'https://example.invalid/a.zip',
+      }
+    ];
+    await pump(tester, body: body);
+    await check(tester);
+
+    expect(find.text('Update (20 MB)'), findsOneWidget);
+    expect(find.text('Open the release'), findsNothing);
   });
 }

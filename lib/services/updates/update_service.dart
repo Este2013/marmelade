@@ -17,12 +17,68 @@ class UpToDate extends UpdateStatus {
   final AppVersion current;
 }
 
+/// The file a release carries for one platform.
+class UpdateAsset {
+  const UpdateAsset({
+    required this.name,
+    required this.url,
+    required this.size,
+    required this.sha256,
+  });
+
+  final String name;
+  final Uri url;
+  final int size;
+
+  /// What GitHub measured the file to be when it was uploaded, in lower-case
+  /// hex. A download that does not match is never used.
+  final String sha256;
+
+  /// Reads one entry of a release's `assets`. Null when it is incomplete,
+  /// still uploading, or has no digest: a file that cannot be checked is not
+  /// one the app will install.
+  static UpdateAsset? fromJson(Object? json) {
+    if (json is! Map) return null;
+    if (json['state'] case final String state when state != 'uploaded') {
+      return null;
+    }
+    final name = json['name'];
+    final url = json['browser_download_url'];
+    final size = json['size'];
+    final digest = json['digest'];
+    if (name is! String || url is! String || size is! int) return null;
+    if (digest is! String) return null;
+    final match =
+        RegExp(r'^sha256:([0-9a-f]{64})$').firstMatch(digest.toLowerCase());
+    final uri = Uri.tryParse(url);
+    if (match == null || uri == null) return null;
+    return UpdateAsset(
+      name: name,
+      url: uri,
+      size: size,
+      sha256: match.group(1)!,
+    );
+  }
+}
+
+/// Which of a release's files this build updates itself from.
+enum UpdatePlatform {
+  windows('-windows-x64.zip'),
+  android('-android.apk');
+
+  const UpdatePlatform(this.assetSuffix);
+
+  /// How the release workflow ends the file's name.
+  final String assetSuffix;
+}
+
 /// Something newer is published.
 class UpdateAvailable extends UpdateStatus {
   const UpdateAvailable({
     required this.current,
     required this.latest,
     required this.url,
+    this.asset,
     this.notes,
     this.publishedAt,
   });
@@ -32,6 +88,10 @@ class UpdateAvailable extends UpdateStatus {
 
   /// The release page, which is where a person goes to get it.
   final String url;
+
+  /// What to install, or null when the release has nothing this build can
+  /// install by itself. The release page is then the only way.
+  final UpdateAsset? asset;
 
   final String? notes;
   final DateTime? publishedAt;
@@ -51,14 +111,13 @@ class UpdateCheckFailed extends UpdateStatus {
 /// Asks GitHub whether there is a newer release.
 ///
 /// Read-only and unauthenticated: it fetches the releases list and compares
-/// versions. It deliberately does not download or install anything -- an app
-/// that fetches an executable and runs it needs signature verification to be
-/// safe, and the honest alternative is to open the release page and let the
-/// person decide.
+/// versions. Downloading and installing what it finds is somebody else's job --
+/// see `UpdateController`.
 class UpdateService {
   UpdateService({
     required this.repository,
     required this.currentVersion,
+    this.platform = UpdatePlatform.windows,
     http.Client? client,
   }) : _client = client ?? http.Client();
 
@@ -68,7 +127,17 @@ class UpdateService {
   /// The version this build reports.
   final String currentVersion;
 
+  /// Whose file to look for in a release.
+  final UpdatePlatform platform;
+
   final http.Client _client;
+
+  /// Where releases are listed. Only a build made to test updating points this
+  /// anywhere else, with `--dart-define`; a finished build cannot be redirected.
+  static const _api = String.fromEnvironment(
+    'MARMELADE_UPDATE_API',
+    defaultValue: 'https://api.github.com',
+  );
 
   static const _timeout = Duration(seconds: 10);
 
@@ -83,13 +152,9 @@ class UpdateService {
       return UpdateCheckFailed('This build has no readable version number.');
     }
 
-    final uri = Uri.https(
-      'api.github.com',
-      '/repos/$repository/releases',
-      // Enough to find the newest release even when the last few were drafts
-      // or pre-releases that this channel ignores.
-      const {'per_page': '15'},
-    );
+    // Enough to find the newest release even when the last few were drafts or
+    // pre-releases that this channel ignores.
+    final uri = Uri.parse('$_api/repos/$repository/releases?per_page=15');
 
     try {
       final response = await _client.get(
@@ -121,7 +186,11 @@ class UpdateService {
         );
       }
 
-      ({AppVersion version, Map<String, dynamic> release})? best;
+      ({
+        AppVersion version,
+        Map<String, dynamic> release,
+        UpdateAsset? asset,
+      })? best;
       for (final entry in body) {
         if (entry is! Map<String, dynamic>) continue;
         if (entry['draft'] == true) continue;
@@ -132,8 +201,12 @@ class UpdateService {
         final version = AppVersion.tryParse(tag);
         // A tag that is not a version is somebody else's tag.
         if (version == null) continue;
+        final asset = _assetOf(entry);
+        // A release without an APK is no update to a phone, and the ones from
+        // before the Android version have none.
+        if (asset == null && platform == UpdatePlatform.android) continue;
         if (best == null || version > best.version) {
-          best = (version: version, release: entry);
+          best = (version: version, release: entry, asset: asset);
         }
       }
 
@@ -155,6 +228,7 @@ class UpdateService {
         latest: best.version,
         url: best.release['html_url'] as String? ??
             'https://github.com/$repository/releases',
+        asset: best.asset,
         notes: notes is String && notes.trim().isNotEmpty ? notes.trim() : null,
         publishedAt:
             publishedAt is String ? DateTime.tryParse(publishedAt) : null,
@@ -171,6 +245,18 @@ class UpdateService {
         current: current,
       );
     }
+  }
+
+  UpdateAsset? _assetOf(Map<String, dynamic> release) {
+    final assets = release['assets'];
+    if (assets is! List) return null;
+    for (final entry in assets) {
+      final asset = UpdateAsset.fromJson(entry);
+      if (asset != null && asset.name.endsWith(platform.assetSuffix)) {
+        return asset;
+      }
+    }
+    return null;
   }
 
   void dispose() => _client.close();

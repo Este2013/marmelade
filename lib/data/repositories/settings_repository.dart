@@ -128,6 +128,8 @@ abstract final class SettingKeys {
   static const artworkFullResolution = 'appearance.artworkFullResolution';
 
   static const updateChannel = 'updates.channel';
+
+  /// Whether the app looks for a newer version by itself. On unless switched off.
   static const checkForUpdates = 'updates.checkOnStartup';
   static const lastUpdateCheck = 'updates.lastCheck';
   static const skippedVersion = 'updates.skippedVersion';

@@ -1,7 +1,7 @@
 name: Release
 
-# Tag a commit `v1.2.3` and push the tag; this builds Windows and publishes the
-# release the in-app update check looks for. The tag is what decides the
+# Tag a commit `v1.2.3` and push the tag; this builds Windows and Android and
+# publishes the release the app updates itself from. The tag is what decides the
 # version, so `pubspec.yaml` and the tag have to agree -- the build fails below
 # if they do not, rather than shipping a build that reports the wrong version
 # and never sees itself as out of date.
@@ -20,6 +20,9 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
 
     steps:
       - uses: actions/checkout@v4
@@ -86,23 +89,100 @@ jobs:
           "archive=$name.zip" >> $env:GITHUB_OUTPUT
 
       - name: Write the release notes from the changelog
-        id: notes
         shell: pwsh
         run: |
           dart run tool/changelog_notes.dart ${{ steps.version.outputs.version }} > RELEASE_NOTES.md
-          "path=RELEASE_NOTES.md" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            ${{ steps.package.outputs.archive }}
+            RELEASE_NOTES.md
+
+  android:
+    # After Windows, which is where the version and the tests are checked.
+    needs: windows
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      VERSION: ${{ needs.windows.outputs.version }}
+
+    steps:
+      # Without the key there is no APK, rather than one signed with a key made
+      # up on the spot: no later version could ever update that.
+      - name: Look for the signing key
+        id: key
+        run: |
+          if [ -n "$KEYSTORE" ]; then echo "found=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::No Android signing key, so this release has no APK. See docs/RELEASING.md."; fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.found
+        with:
+          ref: ${{ needs.windows.outputs.tag }}
+
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.found
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: subosito/flutter-action@v2
+        if: steps.key.outputs.found
+        with:
+          flutter-version: 3.50.0-0.4.pre
+          channel: beta
+          cache: true
+
+      - name: Build
+        if: steps.key.outputs.found
+        run: |
+          printf '%s' "$KEYSTORE" | base64 -d > android/release.jks
+          cat > android/key.properties <<EOF
+          storeFile=release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=marmelade
+          keyPassword=$KEYSTORE_PASSWORD
+          EOF
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          flutter build apk --release --build-number "$(dart run tool/android_version_code.dart "$VERSION")"
+          mv build/app/outputs/flutter-apk/app-release.apk "marmelade-$VERSION-android.apk"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.found
+        with:
+          name: android
+          path: marmelade-*-android.apk
+
+  publish:
+    # Once, with every file there already: an app that asks at the wrong moment
+    # would otherwise find a release with nothing in it. An Android build that
+    # fails does not hold up Windows.
+    needs: [windows, android]
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: marmelade ${{ steps.version.outputs.version }}
+          tag_name: ${{ needs.windows.outputs.tag }}
+          name: marmelade ${{ needs.windows.outputs.version }}
           # A pre-release tag (v1.2.0-beta.1) publishes to the beta channel,
           # which is the same distinction the in-app check makes.
-          prerelease: ${{ contains(steps.version.outputs.version, '-') }}
-          body_path: ${{ steps.notes.outputs.path }}
+          prerelease: ${{ contains(needs.windows.outputs.version, '-') }}
+          body_path: RELEASE_NOTES.md
           # Commit subjects underneath the hand-written notes, for anyone who
           # wants the detail.
           append_body: true
           generate_release_notes: true
-          files: ${{ steps.package.outputs.archive }}
+          files: |
+            marmelade-*-windows-x64.zip
+            marmelade-*-android.apk

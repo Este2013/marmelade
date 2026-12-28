@@ -19,21 +19,41 @@ git push origin main
 git push origin v0.2.0
 ```
 
-CI then builds Windows, publishes a GitHub Release with the zip attached and the
-changelog as its notes, and republishes the changelog site. Nothing else is
-needed.
+CI then builds Windows and Android, publishes a GitHub Release with both files
+attached and the changelog as its notes, and republishes the changelog site.
+Installed copies find it within a day. Nothing else is needed.
 
 ## One-time setup
 
-Two things cannot be done from a workflow, and until they are, half of this is
-inert:
+These cannot be done from a workflow:
 
 1. **Enable Pages.** Repository → Settings → Pages → *Build and deployment* →
    Source: **GitHub Actions**. Without this the `Changelog site` workflow fails
    at the deploy step, and the app's changelog fetch gets a 404 (which it
    handles quietly — it falls back to the changelog compiled into the build).
-2. **Nothing else.** Releases need no secrets: the workflows use the automatic
-   `GITHUB_TOKEN`.
+2. **Make the Android signing key.** Without it a release has no APK, and
+   Windows is released as usual. Android only installs an update signed with
+   the same key as the installed app, so there is one key, for good: lose it
+   and everybody has to uninstall Marmelade, and their library with it, to get
+   the next version.
+
+   ```powershell
+   keytool -genkeypair -v -keystore marmelade-release.jks -storetype PKCS12 -alias marmelade -keyalg RSA -keysize 4096 -validity 20000
+   ```
+
+   Keep that file and its password somewhere safe and backed up, outside the
+   repository. Then, under Settings → Secrets and variables → Actions, add:
+
+   | Secret | Value |
+   | --- | --- |
+   | `ANDROID_KEYSTORE_BASE64` | the file, as text: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("marmelade-release.jks"))` |
+   | `ANDROID_KEYSTORE_PASSWORD` | its password |
+
+   To sign on your own computer, write `android/key.properties` (ignored by
+   git) with `storeFile`, `storePassword`, `keyAlias=marmelade` and
+   `keyPassword`.
+
+Everything else uses the automatic `GITHUB_TOKEN`.
 
 Once Pages is on, the published files are:
 
@@ -82,6 +102,8 @@ build a tag whose entry has no date**. That check is the point: it catches
 1. **Changelog.** Add or finish the entry, set `date` to the release date.
 2. **Version.** Set `version:` in `pubspec.yaml` to the same version. The build
    number after `+` is yours to use as you like; it never affects ordering.
+   Android needs one that always grows, and the workflow works that out from
+   the version.
 3. **Check locally** if you want to be sure before pushing a tag:
    ```bash
    dart run tool/changelog_json.dart --check 0.2.0
@@ -133,7 +155,7 @@ entries stay in the history where they belong.
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | `ci.yml` | push to `main`, any PR | analyze, test, debug build |
-| `release.yml` | pushed tag `v*` | version/changelog checks, test, release build, zip, publish the Release |
+| `release.yml` | pushed tag `v*` | version/changelog checks, test, Windows and Android release builds, publish the Release |
 | `pages.yml` | changelog changes, published release | generate `changelog.json` + `index.html`, deploy to Pages |
 
 `release.yml` re-runs the tests rather than trusting `ci.yml`: a tag can point at
@@ -162,9 +184,45 @@ different things:
   switch. When an update is found, the banner lists what it brings from the
   published changelog, falling back to GitHub's generated notes when the site
   has nothing.
-- **Nothing is ever downloaded or installed.** The app opens the release page.
-  Fetching an executable and running it needs signature verification to be safe,
-  and until there is some, handing you the page is the honest version.
+- **It looks by itself once a day**, unless that is switched off, and says when
+  there is something. Nothing is downloaded until the person asks for it. See
+  [How an update is installed](#how-an-update-is-installed).
+
+## How an update is installed
+
+The file for the platform is found by the end of its name, so
+`-windows-x64.zip` and `-android.apk` have to stay. Its size and SHA-256 are
+compared with what GitHub says about it, and a file that differs is deleted.
+
+**Windows** (`windows_update_installer.dart`, `windows_update_script.dart`):
+
+1. Checks that this copy can be replaced: not a build from the source folder, a
+   folder that can be written to, one copy open, enough space. Otherwise it says
+   why, and offers the release page.
+2. Unpacks the download beside the library, and starts it with `--self-test`.
+3. Copies the library to `backups\before-<version>.db`. The last two are kept.
+4. Starts a PowerShell script and closes. The script puts the new files in place
+   by renaming, touching only names that are in the new version, and starts it.
+5. A new version that ends before it has shown its first screen is undone: the
+   old files go back, and so does the library, since the new version may have
+   changed its format. The next start says what happened.
+
+What happened is in `updates\update.log`, next to the library. Files that a new
+version no longer has are left behind.
+
+**Android**: the APK goes to the system installer, which asks, checks the key and
+keeps the app's data. The first time, Android also wants the person to allow
+Marmelade to install apps.
+
+The Windows build is not signed, so what an update is trusted on is that it came
+from this repository's releases, over HTTPS. Whoever can publish a release here
+can update every installed copy.
+
+To try all of it without publishing, build two versions with
+`--build-name` and `--dart-define=MARMELADE_UPDATE_API=http://localhost:8099`,
+serve a releases list there, and start the older one with `MARMELADE_DATA` set to
+an empty folder, so your own library stays out of it. `MARMELADE_UPDATE=1` presses
+the buttons.
 
 ## Trying it without publishing anything
 
@@ -188,9 +246,7 @@ MARMELADE_CHANGELOG=1 build/windows/x64/runner/Debug/marmelade.exe
 
 ## Not done yet
 
-- **No workflow has ever run.** They are written and their YAML parses, but the
-  first real run will be the first tag. Expect to fix something.
-- **Nothing is signed.** Windows will warn about an unknown publisher, and the
-  app deliberately does not auto-install because of it.
-- **No `checkOnStartup` setting yet.** The update check is manual; the key
-  exists in `SettingKeys` and nothing reads it.
+- **The Android half of the release workflow has never run.** Expect to fix
+  something the first time.
+- **The Windows build is not signed.** Windows warns about an unknown publisher
+  the first time it is downloaded with a browser.

@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
@@ -5,6 +6,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:window_manager/window_manager.dart';
 
 import 'app/providers.dart';
@@ -20,6 +22,7 @@ import 'core/os/platform_support.dart';
 import 'core/os/sleep_watch.dart';
 import 'data/repositories/settings_repository.dart';
 import 'services/control/control_service.dart';
+import 'services/updates/windows_update_installer.dart';
 
 /// How much decoded image data to keep.
 ///
@@ -40,7 +43,19 @@ const _windowSize = Size(1320, 860);
 /// The layouts are built and tested down to this and no further.
 const _minimumWindowSize = Size(860, 620);
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  // Asked of a new version by the one that downloaded it, before it replaces
+  // anything. Getting here means the engine and the compiled app load; opening
+  // a library in memory covers the one native part no start can do without.
+  if (args.contains('--self-test')) {
+    sqlite3.openInMemory().dispose();
+    exit(0);
+  }
+
+  // Given by the updater on the first start of a new version. It waits to hear
+  // that this start worked, and puts the previous version back if it ends.
+  final updated = args.length > 1 && args.first == '--post-update' ? args[1] : null;
+
   // Everything runs inside one zone, bindings included. Initialising the
   // bindings outside the guasrded zone and calling runApp inside it makes
   // Flutter complain about a zone mismatch, and it is right to: zone-specific
@@ -73,7 +88,16 @@ Future<void> main() async {
     // Storage and the audio engine come up before the first frame, so no
     // screen has to render a loading state for something that is always
     // present. A stall here shows as a blank window, so each step is logged.
-    final services = await AppServices.start(databasePath: databasePath, artworkDirectory: artworkDirectory);
+    final AppServices services;
+    try {
+      services = await AppServices.start(databasePath: databasePath, artworkDirectory: artworkDirectory);
+      // Opening is lazy, and so is bringing the library up to a new format.
+      if (updated != null) await services.db.customSelect('SELECT 1').get();
+    } catch (error, stack) {
+      if (updated == null) rethrow;
+      log.error('the new version cannot open the library', tag: 'updates', error: error, stack: stack);
+      exit(1);
+    }
     log.info('services up', fields: {'rss': AppLog.formatBytes(AppLog.residentBytes())});
 
     // The chosen level could not be known before the database existed to
@@ -131,11 +155,26 @@ Future<void> main() async {
       ),
     );
 
+    if (updated != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await UpdateAftermath.confirm(await StoragePaths.updatesDirectory(), updated);
+        log.info('updated', tag: 'updates', fields: {'version': updated});
+      });
+    } else {
+      unawaited(_cleanUpAfterUpdates(container));
+    }
+
     // Starts the control API if it was left switched on. Off by default; the
     // switch is in Settings > Connections.
     container.read(controlServiceProvider);
   });
 }
+
+Future<void> _cleanUpAfterUpdates(ProviderContainer container) async => UpdateAftermath.cleanUp(
+      await StoragePaths.updatesDirectory(),
+      current: await container.read(appVersionProvider.future),
+      installFolder: Platform.isWindows ? File(Platform.resolvedExecutable).parent.path : null,
+    );
 
 /// Sizes and shows the desktop window, with its caption left to the app.
 Future<void> _openWindow(AppLog log) async {

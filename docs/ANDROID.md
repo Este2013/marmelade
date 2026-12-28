@@ -22,6 +22,13 @@ Resolve strictly from the lockfile, as above: a plain build has been seen to
 upgrade most of `pubspec.lock` on the way. `android/gradle.properties` caps
 Gradle at 3 GB so that a build and the emulator fit in 16 GB of memory.
 
+## Updating
+
+The app updates itself from the APK in a GitHub release; see
+[RELEASING.md](RELEASING.md). A build made here is signed with this computer's
+debug key, and Android will not put a published version over it: uninstall it
+first, which takes its library along.
+
 ## The phone layout
 
 Two questions decide what is drawn, and they are kept apart:

@@ -101,6 +101,17 @@ class AppVersion implements Comparable<AppVersion> {
     return preRelease.length.compareTo(other.preRelease.length);
   }
 
+  /// The number Android orders builds by. It refuses to install a lower one
+  /// over a higher one, so this grows with the version: 1.2.3 is 1020399, and
+  /// 1.2.3-beta.4 is 1020304, just under it.
+  ///
+  /// Only the last number of a pre-release counts, so 1.2.3-rc.1 after
+  /// 1.2.3-beta.4 would go down. Keep counting instead: 1.2.3-rc.5.
+  int get androidVersionCode {
+    final step = isPreRelease ? int.tryParse(preRelease.last) ?? 0 : 99;
+    return major * 1000000 + minor * 10000 + patch * 100 + (isPreRelease ? step.clamp(0, 98) : step);
+  }
+
   bool operator >(AppVersion other) => compareTo(other) > 0;
   bool operator <(AppVersion other) => compareTo(other) < 0;
 

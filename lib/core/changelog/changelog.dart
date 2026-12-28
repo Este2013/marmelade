@@ -101,6 +101,13 @@ const changelog = <ReleaseNotes>[
     version: '0.5.4',
     changes: [
       Change.added(
+        "Marmelade updates itself. It looks for a new version once a day and "
+        "says when there is one; Update downloads it, checks it, and opens it "
+        "in place of this one, after making a copy of your library. A version "
+        "that does not start is undone by itself. Settings > About has the "
+        "switch, and this is the last version to unpack by hand.",
+      ),
+      Change.added(
         "An artist's links can be put in order: drag a row of the Links dialog "
         "by the handle at its start. The badges on the artist page follow the "
         "same order, and a new link goes at the end.",

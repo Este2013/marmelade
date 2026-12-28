@@ -34,7 +34,11 @@ import '../features/settings/changelog_dialog.dart';
 import '../features/settings/handle_warnings_section.dart' show describeWarnings;
 import '../features/settings/settings_view.dart';
 import '../features/settings/connections_activity.dart' show undoChange;
+import '../features/settings/updates_tile.dart' show showUpdateDialog;
 import '../services/control/control_service.dart';
+import '../services/updates/update_controller.dart';
+import '../services/updates/windows_update_installer.dart' show UpdateAftermath;
+import 'storage_paths.dart';
 import 'package:marmelade_control/marmelade_control.dart' show ChangeDto, ChangeStatus;
 import '../core/debug/screenshotter.dart';
 import '../core/logging/app_log.dart';
@@ -125,6 +129,8 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   /// to notice the route is current again, so the SnackBar would otherwise
   /// sit there until something unrelated happens to rebuild the messenger.
   Timer? _errorSnackBarTimer;
+
+  Timer? _updateTimer;
 
   /// Hardware media keys (Fn+play/pause, next, previous).
   ///
@@ -239,6 +245,11 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     // And whether the library has anything in it worth a look.
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkLibrary());
 
+    // And whether there is a newer version. Asked again now and then, because
+    // the app is left open for days; the check itself keeps to once a day.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate(starting: true));
+    _updateTimer = Timer.periodic(const Duration(hours: 3), (_) => _checkForUpdate());
+
     if (Platform.environment['MARMELADE_NOW_PLAYING'] == '1') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _toggleShade(open: true);
@@ -269,6 +280,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   @override
   void dispose() {
     _errorSnackBarTimer?.cancel();
+    _updateTimer?.cancel();
     _mediaKeysChannel.setMethodCallHandler(null);
     _shade.dispose();
     _bar.dispose();
@@ -648,6 +660,51 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     final notes = forced ? await ref.read(currentChangesProvider.future) : await ref.read(justUpdatedProvider.future);
     if (notes == null || !mounted) return;
     await showChangelog(context, versions: [notes], title: 'What is new in ${notes.version}', subtitle: 'You have just updated.');
+  }
+
+  /// Says so when the last update was undone, or when there is a new one.
+  ///
+  /// Nothing is downloaded until the person asks for it.
+  Future<void> _checkForUpdate({bool starting = false}) async {
+    // Screenshots would otherwise all be taken through this bar.
+    if (Platform.environment['MARMELADE_SHOT'] != null) return;
+    try {
+      if (starting) {
+        final failure = await UpdateAftermath.takeFailure(await StoragePaths.updatesDirectory());
+        if (failure != null) {
+          AppLog.instance.error('the last update was undone', tag: 'updates', fields: {'reason': failure});
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('The update did not work. $failure'), showCloseIcon: true, persist: true),
+          );
+          return;
+        }
+      }
+
+      final version = await ref.read(updateControllerProvider.notifier).checkQuietly();
+      if (version == null || !mounted) return;
+
+      // Debug affordance: go through an update without driving the mouse.
+      if (Platform.environment['MARMELADE_UPDATE'] == '1') {
+        final updates = ref.read(updateControllerProvider.notifier);
+        await updates.download();
+        await updates.install();
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Marmelade $version is out'),
+          showCloseIcon: true,
+          persist: false,
+          duration: const Duration(seconds: 15),
+          action: SnackBarAction(label: 'Update', onPressed: () => showUpdateDialog(context)),
+        ),
+      );
+    } catch (error, stack) {
+      // Nobody asked for this check, so nobody is told that it failed.
+      AppLog.instance.warn('the automatic update check failed', tag: 'updates', fields: {'error': '$error', 'stack': '$stack'});
+    }
   }
 
   /// Goes to search and puts the caret in the field.

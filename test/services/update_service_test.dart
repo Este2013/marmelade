@@ -125,6 +125,59 @@ void main() {
     });
   });
 
+  group('the file to install', () {
+    Map<String, dynamic> file(String name, {String? digest, String state = 'uploaded'}) => {
+          'name': name,
+          'state': state,
+          'size': 12,
+          'digest': digest,
+          'browser_download_url': 'https://example.invalid/$name',
+        };
+    final digest = 'sha256:${'0a' * 32}';
+    final zip = file('marmelade-1.1.0-windows-x64.zip', digest: digest);
+    final apk = file('marmelade-1.1.0-android.apk', digest: digest);
+
+    Future<UpdateStatus> checkOn(UpdatePlatform platform, List<Map<String, dynamic>> releases) =>
+        UpdateService(
+          repository: 'Este2013/marmelade',
+          currentVersion: '1.0.0',
+          platform: platform,
+          client: MockClient((_) async => http.Response(jsonEncode(releases), 200)),
+        ).check();
+
+    test('each platform gets its own', () async {
+      final releases = [
+        {...release('v1.1.0'), 'assets': [zip, apk]},
+      ];
+      final windows = await checkOn(UpdatePlatform.windows, releases);
+      final android = await checkOn(UpdatePlatform.android, releases);
+      expect((windows as UpdateAvailable).asset!.name, zip['name']);
+      expect(windows.asset!.sha256, '0a' * 32);
+      expect((android as UpdateAvailable).asset!.name, apk['name']);
+    });
+
+    test('one that cannot be checked, or is still uploading, is not offered', () async {
+      for (final broken in [
+        file(zip['name'] as String),
+        file(zip['name'] as String, digest: 'sha256:short'),
+        file(zip['name'] as String, digest: digest, state: 'starter'),
+      ]) {
+        final status = await checkOn(UpdatePlatform.windows, [
+          {...release('v1.1.0'), 'assets': [broken]},
+        ]);
+        expect((status as UpdateAvailable).asset, isNull);
+      }
+    });
+
+    test('a release without an APK is no update on Android', () async {
+      final status = await checkOn(UpdatePlatform.android, [
+        {...release('v1.2.0'), 'assets': [zip]},
+        {...release('v1.1.0'), 'assets': [zip, apk]},
+      ]);
+      expect((status as UpdateAvailable).latest.toString(), '1.1.0');
+    });
+  });
+
   group('when it cannot tell', () {
     test('a network failure is a failure, not "up to date"', () async {
       final status =

@@ -1002,10 +1002,35 @@ final updateServiceProvider = FutureProvider<UpdateService>((ref) async {
   final service = UpdateService(
     repository: 'Este2013/marmelade',
     currentVersion: version,
+    platform: Platform.isAndroid ? UpdatePlatform.android : UpdatePlatform.windows,
   );
   ref.onDispose(service.dispose);
   return service;
 });
+
+/// Whether the app looks for a newer version by itself.
+final automaticUpdateCheckProvider =
+    NotifierProvider<AutomaticUpdateCheck, bool>(AutomaticUpdateCheck.new);
+
+/// On unless switched off, and stored like the channel is.
+class AutomaticUpdateCheck extends Notifier<bool> {
+  @override
+  bool build() {
+    Future.microtask(() async {
+      state = await ref
+          .read(settingsRepositoryProvider)
+          .get(SettingKeys.checkForUpdates, true);
+    });
+    return true;
+  }
+
+  Future<void> set(bool automatic) async {
+    state = automatic;
+    await ref
+        .read(settingsRepositoryProvider)
+        .set(SettingKeys.checkForUpdates, automatic);
+  }
+}
 
 /// Where the published changelog lives.
 const changelogUrl = 'https://este2013.github.io/marmelade/changelog.json';
