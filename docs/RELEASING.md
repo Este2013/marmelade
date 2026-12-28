@@ -31,8 +31,8 @@ These cannot be done from a workflow:
    Source: **GitHub Actions**. Without this the `Changelog site` workflow fails
    at the deploy step, and the app's changelog fetch gets a 404 (which it
    handles quietly — it falls back to the changelog compiled into the build).
-2. **Make the Android signing key.** Without it a release has no APK, and
-   Windows is released as usual. Android only installs an update signed with
+2. **Make the Android signing key.** Without it the release workflow fails
+   and publishes nothing. Android only installs an update signed with
    the same key as the installed app, so there is one key, for good: lose it
    and everybody has to uninstall Marmelade, and their library with it, to get
    the next version.

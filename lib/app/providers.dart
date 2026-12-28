@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/experimental.dart';
 import '../core/logging/app_log.dart';
 import '../data/db/database.dart';
 import '../data/indexer/library_indexer.dart';
@@ -1431,6 +1432,7 @@ final copyrightTrackViewProvider =
 /// A franchise's parts: its games, seasons, acts, regions.
 final copyrightPartsProvider =
     StreamProvider.family<List<PartRow>, int>((ref, copyrightId) {
+  if (!experimentalFranchises) return Stream.value(const []);
   return ref.watch(partRepositoryProvider).watchParts(copyrightId);
 });
 
@@ -1556,6 +1558,7 @@ final copyrightSeasonsProvider =
 /// Who sings in a franchise and who its songs are about.
 final copyrightCastLinksProvider = StreamProvider.family<
     (List<CastPerson>, List<CastLink>), int>((ref, copyrightId) {
+  if (!experimentalFranchises) return Stream.value((const [], const []));
   return ref.watch(copyrightRepositoryProvider).watchCast(copyrightId);
 });
 
@@ -1596,6 +1599,7 @@ final versionRepositoryProvider = Provider<VersionRepository>(
 /// them.
 final copyrightVersionsProvider = StreamProvider.family<
     (List<VersionGroupRow>, List<VersionMemberRow>), int>((ref, copyrightId) {
+  if (!experimentalFranchises) return Stream.value((const [], const []));
   return ref.watch(versionRepositoryProvider).watchForCopyright(copyrightId);
 });
 
@@ -1603,6 +1607,7 @@ final copyrightVersionsProvider = StreamProvider.family<
 /// them.
 final albumVersionsProvider = StreamProvider.family<
     (List<VersionGroupRow>, List<VersionMemberRow>), int>((ref, albumId) {
+  if (!experimentalFranchises) return Stream.value((const [], const []));
   return ref.watch(versionRepositoryProvider).watchForAlbum(albumId);
 });
 
@@ -1614,12 +1619,14 @@ final versionLooksProvider = StreamProvider<Map<String, VersionLook>>((ref) {
 
 /// For every song with versions, how many there are (itself included).
 final trackVersionIndexProvider = StreamProvider<Map<int, int>>((ref) {
+  if (!experimentalFranchises) return Stream.value(const {});
   return ref.watch(versionRepositoryProvider).watchIndex();
 });
 
 /// The version groups one song is in, with everything in them.
 final trackVersionsProvider = StreamProvider.family<
     (List<VersionGroupRow>, List<VersionMemberRow>), int>((ref, trackId) {
+  if (!experimentalFranchises) return Stream.value((const [], const []));
   return ref.watch(versionRepositoryProvider).watchForTrack(trackId);
 });
 
@@ -1633,6 +1640,7 @@ final albumCopyrightsProvider =
 /// see `track_subjects`.
 final artistThemesProvider =
     StreamProvider.family<List<TrackRow>, int>((ref, artistId) {
+  if (!experimentalFranchises) return Stream.value(const []);
   final library = ref.watch(libraryRepositoryProvider);
   return ref
       .watch(editRepositoryProvider)

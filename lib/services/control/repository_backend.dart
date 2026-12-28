@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show TableUpdate, TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Ref;
 import 'package:marmelade_control/marmelade_control.dart';
 
+import '../../core/experimental.dart';
 import '../../app/providers.dart';
 import '../../data/db/database.dart';
 import '../../data/repositories/edit_repository.dart';
@@ -518,8 +519,9 @@ class RepositoryControlBackend implements ControlBackend {
     final copyright = await _container
         .read(copyrightRepositoryProvider)
         .copyrightOfTrack(id);
-    final (groups, members) =
-        await _container.read(versionRepositoryProvider).watchForTrack(id).first;
+    final (groups, members) = experimentalFranchises
+        ? await _container.read(versionRepositoryProvider).watchForTrack(id).first
+        : (const <VersionGroupRow>[], const <VersionMemberRow>[]);
     return _trackDto(
       rows.first,
       otherNames: [
@@ -538,8 +540,9 @@ class RepositoryControlBackend implements ControlBackend {
           ),
       ],
       subjects: [
-        for (final a in details?.subjects ?? const <ArtistRef>[])
-          NamedRef(Ref.artist(a.id), a.name),
+        if (experimentalFranchises)
+          for (final a in details?.subjects ?? const <ArtistRef>[])
+            NamedRef(Ref.artist(a.id), a.name),
       ],
     );
   }
@@ -548,6 +551,7 @@ class RepositoryControlBackend implements ControlBackend {
 
   @override
   Future<VersionGroupDto?> versions(int id) async {
+    if (!experimentalFranchises) return null;
     final repository = _container.read(versionRepositoryProvider);
     final group = await repository.group(id);
     if (group == null) return null;
@@ -568,6 +572,7 @@ class RepositoryControlBackend implements ControlBackend {
     Ref? scope,
     required int limit,
   }) async {
+    if (!experimentalFranchises) return (const <VersionSuggestionDto>[], false);
     final repository = _container.read(versionRepositoryProvider);
     final within = scope == null ? null : (await _trackIdsOf(scope))?.toSet();
     if (scope != null && within == null) throw ControlError.notFound('There is no $scope.');
@@ -626,7 +631,9 @@ class RepositoryControlBackend implements ControlBackend {
     if (card == null) return null;
     final characters = await repository.watchCharacters(id).first;
     final parts = _container.read(partRepositoryProvider);
-    final rows = await parts.watchParts(id).first;
+    final rows = experimentalFranchises
+        ? await parts.watchParts(id).first
+        : const <PartRow>[];
     final members = await parts.watchMemberships(id).first;
     final placed = {for (final m in members) m.trackId};
     final notPlaced = rows.isEmpty
@@ -654,12 +661,16 @@ class RepositoryControlBackend implements ControlBackend {
           _partDto(p, rows, members.where((m) => m.partId == p.id).length),
       ],
       notPlacedCount: notPlaced,
-      links: [for (final l in await parts.linksOf(id)) _linkDto(l)],
+      links: [
+        if (experimentalFranchises)
+          for (final l in await parts.linksOf(id)) _linkDto(l),
+      ],
     );
   }
 
   @override
   Future<PartDto?> part(int id) async {
+    if (!experimentalFranchises) return null;
     final parts = _container.read(partRepositoryProvider);
     final part = await parts.part(id);
     if (part == null) return null;

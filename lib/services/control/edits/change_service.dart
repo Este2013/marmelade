@@ -100,7 +100,7 @@ class ChangeService {
     for (var i = 0; i < ops.length; i++) {
       final name = ops[i]['op'] as String;
       final operation = registry[name];
-      if (operation == null || operation.internal) {
+      if (operation == null || !registry.offers(operation)) {
         problems.add((index: i, op: name, message: 'There is no operation called "$name". See GET /v1/operations.'));
       } else {
         operations.add(operation);
@@ -301,7 +301,7 @@ class ChangeService {
           final raw = ops[i];
           final name = '${raw['op']}';
           final operation = registry[name];
-          if (operation == null || (operation.internal && !internal)) {
+          if (operation == null || (!internal && !registry.offers(operation))) {
             throw _Stop((index: i, op: name, message: 'There is no operation called "$name".'));
           }
           try {

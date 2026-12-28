@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/experimental.dart';
 import '../../app/providers.dart';
 import '../../data/db/enums.dart';
 import '../../data/repositories/edit_repository.dart';
@@ -426,7 +427,7 @@ class _EditorState extends ConsumerState<_Editor> {
                         ref.read(editRepositoryProvider).removeTrackAlias(id),
                   ),
                   _creditsSection(),
-                  _subjectsSection(),
+                  if (experimentalFranchises) _subjectsSection(),
                   LyricsSection(trackId: edit.id),
                 ],
               ),

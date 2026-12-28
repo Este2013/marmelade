@@ -392,6 +392,9 @@ final readTools = <Tool>[
         'part.removeTracks, part.setRole, part.delete; part.setShape, '
         'part.link, part.unlink draw the map).',
     capability: Capabilities.libraryRead,
+    // Parts and versions are not finished: a released app offers neither, and
+    // says so by leaving these operations out.
+    requiredOps: const ['part.create'],
     inputSchema: _object({'part': _refSchema(RefKind.part)},
         required: ['part']),
     run: (api, args) async {
@@ -416,6 +419,7 @@ final readTools = <Tool>[
         'versions.setVariant, versions.removeTracks, versions.update, '
         'versions.delete).',
     capability: Capabilities.libraryRead,
+    requiredOps: const ['versions.create'],
     inputSchema: _object({'versions': _refSchema(RefKind.versions)},
         required: ['versions']),
     run: (api, args) async {
@@ -443,6 +447,7 @@ final readTools = <Tool>[
         'Titles miss what they do not say (a remix album naming its songs '
         'differently), and can pair songs that only share a name.',
     capability: Capabilities.libraryRead,
+    requiredOps: const ['versions.create'],
     inputSchema: _object({
       'scope': {
         'type': 'string',

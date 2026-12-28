@@ -110,59 +110,65 @@ jobs:
       VERSION: ${{ needs.windows.outputs.version }}
 
     steps:
-      # Without the key there is no APK, rather than one signed with a key made
-      # up on the spot: no later version could ever update that.
+      # Without the key nothing is released, rather than an APK signed with a
+      # key made up on the spot: no later version could ever update that.
       - name: Look for the signing key
-        id: key
         run: |
-          if [ -n "$KEYSTORE" ]; then echo "found=true" >> "$GITHUB_OUTPUT"
-          else echo "::warning::No Android signing key, so this release has no APK. See docs/RELEASING.md."; fi
+          if [ -z "$KEYSTORE" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASSWORD is missing. See docs/RELEASING.md."
+            exit 1
+          fi
 
       - uses: actions/checkout@v4
-        if: steps.key.outputs.found
         with:
           ref: ${{ needs.windows.outputs.tag }}
 
       - uses: actions/setup-java@v4
-        if: steps.key.outputs.found
         with:
           distribution: temurin
           java-version: 21
 
       - uses: subosito/flutter-action@v2
-        if: steps.key.outputs.found
         with:
           flutter-version: 3.50.0-0.4.pre
           channel: beta
           cache: true
 
       - name: Build
-        if: steps.key.outputs.found
         run: |
-          printf '%s' "$KEYSTORE" | base64 -d > android/release.jks
+          printf '%s' "$KEYSTORE" | tr -d '\r\n ' | base64 -d > android/release.jks
+          # A properties file reads a backslash as an escape.
+          password="${KEYSTORE_PASSWORD//\\/\\\\}"
           cat > android/key.properties <<EOF
           storeFile=release.jks
-          storePassword=$KEYSTORE_PASSWORD
+          storePassword=$password
           keyAlias=marmelade
-          keyPassword=$KEYSTORE_PASSWORD
+          keyPassword=$password
           EOF
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
           flutter build apk --release --build-number "$(dart run tool/android_version_code.dart "$VERSION")"
           mv build/app/outputs/flutter-apk/app-release.apk "marmelade-$VERSION-android.apk"
 
+      - name: Check the APK
+        # The certificate's fingerprint is public, and has to be the same in
+        # every release.
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/apksigner" verify --print-certs "marmelade-$VERSION-android.apk" | tee certs.txt
+          if grep -q "CN=Android Debug" certs.txt; then echo "::error::Signed with a debug key."; exit 1; fi
+          "$tools/aapt2" dump badging "marmelade-$VERSION-android.apk" | head -1
+
       - uses: actions/upload-artifact@v4
-        if: steps.key.outputs.found
         with:
           name: android
           path: marmelade-*-android.apk
 
   publish:
     # Once, with every file there already: an app that asks at the wrong moment
-    # would otherwise find a release with nothing in it. An Android build that
-    # fails does not hold up Windows.
+    # would otherwise find a release with nothing in it, or with nothing for its
+    # platform. Either build failing means nothing is published.
     needs: [windows, android]
-    if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
 
     steps:
