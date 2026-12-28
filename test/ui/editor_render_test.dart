@@ -5,13 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/app/theme/app_theme.dart';
+import 'package:marmelade/core/os/platform_support.dart' show debugTouch;
 import 'package:marmelade/data/db/enums.dart';
 import 'package:marmelade/data/repositories/edit_repository.dart';
 import 'package:marmelade/features/edit/album_editor_view.dart';
 import 'package:marmelade/features/edit/artist_editor_view.dart';
+import 'package:marmelade/features/edit/artwork_chain_section.dart';
 import 'package:marmelade/features/edit/editor_save_state.dart';
 import 'package:marmelade/features/edit/track_editor_view.dart';
 import 'package:marmelade/services/art/art_store.dart';
+
+import '../support/phone_screen.dart';
 
 /// Renders the editors and checks they lay out.
 ///
@@ -450,6 +454,74 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+  });
+
+  // Last in the file: see loadPhoneFonts.
+  group('on a phone', () {
+    setUpAll(loadPhoneFonts);
+    setUp(() => debugTouch = true);
+    tearDown(() => debugTouch = null);
+
+    testWidgets('the buttons of the picture row leave the names readable',
+        (tester) async {
+      usePhoneScreen(tester, const Size(411, 2400));
+      await open(
+        tester,
+        wrap(
+          TrackEditorView(
+              trackId: 1, onBack: _noop, saveState: EditorSaveState()),
+          track: trackEdit,
+        ),
+        size: const Size(411, 2400),
+      );
+      final row = find.byType(TrackArtworkChainSection);
+      final names = find.descendant(of: row, matching: find.text('Feel Right'));
+      final button = find.descendant(of: row, matching: find.byType(IconButton));
+      expect(names, findsOneWidget);
+      expect(button, findsWidgets);
+      for (final element in button.evaluate()) {
+        final rect = tester.getRect(find.byWidget(element.widget));
+        expect(rect.overlaps(tester.getRect(names)), isFalse);
+      }
+    });
+
+    for (final size in [phoneSize, smallPhoneSize]) {
+      final editors = <String, Widget Function()>{
+        'artist': () => wrap(
+              ArtistEditorView(
+                  artistId: 1, onBack: _noop, saveState: EditorSaveState()),
+              artist: artistEdit(kind: ArtistKind.group),
+            ),
+        'album': () => wrap(
+              AlbumEditorView(
+                  albumId: 1, onBack: _noop, saveState: EditorSaveState()),
+              album: albumEdit,
+            ),
+        'track': () => wrap(
+              TrackEditorView(
+                  trackId: 1, onBack: _noop, saveState: EditorSaveState()),
+              track: trackEdit,
+            ),
+      };
+      for (final MapEntry(key: name, value: build) in editors.entries) {
+        testWidgets('the $name editor fits ${size.width.round()} across',
+            (tester) async {
+          usePhoneScreen(tester, size);
+          await open(tester, build(), size: size);
+          expect(tester.takeException(), isNull);
+          // To the bottom: what is off the screen is not laid out yet.
+          for (var i = 0; i < 8; i++) {
+            await tester.drag(
+              find.byType(Scrollable).first,
+              const Offset(0, -400),
+              warnIfMissed: false,
+            );
+            await tester.pump(const Duration(milliseconds: 60));
+            expect(tester.takeException(), isNull);
+          }
+        });
+      }
+    }
   });
 }
 

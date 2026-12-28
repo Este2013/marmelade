@@ -14,3 +14,18 @@ bool isCompact(BuildContext context) =>
 
 /// The margin on either side of a page's content.
 double pageMargin(BuildContext context) => isCompact(context) ? 16 : 24;
+
+/// Brings dialogs closer to the sides of a narrow screen, where Material's own
+/// margins leave a form less than two thirds of the width.
+Widget fitDialogs(BuildContext context, Widget? child) {
+  if (!isCompact(context)) return child!;
+  final theme = Theme.of(context);
+  return Theme(
+    data: theme.copyWith(
+      dialogTheme: theme.dialogTheme.copyWith(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      ),
+    ),
+    child: child!,
+  );
+}

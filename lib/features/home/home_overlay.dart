@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../app/screen_size.dart';
+
 /// The name every home panel's route carries, which is how they are told apart
 /// from any other dialog sitting on the same navigator.
 const homeOverlayRouteName = 'home-overlay';
@@ -87,7 +89,9 @@ class HomeOverlayCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(48),
+        padding: isCompact(context)
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 32)
+            : const EdgeInsets.all(48),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 940, maxHeight: 720),
           child: Material(

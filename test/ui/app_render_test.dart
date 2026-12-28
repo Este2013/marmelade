@@ -67,6 +67,8 @@ import 'package:window_manager/window_manager.dart';
 import 'package:marmelade/widgets/track_list.dart';
 import 'package:path/path.dart' as p;
 
+import '../support/phone_screen.dart';
+
 /// Renders the real app shell and checks it builds, lays out and paints.
 ///
 /// The list providers are overridden with fixed data rather than backed by a
@@ -3548,24 +3550,7 @@ void main() {
   // Last in the file: it loads a real font, and a font once loaded stays for
   // every test that comes after.
   group('on a phone', () {
-    setUpAll(() async {
-      // The test font draws every letter as a square, twice as wide as real
-      // text. At this width that overflows things that fit on a phone.
-      final fonts = p.join(
-        Platform.environment['FLUTTER_ROOT'] ?? '',
-        'bin/cache/artifacts/material_fonts',
-      );
-      for (final (family, file) in [
-        ('Roboto', 'Roboto-Regular.ttf'),
-        ('MaterialIcons', 'MaterialIcons-Regular.otf'),
-      ]) {
-        final bytes = File(p.join(fonts, file));
-        if (!bytes.existsSync()) continue;
-        await (FontLoader(family)
-              ..addFont(Future.value(bytes.readAsBytesSync().buffer.asByteData())))
-            .load();
-      }
-    });
+    setUpAll(loadPhoneFonts);
     setUp(() => debugTouch = true);
     tearDown(() => debugTouch = null);
 

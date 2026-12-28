@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../widgets/time_text.dart';
 import 'playlists_view.dart';
+import '../../app/read_once.dart';
 
 /// Adds an album to a playlist, asking which one.
 ///
@@ -45,7 +46,7 @@ Future<int?> _chooseTarget(
   WidgetRef ref, {
   required String title,
 }) async {
-  final playlists = await ref.read(playlistsProvider.future);
+  final playlists = await readOnce(ref, playlistsProvider);
   if (!context.mounted) return null;
 
   final chosen = await showDialog<int>(

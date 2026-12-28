@@ -24,6 +24,7 @@ import 'data/repositories/settings_repository.dart';
 import 'services/audio/media_session.dart';
 import 'services/control/control_service.dart';
 import 'services/updates/windows_update_installer.dart';
+import 'app/screen_size.dart';
 
 /// How much decoded image data to keep.
 ///
@@ -315,6 +316,7 @@ class MarmeladeApp extends ConsumerWidget {
           return MaterialApp(
             title: 'marmelade',
             debugShowCheckedModeBanner: false,
+            builder: fitDialogs,
             themeMode: preference.mode,
             theme: buildTheme(
               seed: seed,

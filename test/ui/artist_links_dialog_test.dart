@@ -17,6 +17,8 @@ import 'package:marmelade/services/art/art_store.dart';
 import '../data/artwork_test.dart' show fakePng;
 import 'link_icon_button_test.dart' show FakeFavicons;
 
+import '../support/phone_screen.dart';
+
 /// A repository that keeps its links in memory rather than in the database.
 ///
 /// A real drift stream cannot be watched from a widget test: cancelling one
@@ -118,8 +120,11 @@ void main() {
     await db.close();
   });
 
-  Future<void> pump(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 800));
+  Future<void> pump(
+    WidgetTester tester, {
+    Size size = const Size(900, 800),
+  }) async {
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
@@ -436,5 +441,18 @@ void main() {
       'https://open.spotify.com/artist/x',
     ]);
     expect(tester.takeException(), isNull);
+  });
+
+  // Last in the file: see loadPhoneFonts.
+  group('on a phone', () {
+    setUpAll(loadPhoneFonts);
+
+    testWidgets('a link has room for its address', (tester) async {
+      await repository.addArtistLink(1, 'https://lukhash.bandcamp.com');
+      usePhoneScreen(tester);
+      await pump(tester, size: phoneSize);
+      expect(tester.takeException(), isNull);
+      expect(find.text('https://lukhash.bandcamp.com'), findsOneWidget);
+    });
   });
 }

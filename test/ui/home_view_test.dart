@@ -31,6 +31,7 @@ import 'package:marmelade/features/home/section_header.dart';
 import 'package:marmelade/features/playlists/smart_query_field.dart';
 import 'package:marmelade/services/art/art_store.dart';
 
+import '../support/phone_screen.dart';
 import '../support/silent_player.dart';
 
 /// The home page, as a page rather than as storage.
@@ -5712,6 +5713,30 @@ void main() {
     await open(tester, [sectionOf(const [])]);
 
     expect(find.textContaining('Use the + beside the title'), findsOneWidget);
+  });
+
+  // Last in the file: see loadPhoneFonts.
+  group('on a phone', () {
+    setUpAll(loadPhoneFonts);
+
+    testWidgets('an open collection fits, with icons for its buttons',
+        (tester) async {
+      usePhoneScreen(tester, smallPhoneSize);
+      await open(
+        tester,
+        [
+          sectionOf([
+            collectionItem('Soundtracks', [album('Rain World', id: 2)]),
+          ]),
+        ],
+        size: smallPhoneSize,
+      );
+      await tester.tap(find.text('Soundtracks'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Rain World'), findsOneWidget);
+      expect(find.byTooltip('Play all'), findsOneWidget);
+    });
   });
 }
 

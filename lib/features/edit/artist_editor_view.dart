@@ -17,6 +17,8 @@ import 'edit_widgets.dart';
 import 'editor_save_state.dart';
 import 'picture_section.dart' show AliasSection;
 import '../../app/screen_size.dart';
+import '../../core/os/platform_support.dart';
+import '../../widgets/text_prompt.dart';
 
 /// Everything about one artist that a person can change.
 ///
@@ -320,7 +322,13 @@ class _EditorState extends ConsumerState<_Editor> {
                 children: [
                   // The picture's card as wide as the picture, the name card the
                   // rest, and the two as tall as each other.
-                  SideBySide(gap: 16, leading: _picture(edit), trailing: _identity(edit)),
+                  // One above the other on a phone, where beside each other leaves
+                  // the names a few letters wide.
+                  if (isCompact(context)) ...[
+                    _picture(edit),
+                    _identity(edit),
+                  ] else
+                    SideBySide(gap: 16, leading: _picture(edit), trailing: _identity(edit)),
                   _otherNames(edit),
                   _shelf(edit),
                   _structure(edit),
@@ -573,7 +581,7 @@ class _EditorState extends ConsumerState<_Editor> {
       subtitle:
           'Alternative spellings that should find this artist. A native '
           'script name, a romanisation, an abbreviation, or just what the '
-          'files happen to say. Click one to change it.',
+          'files happen to say. ${isTouch ? 'Tap' : 'Click'} one to change it.',
       aliases: edit.aliases,
       enabled: !_saving,
       // As typed in the form, not as stored: a name being corrected is what its
@@ -611,9 +619,9 @@ class _EditorState extends ConsumerState<_Editor> {
       // Neither itself nor anyone already in it.
       exclude: {edit.id, ...edit.members.map((m) => m.artistId)},
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
 
-    final role = await _askForText(title: 'Role of ${picked.name}', hint: 'Vocals, guitar, composer... (optional)');
+    final role = await askForText(context, title: 'Role of ${picked.name}', hint: 'Vocals, guitar, composer... (optional)', cancel: 'Skip', confirm: 'Done');
     // A dismissed role prompt still means "add them", just without a role.
     await _run(() => _repository.addMember(edit.id, picked.id, role: role), done: '${picked.name} added');
   }
@@ -818,6 +826,18 @@ class _EditorState extends ConsumerState<_Editor> {
   /// Both rewrite every credit the artist has, across the whole library, and the
   /// dialogs each of them opens say what will happen before anything does.
   Widget _structure(ArtistEdit edit) {
+    if (isCompact(context)) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          children: [
+            SizedBox(height: CardShelf.compactHeight, child: _splitCard()),
+            const SizedBox(height: CardShelf.gap),
+            SizedBox(height: CardShelf.compactHeight, child: _mergeCard()),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: SizedBox(
@@ -827,28 +847,28 @@ class _EditorState extends ConsumerState<_Editor> {
           // children a loose one, and a card then shrinks to its own contents.
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: CompactCard(
-                key: const Key('split-card'),
-                icon: Icons.call_split,
-                title: 'Split into several artists',
-                action: OutlinedButton(onPressed: _saving ? null : _split, child: const Text('Split')),
-              ),
-            ),
+            Expanded(child: _splitCard()),
             const SizedBox(width: CardShelf.gap),
-            Expanded(
-              child: CompactCard(
-                key: const Key('merge-card'),
-                icon: Icons.merge,
-                title: 'Merge another artist into this one',
-                action: OutlinedButton(onPressed: _saving ? null : _merge, child: const Text('Merge')),
-              ),
-            ),
+            Expanded(child: _mergeCard()),
           ],
         ),
       ),
     );
   }
+
+  Widget _splitCard() => CompactCard(
+    key: const Key('split-card'),
+    icon: Icons.call_split,
+    title: 'Split into several artists',
+    action: OutlinedButton(onPressed: _saving ? null : _split, child: const Text('Split')),
+  );
+
+  Widget _mergeCard() => CompactCard(
+    key: const Key('merge-card'),
+    icon: Icons.merge,
+    title: 'Merge another artist into this one',
+    action: OutlinedButton(onPressed: _saving ? null : _merge, child: const Text('Merge')),
+  );
 
   Future<void> _split() async {
     final names = await showDialog<List<String>>(
@@ -895,27 +915,6 @@ class _EditorState extends ConsumerState<_Editor> {
 
   Widget _empty(String message) => Text(message, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant));
 
-  Future<String?> _askForText({required String title, String? hint}) async {
-    final controller = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: hint, border: const OutlineInputBorder()),
-          onSubmitted: (value) => Navigator.of(context).pop(value),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Skip')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(controller.text), child: const Text('Done')),
-        ],
-      ),
-    );
-    controller.dispose();
-    return result;
-  }
 }
 
 /// One member or group, with a way to open it and a way to remove it.

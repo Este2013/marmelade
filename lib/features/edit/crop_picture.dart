@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/fs/image_probe.dart';
 import 'crop_frame.dart';
+import '../../core/os/platform_support.dart';
 
 /// The most a cropped picture is kept at, across, in pixels.
 ///
@@ -391,9 +392,12 @@ class _CropDialogState extends State<_CropDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Drag the square over the part to keep, or click to put it '
-                'there. Scroll to zoom it, and hold Ctrl while dragging to snap '
-                'it to the centre. The rest is left out.',
+                isTouch
+                    ? 'Drag the square over the part to keep, or tap to put it '
+                        'there. The slider zooms it. The rest is left out.'
+                    : 'Drag the square over the part to keep, or click to put it '
+                        'there. Scroll to zoom it, and hold Ctrl while dragging to snap '
+                        'it to the centre. The rest is left out.',
                 style: muted,
               ),
               const SizedBox(height: 12),

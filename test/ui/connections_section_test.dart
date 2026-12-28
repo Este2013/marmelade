@@ -10,6 +10,8 @@ import 'package:marmelade/services/control/control_server.dart';
 import 'package:marmelade/services/control/control_service.dart';
 import 'package:marmelade_control/marmelade_control.dart';
 
+import '../support/phone_screen.dart';
+
 /// A control service with no server behind it: the page's wiring is what is
 /// under test here; the service itself has its own tests.
 class _FakeControl extends ControlService {
@@ -381,6 +383,17 @@ void main() {
       expect(code.text, 'claude mcp add marmelade --scope user -- "$adapter"');
       final codex = connectSnippet(McpClient.codex, adapterPath: adapter, instance: DiscoveryInfo.release);
       expect(codex.text, "[mcp_servers.marmelade]\ncommand = '$adapter'");
+    });
+  });
+
+  // Last in the file: see loadPhoneFonts.
+  group('on a phone', () {
+    setUpAll(loadPhoneFonts);
+
+    testWidgets('its tabs fit', (tester) async {
+      usePhoneScreen(tester, const Size(360, 2400));
+      await pump(tester, state: const ControlState(loaded: true, enabled: true), width: 360);
+      expect(tester.takeException(), isNull);
     });
   });
 }

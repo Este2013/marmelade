@@ -10,6 +10,7 @@ import '../../widgets/artwork.dart';
 import '../edit/crop_picture.dart';
 import '../edit/picture_section.dart' show imageFilePickerProvider;
 import 'home_artwork.dart';
+import '../../core/os/platform_support.dart';
 
 /// Chooses what a collection's tile shows -- or a search's, which is a tile
 /// that opens into what it finds and has the same question to answer.
@@ -367,10 +368,10 @@ class _QuadrantEditor extends StatelessWidget {
       children: [
         Text(
           collection.isSearch
-              ? 'Click a quarter to choose what goes in it. A quarter left '
+              ? '${isTouch ? 'Tap' : 'Click'} a quarter to choose what goes in it. A quarter left '
                   'alone stays empty: a search has nothing of its own to fill '
                   'it with.'
-              : 'Click a quarter to choose what goes in it. Left alone, each '
+              : '${isTouch ? 'Tap' : 'Click'} a quarter to choose what goes in it. Left alone, each '
                   'one shows whatever is next in the collection.',
           style: theme.textTheme.bodySmall
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),

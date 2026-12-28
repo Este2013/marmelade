@@ -16,6 +16,7 @@ import 'package:marmelade/features/library/copyright_detail_view.dart';
 import 'package:marmelade/widgets/artwork.dart';
 import 'package:marmelade/widgets/track_list.dart';
 
+import '../support/phone_screen.dart';
 import '../support/silent_player.dart';
 
 /// One franchise's page: its picture and name, who and what is in it, and every
@@ -1309,6 +1310,20 @@ void main() {
       await tester.tap(find.text('Go to their page'));
       await tester.pumpAndSettle();
       expect(opened, ['artist 8']);
+    });
+  });
+
+  // Last in the file: see loadPhoneFonts.
+  group('on a phone', () {
+    setUpAll(loadPhoneFonts);
+
+    testWidgets('the ways to look at its songs go under the heading',
+        (tester) async {
+      usePhoneScreen(tester, const Size(360, 900));
+      await open(tester, width: 360, partRows: const [
+        PartRow(id: 1, copyrightId: 40, name: 'Dirtmouth', mapShape: '{"node": [0, 0]}'),
+      ]);
+      expect(tester.takeException(), isNull);
     });
   });
 }
