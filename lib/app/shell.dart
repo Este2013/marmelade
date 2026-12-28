@@ -28,6 +28,7 @@ import '../features/tags/tag_detail_view.dart';
 import '../features/tags/tags_view.dart';
 import '../features/player/player_bar.dart';
 import '../features/search/search_view.dart';
+import '../core/os/platform_support.dart';
 import '../features/settings/changelog_dialog.dart';
 import '../features/settings/handle_warnings_section.dart' show describeWarnings;
 import '../features/settings/settings_view.dart';
@@ -719,7 +720,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
       }
     });
 
-    return CallbackShortcuts(
+    final shell = CallbackShortcuts(
       bindings: {
         // Both, because both are muscle memory: Ctrl+F from file managers and
         // browsers, Ctrl+K from everything built in the last five years.
@@ -849,6 +850,41 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
         ),
       ),
     );
+    if (isDesktop) return shell;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _systemBack();
+      },
+      // Clear of the status bar, the camera cutout and the gesture bar.
+      child: ColoredBox(
+        color: scheme.surfaceContainerLow,
+        child: SafeArea(child: shell),
+      ),
+    );
+  }
+
+  /// What the system back button or gesture does, on a phone or tablet.
+  ///
+  /// Undoes one thing at a time: the shade, then whatever is open in the
+  /// section, then the section itself, and only from Home does it leave the
+  /// app. Dialogs sit on the root navigator and never get this far.
+  void _systemBack() {
+    if (_shadeOpen) return _toggleShade(open: false);
+    final navigator = _navigatorKeys[_section]!.currentState;
+    if (navigator != null && navigator.canPop()) {
+      Route<dynamic>? top;
+      navigator.popUntil((route) {
+        top = route;
+        return true;
+      });
+      // A menu open over the page has no title-bar entry to take with it.
+      if (top is PageRoute) return _pop();
+      navigator.maybePop();
+      return;
+    }
+    if (_section != LibrarySection.home) return _select(LibrarySection.home);
+    SystemNavigator.pop();
   }
 
   /// The library sections, one navigation stack each.

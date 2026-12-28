@@ -16,6 +16,7 @@ import 'core/debug/screenshotter.dart';
 import 'core/logging/app_log.dart';
 import 'core/logging/error_handlers.dart';
 import 'core/os/accessibility_watch.dart';
+import 'core/os/platform_support.dart';
 import 'core/os/sleep_watch.dart';
 import 'data/repositories/settings_repository.dart';
 import 'services/control/control_service.dart';
@@ -61,41 +62,7 @@ Future<void> main() async {
     imageCache.maximumSize = _imageCacheCount;
     log.info('image cache configured', fields: {'bytes': AppLog.formatBytes(_imageCacheBytes), 'entries': _imageCacheCount});
 
-    // The caption is hidden and rebuilt in Dart, so the navigation rail can
-    // run to the top edge and the window controls can sit on the app's own
-    // colours instead of Windows'. TitleBarStyle.hidden keeps the frame --
-    // border, shadow and resize edges all stay; setAsFrameless is the one that
-    // takes those away, and it is not what is wanted here.
-    log.info('initialising window');
-    await windowManager.ensureInitialized();
-    // Without this, closing the window can tear the process down before (or
-    // while) the shutdown cleanup below runs, which is exactly how a WAL
-    // database gets left without its closing checkpoint -- see
-    // _ShutdownLogger.onWindowClose. Asking to be told first, and closing
-    // for real only once cleanup has finished, is what makes that ordering
-    // reliable instead of a race.
-    await windowManager.setPreventClose(true);
-
-    // window_manager 0.5.2 takes these sizes in *physical* pixels on Windows,
-    // not logical ones, so they have to be scaled by hand. On a 175% display
-    // the unscaled numbers open the window at 754 logical pixels wide - below
-    // the app's own stated minimum, and narrow enough to fold the now-playing
-    // view into its single-pane layout on a large monitor. The minimum needs
-    // the same treatment, or the window can be dragged down to 491x354
-    // logical, far below anything the layout is built or tested for.
-    final scale = PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
-    log.info(
-      'window scale',
-      fields: {'devicePixelRatio': scale, 'logical': '${_windowSize.width}x${_windowSize.height}', 'physical': '${(_windowSize.width * scale).round()}x${(_windowSize.height * scale).round()}'},
-    );
-
-    await windowManager.waitUntilReadyToShow(
-      WindowOptions(size: _windowSize * scale, minimumSize: _minimumWindowSize * scale, center: true, title: 'marmelade', titleBarStyle: TitleBarStyle.hidden),
-      () async {
-        await windowManager.show();
-        await windowManager.focus();
-      },
-    );
+    if (isDesktop) await _openWindow(log);
 
     log.info('resolving storage paths');
     final databasePath = await StoragePaths.databaseFile();
@@ -151,8 +118,10 @@ Future<void> main() async {
     AccessibilityWatch().start();
 
     // A window close is the normal way this app exits; without a marker there
-    // is no way to tell a clean shutdown from a crash in the log.
-    windowManager.addListener(_ShutdownLogger(services, container));
+    // is no way to tell a clean shutdown from a crash in the log. A phone has
+    // no such moment: the system ends the process without asking, and the
+    // write-ahead log is recovered on the next open.
+    if (isDesktop) windowManager.addListener(_ShutdownLogger(services, container));
 
     log.info('running app');
     runApp(
@@ -166,6 +135,45 @@ Future<void> main() async {
     // switch is in Settings > Connections.
     container.read(controlServiceProvider);
   });
+}
+
+/// Sizes and shows the desktop window, with its caption left to the app.
+Future<void> _openWindow(AppLog log) async {
+  // The caption is hidden and rebuilt in Dart, so the navigation rail can
+  // run to the top edge and the window controls can sit on the app's own
+  // colours instead of Windows'. TitleBarStyle.hidden keeps the frame --
+  // border, shadow and resize edges all stay; setAsFrameless is the one that
+  // takes those away, and it is not what is wanted here.
+  log.info('initialising window');
+  await windowManager.ensureInitialized();
+  // Without this, closing the window can tear the process down before (or
+  // while) the shutdown cleanup below runs, which is exactly how a WAL
+  // database gets left without its closing checkpoint -- see
+  // _ShutdownLogger.onWindowClose. Asking to be told first, and closing
+  // for real only once cleanup has finished, is what makes that ordering
+  // reliable instead of a race.
+  await windowManager.setPreventClose(true);
+
+  // window_manager 0.5.2 takes these sizes in *physical* pixels on Windows,
+  // not logical ones, so they have to be scaled by hand. On a 175% display
+  // the unscaled numbers open the window at 754 logical pixels wide - below
+  // the app's own stated minimum, and narrow enough to fold the now-playing
+  // view into its single-pane layout on a large monitor. The minimum needs
+  // the same treatment, or the window can be dragged down to 491x354
+  // logical, far below anything the layout is built or tested for.
+  final scale = PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
+  log.info(
+    'window scale',
+    fields: {'devicePixelRatio': scale, 'logical': '${_windowSize.width}x${_windowSize.height}', 'physical': '${(_windowSize.width * scale).round()}x${(_windowSize.height * scale).round()}'},
+  );
+
+  await windowManager.waitUntilReadyToShow(
+    WindowOptions(size: _windowSize * scale, minimumSize: _minimumWindowSize * scale, center: true, title: 'marmelade', titleBarStyle: TitleBarStyle.hidden),
+    () async {
+      await windowManager.show();
+      await windowManager.focus();
+    },
+  );
 }
 
 /// Closes the database and audio engine cleanly, then lets the window close.
@@ -289,8 +297,3 @@ class MarmeladeApp extends ConsumerWidget {
     );
   }
 }
-
-/// Whether the app is running on a platform whose window can be reshaped.
-///
-/// The mini player and fullscreen modes depend on it.
-bool get supportsWindowControls => Platform.isWindows || Platform.isMacOS || Platform.isLinux;

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../core/logging/app_log.dart';
+import '../../core/os/platform_support.dart';
 import '../../data/db/database.dart';
 import '../../data/db/sqlite_diagnostics.dart';
 import '../../data/indexer/library_indexer.dart';
@@ -43,7 +44,10 @@ final _tabs = <_SettingsTabInfo>[
   (id: SettingsTab.appearance, icon: Icons.palette_outlined, label: 'Appearance', sections: const [AppearanceSection()], page: null),
   (id: SettingsTab.library, icon: Icons.library_music_outlined, label: 'Library', sections: const [_LibraryTab()], page: null),
   (id: SettingsTab.transfer, icon: Icons.sync_outlined, label: 'Transfer', sections: const [TransferSection()], page: null),
-  (id: SettingsTab.connections, icon: Icons.hub_outlined, label: 'Connections', sections: const [], page: const ConnectionsSection()),
+  // Runs a server for programs on this computer, and sets them up through
+  // PowerShell: nothing a phone has a use for.
+  if (isDesktop)
+    (id: SettingsTab.connections, icon: Icons.hub_outlined, label: 'Connections', sections: const [], page: const ConnectionsSection()),
   (id: SettingsTab.diagnostics, icon: Icons.bug_report_outlined, label: 'Diagnostics', sections: const [_DiagnosticsSection(), _ToolsSection()], page: null),
   (id: SettingsTab.about, icon: Icons.info_outline, label: 'About', sections: const [_AboutSection()], page: null),
 ];

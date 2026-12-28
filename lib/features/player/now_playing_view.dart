@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/os/platform_support.dart';
 import '../../services/audio/player_controller.dart';
 import 'lyrics_pane.dart';
 import '../../data/repositories/queue_repository.dart';
@@ -771,7 +772,8 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                             onSelected: () =>
                                 widget.onEditTrack!(entry.trackId),
                           ),
-                        MenuAction(
+                        if (isDesktop)
+                          MenuAction(
                           label: 'Open in Explorer',
                           icon: Icons.folder_open_outlined,
                           onSelected: () => revealTrackFile(

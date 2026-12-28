@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../core/os/platform_support.dart';
+
 /// The app's own title bar, replacing the one Windows draws.
 ///
 /// The native caption is hidden so the navigation rail can run to the top edge
@@ -76,7 +78,7 @@ class WindowChrome extends StatelessWidget {
         children: [
           // Full width, underneath everything else: see the class comment for
           // why this is a background layer rather than a slice of the Row.
-          const Positioned.fill(child: _DragStrip()),
+          if (isDesktop) const Positioned.fill(child: _DragStrip()),
           Row(
             children: [
               // The strip runs the full width, over the rail's top as well. The
@@ -100,7 +102,7 @@ class WindowChrome extends StatelessWidget {
                       ),
               ),
               ?trailing,
-              const _WindowButtons(),
+              if (isDesktop) const _WindowButtons(),
             ],
           ),
         ],

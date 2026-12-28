@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/os/platform_support.dart';
 import '../../data/indexer/library_indexer.dart';
 
 /// Asks for a folder and indexes it.
@@ -15,6 +16,18 @@ import '../../data/indexer/library_indexer.dart';
 Future<void> pickAndAddMusicFolder(BuildContext context, WidgetRef ref) async {
   final path = await getDirectoryPath(confirmButtonText: 'Add to library');
   if (path == null) return;
+
+  if (!await ensureMusicAccess()) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          "Marmelade needs access to your music to read that folder. You can allow it in the system settings.",
+        ),
+      ),
+    );
+    return;
+  }
 
   final outcome = await ref.read(indexProgressProvider.notifier).addFolder(path);
   if (!context.mounted || outcome == null) return;

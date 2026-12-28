@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../core/logging/app_log.dart';
+import '../../core/os/platform_support.dart';
 import '../../core/os/reveal_in_file_explorer.dart';
 import '../../data/repositories/tag_repository.dart';
 import '../../domain/models/library_views.dart' show LibrarySort, TrackRow;
@@ -470,7 +471,8 @@ List<MenuAction> trackContextMenu(
           icon: Icons.edit_outlined,
           onSelected: () => onEditTrack(track.id),
         ),
-      MenuAction(
+      if (isDesktop)
+        MenuAction(
         label: 'Open in Explorer',
         icon: Icons.folder_open_outlined,
         onSelected: () =>

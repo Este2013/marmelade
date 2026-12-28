@@ -14,6 +14,7 @@ analyzer:
     # Its own package with its own dependencies (test, lints); CI analyzes it
     # in its own step.
     - mcp/**
+    - android/**
   errors:
     # Flutter 3.50 deprecates package:flutter/material.dart and cupertino.dart
     # in favour of the standalone material_ui and cupertino_ui packages. Every
