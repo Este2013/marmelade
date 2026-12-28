@@ -392,47 +392,51 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
             await m.createTable(controlChanges);
             await m.createIndex(idxControlChangesStatus);
           }
+          // From here on, what a step adds can already be there. A library
+          // opened by a build with these tables and then by 0.5.3, which knows
+          // nothing of them, is marked as version 16 again with everything
+          // still in it. So each step adds only what is missing -- and every
+          // later one has to as well.
+          //
           // v17 added a franchise's structure -- its games, seasons, acts,
           // regions -- and which songs sit in each. New tables; nothing to
           // backfill, since a franchise without parts reads as it always did.
           if (from < 17) {
             await m.createTable(copyrightParts);
             await m.createTable(copyrightPartTracks);
-            await m.createIndex(idxCopyrightPartsCopyright);
-            await m.createIndex(idxCopyrightPartsParent);
-            await m.createIndex(idxCopyrightPartTracksTrack);
+            await _createIndexAgain(m, idxCopyrightPartsCopyright);
+            await _createIndexAgain(m, idxCopyrightPartsParent);
+            await _createIndexAgain(m, idxCopyrightPartTracksTrack);
           }
           if (from < 18) {
             await m.createTable(versionGroups);
             await m.createTable(versionGroupTracks);
-            await m.createIndex(idxVersionGroupTracksTrack);
+            await _createIndexAgain(m, idxVersionGroupTracksTrack);
           }
           if (from < 19) {
             await m.createTable(versionLooks);
           }
-          // Before v17 there was no parts table, and creating it above made
-          // it as it is now, these columns included.
-          if (from >= 17 && from < 20) {
-            await m.addColumn(copyrightParts, copyrightParts.height);
-            await m.addColumn(copyrightParts, copyrightParts.branchOf);
+          // v20 put parts on the Path, and v21 gave them a picture. A parts
+          // table made a few lines above has these columns already.
+          if (from < 20) {
+            await _addMissingColumn(m, copyrightParts, copyrightParts.height);
+            await _addMissingColumn(m, copyrightParts, copyrightParts.branchOf);
           }
-          if (from >= 17 && from < 21) {
-            await m.addColumn(copyrightParts, copyrightParts.imageId);
+          if (from < 21) {
+            await _addMissingColumn(m, copyrightParts, copyrightParts.imageId);
           }
           // v22: who a song is about ("theme of"), apart from who sings it.
           // A new table; nothing to backfill.
           if (from < 22) {
             await m.createTable(trackSubjects);
-            await m.createIndex(idxTrackSubjectsArtist);
+            await _createIndexAgain(m, idxTrackSubjectsArtist);
           }
           // v23: maps -- where a part is drawn on its parent's map, and the
           // ways between places. Nothing to backfill.
-          if (from >= 17 && from < 23) {
-            await m.addColumn(copyrightParts, copyrightParts.mapShape);
-          }
           if (from < 23) {
+            await _addMissingColumn(m, copyrightParts, copyrightParts.mapShape);
             await m.createTable(partLinks);
-            await m.createIndex(idxPartLinksTo);
+            await _createIndexAgain(m, idxPartLinksTo);
           }
         },
         beforeOpen: (details) async {
@@ -453,6 +457,26 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
           await _createViews();
         },
       );
+
+  /// Makes an index whether or not it is there: `createTable` leaves an existing
+  /// table alone, but `createIndex` fails on an existing index.
+  Future<void> _createIndexAgain(Migrator m, Index index) async {
+    await customStatement('DROP INDEX IF EXISTS "${index.entityName}"');
+    await m.createIndex(index);
+  }
+
+  /// Adds a column unless the table has it.
+  Future<void> _addMissingColumn(
+    Migrator m,
+    TableInfo<Table, dynamic> table,
+    GeneratedColumn<Object> column,
+  ) async {
+    final there = await customSelect(
+      'SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2',
+      variables: [Variable(table.actualTableName), Variable(column.name)],
+    ).get();
+    if (there.isEmpty) await m.addColumn(table, column);
+  }
 
   /// Repairs ordinary b-tree index corruption found at startup.
   ///

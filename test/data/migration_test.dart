@@ -1378,6 +1378,49 @@ void main() {
     expect((left.height, left.branchOf), (2.0, null));
   });
 
+  // An app from before a table was added knows nothing of it: it opens the
+  // library, marks it with its own version, and leaves the table in it.
+  for (final (made, undo) in <(int, Future<void> Function(MarmeladeDatabase))>[
+    (23, (_) async {}),
+    (22, undoV23),
+    (19, (db) async {
+      await undoV23(db);
+      await undoV22(db);
+      await undoV21(db);
+      await undoV20(db);
+    }),
+  ]) {
+    test('a library made by v$made and opened by v16 since keeps what is in it', () async {
+      final file = sqlite3.sqlite3.openInMemory();
+      addTearDown(file.close);
+      MarmeladeDatabase open() => MarmeladeDatabase(
+            NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+          );
+      var db = open();
+      await db.customSelect('SELECT 1').get();
+      final copyright = await db
+          .into(db.copyrights)
+          .insert(CopyrightsCompanion.insert(name: 'Celeste', nameKey: 'celeste'));
+      await undo(db);
+      await db.customStatement(
+        "INSERT INTO copyright_parts (copyright_id, kind, name, created_at, updated_at) "
+        "VALUES (?, 'act', 'Forsaken City', 0, 0)",
+        [copyright],
+      );
+      await db.customStatement('PRAGMA user_version = 16');
+      await db.close();
+      db = open();
+      await db.customSelect('SELECT 1').get();
+      addTearDown(db.close);
+
+      expect(await versionOf(db), 23);
+      final part = await db.select(db.copyrightParts).getSingle();
+      expect((part.name, part.height, part.mapShape), ('Forsaken City', null, null));
+      expect(await db.select(db.partLinks).get(), isEmpty);
+      expect(await db.select(db.trackSubjects).get(), isEmpty);
+    });
+  }
+
   test('the cascade view is rebuilt on an existing database', () async {
     // Views live outside the schema drift manages, so they are dropped and
     // recreated on every open. That is what lets a view change ship without a
