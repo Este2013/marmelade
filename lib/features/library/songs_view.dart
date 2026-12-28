@@ -14,6 +14,8 @@ import '../../widgets/selection.dart';
 import 'bulk_actions.dart';
 import '../../widgets/time_text.dart';
 import '../../widgets/track_list.dart';
+import '../../app/screen_size.dart';
+import '../../widgets/compact_toolbar.dart';
 
 /// The tracks a smart-query filter currently matches, or null when the
 /// filter is not written that way. Debounced the same way search is: a fast
@@ -205,6 +207,57 @@ class SongsToolbar extends ConsumerWidget {
     final chosen = ref.watch(facetChoiceProvider(FacetView.songs));
     final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
 
+    final sortMenu = PopupMenuButton<LibrarySort>(
+      tooltip: 'Sort',
+      initialValue: sort,
+      onSelected: (value) =>
+          ref.read(trackSortProvider.notifier).set(value),
+      icon: const Icon(Icons.sort),
+      itemBuilder: (context) => [
+        for (final option in const [
+          LibrarySort.nameAscending,
+          LibrarySort.nameDescending,
+          LibrarySort.recentlyAdded,
+          LibrarySort.recentlyPlayed,
+          LibrarySort.mostPlayed,
+          LibrarySort.releaseYear,
+          LibrarySort.duration,
+          LibrarySort.random,
+        ])
+          PopupMenuItem(value: option, child: Text(option.label)),
+      ],
+    );
+
+    if (isCompact(context)) {
+      return CompactToolbar(
+        label: 'Songs',
+        count: !narrowed
+            ? pluralize(data.all.length, 'song')
+            : '${data.shown.length} of ${pluralize(data.all.length, 'song')}',
+        filter: filter,
+        filterHint: 'Filter songs',
+        onFilterChanged: (value) =>
+            ref.read(songFilterProvider.notifier).set(value),
+        facets: FacetFilterButton<TrackRow>(
+          items: data.all,
+          groups: facets,
+          chosen: chosen,
+          onChanged: (value) => ref
+              .read(facetChoiceProvider(FacetView.songs).notifier)
+              .set(value),
+        ),
+        actions: [
+          if (data.shown.isNotEmpty)
+            IconButton(
+              tooltip: narrowed ? 'Shuffle these' : 'Shuffle all',
+              onPressed: () => _shuffleEverything(ref, data.shown),
+              icon: const Icon(Icons.shuffle),
+            ),
+          sortMenu,
+        ],
+      );
+    }
+
     return Row(
       children: [
         const SectionTitle(icon: Icons.music_note, label: 'Songs'),
@@ -247,26 +300,7 @@ class SongsToolbar extends ConsumerWidget {
             label: Text(narrowed ? 'Shuffle these' : 'Shuffle all'),
           ),
         const SizedBox(width: 8),
-        PopupMenuButton<LibrarySort>(
-          tooltip: 'Sort',
-          initialValue: sort,
-          onSelected: (value) =>
-              ref.read(trackSortProvider.notifier).set(value),
-          icon: const Icon(Icons.sort),
-          itemBuilder: (context) => [
-            for (final option in const [
-              LibrarySort.nameAscending,
-              LibrarySort.nameDescending,
-              LibrarySort.recentlyAdded,
-              LibrarySort.recentlyPlayed,
-              LibrarySort.mostPlayed,
-              LibrarySort.releaseYear,
-              LibrarySort.duration,
-              LibrarySort.random,
-            ])
-              PopupMenuItem(value: option, child: Text(option.label)),
-          ],
-        ),
+        sortMenu,
       ],
     );
   }

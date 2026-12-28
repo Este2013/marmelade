@@ -5,6 +5,7 @@ import '../domain/models/library_views.dart';
 import 'artwork.dart';
 import 'selection.dart' show MenuAction, showItemMenu;
 import 'time_text.dart' show pluralize;
+import 'long_press_menu.dart';
 
 /// Boards a franchise page shows its songs on besides the Path: the Seasons
 /// (a card per season, film or collection, its opening and ending first) and
@@ -312,7 +313,9 @@ class SeasonCardView extends StatelessWidget {
     final hidden = slotted.length - shown.length;
     final playing = card.cells.any(isCurrent);
 
-    return GestureDetector(
+    return LongPressMenu(
+      onMenu: menu == null ? null : (at) => showItemMenu(context, at, menu!()),
+      child: GestureDetector(
       onSecondaryTapUp: menu == null
           ? null
           : (details) => showItemMenu(context, details.globalPosition, menu!()),
@@ -442,6 +445,7 @@ class SeasonCardView extends StatelessWidget {
               const SizedBox(height: 6),
           ],
         ),
+      ),
       ),
     );
   }
@@ -660,6 +664,8 @@ class CastTile extends StatelessWidget {
       button: true,
       label: '${person.name}, ${lines.join(', ')}',
       hint: 'Opens their songs',
+      child: LongPressMenu(
+      onMenu: menu == null ? null : (at) => showItemMenu(context, at, menu!()),
       child: GestureDetector(
         onSecondaryTapUp: menu == null
             ? null
@@ -724,6 +730,7 @@ class CastTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

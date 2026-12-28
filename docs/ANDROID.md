@@ -1,8 +1,7 @@
 # Android
 
-An experiment: the same app, built for Android. It is laid out for tablets.
-On a phone it runs, but the player bar overflows and nothing has been
-redesigned for a narrow screen yet.
+An experiment: the same app, built for Android. Phones come first; a tablet, or
+a phone held sideways, gets the same layout as Windows.
 
 ## Tools
 
@@ -15,13 +14,30 @@ at the SDK.
 
 ## Running
 
-    emulator -avd marmelade_tablet
+    emulator -avd marmelade_phone
     flutter pub get --enforce-lockfile
     flutter run --no-pub -d emulator-5554
 
 Resolve strictly from the lockfile, as above: a plain build has been seen to
 upgrade most of `pubspec.lock` on the way. `android/gradle.properties` caps
 Gradle at 3 GB so that a build and the emulator fit in 16 GB of memory.
+
+## The phone layout
+
+Two questions decide what is drawn, and they are kept apart:
+
+- `isCompact(context)` (`lib/app/screen_size.dart`): the window is narrower than
+  600. Sections move to a bar along the bottom, toolbars shrink to icons, page
+  headers stack, and menus open as sheets. The Windows window cannot be made
+  this narrow.
+- `isTouch` (`lib/core/os/platform_support.dart`): there is no pointer to hover
+  or right-click with. Holding a finger opens an item's menu, and the buttons
+  that appear on hover are always there, or left out where they would cover a
+  picture.
+
+The tests under "on a phone" in `test/ui/app_render_test.dart` open the sections
+at two phone sizes. Set `MARMELADE_UI_SHOTS` to a folder to get
+pictures of them.
 
 ## What differs from Windows
 

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/os/platform_support.dart';
+
 /// A page's name, with the actions that act on *it*, revealed on hover.
 ///
 /// Detail pages used to keep Edit -- and an artist's links -- up in the
@@ -59,7 +61,7 @@ class _TitleWithActionsState extends State<TitleWithActions> {
           Flexible(child: widget.title),
           const SizedBox(width: 6),
           AnimatedOpacity(
-            opacity: _hovering ? 1 : 0,
+            opacity: _hovering || isTouch ? 1 : 0,
             duration: const Duration(milliseconds: 140),
             alwaysIncludeSemantics: true,
             child: Row(mainAxisSize: MainAxisSize.min, children: widget.actions),

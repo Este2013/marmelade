@@ -8,6 +8,7 @@ import '../../domain/models/library_views.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart';
 import 'bulk_actions.dart';
+import '../../core/os/platform_support.dart';
 
 /// How big a square is in one of a page's horizontal rows.
 ///
@@ -92,7 +93,7 @@ class _ArtistSquareState extends ConsumerState<ArtistSquare> {
                               : Icons.person_outline,
                         ),
                       ),
-                      Positioned(
+                      if (!isTouch) Positioned(
                         right: 4,
                         bottom: 4,
                         child: AnimatedOpacity(
@@ -190,7 +191,7 @@ class _AlbumSquareState extends ConsumerState<AlbumSquare> {
                           fallbackSeed: album.title,
                         ),
                       ),
-                      Positioned(
+                      if (!isTouch) Positioned(
                         right: 4,
                         bottom: 4,
                         child: AnimatedOpacity(

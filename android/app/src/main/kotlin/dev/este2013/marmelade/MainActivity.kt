@@ -1,6 +1,7 @@
 package dev.este2013.marmelade
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -17,6 +18,14 @@ class MainActivity : FlutterActivity() {
             } else {
                 Manifest.permission.READ_EXTERNAL_STORAGE
             }
+
+    // One engine for as long as the process lives, whatever happens to the
+    // activity. Leaving with Back can finish the activity while the audio thread
+    // goes on; a second engine started then crashes on the first one's audio.
+    override fun provideFlutterEngine(context: Context): FlutterEngine =
+        engine ?: FlutterEngine(context.applicationContext).also { engine = it }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -56,5 +65,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val AUDIO_ACCESS_REQUEST = 4201
+
+        var engine: FlutterEngine? = null
     }
 }

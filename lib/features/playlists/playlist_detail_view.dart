@@ -17,6 +17,8 @@ import 'playlist_pickers.dart';
 import 'playlists_view.dart';
 import 'playlist_tracks.dart';
 import 'smart_query_field.dart';
+import '../../widgets/detail_header_row.dart';
+import '../../app/screen_size.dart';
 
 /// One playlist: its rows in order, and everything you can do to them.
 ///
@@ -297,10 +299,9 @@ class _Header extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ExpandableArtwork(
+          DetailHeaderRow(
+              gap: 24,
+              picture: ExpandableArtwork(
                 storedPath: playlist.imagePath,
                 size: 160,
                 borderRadius: 12,
@@ -310,76 +311,71 @@ class _Header extends ConsumerWidget {
                 fallbackIcon: Icons.playlist_play,
                 pickFromCovers: covers,
               ),
-              const SizedBox(width: 24),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      playlist.name,
-                      style: theme.textTheme.displaySmall
-                          ?.copyWith(fontWeight: FontWeight.w600),
-                    ),
+              details: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    playlist.name,
+                    style: detailTitleStyle(context),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    [
+                      pluralize(tracks.length, 'track'),
+                      if (total > Duration.zero) formatDurationLong(total),
+                      if (playlist.childCount > 0)
+                        '${pluralize(playlist.childCount, 'playlist')} '
+                            'included',
+                    ].join(' · '),
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  if (playlist.description != null) ...[
                     const SizedBox(height: 8),
                     Text(
-                      [
-                        pluralize(tracks.length, 'track'),
-                        if (total > Duration.zero) formatDurationLong(total),
-                        if (playlist.childCount > 0)
-                          '${pluralize(playlist.childCount, 'playlist')} '
-                              'included',
-                      ].join(' · '),
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                    if (playlist.description != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        playlist.description!,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    TagLine(
-                      target: TagTarget.playlist,
-                      id: playlist.id,
-                      onOpenTag: onOpenTag,
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        FilledButton.icon(
-                          onPressed: trackIds.isEmpty
-                              ? null
-                              : () => player.playAll(
-                                    trackIds,
-                                    source: QueueSource.playlist,
-                                    sourceRefId: playlist.id,
-                                  ),
-                          icon: const Icon(Icons.play_arrow, size: 20),
-                          label: const Text('Play'),
-                        ),
-                        const SizedBox(width: 12),
-                        OutlinedButton.icon(
-                          onPressed: trackIds.isEmpty
-                              ? null
-                              : () async {
-                                  await player.playAll(
-                                    trackIds,
-                                    source: QueueSource.playlist,
-                                    sourceRefId: playlist.id,
-                                  );
-                                  await player.shuffleQueue();
-                                },
-                          icon: const Icon(Icons.shuffle, size: 18),
-                          label: const Text('Shuffle'),
-                        ),
-                      ],
+                      playlist.description!,
+                      style: theme.textTheme.bodyMedium,
                     ),
                   ],
-                ),
+                  const SizedBox(height: 14),
+                  TagLine(
+                    target: TagTarget.playlist,
+                    id: playlist.id,
+                    onOpenTag: onOpenTag,
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      FilledButton.icon(
+                        onPressed: trackIds.isEmpty
+                            ? null
+                            : () => player.playAll(
+                                  trackIds,
+                                  source: QueueSource.playlist,
+                                  sourceRefId: playlist.id,
+                                ),
+                        icon: const Icon(Icons.play_arrow, size: 20),
+                        label: const Text('Play'),
+                      ),
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed: trackIds.isEmpty
+                            ? null
+                            : () async {
+                                await player.playAll(
+                                  trackIds,
+                                  source: QueueSource.playlist,
+                                  sourceRefId: playlist.id,
+                                );
+                                await player.shuffleQueue();
+                              },
+                        icon: const Icon(Icons.shuffle, size: 18),
+                        label: const Text('Shuffle'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
           ),
           if (playlist.isSmart) ...[
             const SizedBox(height: 24),
@@ -563,6 +559,7 @@ class _QuerySectionState extends ConsumerState<_QuerySection> {
 
   @override
   Widget build(BuildContext context) {
+    final narrow = isCompact(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -601,7 +598,14 @@ class _QuerySectionState extends ConsumerState<_QuerySection> {
             onSubmitted: (_) => _save(),
           ),
           const SizedBox(height: 16),
-          Row(
+          Flex(
+            // One under the other on a phone, where a list of names has no
+            // room left beside the dropdown.
+            direction: narrow ? Axis.vertical : Axis.horizontal,
+            mainAxisSize: narrow ? MainAxisSize.min : MainAxisSize.max,
+            crossAxisAlignment: narrow
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
             children: [
               SizedBox(
                 width: 220,
@@ -629,10 +633,13 @@ class _QuerySectionState extends ConsumerState<_QuerySection> {
                   },
                 ),
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: _Exclusions(playlistId: widget.playlist.id),
-              ),
+              const SizedBox(width: 16, height: 12),
+              if (narrow)
+                _Exclusions(playlistId: widget.playlist.id)
+              else
+                Expanded(
+                  child: _Exclusions(playlistId: widget.playlist.id),
+                ),
             ],
           ),
         ],

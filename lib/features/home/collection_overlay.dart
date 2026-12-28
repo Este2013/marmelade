@@ -575,6 +575,7 @@ class _PickedBlock extends StatelessWidget {
           enabled: !readOnly,
           axis: Axis.horizontal,
           preview: HomeDragPreview(title: child.displayTitle),
+          onMenu: (at) => showItemMenu(context, at, onOpenMenu(child)),
           onBefore: (dragged) => onBefore(dragged, child),
           onInto: (dragged) => onInto(dragged, child),
           onCombine: (dragged) => onCombine(dragged, child),

@@ -15,6 +15,7 @@ class FilterField extends StatefulWidget {
     required this.hint,
     this.width = 260,
     this.leading,
+    this.autofocus = false,
   });
 
   final String value;
@@ -31,6 +32,9 @@ class FilterField extends StatefulWidget {
   /// the box rather than beside it, since it is the same job -- and a toolbar
   /// at the narrowest window has no room for one more button.
   final Widget? leading;
+
+  /// Whether the caret goes to it as soon as it appears.
+  final bool autofocus;
 
   @override
   State<FilterField> createState() => _FilterFieldState();
@@ -67,6 +71,7 @@ class _FilterFieldState extends State<FilterField> {
         },
         child: TextField(
           controller: _controller,
+          autofocus: widget.autofocus,
           onChanged: widget.onChanged,
           autocorrect: false,
           decoration: InputDecoration(

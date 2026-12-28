@@ -14,6 +14,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/domain/models/versions.dart';
 import 'package:marmelade/core/logging/app_log.dart';
+import 'package:marmelade/core/os/platform_support.dart' show debugTouch;
 import 'package:marmelade/data/repositories/empty_albums_repository.dart';
 import 'package:marmelade/data/repositories/library_warnings.dart';
 import 'package:marmelade/data/repositories/missing_files_repository.dart';
@@ -3541,5 +3542,275 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await capture(tester, '07-narrow');
+  });
+
+  // Last in the file: it loads a real font, and a font once loaded stays for
+  // every test that comes after.
+  group('on a phone', () {
+    setUpAll(() async {
+      // The test font draws every letter as a square, twice as wide as real
+      // text. At this width that overflows things that fit on a phone.
+      final fonts = p.join(
+        Platform.environment['FLUTTER_ROOT'] ?? '',
+        'bin/cache/artifacts/material_fonts',
+      );
+      for (final (family, file) in [
+        ('Roboto', 'Roboto-Regular.ttf'),
+        ('MaterialIcons', 'MaterialIcons-Regular.otf'),
+      ]) {
+        final bytes = File(p.join(fonts, file));
+        if (!bytes.existsSync()) continue;
+        await (FontLoader(family)
+              ..addFont(Future.value(bytes.readAsBytesSync().buffer.asByteData())))
+            .load();
+      }
+    });
+    setUp(() => debugTouch = true);
+    tearDown(() => debugTouch = null);
+
+    /// A tall phone, and the smallest one worth caring about.
+    const sizes = {'phone': Size(411, 860), 'small': Size(360, 600)};
+
+    Finder barItem(String label) => find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        );
+
+    /// The screen itself, not only the surface drawn on: which layout to use
+    /// is read from the screen.
+    void resize(WidgetTester tester, Size size) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+    }
+
+    Future<void> openPhone(
+      WidgetTester tester, {
+      Widget? app,
+      Size size = const Size(411, 860),
+      LibrarySection section = LibrarySection.home,
+    }) async {
+      resize(tester, size);
+      addTearDown(tester.view.reset);
+      await open(tester, app: app, size: size, section: LibrarySection.home);
+      if (section == LibrarySection.home) return;
+      if (LibrarySection.barDestinations.contains(section)) {
+        await tester.tap(barItem(section.label));
+      } else {
+        await tester.tap(barItem('More'));
+        await settle(tester);
+        await tester.tap(find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text(section.label),
+        ));
+      }
+      await settle(tester);
+    }
+
+    Widget fullApp({bool playing = true}) => buildApp(
+          playing: playing,
+          home: _homeSections,
+          pending: _pending,
+        );
+
+    for (final MapEntry(key: name, value: size) in sizes.entries) {
+      for (final section in LibrarySection.values) {
+        testWidgets('${section.label} fits a $name screen', (tester) async {
+          await openPhone(tester, app: fullApp(), size: size, section: section);
+          expect(tester.takeException(), isNull);
+          expect(find.byType(NavigationRail), findsNothing);
+          expect(find.byType(NavigationBar), findsOneWidget);
+          await capture(tester, '$name-${section.name}');
+        });
+      }
+
+      testWidgets('an album and an artist fit a $name screen', (tester) async {
+        await openPhone(tester, app: fullApp(), size: size, section: LibrarySection.albums);
+        await tester.tap(find.text('Antenna'));
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        await capture(tester, '$name-album-page');
+        await tester.drag(find.byType(TrackList), const Offset(0, -260));
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        await capture(tester, '$name-album-scrolled');
+
+        await tester.tap(barItem('More'));
+        await settle(tester);
+        await capture(tester, '$name-more');
+        await tester.tap(find.text('Artists').last);
+        await settle(tester);
+        await tester.tap(find.text('PinocchioP').last);
+        await settle(tester);
+        expect(find.byType(ArtistDetailView), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await capture(tester, '$name-artist-page');
+      });
+
+      testWidgets('every settings tab fits a $name screen', (tester) async {
+        await openPhone(tester, app: fullApp(), size: size, section: LibrarySection.settings);
+        for (final tab in ['Library', 'Transfer', 'Diagnostics', 'About']) {
+          final label = find.descendant(of: find.byType(TabBar), matching: find.text(tab));
+          await tester.ensureVisible(label);
+          await settle(tester);
+          await tester.tap(label);
+          await settle(tester);
+          expect(tester.takeException(), isNull, reason: tab);
+          await capture(tester, '$name-settings-${tab.toLowerCase()}');
+          for (var i = 0; i < 4; i++) {
+            await tester.drag(find.byType(TabBarView), const Offset(0, -400));
+            await settle(tester);
+            expect(tester.takeException(), isNull, reason: '$tab, scrolled');
+          }
+          await capture(tester, '$name-settings-${tab.toLowerCase()}-end');
+        }
+      });
+
+      testWidgets('now playing and its queue fit a $name screen', (tester) async {
+        await openPhone(tester, app: fullApp(), size: size);
+        await tester.tap(find.descendant(of: find.byType(PlayerBar), matching: find.text('Cross Separator')));
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        // The bar of sections makes way, and the full transport arrives.
+        expect(find.byType(NavigationBar), findsNothing);
+        expect(find.byTooltip('Shuffle the queue once'), findsOneWidget);
+        // The cover, whatever was open beside it last time.
+        expect(find.byKey(const Key('now-playing-details')), findsOneWidget);
+        await capture(tester, '$name-now-playing');
+
+        await tester.tap(find.byIcon(Icons.queue_music).first);
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        await capture(tester, '$name-queue');
+      });
+
+      testWidgets('filtering a list fits a $name screen', (tester) async {
+        await openPhone(tester, app: fullApp(), size: size, section: LibrarySection.songs);
+        await tester.tap(find.byTooltip('Filter songs'));
+        await settle(tester);
+        await tester.enterText(find.byType(TextField), 'motivation');
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.text('Motivation is Dead'), findsOneWidget);
+        expect(find.text('Tokyo Mannequin'), findsNothing);
+        await capture(tester, '$name-filter');
+
+        // Closing it gives the whole list back.
+        await tester.tap(find.byTooltip('Close the filter'));
+        await settle(tester);
+        expect(find.byType(TextField), findsNothing);
+        expect(find.text('Songs'), findsWidgets);
+      });
+    }
+
+    for (final section in LibrarySection.values) {
+      testWidgets('${section.label} fits a phone held sideways', (tester) async {
+        await openPhone(tester, app: fullApp(), section: section);
+        resize(tester, const Size(860, 360));
+        await tester.binding.setSurfaceSize(const Size(860, 360));
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        await capture(tester, 'sideways-${section.name}');
+      });
+    }
+
+    testWidgets('now playing fits a phone held sideways', (tester) async {
+      await openPhone(tester, app: fullApp());
+      await tester.tap(find.descendant(of: find.byType(PlayerBar), matching: find.text('Cross Separator')));
+      await settle(tester);
+      resize(tester, const Size(860, 360));
+      await tester.binding.setSurfaceSize(const Size(860, 360));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      await capture(tester, 'sideways-now-playing');
+    });
+
+    testWidgets('held sideways it goes back to the rail, and keeps the page', (tester) async {
+      await openPhone(tester, app: fullApp(), section: LibrarySection.albums);
+      await tester.tap(find.text('Antenna'));
+      await settle(tester);
+      resize(tester, const Size(860, 411));
+      await tester.binding.setSurfaceSize(const Size(860, 411));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(AlbumDetailView), findsOneWidget);
+      await capture(tester, 'sideways-album');
+    });
+
+    testWidgets('holding a song opens its menu, and Select starts a selection',
+        (tester) async {
+      await openPhone(tester, app: fullApp(playing: false), section: LibrarySection.songs);
+      await tester.longPress(find.text('Tokyo Mannequin'));
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.text('Play next'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await capture(tester, 'phone-menu');
+
+      await tester.scrollUntilVisible(find.text('Select'), 80,
+          scrollable: find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable)));
+      await tester.tap(find.text('Select'));
+      await settle(tester);
+      expect(find.text('1 selected'), findsOneWidget);
+
+      // A tap adds, for as long as something is selected.
+      await tester.tap(find.text('Cross Separator'));
+      await settle(tester);
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await capture(tester, 'phone-selection');
+
+      // Back lets go of it, and stays where it was.
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.textContaining('selected'), findsNothing);
+      expect(find.text('Tokyo Mannequin'), findsOneWidget);
+    });
+
+    testWidgets('a menu opened and dismissed leaves nothing selected', (tester) async {
+      await openPhone(tester, app: fullApp(playing: false), section: LibrarySection.songs);
+      await tester.tap(find.byTooltip('More').first);
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await tester.tapAt(const Offset(200, 20));
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.textContaining('selected'), findsNothing);
+    });
+
+    testWidgets('holding something on the home page opens its menu', (tester) async {
+      await openPhone(tester, app: fullApp(playing: false));
+      // Pinned can be rearranged, so its tiles are picked up by a hold too.
+      final press = await tester.startGesture(tester.getCenter(find.text('Antenna').first));
+      await tester.pump(const Duration(milliseconds: 600));
+      await press.up();
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await capture(tester, 'phone-home-menu');
+    });
+
+    testWidgets('a flick up opens now playing and a flick down closes it',
+        (tester) async {
+      await openPhone(tester, app: fullApp());
+      await tester.fling(find.byType(PlayerBar), const Offset(0, -80), 900);
+      await settle(tester);
+      expect(find.byKey(const Key('now-playing-details')), findsOneWidget);
+      await tester.fling(find.byKey(const Key('now-playing-details')), const Offset(0, 200), 900);
+      await settle(tester);
+      expect(find.byKey(const Key('now-playing-details')), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    testWidgets('the bars make way for the keyboard', (tester) async {
+      await openPhone(tester, app: fullApp(), section: LibrarySection.search);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await settle(tester);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(PlayerBar), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

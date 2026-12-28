@@ -11,6 +11,8 @@ import 'category_icons.dart';
 import 'tag_visuals.dart';
 import '../../widgets/section_title.dart';
 import '../../widgets/time_text.dart';
+import '../../app/screen_size.dart';
+import '../../widgets/compact_toolbar.dart';
 
 /// Every tag in the library, grouped by category.
 ///
@@ -70,6 +72,20 @@ class TagsToolbar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tags = ref.watch(taggedProvider);
     final theme = Theme.of(context);
+
+    if (isCompact(context)) {
+      return CompactToolbar(
+        label: 'Tags',
+        count: pluralize(tags.value?.length ?? 0, 'tag'),
+        actions: [
+          IconButton(
+            tooltip: 'New category',
+            onPressed: () => _newCategory(context, ref),
+            icon: const Icon(Icons.create_new_folder_outlined),
+          ),
+        ],
+      );
+    }
 
     return Row(
       children: [
@@ -167,7 +183,7 @@ class _GroupedState extends ConsumerState<_Grouped> {
 
     final list = ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+      padding: EdgeInsets.fromLTRB(pageMargin(context), 0, pageMargin(context), 32),
       itemCount: sections.length,
       itemBuilder: (context, index) {
         final section = sections[index];

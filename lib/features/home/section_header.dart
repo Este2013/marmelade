@@ -7,6 +7,8 @@ import '../../data/repositories/home_repository.dart';
 import '../../domain/models/home_views.dart';
 import '../../widgets/selection.dart';
 import '../tags/category_icons.dart';
+import '../../core/os/platform_support.dart';
+import '../../widgets/long_press_menu.dart';
 
 /// A section's title bar, and everywhere its settings live.
 ///
@@ -45,6 +47,8 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
       // something, but the header is not a card and should not read as one.
       type: MaterialType.transparency,
       borderRadius: BorderRadius.circular(10),
+      child: LongPressMenu(
+      onMenu: (at) => showItemMenu(context, at, _menu(context)),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         // The whole bar is one target. The Spacer below stretches the row the
@@ -101,7 +105,7 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
                     // of the space.
                     if (section.source.isCurated)
                       AnimatedOpacity(
-                        opacity: _hovering ? 1 : 0,
+                        opacity: _hovering || isTouch ? 1 : 0,
                         duration: const Duration(milliseconds: 140),
                         // Kept in the tree at every opacity: toggling a button in
                         // and out rewrites its semantics node rather than updating
@@ -135,7 +139,7 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
               // pointer leaves the bar for the menu). Kept in the tree at
               // every opacity, for the same reason as the plus.
               AnimatedOpacity(
-                opacity: _hovering || _editing ? 1 : 0,
+                opacity: _hovering || _editing || isTouch ? 1 : 0,
                 duration: const Duration(milliseconds: 140),
                 alwaysIncludeSemantics: true,
                 child: PopupMenuButton<VoidCallback>(
@@ -173,6 +177,7 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

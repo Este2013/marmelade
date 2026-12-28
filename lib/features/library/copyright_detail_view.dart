@@ -24,6 +24,7 @@ import '../../widgets/title_with_actions.dart';
 import '../../widgets/track_list.dart';
 import 'bulk_actions.dart';
 import 'collection_squares.dart';
+import '../../widgets/detail_header_row.dart';
 
 /// One franchise: its picture, its characters, the real artists in it, its albums
 /// and every song that belongs to it.
@@ -531,10 +532,8 @@ class _Header extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ExpandableArtwork(
+          DetailHeaderRow(
+              picture: ExpandableArtwork(
                 storedPath: copyright.imagePath,
                 size: 168,
                 borderRadius: 14,
@@ -544,87 +543,82 @@ class _Header extends ConsumerWidget {
                 fallbackIcon: Icons.copyright,
                 heroTag: 'copyright-art-${copyright.id}',
               ),
-              const SizedBox(width: 28),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TitleWithActions(
-                      title: Text(
-                        copyright.name,
-                        style: theme.textTheme.displaySmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      actions: [
-                        if (onEdit != null)
-                          IconButton(
-                            tooltip: 'Edit this copyright',
-                            onPressed: onEdit,
-                            icon: const Icon(Icons.edit_outlined),
-                            iconSize: 20,
-                          ),
-                      ],
+              details: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TitleWithActions(
+                    title: Text(
+                      copyright.name,
+                      style: detailTitleStyle(context),
                     ),
-                    const SizedBox(height: 8),
+                    actions: [
+                      if (onEdit != null)
+                        IconButton(
+                          tooltip: 'Edit this copyright',
+                          onPressed: onEdit,
+                          icon: const Icon(Icons.edit_outlined),
+                          iconSize: 20,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    [
+                      pluralize(characters.length, 'character'),
+                      pluralize(albums.length, 'album'),
+                      pluralize(tracks.length, 'track'),
+                    ].join('  ·  '),
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  if (copyright.aliases.isNotEmpty) ...[
+                    const SizedBox(height: 6),
                     Text(
-                      [
-                        pluralize(characters.length, 'character'),
-                        pluralize(albums.length, 'album'),
-                        pluralize(tracks.length, 'track'),
-                      ].join('  ·  '),
-                      style: theme.textTheme.bodyMedium
+                      'Also known as ${copyright.aliases.join(', ')}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
-                    if (copyright.aliases.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Also known as ${copyright.aliases.join(', ')}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                    if (notes != null && notes.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        notes,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    Row(
-                      spacing: 8,
-                      children: [
-                        PlayVersionsButton(
-                          trackIds: trackIds,
-                          choices: choices,
-                          source: QueueSource.copyright,
-                          sourceRefId: copyright.id,
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: trackIds.isEmpty
-                              ? null
-                              : () async {
-                                  await player.playAll(
-                                    trackIds,
-                                    source: QueueSource.copyright,
-                                    sourceRefId: copyright.id,
-                                  );
-                                  await player.shuffleQueue();
-                                  await player.playAt(0);
-                                },
-                          icon: const Icon(Icons.shuffle),
-                          label: const Text('Shuffle'),
-                        ),
-                      ],
+                  ],
+                  if (notes != null && notes.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      notes,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
                     ),
                   ],
-                ),
+                  const SizedBox(height: 20),
+                  Row(
+                    spacing: 8,
+                    children: [
+                      PlayVersionsButton(
+                        trackIds: trackIds,
+                        choices: choices,
+                        source: QueueSource.copyright,
+                        sourceRefId: copyright.id,
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: trackIds.isEmpty
+                            ? null
+                            : () async {
+                                await player.playAll(
+                                  trackIds,
+                                  source: QueueSource.copyright,
+                                  sourceRefId: copyright.id,
+                                );
+                                await player.shuffleQueue();
+                                await player.playAt(0);
+                              },
+                        icon: const Icon(Icons.shuffle),
+                        label: const Text('Shuffle'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
           ),
           if (people.isNotEmpty)
             _PeopleRow(

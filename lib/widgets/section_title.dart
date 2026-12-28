@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../app/screen_size.dart';
+
 /// A section's icon and name, the way every browse view opens its own
 /// toolbar in the merged title bar.
 ///
@@ -15,6 +17,13 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // The bar at the bottom of a phone already shows the icon, lit.
+    if (isCompact(context)) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Text(label, style: theme.textTheme.titleLarge),
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

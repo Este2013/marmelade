@@ -20,6 +20,9 @@ import 'selection.dart';
 import 'spectrum_bars.dart';
 import 'time_text.dart';
 import 'version_icons.dart';
+import '../core/os/platform_support.dart';
+import '../app/screen_size.dart';
+import 'long_press_menu.dart';
 
 /// A list of tracks, used by the songs view, album pages and artist pages.
 ///
@@ -215,15 +218,25 @@ class TrackList extends ConsumerWidget {
           menu: menuOf(index),
         );
 
+    final narrow = isCompact(context);
     return ListView.builder(
       controller: controller,
-      padding: padding,
+      // Rows bring 10 of their own on each side; the header has to be given
+      // it, to line up with them.
+      padding: narrow ? padding.copyWith(left: 6, right: 6) : padding,
       // One extra slot for the header, so it scrolls with the content instead
       // of eating vertical space permanently.
       itemCount: rows.length + (header == null ? 0 : 1),
       itemBuilder: (context, index) {
         if (header != null) {
-          if (index == 0) return header!;
+          if (index == 0) {
+            return narrow
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: header,
+                  )
+                : header!;
+          }
           index -= 1;
         }
         final row = rows[index];
@@ -847,10 +860,18 @@ class _TrackTileState extends ConsumerState<TrackTile> {
             selectionProvider(scope).select((s) => s.contains(track.id)),
           );
 
+    final menu = widget.menu;
+    void openMenu(Offset at) => scope == null
+        ? showItemMenu(context, at, menu!())
+        : openSelectableMenu(context, ref, scope, track.id, at, menu!);
+    final narrow = isCompact(context);
+
     return LibraryDraggable(
       kind: HomeItemKind.track,
       refId: track.id,
       title: track.title,
+      child: LongPressMenu(
+      onMenu: menu == null ? null : openMenu,
       child: MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
@@ -875,14 +896,9 @@ class _TrackTileState extends ConsumerState<TrackTile> {
               widget.onPlay();
             }
           },
-          onSecondaryTapUp: widget.menu == null
+          onSecondaryTapUp: menu == null
               ? null
-              : (details) {
-                  if (scope != null) {
-                    prepareContextMenu(ref, scope, track.id);
-                  }
-                  showItemMenu(context, details.globalPosition, widget.menu!());
-                },
+              : (details) => openMenu(details.globalPosition),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             child: Row(
@@ -939,7 +955,9 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                     ],
                   ),
                 ),
-                if (widget.showAlbum && track.albumTitle != null)
+                // A phone has room for the title and little else; the album is
+                // in the menu.
+                if (widget.showAlbum && track.albumTitle != null && !narrow)
                   Expanded(
                     flex: 3,
                     child: _LinkText(
@@ -953,9 +971,11 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                   ),
                 const SizedBox(width: 12),
                 // Row actions appear on hover, so a long list stays quiet.
-                if (!widget.compact) ...[
+                // Nothing hovers under a finger: the row's menu holds the same
+                // actions there, behind the button at its end.
+                if (!widget.compact && (!isTouch || menu == null && !narrow)) ...[
                   AnimatedOpacity(
-                    opacity: _hovering ? 1 : 0,
+                    opacity: _hovering || isTouch ? 1 : 0,
                     duration: const Duration(milliseconds: 120),
                     // See the note in albums_view: dropping semantics at zero
                     // opacity churns the accessibility tree on every hover.
@@ -976,10 +996,27 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
+                if (isTouch && menu != null && !widget.compact)
+                  Builder(
+                    builder: (context) => IconButton(
+                      tooltip: 'More',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        final box = context.findRenderObject()! as RenderBox;
+                        openMenu(box.localToGlobal(box.size.center(Offset.zero)));
+                      },
+                      icon: Icon(
+                        Icons.more_vert,
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
         ),
+      ),
       ),
       ),
     );
@@ -1464,6 +1501,12 @@ class _VersionSquareState extends ConsumerState<VersionSquare> {
 
     return Tooltip(
       message: '${widget.label}: ${track.title}',
+      // Its long press would beat the menu's.
+      triggerMode: isTouch ? TooltipTriggerMode.manual : null,
+      child: LongPressMenu(
+      onMenu: widget.menu == null
+          ? null
+          : (at) => showItemMenu(context, at, widget.menu!()),
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovering = true),
         onExit: (_) => setState(() => _hovering = false),
@@ -1487,6 +1530,7 @@ class _VersionSquareState extends ConsumerState<VersionSquare> {
             child: Center(child: face),
           ),
         ),
+      ),
       ),
     );
   }

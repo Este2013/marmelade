@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import '../../core/os/platform_support.dart';
 
 /// Where the palette's seed colour comes from.
 enum AccentSource {
@@ -237,7 +238,7 @@ const accentChoices = <({String name, Color color})>[
 
 /// What to call a theme mode in the UI.
 String themeModeLabel(ThemeMode mode) => switch (mode) {
-      ThemeMode.system => 'Match Windows',
+      ThemeMode.system => isDesktop ? 'Match Windows' : 'System',
       ThemeMode.light => 'Light',
       ThemeMode.dark => 'Dark',
     };

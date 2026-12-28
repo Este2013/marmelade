@@ -43,6 +43,7 @@ import '../services/audio/playback_engine.dart' show PlaybackStatus;
 import '../widgets/section_title.dart';
 import '../widgets/time_text.dart';
 import 'providers.dart';
+import 'screen_size.dart';
 import 'window_chrome.dart';
 
 /// Top-level sections.
@@ -79,6 +80,13 @@ enum LibrarySection {
   /// enough to need no label, and spending a seventh labelled slot on it
   /// would crowd the rail to say something the mark above it already says.
   static const railDestinations = [search, albums, songs, artists, copyrights, tags, playlists];
+
+  /// The ones on the bar along the bottom of a phone, which has room for five
+  /// buttons: these, and one that opens [moreDestinations].
+  static const barDestinations = [home, search, albums, songs];
+
+  /// Everything else, a tap further away on a phone.
+  static const moreDestinations = [artists, playlists, copyrights, tags, settings];
 }
 
 /// The application frame: navigation rail, content, and the player strip.
@@ -366,7 +374,13 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
 
   void _toggleShade({bool? open, bool showQueue = false}) {
     final target = open ?? !_shadeOpen;
-    if (target && showQueue) _showSidePane(queue: true);
+    if (target && showQueue) {
+      _showSidePane(queue: true);
+    } else if (target && !_shadeOpen && isCompact(context)) {
+      // One thing at a time on a phone, and what is playing comes first: the
+      // queue or the lyrics left open last time would cover it.
+      _showSidePane(queue: false, lyrics: false);
+    }
     target ? _shade.forward() : _shade.reverse();
   }
 
@@ -669,6 +683,10 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final compact = isCompact(context);
+    // The keyboard takes half a phone. What is left is for the page being
+    // typed into, not for the bars under it.
+    final typing = compact && MediaQuery.viewInsetsOf(context).bottom > 0;
 
     // The rail's width settles after its first real layout, not before.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -738,14 +756,16 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
                       children: [
                         // The rail runs to the top edge of the window, which is
                         // the point of drawing our own caption.
-                        _Rail(
-                          key: _railKey,
-                          selected: _section,
-                          onSelect: _select,
-                          pendingCredits: ref.watch(pendingCreditCountProvider).value ?? 0,
-                          pendingChanges: ref.watch(pendingChangeCountProvider).value ?? 0,
-                        ),
-                        VerticalDivider(width: 1, thickness: 1, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                        if (!compact) ...[
+                          _Rail(
+                            key: _railKey,
+                            selected: _section,
+                            onSelect: _select,
+                            pendingCredits: ref.watch(pendingCreditCountProvider).value ?? 0,
+                            pendingChanges: ref.watch(pendingChangeCountProvider).value ?? 0,
+                          ),
+                          VerticalDivider(width: 1, thickness: 1, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                        ],
                         Expanded(
                           child: Column(
                             children: [
@@ -818,7 +838,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
                         // Zero while the shade is open: its own backdrop
                         // already covers the rail by then, so its controls
                         // can start flush left as they always have.
-                        contentInset: _shadeOpen ? 0 : _railWidth + 1,
+                        contentInset: _shadeOpen || compact ? 0 : _railWidth + 1,
                       ),
                     ),
                   ),
@@ -835,7 +855,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
                 // leave every transport control in the tree at zero height, and a
                 // zero-area interactive node is what crashed this app on the
                 // Windows accessibility bridge.
-                if (_bar.value == 0) return const SizedBox.shrink();
+                if (_bar.value == 0 || typing) return const SizedBox.shrink();
                 return SizeTransition(
                   sizeFactor: _barCurve,
                   axis: Axis.vertical,
@@ -846,6 +866,27 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
                 );
               },
             ),
+            if (compact && !typing)
+              // Folds away as the shade comes up, which covers the sections
+              // these lead to. Gone at the end of it, not zero pixels tall.
+              AnimatedBuilder(
+                animation: _shade,
+                builder: (context, bar) => _shade.value == 1
+                    ? const SizedBox.shrink()
+                    : ClipRect(
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          heightFactor: 1 - Curves.easeOutCubic.transform(_shade.value),
+                          child: bar,
+                        ),
+                      ),
+                child: _SectionBar(
+                  selected: _section,
+                  onSelect: _select,
+                  pendingCredits: ref.watch(pendingCreditCountProvider).value ?? 0,
+                  pendingChanges: ref.watch(pendingChangeCountProvider).value ?? 0,
+                ),
+              ),
           ],
         ),
       ),
@@ -856,28 +897,39 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _systemBack();
       },
-      // Clear of the status bar, the camera cutout and the gesture bar.
+      // Clear of the status bar, the camera cutout and the gesture bar, each
+      // in the colour of what it is next to.
       child: ColoredBox(
-        color: scheme.surfaceContainerLow,
-        child: SafeArea(child: shell),
+        color: compact ? scheme.surfaceContainer : scheme.surfaceContainerLow,
+        child: SafeArea(
+          top: !compact,
+          child: compact
+              ? ColoredBox(color: scheme.surface, child: SafeArea(child: shell))
+              : shell,
+        ),
       ),
     );
   }
 
   /// What the system back button or gesture does, on a phone or tablet.
   ///
-  /// Undoes one thing at a time: the shade, then whatever is open in the
-  /// section, then the section itself, and only from Home does it leave the
+  /// Undoes one thing at a time: the shade, then a selection, then whatever is
+  /// open in the section, then the section itself, and only from Home does it leave the
   /// app. Dialogs sit on the root navigator and never get this far.
   void _systemBack() {
     if (_shadeOpen) return _toggleShade(open: false);
     final navigator = _navigatorKeys[_section]!.currentState;
+    Route<dynamic>? top;
+    navigator?.popUntil((route) {
+      top = route;
+      return true;
+    });
+    // The page has something of its own to undo first: a selection.
+    if (top?.popDisposition == RoutePopDisposition.doNotPop) {
+      navigator!.maybePop();
+      return;
+    }
     if (navigator != null && navigator.canPop()) {
-      Route<dynamic>? top;
-      navigator.popUntil((route) {
-        top = route;
-        return true;
-      });
       // A menu open over the page has no title-bar entry to take with it.
       if (top is PageRoute) return _pop();
       navigator.maybePop();
@@ -938,7 +990,9 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
           // layer *behind* this content, so anything claiming the full width
           // stops the window being dragged by its own title bar. Every other
           // view's chrome takes only the width it needs, for the same reason.
-          Flexible(
+          //
+          // A phone shows the title under the artwork instead.
+          if (!isCompact(context)) Flexible(
             child: Text(
               title ?? 'Now playing',
               // Room for one line only: the strip is a caption, and a long
@@ -1026,7 +1080,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
       // rail: nothing there ever scrolls, so blurring it would only smear
       // the rail's own icon for no reason. Starts exactly where the content
       // column does.
-      left: _railWidth + 1,
+      left: isCompact(context) ? 0 : _railWidth + 1,
       right: 0,
       height: WindowChrome.height,
       // BackdropFilter clips its own paint to this box either way, confirmed
@@ -1061,7 +1115,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
         // the content is already legible while the panel is still travelling
         // and does not blink out of existence at the end.
         final opacity = Curves.easeOut.transform((_shade.value / 0.55).clamp(0.0, 1.0));
-        return Opacity(
+        final shade = Opacity(
           opacity: opacity,
           child: LayoutBuilder(
             builder: (context, constraints) => ClipRect(
@@ -1080,6 +1134,15 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
               ),
             ),
           ),
+        );
+        if (!isCompact(context)) return shade;
+        // Pulled down to close, like any sheet. A queue or lyrics that scroll
+        // keep the gesture for themselves.
+        return GestureDetector(
+          onVerticalDragEnd: (details) {
+            if ((details.primaryVelocity ?? 0) > 200) _toggleShade(open: false);
+          },
+          child: shade,
         );
       },
     );
@@ -1228,6 +1291,74 @@ class _Rail extends StatelessWidget {
       return Icon(icon);
     }
     return Badge(label: Text('$pendingCredits'), child: Icon(icon));
+  }
+}
+
+/// The sections on a phone: a bar along the bottom, where a thumb reaches.
+class _SectionBar extends StatelessWidget {
+  const _SectionBar({required this.selected, required this.onSelect, this.pendingCredits = 0, this.pendingChanges = 0});
+
+  final LibrarySection selected;
+  final ValueChanged<LibrarySection> onSelect;
+
+  /// See [_Rail]: badged onto More here, and onto their own rows inside it.
+  final int pendingCredits;
+  final int pendingChanges;
+
+  int _pendingIn(LibrarySection section) => switch (section) {
+    LibrarySection.artists => pendingCredits,
+    LibrarySection.settings => pendingChanges,
+    _ => 0,
+  };
+
+  Future<void> _more(BuildContext context) async {
+    final chosen = await showModalBottomSheet<LibrarySection>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final section in LibrarySection.moreDestinations)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  leading: Icon(section == selected ? section.selectedIcon : section.icon),
+                  title: Text(section.label),
+                  trailing: _pendingIn(section) == 0 ? null : Badge(label: Text('${_pendingIn(section)}')),
+                  selected: section == selected,
+                  onTap: () => Navigator.of(context).pop(section),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (chosen != null) onSelect(chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const sections = LibrarySection.barDestinations;
+    final index = sections.indexOf(selected);
+    final pending = pendingCredits + pendingChanges;
+
+    return NavigationBar(
+      height: 64,
+      // A section from behind More lights More up. It keeps its own name, since
+      // tapping it again is how to get to the others.
+      selectedIndex: index < 0 ? sections.length : index,
+      onDestinationSelected: (index) => index < sections.length ? onSelect(sections[index]) : _more(context),
+      destinations: [
+        for (final section in sections) NavigationDestination(icon: Icon(section.icon), selectedIcon: Icon(section.selectedIcon), label: section.label),
+        NavigationDestination(
+          icon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Icons.menu)),
+          label: 'More',
+        ),
+      ],
+    );
   }
 }
 

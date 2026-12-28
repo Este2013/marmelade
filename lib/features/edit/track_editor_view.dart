@@ -13,6 +13,7 @@ import 'edit_widgets.dart';
 import 'editor_save_state.dart';
 import 'lyrics_section.dart';
 import 'picture_section.dart' show AliasSection;
+import '../../app/screen_size.dart';
 
 /// Everything about one track that a person can change, credits included.
 class TrackEditorView extends ConsumerWidget {
@@ -344,7 +345,7 @@ class _EditorState extends ConsumerState<_Editor> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 900),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
+                padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 40),
                 children: [
                   EditSection(
                     title: 'Track',

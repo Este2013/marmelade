@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/db/enums.dart';
 import '../../domain/models/home_views.dart';
 import 'home_artwork.dart';
+import '../../core/os/platform_support.dart';
+import '../../widgets/long_press_menu.dart';
 
 /// One tile in a home grid.
 ///
@@ -78,7 +80,9 @@ class _HomeTileState extends ConsumerState<HomeTile> {
       ),
     );
 
-    return MouseRegion(
+    return LongPressMenu(
+      onMenu: widget.onMenu,
+      child: MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       cursor: SystemMouseCursors.click,
@@ -153,7 +157,11 @@ class _HomeTileState extends ConsumerState<HomeTile> {
                       ),
                     ),
 
-                  if (centred)
+                  // See the album grid: nothing hovers under a finger, and an
+                  // unseen button there is a trap.
+                  if (isTouch)
+                    const SizedBox.shrink()
+                  else if (centred)
                     // Fill, not a fixed offset: the middle of the cover is the
                     // middle whatever size the grid hands the tile. A Center
                     // only hit-tests its child, so the rest of the cover
@@ -193,6 +201,7 @@ class _HomeTileState extends ConsumerState<HomeTile> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -295,7 +304,9 @@ class _HomeRowState extends State<HomeRow> {
     final theme = Theme.of(context);
     final item = widget.item;
 
-    return MouseRegion(
+    return LongPressMenu(
+      onMenu: widget.onMenu,
+      child: MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: Material(
@@ -338,7 +349,7 @@ class _HomeRowState extends State<HomeRow> {
                   ),
                 ),
                   AnimatedOpacity(
-                    opacity: _hovering ? 1 : 0,
+                    opacity: _hovering || isTouch ? 1 : 0,
                     duration: const Duration(milliseconds: 140),
                     alwaysIncludeSemantics: true,
                     child: IconButton(
@@ -357,6 +368,7 @@ class _HomeRowState extends State<HomeRow> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

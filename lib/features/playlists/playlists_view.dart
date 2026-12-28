@@ -13,6 +13,8 @@ import '../../widgets/artwork.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/section_title.dart';
 import '../../widgets/time_text.dart';
+import '../../app/screen_size.dart';
+import '../../widgets/compact_toolbar.dart';
 
 /// The playlists, as a tree.
 ///
@@ -140,7 +142,7 @@ class _PlaylistsViewState extends ConsumerState<PlaylistsView> {
               }
               final rows = _rows(items, inclusions.value ?? const []);
               return ListView.builder(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+                padding: EdgeInsets.fromLTRB(pageMargin(context), 0, pageMargin(context), 32),
                 itemCount: rows.length,
                 itemBuilder: (context, index) {
                   final row = rows[index];
@@ -173,6 +175,25 @@ class PlaylistsToolbar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final playlists = ref.watch(playlistsProvider);
     final theme = Theme.of(context);
+
+    if (isCompact(context)) {
+      return CompactToolbar(
+        label: 'Playlists',
+        count: pluralize(playlists.value?.length ?? 0, 'playlist'),
+        actions: [
+          IconButton(
+            tooltip: 'New smart playlist',
+            onPressed: () => createSmartPlaylist(context, ref),
+            icon: const Icon(Icons.auto_awesome),
+          ),
+          IconButton(
+            tooltip: 'New playlist',
+            onPressed: () => createPlaylist(context, ref),
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      );
+    }
 
     return Row(
       children: [

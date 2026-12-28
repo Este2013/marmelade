@@ -15,6 +15,8 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/selection.dart';
 import '../../widgets/time_text.dart';
 import '../library/bulk_actions.dart';
+import '../../widgets/long_press_menu.dart';
+import '../../app/screen_size.dart';
 
 /// The now-playing shade: artwork at full size, with the queue beside it.
 ///
@@ -174,6 +176,12 @@ class _NowPlayingPane extends ConsumerWidget {
       );
     }
 
+    if (isCompact(context)) {
+      return LayoutBuilder(
+        builder: (context, constraints) => _phone(context, track, constraints),
+      );
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         // Square, bounded by whichever axis runs out first. With no transport
@@ -252,6 +260,82 @@ class _NowPlayingPane extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+
+  /// On a phone: the cover across the screen and the title under it, both in
+  /// the middle of what height there is.
+  ///
+  /// The title is here rather than in the strip at the top, which has two
+  /// buttons in it and no room left for a name.
+  Widget _phone(
+    BuildContext context,
+    PlayableTrack track,
+    BoxConstraints constraints,
+  ) {
+    final theme = Theme.of(context);
+    final side = math
+        .min(constraints.maxWidth - 48, constraints.maxHeight - 170)
+        .clamp(120.0, 480.0);
+
+    return SingleChildScrollView(
+      key: const Key('now-playing-details'),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: constraints.maxWidth,
+          minHeight: constraints.maxHeight,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 320),
+                child: ExpandableArtwork(
+                  key: ValueKey(track.imagePath ?? track.trackId),
+                  storedPath: track.imagePath,
+                  size: side,
+                  borderRadius: 18,
+                  owner: PictureOwner.track,
+                  id: track.trackId,
+                  title: track.title,
+                  fallbackIcon: Icons.music_note_outlined,
+                  editable: false,
+                ),
+              ),
+              const SizedBox(height: 28),
+              Text(
+                track.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              _Credits(
+                trackId: track.trackId,
+                fallback: track.artistLine,
+                onOpenArtist: onOpenArtist,
+              ),
+              if (track.albumTitle != null) ...[
+                const SizedBox(height: 6),
+                _Link(
+                  text: track.albumTitle!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant
+                        .withValues(alpha: 0.85),
+                  ),
+                  onTap: track.albumId == null || onOpenAlbum == null
+                      ? null
+                      : () => onOpenAlbum!(track.albumId!),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -848,7 +932,9 @@ class _QueueRowState extends State<_QueueRow> {
     final scheme = theme.colorScheme;
     final entry = widget.entry;
 
-    return MouseRegion(
+    return LongPressMenu(
+      onMenu: (at) => showItemMenu(context, at, widget.menu()),
+      child: MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: Material(
@@ -925,7 +1011,7 @@ class _QueueRowState extends State<_QueueRow> {
                 // accessibility bridge. Always present, always reachable, just
                 // quiet.
                 AnimatedOpacity(
-                  opacity: _hovering ? 1 : 0.28,
+                  opacity: _hovering || isTouch ? 1 : 0.28,
                   duration: const Duration(milliseconds: 120),
                   alwaysIncludeSemantics: true,
                   child: Row(
@@ -965,6 +1051,7 @@ class _QueueRowState extends State<_QueueRow> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

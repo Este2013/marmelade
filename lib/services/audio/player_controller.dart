@@ -12,6 +12,7 @@ import '../../data/repositories/queue_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../domain/models/library_views.dart';
 import 'playback_engine.dart';
+import '../../core/os/platform_support.dart';
 
 /// What happens when the queue runs out.
 enum QueueRepeat {
@@ -232,7 +233,8 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     // kept so a play pressed before the restore lands can wait for it rather
     // than quietly doing nothing.
     _restored = Future.microtask(_restoreQueue);
-    return const PlayerSnapshot();
+    // A phone has volume keys, and no slider in the app to turn it back up.
+    return isTouch ? const PlayerSnapshot(volume: 1) : const PlayerSnapshot();
   }
 
   Future<void> _restoreQueue() async {

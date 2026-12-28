@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/db/enums.dart';
 import 'home_drag.dart';
+import '../../core/os/platform_support.dart';
 
 /// Makes anything in the library pickable up and droppable on the home page.
 ///
@@ -42,6 +43,10 @@ class LibraryDraggable extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Holding a finger on something opens its menu, and scrolling starts with
+    // the same press. The home page's own "Add items" does this job there.
+    if (isTouch) return child;
+
     final payload = HomeAdd(kind: kind, refId: refId, title: title);
 
     return LongPressDraggable<HomeDrag>(

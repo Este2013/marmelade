@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/os/platform_support.dart';
+import 'screen_size.dart';
 
 /// The app's own title bar, replacing the one Windows draws.
 ///
@@ -75,6 +76,7 @@ class WindowChrome extends StatelessWidget {
     return SizedBox(
       height: height,
       child: Stack(
+        alignment: isCompact(context) ? Alignment.center : AlignmentDirectional.topStart,
         children: [
           // Full width, underneath everything else: see the class comment for
           // why this is a background layer rather than a slice of the Row.
@@ -97,7 +99,9 @@ class WindowChrome extends StatelessWidget {
                     // set for itself, so moving a toolbar here does not also
                     // mean copying its padding.
                     : Padding(
-                        padding: const EdgeInsets.only(left: 24, right: 8),
+                        padding: isCompact(context)
+                            ? const EdgeInsets.symmetric(horizontal: 8)
+                            : const EdgeInsets.only(left: 24, right: 8),
                         child: content!,
                       ),
               ),

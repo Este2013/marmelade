@@ -194,6 +194,7 @@ class _Grid extends StatelessWidget {
           enabled: _rearrangeable,
           axis: Axis.horizontal,
           preview: HomeDragPreview(title: item.displayTitle),
+          onMenu: (at) => showItemMenu(context, at, homeItemMenu(context, ref, actions, item)),
           onBefore: (dragged) => _move(dragged, beforeId: item.id),
           onInto: (dragged) => _move(dragged, parentId: item.id),
           onCombine: (dragged) => _combine(dragged, item),
@@ -318,6 +319,7 @@ class _Columns extends StatelessWidget {
                   // one to its left.
                   axis: Axis.horizontal,
                   preview: HomeDragPreview(title: item.displayTitle),
+          onMenu: (at) => showItemMenu(context, at, homeItemMenu(context, ref, actions, item)),
                   onBefore: (dragged) => _move(dragged, beforeId: item.id),
                   onInto: (dragged) => _move(dragged, parentId: item.id),
                   onCombine: (dragged) => _combine(dragged, item),
@@ -417,6 +419,7 @@ class _List extends StatelessWidget {
               enabled: _rearrangeable,
               axis: Axis.vertical,
               preview: HomeDragPreview(title: item.displayTitle),
+          onMenu: (at) => showItemMenu(context, at, homeItemMenu(context, ref, actions, item)),
               onBefore: (dragged) => _move(dragged, beforeId: item.id),
               onInto: (dragged) => _move(dragged, parentId: item.id),
               onCombine: (dragged) => _combine(dragged, item),

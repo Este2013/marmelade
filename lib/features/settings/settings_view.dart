@@ -17,6 +17,8 @@ import 'connections_section.dart';
 import 'handle_warnings_section.dart';
 import 'transfer_section.dart';
 import 'updates_tile.dart';
+import '../../app/screen_size.dart';
+import '../../widgets/control_tile.dart';
 
 /// Where the project lives, shown in settings and used by the updater.
 const repositoryUrl = 'https://github.com/Este2013/marmelade';
@@ -113,6 +115,9 @@ class _SettingsViewState extends ConsumerState<SettingsView> with SingleTickerPr
       children: [
         TabBar(
           controller: _controller,
+          // Five names do not fit across a phone.
+          isScrollable: isCompact(context),
+          tabAlignment: isCompact(context) ? TabAlignment.start : null,
           // Filling the width rather than shrinking to each label -- five
           // tabs sized to their own text left a lot of the bar looking like
           // dead space, and one whose target is however wide its own name
@@ -150,7 +155,7 @@ class SettingsTabBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final side = ((constraints.maxWidth - settingsContentMaxWidth) / 2).clamp(24.0, double.infinity);
+      final side = ((constraints.maxWidth - settingsContentMaxWidth) / 2).clamp(isCompact(context) ? 12.0 : 24.0, double.infinity);
       return ListView(
         padding: EdgeInsets.fromLTRB(side, 20, side, 32),
         children: [
@@ -292,14 +297,14 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
             ],
           ),
         ),
-        ListTile(
+        ControlTile(
           leading: const Icon(Icons.tune),
           title: const Text('Log level'),
           subtitle: Text(
             'What gets written from now on. Lower levels write more, and '
             'grow the file faster.',
           ),
-          trailing: DropdownButton<LogLevel>(
+          control: DropdownButton<LogLevel>(
             value: level,
             items: [for (final option in LogLevel.values) DropdownMenuItem(value: option, child: Text(option.label))],
             onChanged: (value) {
@@ -576,7 +581,7 @@ class _FolderTile extends ConsumerWidget {
 
     return ListTile(
       leading: Icon(folder.enabled ? Icons.folder_outlined : Icons.folder_off_outlined, color: folder.enabled ? null : theme.disabledColor),
-      title: Text(folder.displayName ?? folder.path, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(folder.displayName ?? folder.path, maxLines: isCompact(context) ? 3 : 1, overflow: TextOverflow.ellipsis),
       subtitle: Text([pluralize(folder.trackedFileCount, 'file'), if (folder.lastScanDurationMs != null) 'scanned in ${folder.lastScanDurationMs} ms', if (!folder.enabled) 'disabled'].join(' · ')),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,

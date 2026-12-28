@@ -1,11 +1,22 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 /// Whether the app runs in a window of its own that it can move, resize and
 /// close. False on a phone or tablet, where the system owns all of that.
 bool get isDesktop =>
-    Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+    !(debugTouch ?? false) &&
+    (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+
+/// Whether the app is used with fingers: nothing hovers, and nothing has a
+/// right button.
+bool get isTouch => !isDesktop;
+
+/// Has a test behave as on a phone. Tests run on a computer, which is never
+/// one.
+@visibleForTesting
+bool? debugTouch;
 
 const _storageChannel = MethodChannel('marmelade/storage');
 

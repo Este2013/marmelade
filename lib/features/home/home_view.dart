@@ -13,6 +13,7 @@ import 'drag_scroll.dart';
 import 'home_drag.dart';
 import 'home_section.dart';
 import 'search_overlay.dart';
+import '../../app/screen_size.dart';
 
 /// The home page: whatever the user decided should be here.
 ///
@@ -163,7 +164,7 @@ class _PageState extends ConsumerState<_Page> {
       scrollController: _scroll,
       // Dragging a section is the framework's own gesture and brings its own
       // edge scrolling; DragScroll above only ever sees a HomeDrag.
-      padding: const EdgeInsets.fromLTRB(28, 8, 28, 48),
+      padding: isCompact(context) ? const EdgeInsets.fromLTRB(12, 8, 12, 24) : const EdgeInsets.fromLTRB(28, 8, 28, 48),
       buildDefaultDragHandles: false,
       itemCount: blocks.length,
       onReorderItem: (oldIndex, newIndex) => _reorderSections(sections, oldIndex, newIndex),
@@ -289,7 +290,10 @@ class HomeToolbar extends ConsumerWidget {
         // Everything else a section needs now hangs off its own title bar,
         // which is why this page has no arranging mode any more: there was
         // nothing left for the mode to reveal.
-        OutlinedButton.icon(onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add, size: 18), label: const Text('New section')),
+        if (isCompact(context))
+          IconButton(tooltip: 'New section', onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add))
+        else
+          OutlinedButton.icon(onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add, size: 18), label: const Text('New section')),
       ],
     );
   }

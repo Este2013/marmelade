@@ -14,6 +14,7 @@ import '../features/edit/link_visuals.dart';
 import '../features/edit/picture_section.dart' show imageFilePickerProvider;
 import '../services/art/link_artwork_service.dart';
 import 'artwork.dart';
+import '../core/os/platform_support.dart';
 
 /// What a picture belongs to.
 enum PictureOwner { artist, album, track, playlist, copyright }
@@ -549,7 +550,7 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
               right: 8,
               bottom: 8,
               child: AnimatedOpacity(
-                opacity: _hovering ? 1 : 0,
+                opacity: _hovering || isTouch ? 1 : 0,
                 duration: const Duration(milliseconds: 140),
                 // Kept in the tree at zero opacity. Adding and removing an
                 // interactive node on every hover is what floods the Windows

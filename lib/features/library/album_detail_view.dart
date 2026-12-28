@@ -19,6 +19,7 @@ import 'bulk_actions.dart';
 import 'relation_chips.dart';
 import '../../domain/models/versions.dart';
 import '../../widgets/play_versions_button.dart';
+import '../../widgets/detail_header_row.dart';
 
 /// One album: large artwork, its details, and its tracks.
 class AlbumDetailView extends ConsumerWidget {
@@ -311,10 +312,8 @@ class _AlbumHeader extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ExpandableArtwork(
+          DetailHeaderRow(
+              picture: ExpandableArtwork(
                 storedPath: album.imagePath,
                 size: 200,
                 borderRadius: 12,
@@ -326,150 +325,145 @@ class _AlbumHeader extends ConsumerWidget {
                 // anything can be written to.
                 editable: album.id > 0,
               ),
-              const SizedBox(width: 28),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TitleWithActions(
-                      title: Text(
-                        album.title,
-                        style: theme.textTheme.displaySmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      actions: [
-                        if (canEdit)
-                          IconButton(
-                            tooltip: 'Edit this album',
-                            onPressed: onEdit,
-                            icon: const Icon(Icons.edit_outlined),
-                            iconSize: 20,
-                          ),
-                        // Here whether or not anything is tagged, so this row
-                        // does not rearrange itself as tags come and go. The
-                        // line below keeps its own add chip once it shows.
-                        if (album.id > 0)
-                          IconButton(
-                            tooltip: 'Add a tag',
-                            onPressed: () => addTagTo(
-                              context,
-                              ref,
-                              TagTarget.album,
-                              album.id,
-                            ),
-                            icon: const Icon(Icons.new_label_outlined),
-                            iconSize: 20,
-                          ),
-                      ],
+              details: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TitleWithActions(
+                    title: Text(
+                      album.title,
+                      style: detailTitleStyle(context),
                     ),
-                    const SizedBox(height: 10),
-                    // The album artist is a link, not decoration.
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (album.artistId != null)
-                          _HeaderLink(
-                            text: album.artistName,
-                            onTap: () => onOpenArtist(album.artistId!),
-                          )
-                        else
-                          Text(
-                            album.artistName,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        Text(
-                          '  ·  ${[
-                            if (album.releaseYear != null) '${album.releaseYear}',
-                            pluralize(album.trackCount, 'track'),
-                            formatDurationLong(album.totalDuration),
-                          ].join('  ·  ')}',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                    actions: [
+                      if (canEdit)
+                        IconButton(
+                          tooltip: 'Edit this album',
+                          onPressed: onEdit,
+                          icon: const Icon(Icons.edit_outlined),
+                          iconSize: 20,
                         ),
-                      ],
-                    ),
-                    // What this album is, before what you can do with it --
-                    // and nothing at all when it is untagged, since an empty
-                    // row is a line of header spent saying nothing. Adding
-                    // the first one happens beside the title instead.
-                    if (tags.isNotEmpty || franchises.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      TagLine(
-                        target: TagTarget.album,
-                        id: album.id,
-                        onOpenTag: onOpenTag,
-                        leading: [
-                          for (final franchise in franchises)
-                            CopyrightChip(
-                              name: franchise.name,
-                              imagePath: franchise.imagePath,
-                              onTap: onOpenCopyright == null
-                                  ? null
-                                  : () => onOpenCopyright!(franchise.id),
-                            ),
-                        ],
+                      // Here whether or not anything is tagged, so this row
+                      // does not rearrange itself as tags come and go. The
+                      // line below keeps its own add chip once it shows.
+                      if (album.id > 0)
+                        IconButton(
+                          tooltip: 'Add a tag',
+                          onPressed: () => addTagTo(
+                            context,
+                            ref,
+                            TagTarget.album,
+                            album.id,
+                          ),
+                          icon: const Icon(Icons.new_label_outlined),
+                          iconSize: 20,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  // The album artist is a link, not decoration.
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (album.artistId != null)
+                        _HeaderLink(
+                          text: album.artistName,
+                          onTap: () => onOpenArtist(album.artistId!),
+                        )
+                      else
+                        Text(
+                          album.artistName,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      Text(
+                        '  ·  ${[
+                          if (album.releaseYear != null) '${album.releaseYear}',
+                          pluralize(album.trackCount, 'track'),
+                          formatDurationLong(album.totalDuration),
+                        ].join('  ·  ')}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
+                  ),
+                  // What this album is, before what you can do with it --
+                  // and nothing at all when it is untagged, since an empty
+                  // row is a line of header spent saying nothing. Adding
+                  // the first one happens beside the title instead.
+                  if (tags.isNotEmpty || franchises.isNotEmpty) ...[
                     const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        PlayVersionsButton(
-                          trackIds: trackIds,
-                          choices: choices,
-                          source: QueueSource.album,
-                          sourceRefId: album.id,
-                        ),
-                        const SizedBox(width: 10),
-                        OutlinedButton.icon(
-                          onPressed: trackIds.isEmpty
-                              ? null
-                              : () async {
-                                  await player.playAll(
-                                    trackIds,
-                                    source: QueueSource.album,
-                                    sourceRefId: album.id,
-                                  );
-                                  await player.shuffleQueue();
-                                  await player.playAt(0);
-                                },
-                          icon: const Icon(Icons.shuffle),
-                          label: const Text('Shuffle'),
-                        ),
-                        const SizedBox(width: 10),
-                        IconButton(
-                          tooltip: 'Add to queue',
-                          onPressed: trackIds.isEmpty
-                              ? null
-                              : () => player.addToQueue(
-                                    trackIds,
-                                    source: QueueSource.album,
-                                    sourceRefId: album.id,
-                                  ),
-                          icon: const Icon(Icons.playlist_add),
-                        ),
-                        IconButton(
-                          tooltip: album.isFavorite
-                              ? 'Remove from favourites'
-                              : 'Favourite',
-                          onPressed: () => ref
-                              .read(libraryRepositoryProvider)
-                              .setFavourite(FavouriteKind.album, album.id, !album.isFavorite),
-                          icon: Icon(
-                            album.isFavorite
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            color: album.isFavorite
-                                ? theme.colorScheme.primary
-                                : null,
+                    TagLine(
+                      target: TagTarget.album,
+                      id: album.id,
+                      onOpenTag: onOpenTag,
+                      leading: [
+                        for (final franchise in franchises)
+                          CopyrightChip(
+                            name: franchise.name,
+                            imagePath: franchise.imagePath,
+                            onTap: onOpenCopyright == null
+                                ? null
+                                : () => onOpenCopyright!(franchise.id),
                           ),
-                        ),
                       ],
                     ),
                   ],
-                ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      PlayVersionsButton(
+                        trackIds: trackIds,
+                        choices: choices,
+                        source: QueueSource.album,
+                        sourceRefId: album.id,
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: trackIds.isEmpty
+                            ? null
+                            : () async {
+                                await player.playAll(
+                                  trackIds,
+                                  source: QueueSource.album,
+                                  sourceRefId: album.id,
+                                );
+                                await player.shuffleQueue();
+                                await player.playAt(0);
+                              },
+                        icon: const Icon(Icons.shuffle),
+                        label: const Text('Shuffle'),
+                      ),
+                      const SizedBox(width: 10),
+                      IconButton(
+                        tooltip: 'Add to queue',
+                        onPressed: trackIds.isEmpty
+                            ? null
+                            : () => player.addToQueue(
+                                  trackIds,
+                                  source: QueueSource.album,
+                                  sourceRefId: album.id,
+                                ),
+                        icon: const Icon(Icons.playlist_add),
+                      ),
+                      IconButton(
+                        tooltip: album.isFavorite
+                            ? 'Remove from favourites'
+                            : 'Favourite',
+                        onPressed: () => ref
+                            .read(libraryRepositoryProvider)
+                            .setFavourite(FavouriteKind.album, album.id, !album.isFavorite),
+                        icon: Icon(
+                          album.isFavorite
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          color: album.isFavorite
+                              ? theme.colorScheme.primary
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
           ),
         ],
       ),

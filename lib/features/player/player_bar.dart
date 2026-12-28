@@ -6,6 +6,8 @@ import '../../services/audio/player_controller.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/spectrum_bars.dart';
 import '../../widgets/time_text.dart';
+import '../../core/os/platform_support.dart';
+import '../../app/screen_size.dart';
 
 /// The persistent player strip along the bottom of the window.
 ///
@@ -30,10 +32,14 @@ class PlayerBar extends ConsumerWidget {
 
   static const height = 84.0;
 
+  /// On a phone, while the shade is down: a cover, a name and two buttons.
+  static const compactHeight = 64.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final player = ref.watch(playerProvider);
     final scheme = Theme.of(context).colorScheme;
+    if (isCompact(context)) return _buildCompact(context, player, scheme);
 
     return Material(
       color: scheme.surfaceContainer,
@@ -93,6 +99,126 @@ class PlayerBar extends ConsumerWidget {
       ),
     );
   }
+
+  /// The phone's bar. A strip under the page that opens the shade, which it
+  /// then turns into the controls of.
+  ///
+  /// Dragging it up or down does the same as tapping it, since a sheet coming
+  /// up from the bottom edge is something people pull at.
+  Widget _buildCompact(
+    BuildContext context,
+    PlayerSnapshot player,
+    ColorScheme scheme,
+  ) {
+    return GestureDetector(
+      onVerticalDragEnd: (details) {
+        final speed = details.primaryVelocity ?? 0;
+        if (speed < -_flick && !expanded || speed > _flick && expanded) {
+          onToggleExpanded();
+        }
+      },
+      child: Material(
+        color: scheme.surfaceContainer,
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: expanded
+                ? const [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
+                      child: _SeekBar(),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(20, 2, 20, 0),
+                      child: _PositionEnds(),
+                    ),
+                    SizedBox(
+                      height: 76,
+                      child: Center(child: _TransportControls(spread: true)),
+                    ),
+                  ]
+                : [
+                    const _SeekBar(),
+                    SizedBox(
+                      height: compactHeight,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 6, right: 4),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _NowPlayingSummary(
+                                onTap: onToggleExpanded,
+                              ),
+                            ),
+                            const _MiniTransport(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Slower than this, in pixels a second, is a finger settling, not a flick.
+  static const _flick = 200.0;
+}
+
+/// Plays or pauses, and skips: what fits beside a name on a phone.
+class _MiniTransport extends ConsumerWidget {
+  const _MiniTransport();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final player = ref.watch(playerProvider);
+    final controller = ref.read(playerProvider.notifier);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _PlayPauseButton(
+          isPlaying: player.isPlaying,
+          enabled: player.hasTrack || player.hasQueue,
+          onPressed: controller.togglePlayPause,
+          size: 44,
+        ),
+        IconButton(
+          tooltip: 'Next',
+          onPressed: player.canGoNext ? () => controller.next() : null,
+          icon: const Icon(Icons.skip_next),
+        ),
+      ],
+    );
+  }
+}
+
+/// How far in the track is and how long it is, at either end of the seek bar.
+class _PositionEnds extends ConsumerWidget {
+  const _PositionEnds();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final duration = ref.watch(playerProvider.select((s) => s.duration));
+    final position = ref.watch(playbackPositionProvider).value ?? Duration.zero;
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    // Out of the semantics for the reason [_PositionLabel] is.
+    return ExcludeSemantics(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(formatDuration(position), style: style),
+          Text(formatDuration(duration), style: style),
+        ],
+      ),
+    );
+  }
 }
 
 /// Title, artist and artwork for the current track.
@@ -115,10 +241,10 @@ class _NowPlayingSummary extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
         child: Row(
-          children: const [
+          children: [
             Artwork(
               storedPath: null,
-              size: 56,
+              size: isCompact(context) ? 44 : 56,
               borderRadius: 6,
               fallbackIcon: Icons.music_note_outlined,
             ),
@@ -136,7 +262,7 @@ class _NowPlayingSummary extends ConsumerWidget {
           children: [
             Artwork(
               storedPath: track.imagePath,
-              size: 56,
+              size: isCompact(context) ? 44 : 56,
               borderRadius: 6,
               fallbackSeed: track.albumTitle ?? track.title,
               heroTag: 'now-playing-art',
@@ -175,7 +301,11 @@ class _NowPlayingSummary extends ConsumerWidget {
 
 /// Previous, play/pause, next.
 class _TransportControls extends ConsumerWidget {
-  const _TransportControls();
+  const _TransportControls({this.spread = false});
+
+  /// Across the whole width, with larger buttons, for a bar that holds nothing
+  /// else.
+  final bool spread;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -183,8 +313,13 @@ class _TransportControls extends ConsumerWidget {
     final controller = ref.read(playerProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
 
+    final skipSize = spread ? 36.0 : null;
+
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: spread ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: spread
+          ? MainAxisAlignment.spaceEvenly
+          : MainAxisAlignment.start,
       children: [
         IconButton(
           tooltip: 'Shuffle the queue once',
@@ -200,6 +335,7 @@ class _TransportControls extends ConsumerWidget {
         ),
         IconButton(
           tooltip: 'Previous',
+          iconSize: skipSize,
           onPressed: player.hasTrack ? controller.previous : null,
           icon: const Icon(Icons.skip_previous),
         ),
@@ -208,10 +344,12 @@ class _TransportControls extends ConsumerWidget {
           isPlaying: player.isPlaying,
           enabled: player.hasTrack || player.hasQueue,
           onPressed: controller.togglePlayPause,
+          size: spread ? 64 : 48,
         ),
         const SizedBox(width: 4),
         IconButton(
           tooltip: 'Next',
+          iconSize: skipSize,
           onPressed: player.canGoNext ? () => controller.next() : null,
           icon: const Icon(Icons.skip_next),
         ),
@@ -238,11 +376,13 @@ class _PlayPauseButton extends StatefulWidget {
     required this.isPlaying,
     required this.enabled,
     required this.onPressed,
+    this.size = 48,
   });
 
   final bool isPlaying;
   final bool enabled;
   final VoidCallback onPressed;
+  final double size;
 
   @override
   State<_PlayPauseButton> createState() => _PlayPauseButtonState();
@@ -282,13 +422,13 @@ class _PlayPauseButtonState extends State<_PlayPauseButton>
           customBorder: const CircleBorder(),
           onTap: widget.enabled ? widget.onPressed : null,
           child: SizedBox(
-            width: 48,
-            height: 48,
+            width: widget.size,
+            height: widget.size,
             child: Center(
               child: AnimatedIcon(
                 icon: AnimatedIcons.play_pause,
                 progress: _controller,
-                size: 28,
+                size: widget.size > 48 ? 36 : 28,
                 color: widget.enabled
                     ? scheme.onPrimary
                     : scheme.onSurfaceVariant,
@@ -323,7 +463,10 @@ class _RightControls extends ConsumerWidget {
       children: [
         const _PositionLabel(),
         const SizedBox(width: 12),
-        _VolumeControl(value: player.volume, onChanged: controller.setVolume),
+        // Volume keys do this where there are any, and the slider needs a
+        // pointer to come out at all.
+        if (isDesktop)
+          _VolumeControl(value: player.volume, onChanged: controller.setVolume),
         IconButton(
           // The count lives in the tooltip rather than a badge. A red dot on a
           // control that is not a notification reads as an alert about

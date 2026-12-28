@@ -17,6 +17,9 @@ import '../../widgets/section_title.dart';
 import '../../widgets/selection.dart';
 import 'bulk_actions.dart';
 import '../../widgets/time_text.dart';
+import '../../widgets/long_press_menu.dart';
+import '../../app/screen_size.dart';
+import '../../widgets/compact_toolbar.dart';
 
 /// The artists a smart-query filter currently matches, or null when the
 /// filter is not written that way.
@@ -202,6 +205,47 @@ class ArtistsToolbar extends ConsumerWidget {
     final chosen = ref.watch(facetChoiceProvider(FacetView.artists));
     final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
 
+    final sortMenu = PopupMenuButton<LibrarySort>(
+      tooltip: 'Sort',
+      initialValue: sort,
+      onSelected: (value) =>
+          ref.read(artistSortProvider.notifier).set(value),
+      icon: const Icon(Icons.sort),
+      itemBuilder: (context) => [
+        for (final option in const [
+          LibrarySort.nameAscending,
+          LibrarySort.nameDescending,
+          LibrarySort.trackCount,
+          LibrarySort.recentlyAdded,
+        ])
+          PopupMenuItem(value: option, child: Text(option.label)),
+      ],
+    );
+
+    if (isCompact(context)) {
+      return CompactToolbar(
+        label: 'Artists',
+        count: !narrowed
+            ? pluralize(data.all.length, 'artist')
+            : '${data.shown.length} of ${pluralize(data.all.length, 'artist')}',
+        filter: filter,
+        filterHint: 'Filter artists',
+        onFilterChanged: (value) =>
+            ref.read(artistFilterProvider.notifier).set(value),
+        facets: FacetFilterButton<ArtistCard>(
+          items: data.all,
+          groups: facets,
+          chosen: chosen,
+          onChanged: (value) => ref
+              .read(facetChoiceProvider(FacetView.artists).notifier)
+              .set(value),
+        ),
+        actions: [
+          sortMenu,
+        ],
+      );
+    }
+
     return Row(
       children: [
         const SectionTitle(icon: Icons.people, label: 'Artists'),
@@ -236,22 +280,7 @@ class ArtistsToolbar extends ConsumerWidget {
           ),
         ),
         const SizedBox(width: 12),
-        PopupMenuButton<LibrarySort>(
-          tooltip: 'Sort',
-          initialValue: sort,
-          onSelected: (value) =>
-              ref.read(artistSortProvider.notifier).set(value),
-          icon: const Icon(Icons.sort),
-          itemBuilder: (context) => [
-            for (final option in const [
-              LibrarySort.nameAscending,
-              LibrarySort.nameDescending,
-              LibrarySort.trackCount,
-              LibrarySort.recentlyAdded,
-            ])
-              PopupMenuItem(value: option, child: Text(option.label)),
-          ],
-        ),
+        sortMenu,
       ],
     );
   }
@@ -275,10 +304,10 @@ class _ArtistGrid extends StatelessWidget {
           // A few pixels of headroom at the top: the hover lift scales a
           // tile up in place, and with no top padding the top row's lift
           // pokes past the grid's own clip boundary and gets cut off.
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            crossAxisSpacing: 18,
+            crossAxisSpacing: isCompact(context) ? 14 : 18,
             mainAxisSpacing: 22,
             childAspectRatio: 1 / 1.28,
           ),
@@ -373,10 +402,21 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
           .select((s) => s.contains(artist.id)),
     );
 
+    void openMenu(Offset at) => openSelectableMenu(
+          context,
+          ref,
+          SelectionScope.artists,
+          artist.id,
+          at,
+          _menu,
+        );
+
     return LibraryDraggable(
       kind: HomeItemKind.artist,
       refId: artist.id,
       title: artist.name,
+      child: LongPressMenu(
+      onMenu: openMenu,
       child: MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovering = true),
@@ -392,10 +432,7 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
             widget.onOpen(artist.id);
           }
         },
-        onSecondaryTapUp: (details) {
-          prepareContextMenu(ref, SelectionScope.artists, artist.id);
-          showItemMenu(context, details.globalPosition, _menu());
-        },
+        onSecondaryTapUp: (details) => openMenu(details.globalPosition),
         child: Column(
           children: [
             Expanded(
@@ -462,6 +499,7 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
             ),
           ],
         ),
+      ),
       ),
       ),
     );

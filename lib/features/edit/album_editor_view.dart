@@ -11,6 +11,7 @@ import 'crop_picture.dart' show cutSource;
 import 'edit_widgets.dart';
 import 'editor_save_state.dart';
 import 'picture_section.dart';
+import '../../app/screen_size.dart';
 
 /// Everything about one album that a person can change.
 class AlbumEditorView extends ConsumerWidget {
@@ -266,7 +267,7 @@ class _EditorState extends ConsumerState<_Editor> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 900),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
+                padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 40),
                 children: [
                   EditSection(
                     title: 'Release',

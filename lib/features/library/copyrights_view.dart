@@ -14,6 +14,9 @@ import '../../widgets/selection.dart' show MenuAction, showItemMenu;
 import '../../widgets/time_text.dart';
 import '../home/library_draggable.dart';
 import 'bulk_actions.dart';
+import '../../widgets/long_press_menu.dart';
+import '../../app/screen_size.dart';
+import '../../widgets/compact_toolbar.dart';
 
 /// Every copyright, and the ones that survive the current filter.
 ///
@@ -151,6 +154,52 @@ class CopyrightsToolbar extends ConsumerWidget {
       if (id != null) onCreated?.call(id);
     }
 
+    final sortMenu = PopupMenuButton<LibrarySort>(
+      tooltip: 'Sort',
+      initialValue: sort,
+      onSelected: (value) =>
+          ref.read(copyrightSortProvider.notifier).set(value),
+      icon: const Icon(Icons.sort),
+      itemBuilder: (context) => [
+        for (final option in const [
+          LibrarySort.nameAscending,
+          LibrarySort.nameDescending,
+          LibrarySort.trackCount,
+          LibrarySort.recentlyAdded,
+        ])
+          PopupMenuItem(value: option, child: Text(option.label)),
+      ],
+    );
+
+    if (isCompact(context)) {
+      return CompactToolbar(
+        label: 'Copyrights',
+        count: !narrowed
+            ? pluralize(data.all.length, 'copyright')
+            : '${data.shown.length} of ${pluralize(data.all.length, 'copyright')}',
+        filter: filter,
+        filterHint: 'Filter copyrights',
+        onFilterChanged: (value) =>
+            ref.read(copyrightFilterProvider.notifier).set(value),
+        facets: FacetFilterButton<CopyrightCard>(
+          items: data.all,
+          groups: facets,
+          chosen: chosen,
+          onChanged: (value) => ref
+              .read(facetChoiceProvider(FacetView.copyrights).notifier)
+              .set(value),
+        ),
+        actions: [
+          sortMenu,
+          IconButton(
+            tooltip: 'New copyright',
+            onPressed: create,
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      );
+    }
+
     final total = data.all.length;
     final shown = data.shown.length;
 
@@ -201,22 +250,7 @@ class CopyrightsToolbar extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 12),
-            PopupMenuButton<LibrarySort>(
-              tooltip: 'Sort',
-              initialValue: sort,
-              onSelected: (value) =>
-                  ref.read(copyrightSortProvider.notifier).set(value),
-              icon: const Icon(Icons.sort),
-              itemBuilder: (context) => [
-                for (final option in const [
-                  LibrarySort.nameAscending,
-                  LibrarySort.nameDescending,
-                  LibrarySort.trackCount,
-                  LibrarySort.recentlyAdded,
-                ])
-                  PopupMenuItem(value: option, child: Text(option.label)),
-              ],
-            ),
+            sortMenu,
             const SizedBox(width: 8),
             if (compact)
               IconButton.filled(
@@ -377,10 +411,10 @@ class _CopyrightGrid extends StatelessWidget {
           // A few pixels of headroom at the top: the hover lift scales a tile up
           // in place, and with no top padding the top row's lift pokes past the
           // grid's own clip boundary and gets cut off.
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            crossAxisSpacing: 18,
+            crossAxisSpacing: isCompact(context) ? 14 : 18,
             mainAxisSpacing: 22,
             childAspectRatio: 1 / 1.28,
           ),
@@ -485,6 +519,8 @@ class _CopyrightTileState extends ConsumerState<_CopyrightTile> {
       kind: HomeItemKind.copyright,
       refId: copyright.id,
       title: copyright.name,
+      child: LongPressMenu(
+      onMenu: (at) => showItemMenu(context, at, _menu()),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovering = true),
@@ -532,6 +568,7 @@ class _CopyrightTileState extends ConsumerState<_CopyrightTile> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -5,6 +5,7 @@ import '../../app/providers.dart';
 import '../../data/db/enums.dart';
 import '../../data/repositories/home_repository.dart';
 import '../../domain/models/home_views.dart';
+import '../../core/os/platform_support.dart';
 
 /// Something on its way onto, or around, the home page.
 ///
@@ -117,6 +118,7 @@ class HomeDraggable extends ConsumerStatefulWidget {
     required this.onCombine,
     required this.child,
     required this.preview,
+    this.onMenu,
   });
 
   final HomeItemView item;
@@ -142,12 +144,31 @@ class HomeDraggable extends ConsumerStatefulWidget {
   /// tile under the cursor hides the thing being aimed at.
   final Widget preview;
 
+  /// Opens the item's menu. Under a finger the hold that picks an item up is
+  /// also the one that asks for its menu, so letting go without having moved
+  /// is what tells them apart.
+  final void Function(Offset at)? onMenu;
+
   @override
   ConsumerState<HomeDraggable> createState() => _HomeDraggableState();
 }
 
 class _HomeDraggableState extends ConsumerState<HomeDraggable> {
   HomeDropMode? _hovering;
+
+  /// How far the finger has gone since the item was picked up, and where to.
+  var _travelled = 0.0;
+  Offset? _at;
+
+  /// Further than this and it was a drag. A held finger is never quite still.
+  static const _heldStill = 12.0;
+
+  void _dropped() {
+    ref.read(homeDragProvider.notifier).stop();
+    if (!isTouch || _travelled > _heldStill || !mounted) return;
+    final box = context.findRenderObject()! as RenderBox;
+    widget.onMenu?.call(_at ?? box.localToGlobal(box.size.center(Offset.zero)));
+  }
 
   /// Proportion of the target's leading edge that means "insert before".
   ///
@@ -219,7 +240,8 @@ class _HomeDraggableState extends ConsumerState<HomeDraggable> {
             // it is being aimed.
             LongPressDraggable<HomeDrag>(
               data: payload,
-              delay: const Duration(milliseconds: 120),
+              // Longer under a finger, which rests on a tile before scrolling.
+              delay: Duration(milliseconds: isTouch ? 350 : 120),
               // Anchored at the pointer, which is not cosmetic: a
               // DragTargetDetails.offset is the *feedback widget's* top-left,
               // not the pointer, and with the default child anchor that is
@@ -234,11 +256,16 @@ class _HomeDraggableState extends ConsumerState<HomeDraggable> {
               // Announced for the same reason a library drag is: the gaps
               // between sections and the logo both react to a drag they
               // cannot see from where they sit.
-              onDragStarted: () =>
-                  ref.read(homeDragProvider.notifier).start(payload),
-              onDragEnd: (_) => ref.read(homeDragProvider.notifier).stop(),
-              onDraggableCanceled: (_, _) =>
-                  ref.read(homeDragProvider.notifier).stop(),
+              onDragStarted: () {
+                _travelled = 0;
+                _at = null;
+                ref.read(homeDragProvider.notifier).start(payload);
+              },
+              onDragUpdate: (details) {
+                _travelled += details.delta.distance;
+                _at = details.globalPosition;
+              },
+              onDragEnd: (_) => _dropped(),
               childWhenDragging: Opacity(opacity: 0.3, child: widget.child),
               child: _IntoHighlight(
                 mode: _hovering,

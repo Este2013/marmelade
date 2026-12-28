@@ -8,6 +8,7 @@ import '../../widgets/expandable_artwork.dart';
 import 'crop_picture.dart';
 import 'edit_widgets.dart';
 import 'picture_section.dart';
+import '../../core/os/platform_support.dart';
 
 /// The picture section for a track: three cards, one per stage of
 /// `v_track_artwork`'s own fallback (see database.dart), with the stage that
@@ -263,7 +264,7 @@ class _StageCardState extends State<_StageCard> {
               textDirection: .ltr,
 
               child: AnimatedOpacity(
-                opacity: _hovering && widget.onSecondaryTap != null ? 1 : 0,
+                opacity: (_hovering || isTouch) && widget.onSecondaryTap != null ? 1 : 0,
                 duration: const Duration(milliseconds: 120),
                 alwaysIncludeSemantics: true,
                 child: FloatingActionButton.small(heroTag: null, onPressed: widget.onSecondaryTap, child: Icon(widget.secondaryIcon, size: 18)),
@@ -273,7 +274,7 @@ class _StageCardState extends State<_StageCard> {
             right: -6,
             bottom: -6,
             child: AnimatedOpacity(
-              opacity: _hovering && hoverTap != null ? 1 : 0,
+              opacity: (_hovering || isTouch) && hoverTap != null ? 1 : 0,
               duration: const Duration(milliseconds: 120),
               alwaysIncludeSemantics: true,
               child: FloatingActionButton.small(heroTag: null, onPressed: hoverTap, child: Icon(widget.hoverIcon, size: 18)),

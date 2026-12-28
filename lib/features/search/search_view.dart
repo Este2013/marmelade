@@ -15,6 +15,8 @@ import '../../widgets/time_text.dart';
 import '../../widgets/track_list.dart';
 import '../library/bulk_actions.dart';
 import '../tags/category_icons.dart';
+import '../../core/os/platform_support.dart';
+import '../../app/screen_size.dart';
 
 /// Everything in the library a query could mean.
 ///
@@ -694,7 +696,7 @@ class _Results extends ConsumerWidget {
     ];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
+      padding: EdgeInsets.fromLTRB(pageMargin(context), 4, pageMargin(context), 32),
       children: sections,
     );
   }
@@ -1095,7 +1097,7 @@ class _ResultRowState extends State<_ResultRow> {
                 // Revealed on hover, same as a track row's own actions, so a
                 // long results list stays quiet until the mouse is over it.
                 AnimatedOpacity(
-                  opacity: _hovering ? 1 : 0,
+                  opacity: _hovering || isTouch ? 1 : 0,
                   duration: const Duration(milliseconds: 120),
                   alwaysIncludeSemantics: true,
                   child: IconButton(

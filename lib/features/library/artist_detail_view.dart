@@ -19,6 +19,8 @@ import '../edit/link_icon_button.dart';
 import '../tags/tag_line.dart';
 import 'relation_chips.dart';
 import 'roles_strip.dart';
+import '../../core/os/platform_support.dart';
+import '../../widgets/detail_header_row.dart';
 
 /// One artist: their portrait, their releases, and everything they appear on.
 ///
@@ -250,12 +252,10 @@ class _ArtistHeader extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
+          DetailHeaderRow(
               // Not clipped to a circle any more: the hover button sits in
               // the corner, and a clip would cut it in half.
-              ExpandableArtwork(
+              picture: ExpandableArtwork(
                 storedPath: artist?.imagePath,
                 size: 168,
                 borderRadius: 999,
@@ -274,105 +274,101 @@ class _ArtistHeader extends ConsumerWidget {
                 // off to find a file and save it first.
                 pickFromLinks: links,
               ),
-              const SizedBox(width: 28),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (artist?.isGroup ?? false)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Text('GROUP', style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4, color: theme.colorScheme.primary)),
-                      ),
-                    if (artist?.isCharacter ?? false)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Text('CHARACTER', style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4, color: theme.colorScheme.primary)),
-                      ),
-                    TitleWithActions(
-                      title: Text(artist?.name ?? 'Unknown artist', style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w600)),
-                      actions: [
-                        if (canEdit)
-                          IconButton(
-                            tooltip: 'Edit this artist',
-                            onPressed: onEdit,
-                            icon: const Icon(Icons.edit_outlined),
-                            iconSize: 20,
-                          ),
-                        if (canEdit)
-                          IconButton(
-                            // The links themselves are in the tag line now, so
-                            // this button is only ever about changing them.
-                            tooltip: links.isEmpty ? 'Add a link' : 'Edit links',
-                            onPressed: () => showDialog<void>(
-                              context: context,
-                              builder: (context) => ArtistLinksDialog(
-                                artistId: artist!.id,
-                                artistName: artist!.name,
-                              ),
+              details: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (artist?.isGroup ?? false)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text('GROUP', style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4, color: theme.colorScheme.primary)),
+                    ),
+                  if (artist?.isCharacter ?? false)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text('CHARACTER', style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4, color: theme.colorScheme.primary)),
+                    ),
+                  TitleWithActions(
+                    title: Text(artist?.name ?? 'Unknown artist', style: detailTitleStyle(context)),
+                    actions: [
+                      if (canEdit)
+                        IconButton(
+                          tooltip: 'Edit this artist',
+                          onPressed: onEdit,
+                          icon: const Icon(Icons.edit_outlined),
+                          iconSize: 20,
+                        ),
+                      if (canEdit)
+                        IconButton(
+                          // The links themselves are in the tag line now, so
+                          // this button is only ever about changing them.
+                          tooltip: links.isEmpty ? 'Add a link' : 'Edit links',
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (context) => ArtistLinksDialog(
+                              artistId: artist!.id,
+                              artistName: artist!.name,
                             ),
-                            icon: const Icon(Icons.link),
-                            iconSize: 20,
                           ),
-                        // Here whether or not anything is tagged. The line
-                        // below has its own add chip once it is showing, so
-                        // there are two ways in when there are tags -- which
-                        // is worth it to keep this row's contents from moving
-                        // about as tags come and go.
-                        if (artist != null)
-                          IconButton(
-                            tooltip: 'Add a tag',
-                            onPressed: () => addTagTo(context, ref, TagTarget.artist, artist!.id),
-                            icon: const Icon(Icons.new_label_outlined),
-                            iconSize: 20,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      [pluralize(tracks.length, 'track'), pluralize(albums.length, 'release'), if (members.isNotEmpty) pluralize(members.length, 'member'), if ((artist?.aliasCount ?? 0) > 0) pluralize(artist!.aliasCount, 'alias', 'aliases')].join('  ·  '),
-                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                    // Links first, then tags: where somebody lives on the
-                    // internet and what their music is are the same kind of
-                    // fact about them, and the links are the shorter list.
-                    // Gone entirely when there is neither, so an artist with
-                    // no tags and no links does not carry an empty row.
-                    if (artist != null && (tags.isNotEmpty || links.isNotEmpty || relations.isNotEmpty)) ...[
-                      const SizedBox(height: 14),
-                      TagLine(
-                        target: TagTarget.artist,
-                        id: artist!.id,
-                        onOpenTag: onOpenTag,
-                        leading: [for (final link in links) LinkIconButton(link: link), ...relations],
-                      ),
+                          icon: const Icon(Icons.link),
+                          iconSize: 20,
+                        ),
+                      // Here whether or not anything is tagged. The line
+                      // below has its own add chip once it is showing, so
+                      // there are two ways in when there are tags -- which
+                      // is worth it to keep this row's contents from moving
+                      // about as tags come and go.
+                      if (artist != null)
+                        IconButton(
+                          tooltip: 'Add a tag',
+                          onPressed: () => addTagTo(context, ref, TagTarget.artist, artist!.id),
+                          icon: const Icon(Icons.new_label_outlined),
+                          iconSize: 20,
+                        ),
                     ],
-                    const SizedBox(height: 20),
-                    Row(
-                      spacing: 8,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: trackIds.isEmpty ? null : () => player.playAll(trackIds, source: QueueSource.artist, sourceRefId: artist?.id),
-                          icon: const Icon(Icons.play_arrow),
-                          label: const Text('Play'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: trackIds.isEmpty
-                              ? null
-                              : () async {
-                                  await player.playAll(trackIds, source: QueueSource.artist, sourceRefId: artist?.id);
-                                  await player.shuffleQueue();
-                                  await player.playAt(0);
-                                },
-                          icon: const Icon(Icons.shuffle),
-                          label: const Text('Shuffle'),
-                        ),
-                      ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    [pluralize(tracks.length, 'track'), pluralize(albums.length, 'release'), if (members.isNotEmpty) pluralize(members.length, 'member'), if ((artist?.aliasCount ?? 0) > 0) pluralize(artist!.aliasCount, 'alias', 'aliases')].join('  ·  '),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                  // Links first, then tags: where somebody lives on the
+                  // internet and what their music is are the same kind of
+                  // fact about them, and the links are the shorter list.
+                  // Gone entirely when there is neither, so an artist with
+                  // no tags and no links does not carry an empty row.
+                  if (artist != null && (tags.isNotEmpty || links.isNotEmpty || relations.isNotEmpty)) ...[
+                    const SizedBox(height: 14),
+                    TagLine(
+                      target: TagTarget.artist,
+                      id: artist!.id,
+                      onOpenTag: onOpenTag,
+                      leading: [for (final link in links) LinkIconButton(link: link), ...relations],
                     ),
                   ],
-                ),
+                  const SizedBox(height: 20),
+                  Row(
+                    spacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: trackIds.isEmpty ? null : () => player.playAll(trackIds, source: QueueSource.artist, sourceRefId: artist?.id),
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('Play'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: trackIds.isEmpty
+                            ? null
+                            : () async {
+                                await player.playAll(trackIds, source: QueueSource.artist, sourceRefId: artist?.id);
+                                await player.shuffleQueue();
+                                await player.playAt(0);
+                              },
+                        icon: const Icon(Icons.shuffle),
+                        label: const Text('Shuffle'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
           ),
           if (albums.isNotEmpty) ...[
             const SizedBox(height: 28),
@@ -508,7 +504,7 @@ class _ReleaseTileState extends ConsumerState<_ReleaseTile> {
                         fallbackSeed: album.title,
                       ),
                     ),
-                    Positioned(
+                    if (!isTouch) Positioned(
                       right: 6,
                       bottom: 6,
                       child: AnimatedOpacity(

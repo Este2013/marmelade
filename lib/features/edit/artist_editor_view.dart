@@ -16,6 +16,7 @@ import 'card_shelf.dart';
 import 'edit_widgets.dart';
 import 'editor_save_state.dart';
 import 'picture_section.dart' show AliasSection;
+import '../../app/screen_size.dart';
 
 /// Everything about one artist that a person can change.
 ///
@@ -315,7 +316,7 @@ class _EditorState extends ConsumerState<_Editor> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 900),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
+                padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 40),
                 children: [
                   // The picture's card as wide as the picture, the name card the
                   // rest, and the two as tall as each other.

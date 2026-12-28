@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../app/theme/theme_settings.dart';
 import '../../widgets/artwork.dart' show ArtworkFilterQuality;
+import '../../widgets/control_tile.dart';
+import '../../core/os/platform_support.dart';
 
 /// Light or dark, and what colour the app is.
 ///
@@ -23,11 +25,11 @@ class AppearanceSection extends ConsumerWidget {
     return _Section(
       title: 'Appearance',
       children: [
-        ListTile(
+        ControlTile(
           leading: const Icon(Icons.brightness_6_outlined),
           title: const Text('Theme'),
 
-          trailing: SegmentedButton<ThemeMode>(
+          control: SegmentedButton<ThemeMode>(
             showSelectedIcon: false,
             segments: [
               for (final mode in ThemeMode.values)
@@ -45,18 +47,18 @@ class AppearanceSection extends ConsumerWidget {
             onSelectionChanged: (selection) => settings.setMode(selection.first),
           ),
         ),
-        ListTile(
+        ControlTile(
           leading: const Icon(Icons.contrast_outlined),
           title: const Text('Contrast'),
 
-          trailing: SegmentedButton<ContrastLevel>(
+          control: SegmentedButton<ContrastLevel>(
             showSelectedIcon: false,
             segments: [for (final level in ContrastLevel.values) ButtonSegment(value: level, label: Text(level.label))],
             selected: {preference.contrast},
             onSelectionChanged: (selection) => settings.setContrast(selection.first),
           ),
         ),
-        ListTile(
+        ControlTile(
           leading: const Icon(Icons.gradient_outlined),
           title: const Text('Palette style'),
           subtitle: Text(switch (preference.variant) {
@@ -74,7 +76,7 @@ class AppearanceSection extends ConsumerWidget {
           // a menu anchored to a field, sized rather than sized-to-content,
           // which is what keeps a nine-item list from setting the width of
           // the whole settings row.
-          trailing: SizedBox(
+          control: SizedBox(
             width: 200,
             child: DropdownMenu<PaletteVariant>(
               // Re-applied when it changes, which is what keeps this in step
@@ -114,7 +116,7 @@ class AppearanceSection extends ConsumerWidget {
           leading: const Icon(Icons.palette_outlined),
           title: const Text('Accent colour'),
           subtitle: Text(switch (preference.accent) {
-            AccentSource.system => 'Match your desktop environment.',
+            AccentSource.system => isDesktop ? 'Match your desktop environment.' : 'Match your wallpaper.',
             AccentSource.adaptive => 'Match the currently playing song.',
             AccentSource.custom => 'Pick your own color.',
           }),
@@ -126,7 +128,7 @@ class AppearanceSection extends ConsumerWidget {
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _SourceChip(label: AccentSource.system.label, selected: preference.accent == AccentSource.system, onSelected: () => settings.setAccent(AccentSource.system)),
+              _SourceChip(label: isDesktop ? AccentSource.system.label : 'System accent', selected: preference.accent == AccentSource.system, onSelected: () => settings.setAccent(AccentSource.system)),
               _SourceChip(label: AccentSource.adaptive.label, selected: preference.accent == AccentSource.adaptive, onSelected: () => settings.setAccent(AccentSource.adaptive)),
               Container(width: 1, height: 26, color: scheme.outlineVariant),
               for (final choice in accentChoices)
@@ -165,11 +167,11 @@ class _ArtworkRenderingTile extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ListTile(
+        ControlTile(
           leading: const Icon(Icons.deblur_outlined),
           title: const Text('Artwork resampling'),
           subtitle: const Text('How much resharpening is applied to images when resized.\nImages will look sharper at the cost of more computing.'),
-          trailing: SegmentedButton<ArtworkFilterQuality>(
+          control: SegmentedButton<ArtworkFilterQuality>(
             showSelectedIcon: false,
             segments: [for (final quality in ArtworkFilterQuality.values) ButtonSegment(value: quality, label: Text(quality.label))],
             selected: {settings.filterQuality},

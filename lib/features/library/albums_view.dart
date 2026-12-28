@@ -17,6 +17,10 @@ import '../../widgets/section_title.dart';
 import '../../widgets/selection.dart';
 import 'bulk_actions.dart';
 import '../../widgets/time_text.dart';
+import '../../widgets/long_press_menu.dart';
+import '../../core/os/platform_support.dart';
+import '../../app/screen_size.dart';
+import '../../widgets/compact_toolbar.dart';
 
 /// The albums a smart-query filter currently matches, or null when the
 /// filter is not written that way.
@@ -216,6 +220,57 @@ class AlbumsToolbar extends ConsumerWidget {
     final chosen = ref.watch(facetChoiceProvider(FacetView.albums));
     final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
 
+    final sortMenu = PopupMenuButton<LibrarySort>(
+      tooltip: 'Sort',
+      initialValue: sort,
+      onSelected: (value) =>
+          ref.read(albumSortProvider.notifier).set(value),
+      icon: const Icon(Icons.sort),
+      itemBuilder: (context) => [
+        for (final option in const [
+          LibrarySort.nameAscending,
+          LibrarySort.nameDescending,
+          LibrarySort.recentlyAdded,
+          LibrarySort.releaseYear,
+          LibrarySort.trackCount,
+          LibrarySort.duration,
+          LibrarySort.random,
+        ])
+          PopupMenuItem(value: option, child: Text(option.label)),
+      ],
+    );
+
+    if (isCompact(context)) {
+      return CompactToolbar(
+        label: 'Albums',
+        count: !narrowed
+            ? pluralize(data.all.length, 'album')
+            : '${data.shown.length} of ${pluralize(data.all.length, 'album')}',
+        filter: filter,
+        filterHint: 'Filter albums',
+        onFilterChanged: (value) =>
+            ref.read(albumFilterProvider.notifier).set(value),
+        facets: FacetFilterButton<AlbumCard>(
+          items: data.all,
+          groups: facets,
+          chosen: chosen,
+          onChanged: (value) => ref
+              .read(facetChoiceProvider(FacetView.albums).notifier)
+              .set(value),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Also show tracks that belong to no album',
+            isSelected: showSingles,
+            onPressed: () =>
+                ref.read(showSinglesProvider.notifier).set(!showSingles),
+            icon: const Icon(Icons.music_note_outlined),
+          ),
+          sortMenu,
+        ],
+      );
+    }
+
     return Row(
       children: [
         const SectionTitle(icon: Icons.album, label: 'Albums'),
@@ -263,25 +318,7 @@ class AlbumsToolbar extends ConsumerWidget {
           tooltip: 'Also show tracks that belong to no album',
         ),
         const SizedBox(width: 8),
-        PopupMenuButton<LibrarySort>(
-          tooltip: 'Sort',
-          initialValue: sort,
-          onSelected: (value) =>
-              ref.read(albumSortProvider.notifier).set(value),
-          icon: const Icon(Icons.sort),
-          itemBuilder: (context) => [
-            for (final option in const [
-              LibrarySort.nameAscending,
-              LibrarySort.nameDescending,
-              LibrarySort.recentlyAdded,
-              LibrarySort.releaseYear,
-              LibrarySort.trackCount,
-              LibrarySort.duration,
-              LibrarySort.random,
-            ])
-              PopupMenuItem(value: option, child: Text(option.label)),
-          ],
-        ),
+        sortMenu,
       ],
     );
   }
@@ -317,10 +354,10 @@ class _AlbumGrid extends StatelessWidget {
           // A few pixels of headroom at the top: the hover lift scales a
           // tile up in place, and with no top padding the top row's lift
           // pokes past the grid's own clip boundary and gets cut off.
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            crossAxisSpacing: 18,
+            crossAxisSpacing: isCompact(context) ? 14 : 18,
             mainAxisSpacing: 22,
             // Extra height for the two text lines beneath the square cover.
             childAspectRatio: 1 / 1.30,
@@ -444,6 +481,15 @@ class _AlbumTileState extends ConsumerState<_AlbumTile> {
     final album = widget.album;
     final isSingle = album.id < 0;
 
+    void openMenu(Offset at) => openSelectableMenu(
+          context,
+          ref,
+          SelectionScope.albums,
+          album.id,
+          at,
+          _menu,
+        );
+
     return LibraryDraggable(
       // A single is a track wearing an album card, so it travels as one --
       // dropping it on the home page should put the song there, not a
@@ -451,6 +497,8 @@ class _AlbumTileState extends ConsumerState<_AlbumTile> {
       kind: isSingle ? HomeItemKind.track : HomeItemKind.album,
       refId: isSingle ? -album.id : album.id,
       title: album.title,
+      child: LongPressMenu(
+      onMenu: openMenu,
       child: MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
@@ -463,10 +511,7 @@ class _AlbumTileState extends ConsumerState<_AlbumTile> {
             _open();
           }
         },
-        onSecondaryTapUp: (details) {
-          prepareContextMenu(ref, SelectionScope.albums, album.id);
-          showItemMenu(context, details.globalPosition, _menu());
-        },
+        onSecondaryTapUp: (details) => openMenu(details.globalPosition),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -522,6 +567,9 @@ class _AlbumTileState extends ConsumerState<_AlbumTile> {
                   // Play affordance, revealed on hover so the grid stays
                   // about the artwork until the user reaches for it. Outside
                   // the scale, so it holds still while the cover lifts.
+                  // Not at all under a finger, which cannot hover: a button
+                  // nobody can see is a tap on the cover that plays instead.
+                  if (!isTouch)
                   Positioned(
                     right: 8,
                     bottom: 8,
@@ -576,6 +624,7 @@ class _AlbumTileState extends ConsumerState<_AlbumTile> {
             ),
           ],
         ),
+      ),
       ),
       ),
     );

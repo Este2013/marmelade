@@ -13,6 +13,8 @@ import '../library/bulk_actions.dart';
 import '../library/collection_squares.dart';
 import 'category_dialog.dart';
 import 'tag_visuals.dart';
+import '../../app/screen_size.dart';
+import '../../widgets/detail_header_row.dart';
 
 /// Everything carrying one tag.
 ///
@@ -249,6 +251,36 @@ class _Header extends ConsumerWidget {
       (sum, track) => sum + track.duration,
     );
 
+    final narrow = isCompact(context);
+    final buttons = [
+      FilledButton.icon(
+        onPressed: trackIds.isEmpty
+            ? null
+            : () => player.playAll(
+                  trackIds,
+                  source: QueueSource.tag,
+                  sourceRefId: tag.id,
+                ),
+        icon: const Icon(Icons.play_arrow, size: 20),
+        label: const Text('Play'),
+      ),
+      const SizedBox(width: 12),
+      OutlinedButton.icon(
+        onPressed: trackIds.isEmpty
+            ? null
+            : () async {
+                await player.playAll(
+                  trackIds,
+                  source: QueueSource.tag,
+                  sourceRefId: tag.id,
+                );
+                await player.shuffleQueue();
+              },
+        icon: const Icon(Icons.shuffle, size: 18),
+        label: const Text('Shuffle'),
+      ),
+    ];
+
     return Padding(
       padding: const EdgeInsets.only(top: 20, bottom: 12),
       child: Column(
@@ -265,8 +297,7 @@ class _Header extends ConsumerWidget {
                     TitleWithActions(
                       title: Text(
                         tag.name,
-                        style: theme.textTheme.displaySmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
+                        style: detailTitleStyle(context),
                       ),
                       actions: [
                         IconButton(
@@ -295,34 +326,13 @@ class _Header extends ConsumerWidget {
                   ],
                 ),
               ),
-              FilledButton.icon(
-                onPressed: trackIds.isEmpty
-                    ? null
-                    : () => player.playAll(
-                          trackIds,
-                          source: QueueSource.tag,
-                          sourceRefId: tag.id,
-                        ),
-                icon: const Icon(Icons.play_arrow, size: 20),
-                label: const Text('Play'),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                onPressed: trackIds.isEmpty
-                    ? null
-                    : () async {
-                        await player.playAll(
-                          trackIds,
-                          source: QueueSource.tag,
-                          sourceRefId: tag.id,
-                        );
-                        await player.shuffleQueue();
-                      },
-                icon: const Icon(Icons.shuffle, size: 18),
-                label: const Text('Shuffle'),
-              ),
+              if (!narrow) ...buttons,
             ],
           ),
+          if (narrow) ...[
+            const SizedBox(height: 16),
+            Row(children: buttons),
+          ],
           const SizedBox(height: 20),
           _TaggedAlbums(
             tagId: tag.id,

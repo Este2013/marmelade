@@ -7,6 +7,7 @@ import 'artwork.dart';
 import 'selection.dart' show MenuAction, showItemMenu;
 import 'song_boards.dart' show BoardStopHeader;
 import 'time_text.dart' show pluralize;
+import 'long_press_menu.dart';
 
 /// A franchise's Path as a board of places: each trail a column of tiles
 /// along a rail, a picture of the place behind each name. The songs are not
@@ -602,7 +603,9 @@ class _PathStopTileState extends State<PathStopTile> {
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovering = true),
         onExit: (_) => setState(() => _hovering = false),
-        child: GestureDetector(
+        child: LongPressMenu(
+          onMenu: widget.menu == null ? null : (at) => showItemMenu(context, at, widget.menu!()),
+          child: GestureDetector(
           onSecondaryTapUp: widget.menu == null
               ? null
               : (details) => showItemMenu(context, details.globalPosition, widget.menu!()),
@@ -704,6 +707,7 @@ class _PathStopTileState extends State<PathStopTile> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

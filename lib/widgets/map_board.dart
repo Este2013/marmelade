@@ -7,6 +7,7 @@ import '../domain/models/copyright_map.dart';
 import 'artwork.dart';
 import 'selection.dart' show MenuAction, showItemMenu;
 import 'time_text.dart' show pluralize;
+import 'long_press_menu.dart';
 
 /// A franchise's maps: its places drawn as nodes or outlined regions, the ways
 /// between them, and each place going into the map inside it -- or, when it
@@ -519,7 +520,9 @@ class _RegionViewState extends State<_RegionView> {
                 cursor: inert ? MouseCursor.defer : SystemMouseCursors.click,
                 onEnter: (_) => setState(() => _hover = true),
                 onExit: (_) => setState(() => _hover = false),
-                child: GestureDetector(
+                child: LongPressMenu(
+                  onMenu: widget.menu == null ? null : (at) => showItemMenu(context, at, widget.menu!()),
+                  child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: inert ? null : widget.onEnter,
                   onSecondaryTapUp: widget.menu == null
@@ -543,6 +546,7 @@ class _RegionViewState extends State<_RegionView> {
                       ),
                     ],
                   ),
+                ),
                 ),
               ),
             ),

@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'time_text.dart';
+import '../app/screen_size.dart';
+import '../core/os/platform_support.dart';
+import 'long_press_menu.dart';
 
 /// Which list a selection belongs to.
 ///
@@ -127,6 +130,12 @@ bool applyClick(
       controller.extendTo(id, order);
       return false;
     case ClickIntent.open:
+      // With no Ctrl to hold, a tap adds and removes for as long as something
+      // is selected. Clearing the selection goes back to opening things.
+      if (isTouch && ref.read(selectionProvider(scope)).isNotEmpty) {
+        controller.toggle(id);
+        return false;
+      }
       controller.clear();
       return true;
   }
@@ -141,6 +150,49 @@ void prepareContextMenu(WidgetRef ref, SelectionScope scope, int id) {
   final selection = ref.read(selectionProvider(scope));
   if (selection.contains(id)) return;
   ref.read(selectionProvider(scope).notifier).only(id);
+}
+
+/// Opens the menu of one item in a list that can be selected in.
+///
+/// A right-click selects what it lands on, see [prepareContextMenu]. A long
+/// press does not leave a selection behind: the next tap would then select
+/// too, rather than open. Selecting is an entry of its own in the menu
+/// instead, and once something is selected a long press on anything else adds
+/// it.
+void openSelectableMenu(
+  BuildContext context,
+  WidgetRef ref,
+  SelectionScope scope,
+  int id,
+  Offset position,
+  List<MenuAction> Function() menu,
+) {
+  if (!isTouch) {
+    prepareContextMenu(ref, scope, id);
+    showItemMenu(context, position, menu());
+    return;
+  }
+  final selection = ref.read(selectionProvider(scope));
+  final controller = ref.read(selectionProvider(scope).notifier);
+  if (selection.isNotEmpty) {
+    if (!selection.contains(id)) return controller.toggle(id);
+    showItemMenu(context, position, menu());
+    return;
+  }
+  // Selected only while the menu is put together, since that reads what it
+  // acts on from the selection.
+  controller.only(id);
+  final actions = menu();
+  controller.clear();
+  showItemMenu(context, position, [
+    ...actions,
+    const MenuAction.separator(),
+    MenuAction(
+      label: 'Select',
+      icon: Icons.check_circle_outline,
+      onSelected: () => controller.only(id),
+    ),
+  ]);
 }
 
 /// One entry in a context menu.
@@ -167,12 +219,49 @@ class MenuAction {
   bool get isSeparator => onSelected == null && icon == null;
 }
 
-/// Shows a context menu at the pointer.
+/// Shows a context menu at the pointer, or up from the bottom edge on a phone,
+/// where the thumb is and there is room for every entry.
 Future<void> showItemMenu(
   BuildContext context,
   Offset position,
   List<MenuAction> actions,
 ) async {
+  if (isCompact(context)) {
+    final chosen = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final action in actions)
+                if (action.isSeparator)
+                  const Divider(height: 9)
+                else
+                  InkWell(
+                    onTap: action.onSelected == null
+                        ? null
+                        : () => Navigator.of(context).pop(action.onSelected),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      alignment: AlignmentDirectional.centerStart,
+                      child: MenuActionRow(action: action),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
+    chosen?.call();
+    return;
+  }
+
   final overlay =
       Overlay.of(context).context.findRenderObject()! as RenderBox;
 
@@ -266,14 +355,16 @@ class SelectableItem extends ConsumerWidget {
     );
     final scheme = Theme.of(context).colorScheme;
 
-    return GestureDetector(
+    void openMenu(Offset at) =>
+        openSelectableMenu(context, ref, scope, id, at, menu);
+
+    return LongPressMenu(
+      onMenu: openMenu,
+      child: GestureDetector(
       onTap: () {
         if (applyClick(ref, scope, id, order)) onOpen();
       },
-      onSecondaryTapUp: (details) {
-        prepareContextMenu(ref, scope, id);
-        showItemMenu(context, details.globalPosition, menu());
-      },
+      onSecondaryTapUp: (details) => openMenu(details.globalPosition),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: selected
@@ -285,6 +376,7 @@ class SelectableItem extends ConsumerWidget {
           ),
         ),
         child: child,
+      ),
       ),
     );
   }
@@ -318,8 +410,11 @@ class SelectionBar extends ConsumerWidget {
     // holding disabled buttons is a row of interactive nodes about nothing.
     if (selection.isEmpty) return const SizedBox.shrink();
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+    // Icons alone on a phone, each still saying what it is when held.
+    final compact = isCompact(context);
+
+    final bar = Container(
+      margin: EdgeInsets.fromLTRB(compact ? 8 : 24, 0, compact ? 8 : 24, 8),
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       decoration: BoxDecoration(
         color: scheme.primaryContainer,
@@ -327,20 +422,46 @@ class SelectionBar extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Text(
-            '${pluralize(selection.length, noun)} selected',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: scheme.onPrimaryContainer),
-          ),
-          const SizedBox(width: 16),
-          if (onSelectAll != null)
-            TextButton(
-              onPressed: onSelectAll,
-              child: const Text('Select all'),
+          if (compact)
+            Expanded(
+              child: Text(
+                '${selection.length} selected',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: scheme.onPrimaryContainer),
+              ),
+            )
+          else ...[
+            Text(
+              '${pluralize(selection.length, noun)} selected',
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onPrimaryContainer),
             ),
-          const Spacer(),
+            const SizedBox(width: 16),
+          ],
+          if (onSelectAll != null)
+            compact
+                ? IconButton(
+                    tooltip: 'Select all',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onSelectAll,
+                    icon: const Icon(Icons.select_all),
+                  )
+                : TextButton(
+                    onPressed: onSelectAll,
+                    child: const Text('Select all'),
+                  ),
+          if (!compact) const Spacer(),
           for (final action in actions)
-            if (!action.isSeparator)
+            if (!action.isSeparator && compact)
+              IconButton(
+                tooltip: action.label,
+                visualDensity: VisualDensity.compact,
+                onPressed: action.onSelected,
+                icon: Icon(action.icon),
+              )
+            else if (!action.isSeparator)
               Padding(
                 padding: const EdgeInsets.only(left: 4),
                 child: TextButton.icon(
@@ -349,7 +470,7 @@ class SelectionBar extends ConsumerWidget {
                   label: Text(action.label),
                 ),
               ),
-          const SizedBox(width: 8),
+          if (!compact) const SizedBox(width: 8),
           IconButton(
             tooltip: 'Clear the selection',
             onPressed: ref.read(selectionProvider(scope).notifier).clear,
@@ -357,6 +478,15 @@ class SelectionBar extends ConsumerWidget {
           ),
         ],
       ),
+    );
+
+    // Back is how a selection is let go of on Android.
+    return PopScope(
+      canPop: !isTouch,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) ref.read(selectionProvider(scope).notifier).clear();
+      },
+      child: bar,
     );
   }
 }
