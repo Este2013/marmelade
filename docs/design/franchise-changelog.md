@@ -5,7 +5,8 @@ The franchise views are in the code and off in released builds (see
 `lib/core/changelog/changelog.dart` in the version that turns them on.
 
 Their tables shipped with 0.5.4, database version 23. A change to them is a new
-version with a step in `onUpgrade`, like any other: do not edit steps 17 to 23.
+version with a step in `onUpgrade`, which adds only what is missing: an older
+version may have opened the library since.
 
 ```dart
       Change.added(
