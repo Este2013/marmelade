@@ -25,6 +25,7 @@ import '../../widgets/track_list.dart';
 import 'bulk_actions.dart';
 import 'collection_squares.dart';
 import '../../widgets/detail_header_row.dart';
+import '../../app/screen_size.dart';
 
 /// One franchise: its picture, its characters, the real artists in it, its albums
 /// and every song that belongs to it.
@@ -642,7 +643,7 @@ class _Header extends ConsumerWidget {
           LayoutBuilder(
             builder: (context, box) {
               // The heading, the gap after it and the sort button.
-              final heading = TextPainter(
+              final headingText = TextPainter(
                 text: TextSpan(
                   text: 'All tracks',
                   style: theme.textTheme.titleMedium,
@@ -650,21 +651,30 @@ class _Header extends ConsumerWidget {
                 textDirection: TextDirection.ltr,
                 textScaler: MediaQuery.textScalerOf(context),
               )..layout();
-              final room = box.maxWidth - heading.width - 24 -
+              final room = box.maxWidth - headingText.width - 24 -
                   (view == CopyrightTrackView.tracks ? 48 : 0);
-              heading.dispose();
-              return Row(
+              headingText.dispose();
+              // A phone has no room for the switch beside the heading, even as
+              // icons once there are a few: it goes under it, names and all,
+              // and scrolls sideways when it is wider than the screen.
+              final phone = isCompact(context);
+              final viewSwitch = views.isEmpty
+                  ? null
+                  : _ViewSwitch(
+                      views: views,
+                      view: view,
+                      compact: !phone &&
+                          _ViewSwitch.labelledWidth(context, views) > room,
+                      onChanged: (view) => ref
+                          .read(copyrightTrackViewProvider.notifier)
+                          .set(view),
+                    );
+              final heading = Row(
             children: [
               Text('All tracks', style: theme.textTheme.titleMedium),
               const Spacer(),
-              if (views.isNotEmpty) ...[
-                _ViewSwitch(
-                  views: views,
-                  view: view,
-                  compact: _ViewSwitch.labelledWidth(context, views) > room,
-                  onChanged: (view) =>
-                      ref.read(copyrightTrackViewProvider.notifier).set(view),
-                ),
+              if (viewSwitch != null && !phone) ...[
+                viewSwitch,
                 const SizedBox(width: 4),
               ],
               // Chapters and versions keep their own order; sorting is the
@@ -688,6 +698,18 @@ class _Header extends ConsumerWidget {
                   ],
                 ),
             ],
+              );
+              if (viewSwitch == null || !phone) return heading;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  heading,
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: viewSwitch,
+                  ),
+                ],
               );
             },
           ),

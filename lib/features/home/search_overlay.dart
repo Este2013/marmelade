@@ -12,6 +12,7 @@ import 'editable_picture.dart';
 import 'home_actions.dart';
 import 'home_overlay.dart';
 import 'search_results.dart';
+import '../../app/screen_size.dart';
 
 /// Expands a search that is a tile into a panel of what it finds.
 ///
@@ -257,18 +258,32 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
-          OutlinedButton.icon(
-            onPressed: onEdit,
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Edit the search'),
-          ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: onPlay,
-            icon: const Icon(Icons.play_arrow),
-            label: const Text('Play all'),
-          ),
-          const SizedBox(width: 8),
+          // Icons alone on a phone, which leaves the name room to be read.
+          if (isCompact(context)) ...[
+            IconButton(
+              tooltip: 'Edit the search',
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            IconButton.filled(
+              tooltip: 'Play all',
+              onPressed: onPlay,
+              icon: const Icon(Icons.play_arrow),
+            ),
+          ] else ...[
+            OutlinedButton.icon(
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Edit the search'),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: onPlay,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Play all'),
+            ),
+            const SizedBox(width: 8),
+          ],
           IconButton(
             tooltip: 'Close',
             onPressed: () => Navigator.of(context).pop(),

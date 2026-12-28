@@ -16,6 +16,7 @@ import 'home_actions.dart';
 import 'home_tile.dart';
 import 'item_menu.dart';
 import 'search_results.dart';
+import '../../app/screen_size.dart';
 
 /// Expands a collection tile into a panel showing what is inside it.
 ///
@@ -474,20 +475,35 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
-          if (onAddItems != null) ...[
-            OutlinedButton.icon(
-              onPressed: onAddItems,
-              icon: const Icon(Icons.add),
-              label: const Text('Add items'),
+          // Icons alone on a phone, which leaves the name room to be read.
+          if (isCompact(context)) ...[
+            if (onAddItems != null)
+              IconButton(
+                tooltip: 'Add items',
+                onPressed: onAddItems,
+                icon: const Icon(Icons.add),
+              ),
+            IconButton.filled(
+              tooltip: 'Play all',
+              onPressed: () => actions.play(collection),
+              icon: const Icon(Icons.play_arrow),
+            ),
+          ] else ...[
+            if (onAddItems != null) ...[
+              OutlinedButton.icon(
+                onPressed: onAddItems,
+                icon: const Icon(Icons.add),
+                label: const Text('Add items'),
+              ),
+              const SizedBox(width: 8),
+            ],
+            FilledButton.icon(
+              onPressed: () => actions.play(collection),
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Play all'),
             ),
             const SizedBox(width: 8),
           ],
-          FilledButton.icon(
-            onPressed: () => actions.play(collection),
-            icon: const Icon(Icons.play_arrow),
-            label: const Text('Play all'),
-          ),
-          const SizedBox(width: 8),
           IconButton(
             tooltip: 'Close',
             onPressed: () => Navigator.of(context).pop(),

@@ -9,6 +9,7 @@ import 'crop_picture.dart';
 import 'edit_widgets.dart';
 import 'picture_section.dart';
 import '../../core/os/platform_support.dart';
+import '../../app/screen_size.dart';
 
 /// The picture section for a track: three cards, one per stage of
 /// `v_track_artwork`'s own fallback (see database.dart), with the stage that
@@ -140,7 +141,7 @@ class _TrackArtworkChainSectionState extends ConsumerState<TrackArtworkChainSect
               artwork: ExpandableArtwork(
                 key: _trackArt,
                 storedPath: chain?.trackImagePath,
-                size: _StageCard.artSize,
+                size: _StageCard.artSizeIn(context),
                 borderRadius: 8,
                 owner: PictureOwner.track,
                 id: widget.trackId,
@@ -193,7 +194,9 @@ class _StageCard extends StatefulWidget {
     this.onSecondaryTap,
   });
 
-  static const artSize = 84.0;
+  /// Three of them and two arrows across: a phone has room for smaller ones.
+  static double artSizeIn(BuildContext context) =>
+      isCompact(context) ? 64.0 : 84.0;
 
   final String label;
   final String? name;
@@ -226,12 +229,15 @@ class _StageCardState extends State<_StageCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    const artSize = _StageCard.artSize;
+    final artSize = _StageCard.artSizeIn(context);
     final hoverTap = widget.onHoverTap ?? widget.onTap;
+    // With fingers the button never fades out, and on a phone's small card it
+    // would lie over the name for good: there it goes under it.
+    final below = isTouch && isCompact(context);
 
     final card = AnimatedContainer(
       duration: const Duration(milliseconds: 150),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(isCompact(context) ? 6 : 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         color: widget.highlighted ? scheme.primaryContainer.withValues(alpha: 0.4) : null,
@@ -252,6 +258,10 @@ class _StageCardState extends State<_StageCard> {
                 style: theme.textTheme.labelMedium?.copyWith(color: widget.highlighted ? scheme.primary : scheme.onSurfaceVariant, fontWeight: widget.highlighted ? FontWeight.w600 : null),
               ),
               Text(widget.name ?? '—', maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+              if (below) ...[
+                const SizedBox(height: 4),
+                IconButton.filledTonal(onPressed: hoverTap, icon: Icon(widget.hoverIcon, size: 18)),
+              ],
             ],
           ), // Faded rather than removed while not hovered, the same reason
           // every other hover-revealed control in this app stays in the
@@ -270,16 +280,17 @@ class _StageCardState extends State<_StageCard> {
                 child: FloatingActionButton.small(heroTag: null, onPressed: widget.onSecondaryTap, child: Icon(widget.secondaryIcon, size: 18)),
               ),
             ),
-          Positioned(
-            right: -6,
-            bottom: -6,
-            child: AnimatedOpacity(
-              opacity: (_hovering || isTouch) && hoverTap != null ? 1 : 0,
-              duration: const Duration(milliseconds: 120),
-              alwaysIncludeSemantics: true,
-              child: FloatingActionButton.small(heroTag: null, onPressed: hoverTap, child: Icon(widget.hoverIcon, size: 18)),
+          if (!below)
+            Positioned(
+              right: -6,
+              bottom: -6,
+              child: AnimatedOpacity(
+                opacity: (_hovering || isTouch) && hoverTap != null ? 1 : 0,
+                duration: const Duration(milliseconds: 120),
+                alwaysIncludeSemantics: true,
+                child: FloatingActionButton.small(heroTag: null, onPressed: hoverTap, child: Icon(widget.hoverIcon, size: 18)),
+              ),
             ),
-          ),
         ],
       ),
     );

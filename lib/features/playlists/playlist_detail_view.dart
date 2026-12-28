@@ -19,6 +19,7 @@ import 'playlist_tracks.dart';
 import 'smart_query_field.dart';
 import '../../widgets/detail_header_row.dart';
 import '../../app/screen_size.dart';
+import '../../app/read_once.dart';
 
 /// One playlist: its rows in order, and everything you can do to them.
 ///
@@ -205,7 +206,7 @@ class PlaylistDetailChrome extends ConsumerWidget {
     WidgetRef ref,
     PlaylistCard playlist,
   ) async {
-    final all = await ref.read(playlistsProvider.future);
+    final all = await readOnce(ref, playlistsProvider);
     if (!context.mounted) return;
 
     final candidates = all.where((p) => p.id != playlist.id).toList();

@@ -10,6 +10,7 @@ import 'package:marmelade/features/lyrics/lyrics_editor_dialog.dart';
 import 'package:url_launcher_platform_interface/link.dart' show LinkDelegate;
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
+import '../support/phone_screen.dart';
 import '../support/silent_player.dart';
 
 /// Writing lyrics in several languages at once.
@@ -78,7 +79,11 @@ void main() {
           trackRowProvider.overrideWith((ref, id) => Stream.value(row)),
         ],
         child: const MaterialApp(
-          home: Scaffold(body: LyricsEditorDialog(trackId: trackId)),
+          home: Scaffold(
+            // The keyboard is the dialog's to make room for, as in the app.
+            resizeToAvoidBottomInset: false,
+            body: LyricsEditorDialog(trackId: trackId),
+          ),
         ),
       ),
     );
@@ -637,6 +642,47 @@ void main() {
       final url = Uri.parse(launcher.launched.single);
       expect(url.host, 'vocaloidlyrics.miraheze.org');
       expect(url.queryParameters['search'], 'YOASOBI Idol');
+      await closeTree(tester);
+    });
+  });
+
+  // Last in the file: see loadPhoneFonts.
+  group('on a phone', () {
+    setUpAll(loadPhoneFonts);
+
+    testWidgets('it takes the whole screen', (tester) async {
+      await seed(original: 'la');
+      usePhoneScreen(tester);
+      await open(tester, size: phoneSize);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(TextField)).width, greaterThan(360));
+      await closeTree(tester);
+    });
+
+    testWidgets('several languages fit beside the buttons', (tester) async {
+      await seed(original: 'la');
+      usePhoneScreen(tester, smallPhoneSize);
+      await open(tester, size: smallPhoneSize);
+      await addTranslation(tester, 'en');
+      expect(tester.takeException(), isNull);
+      expect(chip('en'), findsOneWidget);
+      expect(find.byTooltip('Add a translation'), findsOneWidget);
+      await closeTree(tester);
+    });
+
+    testWidgets('the keyboard leaves the words room, and Save in reach',
+        (tester) async {
+      await seed(original: 'la');
+      usePhoneScreen(tester);
+      await open(tester, size: phoneSize);
+      expect(find.text('Link a file'), findsOneWidget);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Link a file'), findsNothing);
+      expect(find.text('Save lyrics'), findsOneWidget);
+      expect(tester.getSize(find.byType(TextField)).height, greaterThan(120));
       await closeTree(tester);
     });
   });

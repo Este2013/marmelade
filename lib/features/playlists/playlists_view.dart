@@ -15,6 +15,7 @@ import '../../widgets/section_title.dart';
 import '../../widgets/time_text.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
+import '../../widgets/text_prompt.dart';
 
 /// The playlists, as a tree.
 ///
@@ -266,35 +267,12 @@ Future<int?> createPlaylist(
   int? parentId,
   String? parentName,
 }) async {
-  final controller = TextEditingController();
-  final name = await showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(
-        parentName == null ? 'New playlist' : 'New playlist in $parentName',
-      ),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Name',
-          border: OutlineInputBorder(),
-        ),
-        onSubmitted: (value) => Navigator.of(context).pop(value),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(controller.text),
-          child: const Text('Create'),
-        ),
-      ],
-    ),
+  final name = await askForText(
+    context,
+    title: parentName == null ? 'New playlist' : 'New playlist in $parentName',
+    label: 'Name',
+    confirm: 'Create',
   );
-  controller.dispose();
   if (name == null || name.trim().isEmpty) return null;
 
   final id = await ref
@@ -510,30 +488,12 @@ class _PlaylistTile extends ConsumerWidget {
   }
 
   Future<void> _rename(BuildContext context, WidgetRef ref) async {
-    final controller = TextEditingController(text: playlist.name);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rename playlist'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(border: OutlineInputBorder()),
-          onSubmitted: (value) => Navigator.of(context).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('Rename'),
-          ),
-        ],
-      ),
+    final name = await askForText(
+      context,
+      title: 'Rename playlist',
+      initial: playlist.name,
+      confirm: 'Rename',
     );
-    controller.dispose();
     if (name == null) return;
     await ref.read(playlistRepositoryProvider).rename(playlist.id, name);
   }

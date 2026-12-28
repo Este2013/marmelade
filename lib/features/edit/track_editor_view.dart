@@ -460,8 +460,8 @@ class _EditorState extends ConsumerState<_Editor> {
                 for (var i = 0; i < _credits.length; i++)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
+                    child: _creditRow(
+                      who: [
                         const Icon(Icons.person_outline, size: 20),
                         const SizedBox(width: 12),
                         Expanded(
@@ -473,45 +473,67 @@ class _EditorState extends ConsumerState<_Editor> {
                                     '(as ${_credits[i].creditedAs})',
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 200,
-                          child: DropdownButtonFormField<CreditRole>(
-                            isExpanded: true,
-                            initialValue: _credits[i].role,
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              border: OutlineInputBorder(),
-                            ),
-                            items: [
-                              for (final role in CreditRole.values)
-                                DropdownMenuItem(
-                                  value: role,
-                                  child: Text(creditRoleLabel(role)),
-                                ),
-                            ],
-                            onChanged: _saving
-                                ? null
-                                : (value) => setState(() {
-                                      if (value != null) {
-                                        _credits[i] =
-                                            _credits[i].withRole(value);
-                                      }
-                                    }),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Remove',
-                          onPressed: _saving
-                              ? null
-                              : () => setState(() => _credits.removeAt(i)),
-                          icon: const Icon(Icons.close, size: 18),
-                        ),
                       ],
+                      role: DropdownButtonFormField<CreditRole>(
+                        isExpanded: true,
+                        initialValue: _credits[i].role,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          for (final role in CreditRole.values)
+                            DropdownMenuItem(
+                              value: role,
+                              child: Text(creditRoleLabel(role)),
+                            ),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() {
+                                  if (value != null) {
+                                    _credits[i] =
+                                        _credits[i].withRole(value);
+                                  }
+                                }),
+                      ),
+                      remove: IconButton(
+                        tooltip: 'Remove',
+                        onPressed: _saving
+                            ? null
+                            : () => setState(() => _credits.removeAt(i)),
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
                     ),
                   ),
               ],
             ),
+    );
+  }
+
+  /// One credit on a line: who, what they did, and the cross that takes it off.
+  /// On a phone what they did goes under who, which is otherwise cut to a few
+  /// letters.
+  Widget _creditRow({
+    required List<Widget> who,
+    required Widget role,
+    required Widget remove,
+  }) {
+    if (isCompact(context)) {
+      return Column(
+        children: [
+          Row(children: [...who, remove]),
+          Padding(padding: const EdgeInsets.only(left: 32, bottom: 8), child: role),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        ...who,
+        const SizedBox(width: 12),
+        SizedBox(width: 200, child: role),
+        remove,
+      ],
     );
   }
 
@@ -583,46 +605,62 @@ class _EditorState extends ConsumerState<_Editor> {
 
   Widget _albumSection() {
     final theme = Theme.of(context);
+    final phone = isCompact(context);
+    final buttons = [
+      if (_albumId != null)
+        TextButton(
+          onPressed: _saving
+              ? null
+              : () => setState(() {
+                    _albumId = null;
+                    _albumTitle = null;
+                  }),
+          child: const Text('Remove from album'),
+        ),
+      const SizedBox(width: 8),
+      OutlinedButton.icon(
+        onPressed: _saving ? null : _pickAlbum,
+        icon: const Icon(Icons.edit_outlined, size: 18),
+        label: Text(_albumId == null ? 'Choose an album' : 'Change'),
+      ),
+    ];
+    final which = Row(
+      children: [
+        Icon(
+          _albumId == null ? Icons.music_note_outlined : Icons.album_outlined,
+          size: 20,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            _albumTitle ?? 'No album — a loose single',
+            style: _albumId == null
+                ? theme.textTheme.bodyMedium
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+                : theme.textTheme.bodyMedium,
+          ),
+        ),
+        if (!phone) ...[const SizedBox(width: 12), ...buttons],
+      ],
+    );
 
     return EditSection(
       title: 'Album',
       subtitle: 'Which release this track belongs to. Moving it here changes '
           'where it is listed and whose sleeve it borrows.',
-      child: Row(
-        children: [
-          Icon(
-            _albumId == null ? Icons.music_note_outlined : Icons.album_outlined,
-            size: 20,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              _albumTitle ?? 'No album — a loose single',
-              style: _albumId == null
-                  ? theme.textTheme.bodyMedium
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
-                  : theme.textTheme.bodyMedium,
-            ),
-          ),
-          const SizedBox(width: 12),
-          if (_albumId != null)
-            TextButton(
-              onPressed: _saving
-                  ? null
-                  : () => setState(() {
-                        _albumId = null;
-                        _albumTitle = null;
-                      }),
-              child: const Text('Remove from album'),
-            ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            onPressed: _saving ? null : _pickAlbum,
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: Text(_albumId == null ? 'Choose an album' : 'Change'),
-          ),
-        ],
-      ),
+      child: phone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                which,
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: buttons,
+                ),
+              ],
+            )
+          : which,
     );
   }
 

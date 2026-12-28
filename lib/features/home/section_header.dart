@@ -9,6 +9,7 @@ import '../../widgets/selection.dart';
 import '../tags/category_icons.dart';
 import '../../core/os/platform_support.dart';
 import '../../widgets/long_press_menu.dart';
+import '../../widgets/text_prompt.dart';
 
 /// A section's title bar, and everywhere its settings live.
 ///
@@ -211,23 +212,7 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
   }
 
   Future<void> _rename(BuildContext context) async {
-    final controller = TextEditingController(text: widget.section.title);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rename section'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder()),
-          onSubmitted: (value) => Navigator.of(context).pop(value),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(controller.text), child: const Text('Rename')),
-        ],
-      ),
-    );
+    final name = await askForText(context, title: 'Rename section', label: 'Name', initial: widget.section.title, confirm: 'Rename');
     if (name == null || name.trim().isEmpty) return;
     await _repository.renameSection(widget.section.id, name.trim());
   }

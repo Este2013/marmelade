@@ -13,6 +13,7 @@ import '../../services/control/control_server.dart';
 import '../../services/control/control_service.dart';
 import 'connections_activity.dart';
 import 'settings_view.dart' show SettingsTabBody;
+import '../../app/screen_size.dart';
 
 /// Where the MCP adapter is, for the snippets. Overridden in tests.
 final mcpAdapterPathProvider = Provider<String>((ref) => defaultMcpAdapterPath());
@@ -104,6 +105,8 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
         // navigation rather than this page's.
         TabBar.secondary(
           controller: _controller,
+          isScrollable: isCompact(context),
+          tabAlignment: isCompact(context) ? TabAlignment.start : null,
           tabs: [
             for (final tab in ConnectionsTab.values)
               Tab(
@@ -621,19 +624,27 @@ class _PolicyTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final current = state.policyOf(tier);
     final live = state.loaded;
+    final choice = SegmentedButton<TierPolicy>(
+      segments: [
+        for (final policy in TierPolicy.values)
+          if (policy != TierPolicy.apply || tier.allowsApply)
+            ButtonSegment(value: policy, label: Text(_policyLabel(policy)), enabled: live && _offered(policy)),
+      ],
+      selected: {current},
+      showSelectedIcon: false,
+      onSelectionChanged: live ? (picked) => ref.read(controlServiceProvider.notifier).setPolicy(tier, picked.first) : null,
+    );
+    // Under the words on a phone, not squeezing them beside it.
+    final phone = isCompact(context);
     return ListTile(
       title: Text(_label(tier)),
-      subtitle: Text(_detail(tier)),
-      trailing: SegmentedButton<TierPolicy>(
-        segments: [
-          for (final policy in TierPolicy.values)
-            if (policy != TierPolicy.apply || tier.allowsApply)
-              ButtonSegment(value: policy, label: Text(_policyLabel(policy)), enabled: live && _offered(policy)),
-        ],
-        selected: {current},
-        showSelectedIcon: false,
-        onSelectionChanged: live ? (picked) => ref.read(controlServiceProvider.notifier).setPolicy(tier, picked.first) : null,
-      ),
+      subtitle: phone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Text(_detail(tier)), const SizedBox(height: 8), choice],
+            )
+          : Text(_detail(tier)),
+      trailing: phone ? null : choice,
     );
   }
 }

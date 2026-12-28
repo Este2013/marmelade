@@ -8,6 +8,7 @@ import 'package:marmelade/data/repositories/playlist_repository.dart';
 import 'package:marmelade/features/playlists/playlist_tracks.dart';
 import 'package:marmelade/domain/models/library_views.dart';
 
+import '../support/phone_screen.dart';
 import '../support/silent_player.dart';
 
 /// A playlist repository that records the order it was told to save.
@@ -61,8 +62,9 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     PlaylistGrouping grouping = PlaylistGrouping.none,
+    Size size = const Size(1000, 900),
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 900));
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
@@ -518,5 +520,21 @@ void main() {
       expect((saved.indexOf(1) - saved.indexOf(2)).abs(), 1);
       expect((saved.indexOf(3) - saved.indexOf(4)).abs(), 1);
     });
+  });
+
+  // Last in the file: see loadPhoneFonts.
+  group('on a phone', () {
+    setUpAll(loadPhoneFonts);
+
+    for (final size in [phoneSize, smallPhoneSize]) {
+      testWidgets('the heading and its choices fit ${size.width.round()} across',
+          (tester) async {
+        usePhoneScreen(tester, size);
+        await pump(tester, grouping: PlaylistGrouping.album, size: size);
+        expect(tester.takeException(), isNull);
+        expect(find.text('Tracks'), findsOneWidget);
+        expect(find.text('Alpha one'), findsOneWidget);
+      });
+    }
   });
 }

@@ -6,6 +6,7 @@ import '../../data/db/enums.dart';
 import '../../data/repositories/edit_repository.dart';
 import 'link_icon.dart';
 import 'link_visuals.dart';
+import '../../app/screen_size.dart';
 
 /// Add, edit, reorder or remove an artist's external links.
 ///
@@ -115,49 +116,57 @@ class _Presets extends StatelessWidget {
     final theme = Theme.of(context);
     final [music, social, rest] = linkPresetGroups;
 
+    final heading =
+        Text('Add from a site', style: theme.textTheme.labelMedium);
+    final buttons = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          // The buttons' own padding is the gap between them.
+          runSpacing: 2,
+          children: [for (final kind in music) _preset(kind)],
+        ),
+        const SizedBox(height: 2),
+        Wrap(
+          // The buttons' own padding is the gap between them.
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final kind in social) _preset(kind),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Container(
+                key: const Key('link-preset-separator'),
+                width: 4,
+                height: 4,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ),
+            for (final kind in rest) _preset(kind),
+          ],
+        ),
+      ],
+    );
+
+    if (isCompact(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [heading, const SizedBox(height: 4), buttons],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           // Centred on the first line of buttons, which are 34 high.
           padding: const EdgeInsets.only(top: 8),
-          child: Text('Add from a site', style: theme.textTheme.labelMedium),
+          child: heading,
         ),
         const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                // The buttons' own padding is the gap between them.
-                runSpacing: 2,
-                children: [for (final kind in music) _preset(kind)],
-              ),
-              const SizedBox(height: 2),
-              Wrap(
-                // The buttons' own padding is the gap between them.
-                runSpacing: 2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  for (final kind in social) _preset(kind),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Container(
-                      key: const Key('link-preset-separator'),
-                      width: 4,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: theme.colorScheme.outline,
-                      ),
-                    ),
-                  ),
-                  for (final kind in rest) _preset(kind),
-                ],
-              ),
-            ],
-          ),
-        ),
+        Expanded(child: buttons),
       ],
     );
   }
@@ -320,6 +329,37 @@ class _LinkRowState extends ConsumerState<_LinkRow> {
     // else the row shows the plain icon for what is typed, rather than
     // fetching a page per keystroke.
     final typed = _url.text.trim();
+    final address = TextField(
+      controller: _url,
+      focusNode: _urlFocus,
+      onChanged: (value) =>
+          setState(() => _kind = inferLinkKind(value)),
+      onSubmitted: (_) => _commit(),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: 'https://...',
+        border: const OutlineInputBorder(),
+        prefixIcon: Padding(
+          padding: const EdgeInsets.only(left: 9, right: 8),
+          child: LinkIcon(
+            kind: _kind,
+            url: typed == widget.link.url ? typed : null,
+            size: 20,
+          ),
+        ),
+        prefixIconConstraints: const BoxConstraints(),
+      ),
+    );
+    final label = TextField(
+      controller: _label,
+      focusNode: _labelFocus,
+      onSubmitted: (_) => _commit(),
+      decoration: const InputDecoration(
+        isDense: true,
+        hintText: 'Label',
+        border: OutlineInputBorder(),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
@@ -345,43 +385,19 @@ class _LinkRowState extends ConsumerState<_LinkRow> {
             ),
           ),
           const SizedBox(width: 6),
-          Expanded(
-            flex: 3,
-            child: TextField(
-              controller: _url,
-              focusNode: _urlFocus,
-              onChanged: (value) =>
-                  setState(() => _kind = inferLinkKind(value)),
-              onSubmitted: (_) => _commit(),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'https://...',
-                border: const OutlineInputBorder(),
-                prefixIcon: Padding(
-                  padding: const EdgeInsets.only(left: 9, right: 8),
-                  child: LinkIcon(
-                    kind: _kind,
-                    url: typed == widget.link.url ? typed : null,
-                    size: 20,
-                  ),
-                ),
-                prefixIconConstraints: const BoxConstraints(),
+          // The label under the address on a phone: side by side, neither shows
+          // enough to be read.
+          if (isCompact(context))
+            Expanded(
+              child: Column(
+                children: [address, const SizedBox(height: 6), label],
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              controller: _label,
-              focusNode: _labelFocus,
-              onSubmitted: (_) => _commit(),
-              decoration: const InputDecoration(
-                isDense: true,
-                hintText: 'Label',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ),
+            )
+          else ...[
+            Expanded(flex: 3, child: address),
+            const SizedBox(width: 8),
+            Expanded(child: label),
+          ],
           IconButton(
             tooltip: 'Remove',
             onPressed: () =>

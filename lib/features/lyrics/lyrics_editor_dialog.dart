@@ -9,6 +9,7 @@ import '../../domain/lyrics/lyrics_document.dart';
 import '../../domain/models/library_views.dart';
 import '../../widgets/time_text.dart';
 import 'search_the_web_button.dart';
+import '../../app/screen_size.dart';
 
 /// Opens the lyrics editor for [trackId].
 ///
@@ -391,6 +392,10 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final phone = isCompact(context);
+    // With the keyboard up on a phone, what is not needed to write goes, and
+    // the words get its room.
+    final typing = phone && MediaQuery.viewInsetsOf(context).bottom > 0;
     final stored = ref.watch(trackLyricsProvider(widget.trackId)).value;
     final entry = stored?.forLanguage(_language);
     final theme = Theme.of(context);
@@ -423,7 +428,11 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
         if (!didPop) _requestClose();
       },
       child: Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 60, vertical: 32),
+        // The whole of a phone's screen: there is none of it to spare.
+        insetPadding: phone
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 60, vertical: 32),
+        shape: phone ? const RoundedRectangleBorder() : null,
         child: SizedBox(
           width: 760,
           child: Column(
@@ -488,11 +497,19 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                       ),
                       const SizedBox(width: 12),
                     ],
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _addTranslation,
-                      icon: const Icon(Icons.translate, size: 18),
-                      label: const Text('Add a translation'),
-                    ),
+                    // Its words give way to the languages on a phone.
+                    if (phone && translations.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Add a translation',
+                        onPressed: _busy ? null : _addTranslation,
+                        icon: const Icon(Icons.translate, size: 18),
+                      )
+                    else
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _addTranslation,
+                        icon: const Icon(Icons.translate, size: 18),
+                        label: const Text('Add a translation'),
+                      ),
                     // For anything there is to get rid of: a stored document,
                     // or a translation tab that never got as far as one.
                     if (entry != null || _language != null)
@@ -526,10 +543,11 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                     minLines: null,
                     textAlignVertical: TextAlignVertical.top,
                     autocorrect: false,
-                    style: const TextStyle(fontFamily: 'Consolas', height: 1.5),
+                    style: const TextStyle(fontFamily: 'Consolas', fontFamilyFallback: ['monospace'], height: 1.5),
                     decoration: InputDecoration(
                       border: const OutlineInputBorder(),
                       hintText: '# Verse 1\n[00:12.30]\nThe first line...',
+                      helperMaxLines: 2,
                       helperText: parsed.isEmpty
                           ? 'Timestamps are optional. Without them the lyrics '
                               'still show, they just do not follow the music.'
@@ -541,7 +559,7 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(20),
+                padding: EdgeInsets.all(phone ? 12 : 20),
                 child: Wrap(
                   spacing: 12,
                   runSpacing: 8,
@@ -552,19 +570,21 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                       icon: const Icon(Icons.check, size: 18),
                       label: const Text('Save lyrics'),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _link,
-                      icon: const Icon(Icons.attach_file, size: 18),
-                      label: const Text('Link a file'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _lookNextToTheFile,
-                      icon: const Icon(Icons.folder_open_outlined, size: 18),
-                      label: const Text('Look next to the file'),
-                    ),
+                    if (!typing) ...[
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _link,
+                        icon: const Icon(Icons.attach_file, size: 18),
+                        label: const Text('Link a file'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _lookNextToTheFile,
+                        icon: const Icon(Icons.folder_open_outlined, size: 18),
+                        label: const Text('Look next to the file'),
+                      ),
+                    ],
                     // The same menu the lyrics pane offers: this is the other
                     // place somebody ends up when the words are somewhere else.
-                    if (track != null)
+                    if (track != null && !typing)
                       SearchTheWebButton(
                         title: track.title,
                         artist: _searchArtist(track),

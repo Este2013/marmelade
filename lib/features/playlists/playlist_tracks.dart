@@ -8,6 +8,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart';
 import '../../widgets/track_list.dart';
 import '../library/bulk_actions.dart';
+import '../../app/screen_size.dart';
 
 /// A playlist's tracks: grouped, and arrangeable by hand.
 ///
@@ -323,94 +324,110 @@ class PlaylistTracksState extends ConsumerState<PlaylistTracks> {
     final allCollapsed =
         everything.isNotEmpty && _collapsed.length >= everything.length;
 
+    // On a phone the title keeps its line and the controls get one of their
+    // own, sharing it out between them.
+    final phone = isCompact(context);
+    Widget sized(double width, Widget child) => phone
+        ? Expanded(child: _Compact(child: child))
+        : _Compact(width: width, child: child);
+
+    final title = <Widget>[
+      Expanded(
+        child: Text(
+          widget.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleMedium,
+        ),
+      ),
+      const SizedBox(width: 12),
+      if (playlist.grouping != PlaylistGrouping.none)
+        TextButton.icon(
+          onPressed: () => _setAll(collapsed: !allCollapsed),
+          icon: Icon(
+            allCollapsed ? Icons.unfold_more : Icons.unfold_less,
+            size: 18,
+          ),
+          label: Text(allCollapsed ? 'Expand all' : 'Collapse all'),
+        ),
+    ];
+    final controls = <Widget>[
+      sized(
+        168,
+        DropdownButtonFormField<PlaylistSort>(
+          isExpanded: true,
+          initialValue: playlist.displaySort,
+          decoration: const InputDecoration(
+            labelText: 'Order',
+            isDense: true,
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            for (final sort in PlaylistSort.values)
+              DropdownMenuItem(value: sort, child: Text(sort.label)),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            repository.setDisplayRules(playlist.id, sort: value);
+          },
+        ),
+      ),
+      IconButton(
+        tooltip: playlist.sortDescending ? 'Ascending' : 'Descending',
+        isSelected: playlist.sortDescending,
+        onPressed: () => repository.setDisplayRules(
+          playlist.id,
+          descending: !playlist.sortDescending,
+        ),
+        icon: Icon(
+          playlist.sortDescending
+              ? Icons.arrow_upward
+              : Icons.arrow_downward,
+          size: 18,
+        ),
+        visualDensity: VisualDensity.compact,
+      ),
+      const SizedBox(width: 4),
+      sized(
+        150,
+        DropdownButtonFormField<PlaylistGrouping>(
+          isExpanded: true,
+          initialValue: playlist.grouping,
+          decoration: const InputDecoration(
+            labelText: 'Groups',
+            isDense: true,
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            for (final group in PlaylistGrouping.values)
+              DropdownMenuItem(value: group, child: Text(group.label)),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            repository.setDisplayRules(playlist.id, group: value);
+          },
+        ),
+      ),
+      if (playlist.displaySort == PlaylistSort.custom) ...[
+        const SizedBox(width: 8),
+        Tooltip(
+          message: 'Arranged by hand',
+          child: Icon(Icons.drag_indicator, size: 18, color: scheme.primary),
+        ),
+      ],
+    ];
+
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium,
-            ),
-          ),
-          const SizedBox(width: 12),
-          if (playlist.grouping != PlaylistGrouping.none)
-            TextButton.icon(
-              onPressed: () => _setAll(collapsed: !allCollapsed),
-              icon: Icon(
-                allCollapsed ? Icons.unfold_more : Icons.unfold_less,
-                size: 18,
-              ),
-              label: Text(allCollapsed ? 'Expand all' : 'Collapse all'),
-            ),
-          const SizedBox(width: 8),
-          _Compact(
-            width: 168,
-            child: DropdownButtonFormField<PlaylistSort>(
-              isExpanded: true,
-              initialValue: playlist.displaySort,
-              decoration: const InputDecoration(
-                labelText: 'Order',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                for (final sort in PlaylistSort.values)
-                  DropdownMenuItem(value: sort, child: Text(sort.label)),
+      child: phone
+          ? Column(
+              children: [
+                Row(children: title),
+                const SizedBox(height: 12),
+                Row(children: controls),
               ],
-              onChanged: (value) {
-                if (value == null) return;
-                repository.setDisplayRules(playlist.id, sort: value);
-              },
-            ),
-          ),
-          IconButton(
-            tooltip: playlist.sortDescending ? 'Ascending' : 'Descending',
-            isSelected: playlist.sortDescending,
-            onPressed: () => repository.setDisplayRules(
-              playlist.id,
-              descending: !playlist.sortDescending,
-            ),
-            icon: Icon(
-              playlist.sortDescending
-                  ? Icons.arrow_upward
-                  : Icons.arrow_downward,
-              size: 18,
-            ),
-            visualDensity: VisualDensity.compact,
-          ),
-          const SizedBox(width: 4),
-          _Compact(
-            width: 150,
-            child: DropdownButtonFormField<PlaylistGrouping>(
-              isExpanded: true,
-              initialValue: playlist.grouping,
-              decoration: const InputDecoration(
-                labelText: 'Groups',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                for (final group in PlaylistGrouping.values)
-                  DropdownMenuItem(value: group, child: Text(group.label)),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                repository.setDisplayRules(playlist.id, group: value);
-              },
-            ),
-          ),
-          if (playlist.displaySort == PlaylistSort.custom) ...[
-            const SizedBox(width: 8),
-            Tooltip(
-              message: 'Arranged by hand',
-              child: Icon(Icons.drag_indicator, size: 18, color: scheme.primary),
-            ),
-          ],
-        ],
-      ),
+            )
+          : Row(children: [...title, const SizedBox(width: 8), ...controls]),
     );
   }
 
@@ -625,9 +642,10 @@ class _Row extends ConsumerWidget {
 
 /// A form field squeezed into a toolbar.
 class _Compact extends StatelessWidget {
-  const _Compact({required this.width, required this.child});
+  const _Compact({this.width, required this.child});
 
-  final double width;
+  /// Null for as wide as it is given.
+  final double? width;
   final Widget child;
 
   @override

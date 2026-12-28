@@ -23,6 +23,7 @@ import 'version_icons.dart';
 import '../core/os/platform_support.dart';
 import '../app/screen_size.dart';
 import 'long_press_menu.dart';
+import '../app/read_once.dart';
 
 /// A list of tracks, used by the songs view, album pages and artist pages.
 ///
@@ -1242,7 +1243,7 @@ Future<void> showAddToPlaylist(
   WidgetRef ref,
   List<int> trackIds,
 ) async {
-  final playlists = await ref.read(playlistsProvider.future);
+  final playlists = await readOnce(ref, playlistsProvider);
   if (!context.mounted) return;
 
   final chosen = await showDialog<int>(

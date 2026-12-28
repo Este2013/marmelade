@@ -13,6 +13,7 @@ import '../../domain/text/romanize.dart';
 import '../../widgets/artwork.dart';
 import 'crop_picture.dart';
 import 'edit_widgets.dart';
+import '../../app/screen_size.dart';
 
 /// Opens a picker restricted to image files, and returns the one chosen.
 ///
@@ -176,21 +177,21 @@ class _PictureSectionState extends ConsumerState<PictureSection> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Row(
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
                   children: [
                     FilledButton.tonalIcon(
                       onPressed: _busy ? null : _pick,
                       icon: const Icon(Icons.image_outlined, size: 18),
                       label: Text(hasPicture ? 'Replace' : 'Choose a picture'),
                     ),
-                    if (hasPicture) ...[
-                      const SizedBox(width: 12),
+                    if (hasPicture)
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _clear,
                         icon: const Icon(Icons.close, size: 18),
                         label: const Text('Remove'),
                       ),
-                    ],
                   ],
                 ),
               ],
@@ -538,6 +539,21 @@ class _AliasEditorState extends State<AliasEditor> {
     final note = _note();
     final editable = widget.onUpdate != null;
     final editing = _editingId != null;
+    final phone = isCompact(context);
+    final name = CallbackShortcuts(
+      // Escape lets a loaded name go; with nothing loaded it is not this
+      // field's key.
+      bindings: {
+        if (editing)
+          const SingleActivator(LogicalKeyboardKey.escape): _stopEditing,
+      },
+      child: EditField(
+        controller: _controller,
+        focusNode: _focus,
+        label: editing ? widget.editLabel : widget.addLabel,
+        onSubmitted: (_) => _submit(),
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,29 +596,20 @@ class _AliasEditorState extends State<AliasEditor> {
             ],
           ),
         const SizedBox(height: 16),
+        // On a phone the name has a line to itself, and the kind and the button
+        // the one under it.
+        if (phone) ...[name, const SizedBox(height: 12)],
         Row(
           children: [
+            if (!phone) ...[
+              Expanded(child: name),
+              const SizedBox(width: 12),
+            ],
             Expanded(
-              child: CallbackShortcuts(
-                // Escape lets a loaded name go; with nothing loaded it is not
-                // this field's key.
-                bindings: {
-                  if (editing)
-                    const SingleActivator(LogicalKeyboardKey.escape):
-                        _stopEditing,
-                },
-                child: EditField(
-                  controller: _controller,
-                  focusNode: _focus,
-                  label: editing ? widget.editLabel : widget.addLabel,
-                  onSubmitted: (_) => _submit(),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 200,
-              child: DropdownButtonFormField<AliasKind>(
+              flex: phone ? 1 : 0,
+              child: SizedBox(
+                width: phone ? null : 200,
+                child: DropdownButtonFormField<AliasKind>(
                 isExpanded: true,
                 initialValue: _kind,
                 decoration: const InputDecoration(
@@ -619,6 +626,7 @@ class _AliasEditorState extends State<AliasEditor> {
                 ],
                 onChanged: _kindChanged,
               ),
+            ),
             ),
             const SizedBox(width: 12),
             IconButton.filledTonal(
