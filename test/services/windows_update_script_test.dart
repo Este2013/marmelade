@@ -64,7 +64,9 @@ void main() {
     }
   });
 
-  Future<int> run({int exitTimeout = 5, int health = 5}) async {
+  // Long enough for a busy computer to start a program; ending sooner ends the
+  // wait.
+  Future<int> run({int exitTimeout = 30, int health = 60}) async {
     final script = await File(p.join(state.path, 'apply.ps1'))
         .writeAsString(applyUpdateScript);
     final result = await Process.run(

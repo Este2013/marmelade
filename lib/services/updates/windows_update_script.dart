@@ -150,12 +150,13 @@ try {
   [void]$started.Handle
   $deadline = (Get-Date).AddSeconds($HealthTimeoutSeconds)
   while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $ok)) {
-    if ($started.HasExited) {
-      # Zero is somebody closing the window.
-      if ($started.ExitCode -ne 0) { $failure = "Version $Version could not start (code $($started.ExitCode))." }
-      break
-    }
+    if ($started.HasExited) { break }
     Start-Sleep -Milliseconds 300
+  }
+  # Asked after the wait, so that one ending in its last moment counts too.
+  # Zero is somebody closing the window.
+  if (-not (Test-Path -LiteralPath $ok) -and $started.HasExited -and $started.ExitCode -ne 0) {
+    $failure = "Version $Version could not start (code $($started.ExitCode))."
   }
 } catch {
   $failure = "Version $Version could not be started ($($_.Exception.Message))."
