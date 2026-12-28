@@ -134,6 +134,33 @@ class EmptyAlbumsRepository {
     );
   }
 
+  /// Puts several empty albums aside at once, in one write.
+  ///
+  /// The same rule as [ignore], applied to the lot: only albums that are still
+  /// empty are kept, so a stale list on screen cannot ignore an album that has
+  /// since gained a song.
+  Future<void> ignoreAll(Iterable<int> albumIds) async {
+    final stillEmpty = await _emptyIds();
+    final kept = (await _ignoredIds()).intersection(stillEmpty)
+      ..addAll(albumIds.where(stillEmpty.contains));
+    await _settings.set<List<int>>(
+      SettingKeys.ignoredEmptyAlbums,
+      kept.toList()..sort(),
+    );
+  }
+
+  /// Takes several albums back out of the ignored ones, leaving the rest.
+  ///
+  /// What undoing [ignoreAll] needs: [stopIgnoringAll] would also un-ignore
+  /// albums put aside long before.
+  Future<void> stopIgnoringMany(Iterable<int> albumIds) async {
+    final kept = (await _ignoredIds())..removeAll(albumIds);
+    await _settings.set<List<int>>(
+      SettingKeys.ignoredEmptyAlbums,
+      kept.toList()..sort(),
+    );
+  }
+
   /// Forgets the ignored albums that are no longer empty, or no longer there.
   ///
   /// Separate from reading because a read that writes -- from inside a stream

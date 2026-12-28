@@ -1254,6 +1254,33 @@ void main() {
     });
   });
 
+  test('the home layout survives being written to a bundle folder', () async {
+    // exportTo re-encodes the bundle after the artwork pass; anything it
+    // forgets to carry over is missing from the file while the in-memory
+    // bundle looks fine.
+    final dir = await Directory.systemTemp.createTemp('marmelade-home-export');
+    addTearDown(() => dir.delete(recursive: true));
+
+    await HomeRepository(work.db).addSection(
+      title: 'Favourites',
+      layout: HomeLayout.list,
+    );
+    final exporter = LibraryExporter(db: work.db);
+    Future<TransferBundle> written(TransferExportOptions options) async {
+      await exporter.exportTo(dir, origin: work.origin, options: options);
+      return TransferBundle.decode(
+        await File(p.join(dir.path, 'library.json')).readAsString(),
+      );
+    }
+
+    final withHome = await written(const TransferExportOptions());
+    expect(withHome.home.map((s) => s.title), contains('Favourites'));
+
+    final without =
+        await written(const TransferExportOptions(includeHome: false));
+    expect(without.home, isEmpty);
+  });
+
   group('the home page', () {
     /// Empties a machine's home page.
     ///

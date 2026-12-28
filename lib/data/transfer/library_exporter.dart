@@ -270,6 +270,9 @@ class LibraryExporter {
       images: exportedImages,
       splitRules: bundle.splitRules,
       separators: bundle.separators,
+      // Easy to forget: this is a second construction of the bundle, so
+      // anything not carried over here silently vanishes from the file.
+      home: bundle.home,
     ).encode();
 
     final file = File(p.join(target.path, transferBundleFileName));

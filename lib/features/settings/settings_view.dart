@@ -512,7 +512,9 @@ class _LibraryTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final warnings = ref.watch(libraryWarningsProvider);
-    final showWarnings = warnings.any || warnings.ignoredEmptyAlbums > 0;
+    final showWarnings = warnings.any ||
+        warnings.ignoredEmptyAlbums > 0 ||
+        warnings.missing.ignored > 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -73,7 +73,9 @@ class HandleWarningsSection extends ConsumerWidget {
     final warnings = ref.watch(libraryWarningsProvider);
     // Ignored albums keep the section on screen in a quiet form: without it
     // there would be nowhere left to say "actually, tell me about those again".
-    if (!warnings.any && warnings.ignoredEmptyAlbums == 0) {
+    if (!warnings.any &&
+        warnings.ignoredEmptyAlbums == 0 &&
+        warnings.missing.ignored == 0) {
       return const SizedBox.shrink();
     }
 
@@ -103,20 +105,34 @@ class HandleWarningsSection extends ConsumerWidget {
           _EmptyAlbumsCard(albums: warnings.emptyAlbums),
         if (warnings.missing.any) const MissingFilesSection(),
         if (warnings.ignoredEmptyAlbums > 0)
-          _IgnoredNote(count: warnings.ignoredEmptyAlbums),
+          _IgnoredNote(
+            text: '${pluralize(warnings.ignoredEmptyAlbums, 'empty album')} '
+                '${warnings.ignoredEmptyAlbums == 1 ? 'is' : 'are'} being ignored.',
+            onStop: () =>
+                ref.read(emptyAlbumsRepositoryProvider).stopIgnoringAll(),
+          ),
+        if (warnings.missing.ignored > 0)
+          _IgnoredNote(
+            text: '${pluralize(warnings.missing.ignored, 'song')} missing '
+                '${warnings.missing.ignored == 1 ? 'its file is' : 'their files are'} '
+                'being ignored.',
+            onStop: () =>
+                ref.read(missingFilesRepositoryProvider).stopIgnoringAll(),
+          ),
       ],
     );
   }
 }
 
 /// "2 empty albums are being ignored", and the way to stop.
-class _IgnoredNote extends ConsumerWidget {
-  const _IgnoredNote({required this.count});
+class _IgnoredNote extends StatelessWidget {
+  const _IgnoredNote({required this.text, required this.onStop});
 
-  final int count;
+  final String text;
+  final VoidCallback onStop;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -127,15 +143,13 @@ class _IgnoredNote extends ConsumerWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '${pluralize(count, 'empty album')} ${count == 1 ? 'is' : 'are'} '
-              'being ignored.',
+              text,
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
           TextButton(
-            onPressed: () =>
-                ref.read(emptyAlbumsRepositoryProvider).stopIgnoringAll(),
+            onPressed: onStop,
             child: const Text('Stop ignoring'),
           ),
         ],
@@ -143,6 +157,8 @@ class _IgnoredNote extends ConsumerWidget {
     );
   }
 }
+
+enum _EmptyAlbumsAction { ignoreAll, deleteAll }
 
 /// Albums with no songs in them, and the three things to do with each.
 class _EmptyAlbumsCard extends ConsumerStatefulWidget {
@@ -182,6 +198,33 @@ class _EmptyAlbumsCardState extends ConsumerState<_EmptyAlbumsCard> {
               'after its songs were retagged, moved or removed -- and some of '
               'them still carry things you added. Each can be ignored, deleted, '
               'or combined into the album it turned into.',
+            ),
+            trailing: PopupMenuButton<_EmptyAlbumsAction>(
+              tooltip: 'All ${pluralize(albums.length, 'empty album')}',
+              onSelected: (action) => switch (action) {
+                _EmptyAlbumsAction.ignoreAll => _ignoreAll(context, albums),
+                _EmptyAlbumsAction.deleteAll => _confirmDeleteAll(context, albums),
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem(
+                  value: _EmptyAlbumsAction.ignoreAll,
+                  child: ListTile(
+                    leading: Icon(Icons.visibility_off_outlined),
+                    title: Text('Ignore all'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _EmptyAlbumsAction.deleteAll,
+                  child: ListTile(
+                    leading: Icon(Icons.delete_sweep_outlined,
+                        color: theme.colorScheme.error),
+                    title: Text('Delete all',
+                        style: TextStyle(color: theme.colorScheme.error)),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
             ),
           ),
           if (!_showAll)
@@ -228,6 +271,89 @@ class _EmptyAlbumsCardState extends ConsumerState<_EmptyAlbumsCard> {
         ],
       ),
     );
+  }
+
+  /// Puts every listed empty album aside, with one Undo for the whole batch.
+  Future<void> _ignoreAll(BuildContext context, List<EmptyAlbum> albums) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final repository = ref.read(emptyAlbumsRepositoryProvider);
+    final ids = [for (final a in albums) a.id];
+    await repository.ignoreAll(ids);
+    messenger.showSnackBar(SnackBar(
+      content: Text('Ignoring ${pluralize(ids.length, 'empty album')}.'),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () => repository.stopIgnoringMany(ids),
+      ),
+    ));
+  }
+
+  /// Deleting every listed empty album, including the ones that carry things.
+  ///
+  /// Unlike [_confirmDeleteBare] this does not spare albums with data of their
+  /// own, so the dialog says how many of them there are and what goes with
+  /// them -- the one fact that makes "delete all" more than tidying.
+  Future<void> _confirmDeleteAll(BuildContext context, List<EmptyAlbum> albums) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final edit = ref.read(editRepositoryProvider);
+    final carrying = albums.where((a) => a.carriesData).toList();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete ${pluralize(albums.length, 'empty album')}?'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('None of them has any songs in it.'),
+              const SizedBox(height: 12),
+              Text(
+                carrying.isEmpty
+                    ? 'None carries anything you added, so nothing is lost '
+                        'but the empty records themselves.'
+                    : '${carrying.length} of them ${carrying.length == 1 ? 'carries' : 'carry'} '
+                        'things you added -- other titles, tags, a picture, a '
+                        'description, a heart or home page tiles -- and those '
+                        'go with them for good. Combining an album into the one '
+                        'it turned into keeps all of that.',
+              ),
+              if (carrying.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  [
+                    for (final album in carrying.take(6))
+                      '${album.title} -- ${describeCarried(album)}',
+                    if (carrying.length > 6) 'and ${carrying.length - 6} more',
+                  ].join('\n'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep them'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('Delete all ${albums.length}'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final deleted = await edit.deleteEmptyAlbums([for (final a in albums) a.id]);
+    messenger.showSnackBar(SnackBar(
+      content: Text('Deleted ${pluralize(deleted, 'empty album')}.'),
+    ));
   }
 
   /// Deleting every empty album that carries nothing of its own, in one go.

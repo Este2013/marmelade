@@ -432,6 +432,109 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('the ... menu ignores them all, and one Undo brings back only '
+        'those', (tester) async {
+      final before = await album('Ignored earlier');
+      await EmptyAlbumsRepository(db).ignore(before);
+      await album('A');
+      await album('B');
+      await pumpLive(tester);
+      expect(find.text('2 empty albums'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ignore all'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ignoring 2 empty albums.'), findsOneWidget);
+      expect(find.text('3 empty albums are being ignored.'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 empty albums'), findsOneWidget);
+      expect(find.text('1 empty album is being ignored.'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('the ... menu deletes them all, and says what the ones that '
+        'carry something lose', (tester) async {
+      await album('Bare');
+      final carrying = await album('Carrying');
+      await alias(carrying, 'Other title');
+      await pumpLive(tester);
+
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete all'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Delete 2 empty albums?'), findsOneWidget);
+      expect(find.textContaining('1 of them carries things'), findsOneWidget);
+      expect(find.textContaining('Carrying -- 1 other title'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete all 2'));
+      await tester.pumpAndSettle();
+
+      expect(await db.select(db.albums).get(), isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('cancelling delete all leaves everything', (tester) async {
+      await album('A');
+      await album('B');
+      await pumpLive(tester);
+
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete all'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep them'));
+      await tester.pumpAndSettle();
+
+      expect(await db.select(db.albums).get(), hasLength(2));
+      await unmount(tester);
+    });
+
+    testWidgets('the ... menu on missing files ignores them, and Undo brings '
+        'them back', (tester) async {
+      final folder = await db
+          .into(db.libraryFolders)
+          .insert(LibraryFoldersCompanion.insert(path: r'C:\Music'));
+      for (final title in ['Viyella', 'Ascension']) {
+        final id = await song(title, albumId: await album('Has songs $title'));
+        await db.into(db.mediaFiles).insert(MediaFilesCompanion.insert(
+              folderId: folder,
+              relativePath: '$title.flac',
+              fileName: '$title.flac',
+              extension: 'flac',
+              sizeBytes: 5,
+              modifiedAt: DateTime.utc(2026),
+              trackId: Value(id),
+              status: const Value(FileStatus.missing),
+            ));
+      }
+      await pumpLive(tester);
+      expect(find.textContaining('2 songs are missing their files'),
+          findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ignore all'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('are missing their files'), findsNothing);
+      expect(find.text('2 songs missing their files are being ignored.'),
+          findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('2 songs are missing their files'),
+          findsOneWidget);
+      await unmount(tester);
+    });
+
     testWidgets('combining offers the best match first, and does nothing '
         'until one is chosen', (tester) async {
       final target = await album('The Shimmering Voyage Vol. 2');

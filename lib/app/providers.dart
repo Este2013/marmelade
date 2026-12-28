@@ -1841,6 +1841,7 @@ final startupWarningsProvider = FutureProvider<LibraryWarnings>((ref) async {
     // Forgets the albums somebody ignored that have since been filled or
     // deleted, so one that empties again is a warning again.
     await albums.pruneIgnored();
+    await ref.read(missingFilesRepositoryProvider).pruneIgnored();
     final empty = await albums.load();
     final missing = await ref.read(missingFilesRepositoryProvider).summary();
     return LibraryWarnings(

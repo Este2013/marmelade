@@ -35,6 +35,33 @@ class MissingFilesSection extends ConsumerWidget {
           ListTile(
             leading: Icon(Icons.link_off, color: theme.colorScheme.error),
             title: Text(describeMissing(summary)),
+            trailing: PopupMenuButton<_MissingAction>(
+              tooltip: 'All ${summary.tracks == 1 ? 'the song' : 'the ${summary.tracks} songs'}',
+              onSelected: (action) => switch (action) {
+                _MissingAction.ignoreAll => _ignoreAll(context, ref),
+                _MissingAction.deleteAll => confirmRemoveMissing(context, ref, summary),
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem(
+                  value: _MissingAction.ignoreAll,
+                  child: ListTile(
+                    leading: Icon(Icons.visibility_off_outlined),
+                    title: Text('Ignore all'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _MissingAction.deleteAll,
+                  child: ListTile(
+                    leading: Icon(Icons.delete_sweep_outlined,
+                        color: theme.colorScheme.error),
+                    title: Text('Delete all',
+                        style: TextStyle(color: theme.colorScheme.error)),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
+            ),
             subtitle: const Text(
               'They are still listed with everything known about them, because '
               'a file usually goes missing for a while rather than for good -- '
@@ -85,6 +112,28 @@ class MissingFilesSection extends ConsumerWidget {
       ),
     );
   }
+}
+
+enum _MissingAction { ignoreAll, deleteAll }
+
+/// Puts every missing song aside, with one Undo for exactly those.
+///
+/// The messenger and repository are taken first: once they are ignored the card
+/// leaves the page, and there is no context left to ask afterwards.
+Future<void> _ignoreAll(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final repository = ref.read(missingFilesRepositoryProvider);
+  final ids = await repository.ignoreAll();
+  messenger.showSnackBar(SnackBar(
+    content: Text(
+      'Ignoring ${ids.length} ${ids.length == 1 ? 'song' : 'songs'} '
+      'missing ${ids.length == 1 ? 'its file' : 'their files'}.',
+    ),
+    action: SnackBarAction(
+      label: 'Undo',
+      onPressed: () => repository.stopIgnoring(ids),
+    ),
+  ));
 }
 
 /// Scans the library again, which is what clears this when the drive is back.

@@ -183,4 +183,87 @@ void main() {
       expect(await db.select(db.tracks).get(), hasLength(1));
     });
   });
+  group('ignoring what is missing', () {
+    test('takes the warning away but keeps the songs, and says how many', () async {
+      final a = await track('Viyella');
+      final b = await track('Ascension');
+      await file(a, status: FileStatus.missing);
+      await file(b, status: FileStatus.missing);
+
+      final ids = await missing.ignoreAll();
+      final summary = await missing.summary();
+
+      expect(ids, hasLength(2));
+      expect(summary.any, isFalse);
+      expect(summary.ignored, 2);
+      expect(await db.select(db.tracks).get(), hasLength(2));
+    });
+
+    test('a song that goes missing afterwards is a warning', () async {
+      final a = await track('Viyella');
+      await file(a, status: FileStatus.missing);
+      await missing.ignoreAll();
+
+      final later = await track('Ascension');
+      await file(later, status: FileStatus.missing);
+
+      final summary = await missing.summary();
+      expect(summary.tracks, 1);
+      expect(summary.ignored, 1);
+    });
+
+    test('Undo brings back only what that call ignored', () async {
+      final a = await track('Viyella');
+      await file(a, status: FileStatus.missing);
+      await missing.ignoreAll();
+      final b = await track('Ascension');
+      await file(b, status: FileStatus.missing);
+
+      final ids = await missing.ignoreAll();
+      expect(ids, [b], reason: 'a was already ignored');
+      await missing.stopIgnoring(ids);
+
+      final summary = await missing.summary();
+      expect(summary.tracks, 1);
+      expect(summary.ignored, 1);
+    });
+
+    test('stopping ignoring brings every one back', () async {
+      final a = await track('Viyella');
+      await file(a, status: FileStatus.missing);
+      await missing.ignoreAll();
+
+      await missing.stopIgnoringAll();
+
+      expect((await missing.summary()).tracks, 1);
+    });
+
+    test('a song whose file is back is not ignored any more', () async {
+      final a = await track('Viyella');
+      final f = await file(a, status: FileStatus.missing);
+      await missing.ignoreAll();
+      await (db.update(db.mediaFiles)..where((m) => m.id.equals(f)))
+          .write(const MediaFilesCompanion(status: Value(FileStatus.present)));
+      await missing.pruneIgnored();
+      await (db.update(db.mediaFiles)..where((m) => m.id.equals(f)))
+          .write(const MediaFilesCompanion(status: Value(FileStatus.missing)));
+
+      expect((await missing.summary()).tracks, 1,
+          reason: 'it went missing again, so it is worth hearing about');
+    });
+
+    test('removing and listing leave ignored songs alone', () async {
+      final a = await track('Viyella');
+      await file(a, status: FileStatus.missing);
+      await missing.ignoreAll();
+      final b = await track('Ascension');
+      await file(b, status: FileStatus.missing);
+
+      expect((await missing.list()).map((t) => t.title), ['Ascension']);
+      final removed = await missing.removeMissing();
+
+      expect(removed.tracks, 1);
+      expect((await db.select(db.tracks).get()).map((t) => t.title), ['Viyella']);
+    });
+  });
 }

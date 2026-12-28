@@ -142,6 +142,10 @@ abstract final class SettingKeys {
   /// meaningful while they stay empty -- see `EmptyAlbumsRepository.ignore`.
   static const ignoredEmptyAlbums = 'library.ignoredEmptyAlbums';
 
+  /// The ids of missing songs somebody chose to leave be, as a JSON list. Only
+  /// meaningful while they stay missing -- see `MissingFilesRepository.ignoreAll`.
+  static const ignoredMissingTracks = 'library.ignoredMissingTracks';
+
   /// Minimum [LogLevel] a line must meet to be written. Stored as the
   /// enum's name (e.g. "debug"); an unset or unrecognised value falls back to
   /// the same default `AppLog.initialize` already uses.

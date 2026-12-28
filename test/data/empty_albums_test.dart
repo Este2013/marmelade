@@ -271,6 +271,23 @@ void main() {
       expect((await empty.load()).ignored, 0);
     });
 
+    test('ignoring many at once skips any that have songs, and undoing leaves '
+        'the others', () async {
+      final earlier = await album('Earlier');
+      final a = await album('A');
+      final filled = await album('Filled');
+      await song('Viyella', albumId: filled);
+      await empty.ignore(earlier);
+
+      await empty.ignoreAll([a, filled]);
+      expect((await empty.load()).ignored, 2, reason: 'earlier and A');
+
+      await empty.stopIgnoringMany([a, filled]);
+      final loaded = await empty.load();
+      expect(loaded.ignored, 1);
+      expect(loaded.albums.map((x) => x.title), ['A']);
+    });
+
     test('ignoring the same one twice is the same as once', () async {
       final id = await album('Keep');
       await empty.ignore(id);
