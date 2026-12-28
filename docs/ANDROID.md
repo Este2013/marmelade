@@ -27,13 +27,17 @@ Gradle at 3 GB so that a build and the emulator fit in 16 GB of memory.
 Two questions decide what is drawn, and they are kept apart:
 
 - `isCompact(context)` (`lib/app/screen_size.dart`): the window is narrower than
-  600. Sections move to a bar along the bottom, toolbars shrink to icons, page
-  headers stack, and menus open as sheets. The Windows window cannot be made
-  this narrow.
+  600. Sections move to a scrolling row of tabs along the bottom, toolbars shrink
+  to icons, page headers stack, and menus open as sheets. The Windows window
+  cannot be made this narrow.
 - `isTouch` (`lib/core/os/platform_support.dart`): there is no pointer to hover
   or right-click with. Holding a finger opens an item's menu, and the buttons
   that appear on hover are always there, or left out where they would cover a
   picture.
+
+Swiping sideways on a page goes to the next section or the previous one, except
+in an editor. Anything on the page that scrolls sideways itself takes the swipe
+first. Settings has pages of its own, and hands the swipe on at the last of them.
 
 The tests under "on a phone" in `test/ui/app_render_test.dart` open the sections
 at two phone sizes. Set `MARMELADE_UI_SHOTS` to a folder to get

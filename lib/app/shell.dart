@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/gestures.dart' show Drag, PointerDeviceKind, VelocityTracker;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,12 +82,9 @@ enum LibrarySection {
   /// would crowd the rail to say something the mark above it already says.
   static const railDestinations = [search, albums, songs, artists, copyrights, tags, playlists];
 
-  /// The ones on the bar along the bottom of a phone, which has room for five
-  /// buttons: these, and one that opens [moreDestinations].
-  static const barDestinations = [home, search, albums, songs];
-
-  /// Everything else, a tap further away on a phone.
-  static const moreDestinations = [artists, playlists, copyrights, tags, settings];
+  /// Every section, in the order of the tabs along the bottom of a phone. Also
+  /// the order a swipe goes through them.
+  static const tabDestinations = [home, search, albums, songs, artists, playlists, copyrights, tags, settings];
 }
 
 /// The application frame: navigation rail, content, and the player strip.
@@ -109,6 +107,12 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   /// Drives the player bar itself, which slides up the first time there is
   /// something to play and stays out of the way until then.
   late final AnimationController _bar = AnimationController(duration: const Duration(milliseconds: 340), reverseDuration: const Duration(milliseconds: 240), vsync: this);
+
+  /// The tabs along the bottom of a phone, and the pages a swipe moves between.
+  ///
+  /// Follows [_section] in a wide window too, where nothing shows it, so that a
+  /// phone turned upright again opens on the right tab.
+  late final TabController _tabs = TabController(length: LibrarySection.tabDestinations.length, vsync: this);
 
   late final Animation<double> _barCurve = CurvedAnimation(parent: _bar, curve: Curves.easeOutCubic);
 
@@ -150,6 +154,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     super.initState();
     Screenshotter.scheduleIfRequested();
     _bindMediaKeys();
+    _tabs.animation!.addListener(_followSwipe);
     // The query outlives the field itself, so coming back shows what was
     // typed.
     _searchController.text = ref.read(searchQueryProvider);
@@ -267,6 +272,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     _mediaKeysChannel.setMethodCallHandler(null);
     _shade.dispose();
     _bar.dispose();
+    _tabs.dispose();
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -395,15 +401,33 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
       setState(() => _chromeStack[section]!.clear());
       return;
     }
-    setState(() {
-      if (!_visitedOrder.contains(section)) _visitedOrder.add(section);
-      _section = section;
-    });
+    _show(section);
+    final tab = LibrarySection.tabDestinations.indexOf(section);
+    isCompact(context) ? _tabs.animateTo(tab) : _tabs.index = tab;
     if (section == LibrarySection.search) {
       // The field's chrome does not exist yet in this frame, so the caret
       // has to wait for it -- same reason _openSearch does.
       WidgetsBinding.instance.addPostFrameCallback((_) => _focusSearchField());
     }
+  }
+
+  void _show(LibrarySection section) => setState(() {
+    if (!_visitedOrder.contains(section)) _visitedOrder.add(section);
+    _section = section;
+  });
+
+  /// Changes section once a swipe is more than halfway to the next page, so the
+  /// title bar changes with the page rather than after it has settled.
+  void _followSwipe() {
+    // A tapped tab says where it is going; what it passes on the way is not it.
+    if (_tabs.indexIsChanging) return;
+    final section = LibrarySection.tabDestinations[_tabs.animation!.value.round()];
+    if (section == _section) return;
+    // Whatever was being typed into is on the page being left. Search does not
+    // take the caret here either: a keyboard coming up under a swipe that may
+    // be on its way past would be in the way.
+    FocusManager.instance.primaryFocus?.unfocus();
+    _show(section);
   }
 
   /// Opens settings on the Library tab, where "add a folder" actually is.
@@ -416,14 +440,15 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     _select(LibrarySection.settings);
   }
 
-  void _push(Widget page, {Widget? Function(BuildContext)? chrome, bool bleed = false, bool retry = true}) {
+  void _push(Widget page, {Widget? Function(BuildContext)? chrome, bool bleed = false, bool swipe = true, int retries = 3}) {
     final navigator = _navigatorKeys[_section]!.currentState;
     if (navigator == null) {
       // A section selected in this same frame has no Navigator yet, so the
-      // push would silently do nothing. One retry after the tree is built is
-      // enough; failing twice means the section is genuinely not there.
-      if (retry) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _push(page, chrome: chrome, bleed: bleed, retry: false));
+      // push would silently do nothing. It is there a frame later, or two on a
+      // phone, where its page has to start sliding in first; still missing
+      // after that means the section is genuinely not there.
+      if (retries > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _push(page, chrome: chrome, bleed: bleed, swipe: swipe, retries: retries - 1));
       }
       return;
     }
@@ -431,7 +456,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     // has no chrome of its own yet -- so `_pop` never has to guess whether a
     // matching chrome entry exists to pop.
     _pushChrome(chrome ?? (_) => null, bleed: bleed);
-    navigator.push(MaterialPageRoute(builder: (_) => page));
+    navigator.push(MaterialPageRoute(builder: (_) => swipe || !isTouch ? page : _NoSwipe(child: page)));
   }
 
   void _pop() {
@@ -494,6 +519,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     _push(
       ArtistEditorView(artistId: artistId, onBack: _pop, onOpenArtist: _openArtist, onOpenCopyright: _openCopyright, saveState: saveState),
       chrome: (_) => ArtistEditorChrome(artistId: artistId, onBack: _pop, saveState: saveState),
+      swipe: false,
     );
   }
 
@@ -502,6 +528,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     _push(
       CopyrightEditorView(copyrightId: copyrightId, onBack: _pop, onOpenArtist: _openArtist, saveState: saveState),
       chrome: (_) => CopyrightEditorChrome(copyrightId: copyrightId, onBack: _pop, saveState: saveState),
+      swipe: false,
     );
   }
 
@@ -510,6 +537,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     _push(
       AlbumEditorView(albumId: albumId, onBack: _pop, saveState: saveState),
       chrome: (_) => AlbumEditorChrome(albumId: albumId, onBack: _pop, saveState: saveState),
+      swipe: false,
     );
   }
 
@@ -524,6 +552,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
         onOpenArtist: _openArtist,
       ),
       chrome: (_) => TrackEditorChrome(trackId: trackId, onBack: _pop, saveState: saveState),
+      swipe: false,
     );
   }
 
@@ -881,6 +910,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
                         ),
                       ),
                 child: _SectionBar(
+                  controller: _tabs,
                   selected: _section,
                   onSelect: _select,
                   pendingCredits: ref.watch(pendingCreditCountProvider).value ?? 0,
@@ -946,15 +976,23 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   /// at all times. Sections are therefore built on first visit and kept alive
   /// after, which preserves their scroll position without paying for the ones
   /// nobody has opened.
-  Widget _sections() => IndexedStack(
-    index: _visitedOrder.indexOf(_section),
-    children: [
-      for (final section in _visitedOrder)
-        Navigator(
-          key: _navigatorKeys[section],
-          onGenerateRoute: (settings) => MaterialPageRoute(settings: settings, builder: (_) => _rootFor(section)),
-        ),
-    ],
+  ///
+  /// On a phone they sit side by side instead, to be swiped between, and are
+  /// built and kept on the same terms. The navigators' keys carry their pages
+  /// across when the phone is turned.
+  Widget _sections() => isCompact(context)
+      ? TabBarView(
+          controller: _tabs,
+          children: [for (final section in LibrarySection.tabDestinations) _SwipePage(key: ValueKey(section), child: _navigatorFor(section))],
+        )
+      : IndexedStack(
+          index: _visitedOrder.indexOf(_section),
+          children: [for (final section in _visitedOrder) _navigatorFor(section)],
+        );
+
+  Widget _navigatorFor(LibrarySection section) => Navigator(
+    key: _navigatorKeys[section],
+    onGenerateRoute: (settings) => MaterialPageRoute(settings: settings, builder: (_) => _rootFor(section)),
   );
 
   /// Fade for the shade's controls in the caption strip.
@@ -1294,14 +1332,17 @@ class _Rail extends StatelessWidget {
   }
 }
 
-/// The sections on a phone: a bar along the bottom, where a thumb reaches.
+/// The sections on a phone: a row of tabs along the bottom, where a thumb
+/// reaches. There are more than fit, so the row scrolls, and brings the selected
+/// one into view by itself.
 class _SectionBar extends StatelessWidget {
-  const _SectionBar({required this.selected, required this.onSelect, this.pendingCredits = 0, this.pendingChanges = 0});
+  const _SectionBar({required this.controller, required this.selected, required this.onSelect, this.pendingCredits = 0, this.pendingChanges = 0});
 
+  final TabController controller;
   final LibrarySection selected;
   final ValueChanged<LibrarySection> onSelect;
 
-  /// See [_Rail]: badged onto More here, and onto their own rows inside it.
+  /// See [_Rail].
   final int pendingCredits;
   final int pendingChanges;
 
@@ -1311,55 +1352,137 @@ class _SectionBar extends StatelessWidget {
     _ => 0,
   };
 
-  Future<void> _more(BuildContext context) async {
-    final chosen = await showModalBottomSheet<LibrarySection>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final section in LibrarySection.moreDestinations)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                  leading: Icon(section == selected ? section.selectedIcon : section.icon),
-                  title: Text(section.label),
-                  trailing: _pendingIn(section) == 0 ? null : Badge(label: Text('${_pendingIn(section)}')),
-                  selected: section == selected,
-                  onTap: () => Navigator.of(context).pop(section),
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    const sections = LibrarySection.tabDestinations;
+
+    return Material(
+      color: scheme.surfaceContainer,
+      // The bar's height is fixed, so very large text stops growing here before
+      // it runs out of the bar.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: TabBar(
+          key: const Key('section-tabs'),
+          controller: controller,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+          dividerHeight: 0,
+          // A filled shape rather than an underline: under a row at the foot of
+          // the screen, a line reads as belonging to the edge.
+          indicator: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(16)),
+          indicatorSize: TabBarIndicatorSize.tab,
+          indicatorPadding: const EdgeInsets.symmetric(vertical: 5),
+          splashBorderRadius: BorderRadius.circular(16),
+          labelColor: scheme.onSecondaryContainer,
+          unselectedLabelColor: scheme.onSurfaceVariant,
+          labelStyle: theme.textTheme.labelMedium,
+          unselectedLabelStyle: theme.textTheme.labelMedium,
+          onTap: (index) => onSelect(sections[index]),
+          tabs: [
+            for (final section in sections)
+              Tab(
+                height: 64,
+                iconMargin: const EdgeInsets.only(bottom: 2),
+                icon: Badge(
+                  isLabelVisible: _pendingIn(section) > 0,
+                  label: Text('${_pendingIn(section)}'),
+                  child: Icon(section == selected ? section.selectedIcon : section.icon),
                 ),
-              const SizedBox(height: 8),
-            ],
-          ),
+                text: section.label,
+              ),
+          ],
         ),
       ),
     );
-    if (chosen != null) onSelect(chosen);
+  }
+}
+
+/// One section among those a phone swipes between.
+///
+/// Kept once built, like a section behind the rail. It also passes on a swipe
+/// that a page of its own tabs has no more use for: Settings has tabs too, and
+/// without this there would be no swiping back out of it.
+class _SwipePage extends StatefulWidget {
+  const _SwipePage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SwipePage> createState() => _SwipePageState();
+}
+
+class _SwipePageState extends State<_SwipePage> with AutomaticKeepAliveClientMixin {
+  /// The sections being dragged by a swipe that started on tabs inside one.
+  Drag? _drag;
+
+  /// How fast that swipe is going. The inner tabs do not always say when the
+  /// finger lifts: a hair away from their edge, they coast to it first, and the
+  /// speed is lost by the time they come to rest.
+  var _speed = VelocityTracker.withKind(PointerDeviceKind.touch);
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _drag?.cancel();
+    super.dispose();
+  }
+
+  bool _passOn(ScrollNotification notification) {
+    // Only pages of tabs. A row of cards that has come to its end just stops.
+    if (notification.metrics is! PageMetrics) return false;
+    switch (notification) {
+      case OverscrollNotification(:final dragDetails?):
+        if (_drag == null) {
+          _speed = VelocityTracker.withKind(PointerDeviceKind.touch);
+          _drag = Scrollable.of(context).position.drag(DragStartDetails(globalPosition: dragDetails.globalPosition), () => _drag = null);
+        }
+        _follow(dragDetails);
+      case ScrollUpdateNotification(:final dragDetails?):
+        _follow(dragDetails);
+      // Moving without a finger on it, or no longer moving: it has been let go.
+      case OverscrollNotification() || ScrollUpdateNotification() || ScrollEndNotification():
+        _letGo();
+    }
+    return false;
+  }
+
+  void _follow(DragUpdateDetails details) {
+    if (_drag == null) return;
+    if (details.sourceTimeStamp case final time?) _speed.addPosition(time, details.globalPosition);
+    _drag!.update(details);
+  }
+
+  void _letGo() {
+    final drag = _drag;
+    if (drag == null) return;
+    _drag = null;
+    final velocity = Velocity(pixelsPerSecond: Offset(_speed.getVelocity().pixelsPerSecond.dx, 0));
+    drag.end(DragEndDetails(velocity: velocity, primaryVelocity: velocity.pixelsPerSecond.dx));
   }
 
   @override
   Widget build(BuildContext context) {
-    const sections = LibrarySection.barDestinations;
-    final index = sections.indexOf(selected);
-    final pending = pendingCredits + pendingChanges;
-
-    return NavigationBar(
-      height: 64,
-      // A section from behind More lights More up. It keeps its own name, since
-      // tapping it again is how to get to the others.
-      selectedIndex: index < 0 ? sections.length : index,
-      onDestinationSelected: (index) => index < sections.length ? onSelect(sections[index]) : _more(context),
-      destinations: [
-        for (final section in sections) NavigationDestination(icon: Icon(section.icon), selectedIcon: Icon(section.selectedIcon), label: section.label),
-        NavigationDestination(
-          icon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Icons.menu)),
-          label: 'More',
-        ),
-      ],
-    );
+    super.build(context);
+    return NotificationListener<ScrollNotification>(onNotification: _passOn, child: widget.child);
   }
+}
+
+/// Keeps a sideways drag on [child] from changing section: an editor is not a
+/// page to leave by a slip of the thumb.
+class _NoSwipe extends StatelessWidget {
+  const _NoSwipe({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(excludeFromSemantics: true, onHorizontalDragUpdate: (_) {}, child: child);
 }
 
 /// The app's mark, which is also the way home.

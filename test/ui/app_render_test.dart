@@ -38,6 +38,7 @@ import 'package:marmelade/data/repositories/playlist_repository.dart'
 import 'package:marmelade/data/repositories/queue_repository.dart';
 import 'package:marmelade/data/repositories/review_repository.dart';
 import 'package:marmelade/data/repositories/search_repository.dart';
+import 'package:marmelade/features/edit/album_editor_view.dart';
 import 'package:marmelade/features/library/album_detail_view.dart';
 import 'package:marmelade/features/library/albums_view.dart' show AlbumsToolbar;
 import 'package:marmelade/features/library/artist_detail_view.dart'
@@ -3571,10 +3572,21 @@ void main() {
     /// A tall phone, and the smallest one worth caring about.
     const sizes = {'phone': Size(411, 860), 'small': Size(360, 600)};
 
-    Finder barItem(String label) => find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text(label),
-        );
+    final sectionTabs = find.byKey(const Key('section-tabs'));
+
+    Finder barItem(String label) => find.descendant(of: sectionTabs, matching: find.text(label));
+
+    /// Scrolls the tab into reach first, as a thumb would.
+    Future<void> tapTab(WidgetTester tester, String label) async {
+      await tester.ensureVisible(barItem(label));
+      await settle(tester);
+      await tester.tap(barItem(label));
+      await settle(tester);
+    }
+
+    /// Which tab is selected, going by the bar itself.
+    LibrarySection currentTab(WidgetTester tester) =>
+        LibrarySection.tabDestinations[tester.widget<TabBar>(sectionTabs).controller!.index];
 
     /// The screen itself, not only the surface drawn on: which layout to use
     /// is read from the screen.
@@ -3593,17 +3605,7 @@ void main() {
       addTearDown(tester.view.reset);
       await open(tester, app: app, size: size, section: LibrarySection.home);
       if (section == LibrarySection.home) return;
-      if (LibrarySection.barDestinations.contains(section)) {
-        await tester.tap(barItem(section.label));
-      } else {
-        await tester.tap(barItem('More'));
-        await settle(tester);
-        await tester.tap(find.descendant(
-          of: find.byType(BottomSheet),
-          matching: find.text(section.label),
-        ));
-      }
-      await settle(tester);
+      await tapTab(tester, section.label);
     }
 
     Widget fullApp({bool playing = true}) => buildApp(
@@ -3618,7 +3620,7 @@ void main() {
           await openPhone(tester, app: fullApp(), size: size, section: section);
           expect(tester.takeException(), isNull);
           expect(find.byType(NavigationRail), findsNothing);
-          expect(find.byType(NavigationBar), findsOneWidget);
+          expect(sectionTabs, findsOneWidget);
           await capture(tester, '$name-${section.name}');
         });
       }
@@ -3634,11 +3636,7 @@ void main() {
         expect(tester.takeException(), isNull);
         await capture(tester, '$name-album-scrolled');
 
-        await tester.tap(barItem('More'));
-        await settle(tester);
-        await capture(tester, '$name-more');
-        await tester.tap(find.text('Artists').last);
-        await settle(tester);
+        await tapTab(tester, 'Artists');
         await tester.tap(find.text('PinocchioP').last);
         await settle(tester);
         expect(find.byType(ArtistDetailView), findsOneWidget);
@@ -3657,7 +3655,7 @@ void main() {
           expect(tester.takeException(), isNull, reason: tab);
           await capture(tester, '$name-settings-${tab.toLowerCase()}');
           for (var i = 0; i < 4; i++) {
-            await tester.drag(find.byType(TabBarView), const Offset(0, -400));
+            await tester.drag(find.byType(TabBarView).last, const Offset(0, -400));
             await settle(tester);
             expect(tester.takeException(), isNull, reason: '$tab, scrolled');
           }
@@ -3671,7 +3669,7 @@ void main() {
         await settle(tester);
         expect(tester.takeException(), isNull);
         // The bar of sections makes way, and the full transport arrives.
-        expect(find.byType(NavigationBar), findsNothing);
+        expect(sectionTabs, findsNothing);
         expect(find.byTooltip('Shuffle the queue once'), findsOneWidget);
         // The cover, whatever was open beside it last time.
         expect(find.byKey(const Key('now-playing-details')), findsOneWidget);
@@ -3733,7 +3731,7 @@ void main() {
       await settle(tester);
       expect(tester.takeException(), isNull);
       expect(find.byType(NavigationRail), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(sectionTabs, findsNothing);
       expect(find.byType(AlbumDetailView), findsOneWidget);
       await capture(tester, 'sideways-album');
     });
@@ -3800,7 +3798,105 @@ void main() {
       await tester.fling(find.byKey(const Key('now-playing-details')), const Offset(0, 200), 900);
       await settle(tester);
       expect(find.byKey(const Key('now-playing-details')), findsNothing);
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(sectionTabs, findsOneWidget);
+    });
+
+    const left = Offset(-300, 0);
+    const right = Offset(300, 0);
+    Future<void> swipe(WidgetTester tester, Offset by, {Offset from = const Offset(205, 400)}) async {
+      await tester.flingFrom(from, by, 1000);
+      // A page takes its time coming to rest.
+      await settle(tester);
+      await settle(tester);
+    }
+
+    testWidgets('a swipe goes through every section and back', (tester) async {
+      await openPhone(tester, app: fullApp());
+      for (final section in LibrarySection.tabDestinations.skip(1)) {
+        await swipe(tester, left);
+        expect(currentTab(tester), section);
+        expect(tester.takeException(), isNull, reason: section.label);
+        // The tab it went to is on screen, wherever it is along the bar.
+        final tab = tester.getRect(barItem(section.label));
+        expect(tab.left >= 0 && tab.right <= 411, isTrue, reason: section.label);
+      }
+      // Settings is the last one, and has tabs of its own to swipe through:
+      // they come first, and then the way back out.
+      await swipe(tester, left);
+      expect(find.text('Music folders'), findsWidgets);
+      await swipe(tester, right);
+      expect(currentTab(tester), LibrarySection.settings);
+      for (final section in LibrarySection.tabDestinations.reversed.skip(1)) {
+        await swipe(tester, right);
+        expect(currentTab(tester), section);
+      }
+      await swipe(tester, right);
+      expect(currentTab(tester), LibrarySection.home);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a swipe keeps what is open in a section', (tester) async {
+      await openPhone(tester, app: fullApp(), section: LibrarySection.albums);
+      await tester.tap(find.text('Antenna'));
+      await settle(tester);
+      await swipe(tester, left);
+      expect(currentTab(tester), LibrarySection.songs);
+      expect(find.byType(AlbumDetailView), findsNothing);
+      await swipe(tester, right);
+      expect(find.byType(AlbumDetailView), findsOneWidget);
+
+      // And Back undoes the album before it leaves the section.
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(AlbumDetailView), findsNothing);
+      expect(currentTab(tester), LibrarySection.albums);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(currentTab(tester), LibrarySection.home);
+    });
+
+    testWidgets('a row that scrolls sideways keeps the swipe for itself', (tester) async {
+      await openPhone(tester, app: fullApp(), section: LibrarySection.settings);
+      final row = tester.getCenter(find.descendant(of: find.byType(TabBar).first, matching: find.text('Transfer')));
+      // To its end, past it, and back past its start.
+      for (final by in [left, left, right, right, right]) {
+        await swipe(tester, by, from: row);
+        expect(currentTab(tester), LibrarySection.settings);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an editor is not swiped away', (tester) async {
+      await openPhone(tester, app: fullApp(), section: LibrarySection.albums);
+      await tester.tap(find.text('Antenna'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Edit this album').first);
+      await settle(tester);
+      expect(find.byType(AlbumEditorView), findsOneWidget);
+      await swipe(tester, left);
+      expect(currentTab(tester), LibrarySection.albums);
+      expect(find.byType(AlbumEditorView), findsOneWidget);
+    });
+
+    testWidgets('a short drag springs back', (tester) async {
+      await openPhone(tester, app: fullApp(), section: LibrarySection.albums);
+      await tester.timedDragFrom(const Offset(205, 400), const Offset(-90, 0), const Duration(seconds: 1));
+      await settle(tester);
+      expect(currentTab(tester), LibrarySection.albums);
+    });
+
+    testWidgets('swiping to search leaves the keyboard down', (tester) async {
+      await openPhone(tester, app: fullApp());
+      await swipe(tester, left);
+      expect(currentTab(tester), LibrarySection.search);
+      expect(tester.testTextInput.isVisible, isFalse);
+      // A tap means to type, and swiping away means to stop.
+      await tapTab(tester, 'Songs');
+      await tapTab(tester, 'Search');
+      expect(tester.testTextInput.isVisible, isTrue);
+      await swipe(tester, left);
+      expect(currentTab(tester), LibrarySection.albums);
+      expect(tester.testTextInput.isVisible, isFalse);
     });
 
     testWidgets('the bars make way for the keyboard', (tester) async {
@@ -3808,7 +3904,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       addTearDown(tester.view.resetViewInsets);
       await settle(tester);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(sectionTabs, findsNothing);
       expect(find.byType(PlayerBar), findsNothing);
       expect(tester.takeException(), isNull);
     });
