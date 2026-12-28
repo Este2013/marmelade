@@ -3876,6 +3876,10 @@ void main() {
       await swipe(tester, left);
       expect(currentTab(tester), LibrarySection.albums);
       expect(find.byType(AlbumEditorView), findsOneWidget);
+
+      // Unmounted while the test can still pump, as for the track editor above.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
     });
 
     testWidgets('a short drag springs back', (tester) async {
