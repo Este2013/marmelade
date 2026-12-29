@@ -198,7 +198,7 @@ class UpdateOffer extends ConsumerWidget {
           _UpcomingSummary(versions: upcoming, color: color)
         else if (available.notes != null)
           Text(
-            available.notes!,
+            plainNotes(available.notes!),
             maxLines: 8,
             overflow: TextOverflow.ellipsis,
             style: small,
@@ -263,6 +263,18 @@ class UpdateOffer extends ConsumerWidget {
         _ => null,
       };
 }
+
+/// Release notes without the Markdown GitHub keeps them in: this is a preview,
+/// and a heading of its own would take one of its few lines.
+@visibleForTesting
+String plainNotes(String markdown) => markdown
+    .replaceAll('\r\n', '\n')
+    .replaceAll(RegExp(r'^#+ .*\n*', multiLine: true), '')
+    .replaceAll(RegExp(r'^[-*] ', multiLine: true), '• ')
+    .replaceAll('**', '')
+    .replaceAll('`', '')
+    .replaceAll(RegExp(r'\n{2,}'), '\n')
+    .trim();
 
 /// What the versions ahead of this one bring, in the update banner.
 class _UpcomingSummary extends StatelessWidget {

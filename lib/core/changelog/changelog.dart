@@ -98,6 +98,28 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.5.6',
+    date: '2026-12-29',
+    headline: 'Music on a memory card, and a way to report bugs.',
+    changes: [
+      Change.added(
+        'Settings, Diagnostics can report a bug or request a feature. It fills '
+        'in a form on GitHub with the version, the device and the end of the '
+        'log. File paths and song titles are taken out where they are '
+        'recognised, and you can read and change all of it first.',
+      ),
+      Change.fixed(
+        'On Android, a music folder on a memory card can be added. Taking the '
+        'card out no longer marks its songs as missing.',
+      ),
+      Change.fixed(
+        'On Android, the button beside the session log failed. It now shares '
+        'the log with another app.',
+      ),
+      Change.fixed('The window that offers an update showed its notes with their markup.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.5.5',
     date: '2026-12-29',
     headline: 'Hidden artists, and a setup page for a fresh start.',

@@ -10,11 +10,13 @@ import '../../core/os/platform_support.dart';
 import '../../data/db/database.dart';
 import '../../data/db/sqlite_diagnostics.dart';
 import '../../data/indexer/library_indexer.dart';
+import '../../services/feedback/issue_report.dart';
 import '../library/add_music_folder.dart';
 import '../../widgets/time_text.dart';
 import 'appearance_section.dart';
 import 'connections_section.dart';
 import 'handle_warnings_section.dart';
+import 'report_dialog.dart';
 import 'transfer_section.dart';
 import 'updates_tile.dart';
 import '../../app/screen_size.dart';
@@ -50,7 +52,7 @@ final _tabs = <_SettingsTabInfo>[
   // PowerShell: nothing a phone has a use for.
   if (isDesktop)
     (id: SettingsTab.connections, icon: Icons.hub_outlined, label: 'Connections', sections: const [], page: const ConnectionsSection()),
-  (id: SettingsTab.diagnostics, icon: Icons.bug_report_outlined, label: 'Diagnostics', sections: const [_DiagnosticsSection(), _ToolsSection()], page: null),
+  (id: SettingsTab.diagnostics, icon: Icons.bug_report_outlined, label: 'Diagnostics', sections: const [_DiagnosticsSection(), _FeedbackSection(), _ToolsSection()], page: null),
   (id: SettingsTab.about, icon: Icons.info_outline, label: 'About', sections: const [_AboutSection()], page: null),
 ];
 
@@ -293,7 +295,12 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
                       },
                 icon: const Icon(Icons.copy_all_outlined),
               ),
-              IconButton(tooltip: 'Show in folder', onPressed: file == null ? null : () => launchUrl(Uri.file(file.parent.path)), icon: const Icon(Icons.folder_open_outlined)),
+              // On a phone the log is among the app's private files, which no
+              // file manager can open. It can only be handed over.
+              if (isDesktop)
+                IconButton(tooltip: 'Show in folder', onPressed: file == null ? null : () => launchUrl(Uri.file(file.parent.path)), icon: const Icon(Icons.folder_open_outlined))
+              else
+                IconButton(tooltip: 'Share the log', onPressed: file == null ? null : () => shareFile(file), icon: const Icon(Icons.share_outlined)),
             ],
           ),
         ),
@@ -363,6 +370,33 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
       ],
     );
   }
+}
+
+/// Ways to tell the project something.
+class _FeedbackSection extends StatelessWidget {
+  const _FeedbackSection();
+
+  @override
+  Widget build(BuildContext context) => _Section(
+    title: 'Feedback',
+    subtitle: 'You see everything before it goes anywhere.',
+    children: [
+      ListTile(
+        leading: const Icon(Icons.bug_report_outlined),
+        title: const Text('Report a bug'),
+        subtitle: const Text('With the log, so it can be found.'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => showReportDialog(context, IssueKind.bug),
+      ),
+      ListTile(
+        leading: const Icon(Icons.lightbulb_outline),
+        title: const Text('Request a feature'),
+        subtitle: const Text('Something Marmelade should do, or do better.'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => showReportDialog(context, IssueKind.feature),
+      ),
+    ],
+  );
 }
 
 /// Quick tests and one-off maintenance, under the log.

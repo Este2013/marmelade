@@ -2,6 +2,7 @@ package dev.este2013.marmelade
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -10,6 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var pendingAudioAccess: MethodChannel.Result? = null
+    private var pendingFolder: MethodChannel.Result? = null
 
     private val audioPermission: String
         get() =
@@ -30,13 +32,14 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AppUpdates.register(flutterEngine, applicationContext)
+        Sharing.register(flutterEngine, applicationContext)
         MediaControls.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "marmelade/storage")
             .setMethodCallHandler { call, result ->
-                if (call.method == "requestAudioAccess") {
-                    requestAudioAccess(result)
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "requestAudioAccess" -> requestAudioAccess(result)
+                    "pickFolder" -> pickFolder(result)
+                    else -> result.notImplemented()
                 }
             }
     }
@@ -50,6 +53,44 @@ class MainActivity : FlutterActivity() {
         pendingAudioAccess?.success(false)
         pendingAudioAccess = result
         requestPermissions(arrayOf(audioPermission), AUDIO_ACCESS_REQUEST)
+    }
+
+    private fun pickFolder(result: MethodChannel.Result) {
+        pendingFolder?.success(null)
+        pendingFolder = result
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Folders.pickerIntent(), FOLDER_REQUEST)
+        } catch (error: Exception) {
+            pendingFolder = null
+            result.error("pickFolder", error.message, null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != FOLDER_REQUEST) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pendingFolder ?: return
+        pendingFolder = null
+        val tree = data?.data
+        if (resultCode != RESULT_OK || tree == null) {
+            result.success(null)
+            return
+        }
+        try {
+            val path = Folders.pathOf(this, tree)
+            if (path == null) {
+                result.error("noPath", "That folder is not on this device.", tree.authority)
+            } else {
+                result.success(path)
+            }
+        } catch (error: Exception) {
+            result.error("pickFolder", error.message, null)
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -67,6 +108,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val AUDIO_ACCESS_REQUEST = 4201
+        const val FOLDER_REQUEST = 4202
 
         var engine: FlutterEngine? = null
     }

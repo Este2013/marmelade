@@ -77,6 +77,9 @@ class IndexOutcome {
   int pendingCredits = 0;
   int aliasesLearned = 0;
 
+  /// Whether the folder is on a memory card or drive that is not there.
+  bool storageAway = false;
+
   Duration elapsed = Duration.zero;
   final List<String> problems = [];
 
@@ -88,6 +91,15 @@ class IndexOutcome {
       'updated: $filesUpdated, moved: $filesMoved, missing: $filesMissing, '
       'tracks: +$tracksCreated, artists: +$artistsCreated, '
       'pending: $pendingCredits, ${elapsed.inMilliseconds}ms)';
+}
+
+/// Whether [path] is on an Android memory card or USB drive that is not there.
+///
+/// Those are mounted as `/storage/<volume id>`; the phone's own storage is
+/// `/storage/emulated`, which always is.
+bool removableStorageAway(String path) {
+  final volume = RegExp(r'^/storage/(?!emulated/|self/)[^/]+').stringMatch(path);
+  return volume != null && !Directory(volume).existsSync();
 }
 
 /// One file that needs its metadata written.
@@ -246,6 +258,18 @@ class LibraryIndexer {
       'scanRun': scanRunId,
       'rss': AppLog.formatBytes(AppLog.residentBytes()),
     });
+
+    // A card that is out, or that a phone just switched on has not mounted yet,
+    // is not a folder somebody emptied. Its songs stay as they are.
+    if (removableStorageAway(folder.path)) {
+      log.warn('storage is not mounted, scan skipped', tag: 'indexer', fields: {'folder': folder.path});
+      outcome.storageAway = true;
+      outcome.problems.add('The memory card is not in this device.');
+      outcome.elapsed = DateTime.now().difference(started);
+      await _finishScanRun(scanRunId, outcome, ScanStatus.completed);
+      onProgress?.call(const IndexProgress(phase: IndexPhase.done));
+      return outcome;
+    }
 
     try {
       // ---- Scan ----

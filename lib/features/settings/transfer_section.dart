@@ -1,11 +1,11 @@
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../app/providers.dart';
+import '../../core/os/platform_support.dart';
 import '../../data/transfer/bundle_audio.dart';
 import '../../data/transfer/library_sync.dart';
 import '../../data/transfer/transfer_bundle.dart';
@@ -137,7 +137,7 @@ class TransferSection extends ConsumerWidget {
   }
 
   Future<void> _pickFolder(BuildContext context, WidgetRef ref) async {
-    final path = await getDirectoryPath(confirmButtonText: 'Share through this folder');
+    final path = await pickFolder(confirmButtonText: 'Share through this folder');
     if (path == null) return;
     await ref.read(syncFolderProvider.notifier).set(path);
     ref.invalidate(syncPeersProvider);
@@ -155,7 +155,7 @@ class TransferSection extends ConsumerWidget {
   }
 
   Future<void> _exportOnce(BuildContext context, WidgetRef ref) async {
-    final path = await getDirectoryPath(confirmButtonText: 'Export here');
+    final path = await pickFolder(confirmButtonText: 'Export here');
     if (path == null) return;
 
     try {
@@ -202,7 +202,7 @@ class TransferSection extends ConsumerWidget {
 /// For the settings and for the setup page, where bringing a library over is
 /// one of the two ways to start.
 Future<void> importLibrary(BuildContext context, WidgetRef ref) async {
-  final path = await getDirectoryPath(confirmButtonText: 'Import from here');
+  final path = await pickFolder(confirmButtonText: 'Import from here');
   if (path == null) return;
 
   final file = File(p.join(path, transferBundleFileName));

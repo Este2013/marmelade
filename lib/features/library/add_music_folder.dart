@@ -1,8 +1,9 @@
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/logging/app_log.dart';
 import '../../core/os/platform_support.dart';
 import '../../data/indexer/library_indexer.dart';
 
@@ -14,7 +15,19 @@ import '../../data/indexer/library_indexer.dart';
 /// the person. Both entry points run the same flow so a folder added from
 /// either is reported the same way.
 Future<void> pickAndAddMusicFolder(BuildContext context, WidgetRef ref) async {
-  final path = await getDirectoryPath(confirmButtonText: 'Add to library');
+  final String? path;
+  try {
+    path = await pickFolder(confirmButtonText: 'Add to library');
+  } on PlatformException catch (error, stack) {
+    AppLog.instance.warn('could not use the picked folder', tag: 'library', error: error, stack: stack);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('That folder cannot be read as files. Pick one on this device or its memory card.'),
+      ),
+    );
+    return;
+  }
   if (path == null) return;
 
   if (!await ensureMusicAccess()) {
@@ -47,6 +60,12 @@ void reportScanOutcome(
   List<IndexOutcome> outcomes,
 ) {
   if (outcomes.isEmpty) return;
+  if (outcomes.every((outcome) => outcome.storageAway)) {
+    messenger.showSnackBar(
+      const SnackBar(content: Text('The memory card with your music is not in this device.')),
+    );
+    return;
+  }
   var added = 0, moved = 0, missing = 0, pending = 0, tracks = 0;
   for (final outcome in outcomes) {
     added += outcome.filesAdded;

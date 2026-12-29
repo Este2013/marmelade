@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- StoragePaths.updatesDirectory, in the app's private files. -->
+<!-- StoragePaths.updatesDirectory and logsDirectory, in the app's private files. -->
 <paths>
     <files-path name="updates" path="updates/"/>
+    <files-path name="logs" path="logs/"/>
 </paths>
