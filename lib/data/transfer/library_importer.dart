@@ -11,6 +11,7 @@ import '../../domain/text/normalize.dart';
 import '../../services/art/art_store.dart';
 import '../db/database.dart';
 import '../indexer/search_indexer.dart';
+import '../nearby/song_file.dart';
 import 'transfer_bundle.dart';
 import 'transfer_report.dart';
 import '../../l10n/tr.dart';
@@ -48,7 +49,10 @@ import '../../l10n/tr.dart';
 /// A track that is not on this machine is skipped and reported, not created:
 /// a track row with no file behind it is a ghost that shows up in every list
 /// and plays nothing. Copy the audio across and import again -- which is
-/// exactly what the bundle's opt-in audio folder is for.
+/// exactly what the bundle's opt-in audio folder is for. The exception is a
+/// song whose file has just arrived from another device, named in `received`:
+/// it is made from the bundle rather than from the file's own tags, so it looks
+/// here as it does there.
 class LibraryImporter {
   LibraryImporter({required this.db, this.artStore, this.searchIndexer});
 
@@ -69,9 +73,14 @@ class LibraryImporter {
   /// without touching anything. That is the same code path as a real import
   /// rather than a second implementation of the estimate, which is the only
   /// way a preview can be trusted.
+  ///
+  /// [matches] says which song here is one of the bundle's, by its id there, for
+  /// a caller that has worked it out. The others are looked up as ever.
   Future<TransferReport> import(
     TransferBundle bundle, {
     Directory? bundleDirectory,
+    Map<int, ReceivedFile> received = const {},
+    Map<int, int> matches = const {},
     TransferImportOptions options = const TransferImportOptions(),
     bool preview = false,
     void Function(TransferProgress)? onProgress,
@@ -88,6 +97,8 @@ class LibraryImporter {
       bundle: bundle,
       options: options,
       report: report,
+      received: received,
+      matches: matches,
       onProgress: onProgress,
     );
 
@@ -149,6 +160,27 @@ class LibraryImporter {
   }
 }
 
+/// A song's file that has arrived in a library folder here.
+class ReceivedFile {
+  const ReceivedFile({
+    required this.folderId,
+    required this.relativePath,
+    required this.modifiedAt,
+    required this.quickKey,
+    required this.info,
+  });
+
+  final int folderId;
+
+  /// Where it was put, which is not always where it was over there.
+  final String relativePath;
+  final DateTime modifiedAt;
+  final String quickKey;
+
+  /// What the other device knows about its sound.
+  final SongFile info;
+}
+
 /// Thrown to roll back a preview run.
 class _PreviewRollback implements Exception {
   const _PreviewRollback();
@@ -165,6 +197,8 @@ class _ImportRun {
     required this.bundle,
     required this.options,
     required this.report,
+    required this.received,
+    required this.matches,
     this.onProgress,
   });
 
@@ -172,6 +206,8 @@ class _ImportRun {
   final TransferBundle bundle;
   final TransferImportOptions options;
   final TransferReport report;
+  final Map<int, ReceivedFile> received;
+  final Map<int, int> matches;
   final void Function(TransferProgress)? onProgress;
 
   /// Bundle-local id to local row id, per entity kind.
@@ -1354,7 +1390,19 @@ class _ImportRun {
       }
 
       final albumId = track.albumId == null ? null : _albums[track.albumId];
-      final match = index.find(track, albumId);
+      final known = matches[track.id];
+      final file = received[track.id];
+      // A file that has just come is only a song that is here when the audio is
+      // the same. Its name and size would do for less than that.
+      var match = known != null && index.has(known)
+          ? known
+          : file != null
+              ? index.withAudio(file.quickKey)
+              : index.find(track, albumId);
+      if (match == null && file != null) {
+        match = await _createTrack(track, albumId);
+        await index.load(db, match);
+      }
       if (match == null) {
         report.missingTracks.add(TransferMissingTrack(
           title: track.title,
@@ -1372,7 +1420,72 @@ class _ImportRun {
       _tracks[track.id] = match;
       report.tracksMatched += 1;
       await _mergeTrack(match, index.rowFor(match), track, albumId);
+      if (file != null) await _attachFile(match, file);
     }
+  }
+
+  /// Only what [_mergeTrack] does not fill in by itself.
+  Future<int> _createTrack(TransferTrack track, int? albumId) {
+    report.tracksCreated += 1;
+    return db.into(db.tracks).insert(TracksCompanion.insert(
+          title: track.title,
+          nameKey: track.nameKey.isEmpty ? normalizeKey(track.title) : track.nameKey,
+          albumId: Value(albumId),
+          durationMs: Value(track.durationMs),
+        ));
+  }
+
+  /// Records a file that is on this device now, as a scan would have.
+  Future<void> _attachFile(int trackId, ReceivedFile file) async {
+    final info = file.info;
+    final now = DateTime.now().toUtc();
+    final values = MediaFilesCompanion(
+      folderId: Value(file.folderId),
+      relativePath: Value(file.relativePath),
+      fileName: Value(p.posix.basename(file.relativePath)),
+      extension: Value(p.posix.extension(file.relativePath).replaceFirst('.', '').toLowerCase()),
+      sizeBytes: Value(info.sizeBytes),
+      modifiedAt: Value(file.modifiedAt),
+      quickKey: Value(file.quickKey),
+      contentKey: Value(info.contentKey),
+      codec: Value(info.codec),
+      bitrate: Value(info.bitrate),
+      sampleRate: Value(info.sampleRate),
+      channels: Value(info.channels),
+      bitDepth: Value(info.bitDepth),
+      lossless: Value(info.lossless),
+      durationMs: Value(info.durationMs),
+      replayGainDb: Value(info.replayGainDb),
+      replayGainPeak: Value(info.replayGainPeak),
+      status: const Value(FileStatus.present),
+      trackId: Value(trackId),
+      lastSeenAt: Value(now),
+      lastIndexedAt: Value(now),
+      errorMessage: const Value(null),
+    );
+    // The row of the file that was at this path, or else the one this song lost:
+    // it is that file again, not a second one beside a missing one.
+    final old = await db
+        .customSelect(
+          'SELECT id FROM media_files '
+          'WHERE (folder_id = ?1 AND relative_path = ?2) '
+          "OR (track_id = ?3 AND status = 'missing') "
+          'ORDER BY folder_id = ?1 AND relative_path = ?2 DESC, quick_key = ?4 DESC, id LIMIT 1',
+          variables: [
+            Variable(file.folderId),
+            Variable(file.relativePath),
+            Variable(trackId),
+            Variable(file.quickKey),
+          ],
+          readsFrom: {db.mediaFiles},
+        )
+        .getSingleOrNull();
+    if (old != null) {
+      await (db.update(db.mediaFiles)..where((f) => f.id.equals(old.read<int>('id')))).write(values);
+    } else {
+      await db.into(db.mediaFiles).insert(values.copyWith(firstSeenAt: Value(now)));
+    }
+    report.filesReceived += 1;
   }
 
   Future<void> _mergeTrack(
@@ -2225,23 +2338,26 @@ class _TrackIndex {
   /// Title, album and track number, for the looser mode.
   final Map<String, int> _byTags;
 
+  static const _select =
+      'SELECT t.id AS id, t.title AS title, t.name_key AS name_key, '
+      't.sort_title AS sort_title, t.album_id AS album_id, '
+      't.track_no AS track_no, t.disc_no AS disc_no, '
+      't.release_year AS release_year, t.bpm AS bpm, '
+      't.initial_key AS initial_key, t.comment AS comment, '
+      't.notes AS notes, t.rating AS rating, '
+      't.is_favorite AS is_favorite, t.play_count AS play_count, '
+      't.skip_count AS skip_count, t.last_played_at AS last_played_at, '
+      't.is_verified AS is_verified, t.image_id AS image_id, '
+      't.copyright_id AS copyright_id '
+      'FROM tracks t';
+
   static Future<_TrackIndex> build(
     MarmeladeDatabase db,
     TransferMatchMode mode,
   ) async {
     final rows = await db
         .customSelect(
-          'SELECT t.id AS id, t.title AS title, t.name_key AS name_key, '
-          't.sort_title AS sort_title, t.album_id AS album_id, '
-          't.track_no AS track_no, t.disc_no AS disc_no, '
-          't.release_year AS release_year, t.bpm AS bpm, '
-          't.initial_key AS initial_key, t.comment AS comment, '
-          't.notes AS notes, t.rating AS rating, '
-          't.is_favorite AS is_favorite, t.play_count AS play_count, '
-          't.skip_count AS skip_count, t.last_played_at AS last_played_at, '
-          't.is_verified AS is_verified, t.image_id AS image_id, '
-          't.copyright_id AS copyright_id '
-          'FROM tracks t',
+          _select,
           readsFrom: {db.tracks},
         )
         .get();
@@ -2300,6 +2416,21 @@ class _TrackIndex {
   }
 
   QueryRow rowFor(int trackId) => _rows[trackId]!;
+
+  bool has(int trackId) => _rows.containsKey(trackId);
+
+  int? withAudio(String quickKey) => _byKey['quick:$quickKey'];
+
+  /// Takes in a song made after the index was built.
+  Future<void> load(MarmeladeDatabase db, int trackId) async {
+    _rows[trackId] = await db
+        .customSelect(
+          '$_select WHERE t.id = ?1',
+          variables: [Variable(trackId)],
+          readsFrom: {db.tracks},
+        )
+        .getSingle();
+  }
 
   /// Finds the local track a bundle entry describes, cheapest and most
   /// conclusive signal first.

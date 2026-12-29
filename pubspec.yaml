@@ -66,6 +66,7 @@ dependencies:
   # The control API's wire contract, shared with the MCP adapter in mcp/.
   marmelade_control:
     path: packages/marmelade_control
+  basic_utils: ^5.8.2
 
 dev_dependencies:
   flutter_test:
