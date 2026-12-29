@@ -134,7 +134,7 @@ class TransferSection extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.devices_outlined),
               title: Text(tr('Find a phone or computer')),
-              subtitle: Text(tr('See what each one has, and copy songs either way.')),
+              subtitle: Text(tr('Copy songs from one to the other.')),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showNearbyDialog(context),
             ),

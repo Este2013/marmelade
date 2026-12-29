@@ -1538,7 +1538,7 @@ const french = <String, String>{
   'Nearby devices': 'Appareils à proximité',
   'Send songs over Wi-Fi, with everything about them.': 'Envoie des morceaux en Wi-Fi, avec tout ce qui va avec.',
   'Find a phone or computer': 'Chercher un téléphone ou un ordinateur',
-  'See what each one has, and copy songs either way.': 'Compare ce qu’il y a sur chacun, et copie des morceaux dans les deux sens.',
+  'Copy songs from one to the other.': 'Copie des morceaux de l’un à l’autre.',
   'It does not answer. Is Nearby devices open there, on the same Wi-Fi?': 'Il ne répond pas. La page Appareils à proximité y est-elle ouverte, sur le même Wi-Fi ?',
   'This is not the device you paired. If it was set up again, forget it and pair again.': 'Ce n’est pas l’appareil que tu as associé. S’il a été réinstallé, oublie-le et associe-le à nouveau.',
   'It no longer knows this device. Pair them again.': 'Il ne connaît plus cet appareil. Associe-les à nouveau.',
