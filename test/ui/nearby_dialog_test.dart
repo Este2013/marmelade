@@ -1,0 +1,170 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:marmelade/app/providers.dart';
+import 'package:marmelade/data/transfer/transfer_bundle.dart';
+import 'package:marmelade/features/nearby/nearby_dialog.dart';
+import 'package:marmelade/l10n/tr.dart';
+import 'package:marmelade/services/nearby/nearby_service.dart';
+import 'package:path/path.dart' as p;
+
+import '../support/nearby_machine.dart';
+import '../support/phone_screen.dart';
+
+/// The page as a person goes through it, with another device that really answers
+/// over the network of this computer.
+void main() {
+  final shots = Platform.environment['MARMELADE_UI_SHOTS'];
+  late Directory root;
+  late NearbyMachine here;
+  late NearbyMachine pc;
+
+  setUpAll(loadPhoneFonts);
+  tearDown(() => appLanguage = AppLanguage.english);
+
+  Future<void> shoot(WidgetTester tester, String name) async {
+    if (shots == null) return;
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.runAsync(() async {
+      final image = await tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('shot'))).toImage(pixelRatio: 2);
+      final bytes = await image.toByteData(format: ImageByteFormat.png);
+      File(p.join(shots, '$name.png')).writeAsBytesSync(bytes!.buffer.asUint8List());
+    });
+  }
+
+  /// Lets the network and the database get on with it until [finder] is there.
+  Future<void> until(WidgetTester tester, Finder finder) async {
+    for (var i = 0; i < 300 && finder.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(finder, findsWidgets);
+  }
+
+  for (final (size, language) in const [
+    (Size(1200, 900), AppLanguage.english),
+    (phoneSize, AppLanguage.english),
+    (smallPhoneSize, AppLanguage.french),
+  ]) {
+    testWidgets('pairs, compares and copies both ways at $size in ${language.name}', (tester) async {
+      HttpOverrides.global = null;
+      usePhoneScreen(tester, size);
+      appLanguage = language;
+      await tester.runAsync(() async {
+        root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
+        here = await NearbyMachine.create(root, 'here');
+        pc = await NearbyMachine.create(root, 'Esteban-PC');
+        await pc.server.start(port: 0);
+        for (final (i, (title, artist, album)) in const [
+          ('Ghost', 'Camellia', 'GHOST'),
+          ('Exit This Earth\'s Atomosphere', 'Camellia', 'GHOST'),
+          ('One More Time', 'Daft Punk', 'Discovery'),
+          ('Both of us', 'Somebody', 'Shared'),
+        ].indexed) {
+          await pc.describe(await pc.addSong('$album/$i.wav', seed: i), title: title, artist: artist, album: album);
+        }
+        await here.addSong('Shared/3.wav', seed: 3);
+        await here.describe(await here.addSong('mine.wav', seed: 9), title: 'Mine', artist: 'Me', album: 'Demo');
+      });
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(here.db),
+          artStoreProvider.overrideWithValue(here.art),
+          machineIdentityProvider.overrideWith((_) async => const TransferOrigin(machineId: 'here', machineName: 'Pixel 7')),
+          nearbyStagingProvider.overrideWith((_) async => Directory(p.join(root.path, 'staging'))),
+        ],
+        child: RepaintBoundary(
+          key: const Key('shot'),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(fontFamily: 'Roboto', colorSchemeSeed: Colors.deepOrange),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(onPressed: () => showNearbyDialog(context), child: const Text('open')),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await until(tester, find.text(tr('Received songs go to')));
+      final tag = '${language.name}-${size.width.round()}';
+      await shoot(tester, 'nearby-$tag-1-list');
+
+      await tester.tap(find.text(tr('Enter an address')));
+      await until(tester, find.byType(TextField));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(find.byType(TextField), '127.0.0.1:${pc.server.port}');
+      await tester.tap(find.text(tr('Connect')));
+      await until(tester, find.text(tr('Yes, pair')));
+      await tester.pump(const Duration(milliseconds: 400));
+      final code = (await tester.runAsync(() => pc.requests.single.code))!;
+      expect(find.text('${code.substring(0, 3)} ${code.substring(3)}'), findsOne);
+      await shoot(tester, 'nearby-$tag-2-code');
+
+      await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.tap(find.text(tr('Yes, pair')));
+      await tester.pump();
+      expect(find.text(tr('Now confirm on {0} too.', ['Esteban-PC'])), findsOne);
+      pc.requests.single.accept(isMine: true);
+      await until(tester, find.text(tr('Only there ({0})', [3])));
+      expect(find.text(tr('Only here ({0})', [1])), findsOne);
+      expect(find.text(tr('On both ({0})', [1])), findsOne);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      await tester.tap(find.text('GHOST'));
+      await tester.pump();
+      expect(find.text('Ghost'), findsOne);
+      await tester.tap(find.byType(Checkbox).at(1));
+      await tester.pump();
+      await shoot(tester, 'nearby-$tag-3-compare');
+      await tester.tap(find.text(tr('Copy here')));
+      await until(tester, find.text(tr('Only there ({0})', [1])));
+      expect(find.text(tr('{0} added.', [countOf(2, 'song')])), findsOne);
+      final titles = await tester.runAsync(() async => {for (final t in await here.db.select(here.db.tracks).get()) t.title});
+      expect(titles, containsAll(['Ghost', 'Exit This Earth\'s Atomosphere']));
+      expect(titles, isNot(contains('One More Time')));
+
+      await tester.tap(find.text(tr('Only here ({0})', [1])));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.byType(Checkbox).hitTestable().first);
+      await tester.pump();
+      await tester.tap(find.text(tr('Send')));
+      await until(tester, find.text(tr('Only here ({0})', [0])));
+      expect(await tester.runAsync(() => pc.db.select(pc.db.tracks).get()), hasLength(5));
+
+      await tester.tap(find.text(tr('On both ({0})', [4])));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await shoot(tester, 'nearby-$tag-4-both');
+      await tester.tap(find.text(tr('Update the details on both')));
+      await until(tester, find.text(tr('Details updated on {0}.', [countOf(1, 'song')])));
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pump();
+      expect(find.text('Esteban-PC'), findsOne, reason: 'the paired device stays in the list');
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      // Parts of it wait for the clock of the test, parts for the real one.
+      final closed = [pc.close(), here.close()].map((step) => step.then((_) => true));
+      var isClosed = false;
+      unawaited(Future.wait(closed).then((_) => isClosed = true));
+      for (var i = 0; i < 100 && !isClosed; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(isClosed, isTrue);
+      root.deleteSync(recursive: true);
+      await tester.pump(const Duration(seconds: 10));
+    });
+  }
+}

@@ -53,6 +53,14 @@ Future<void> keepScreenOn(bool on) async {
   }
 }
 
+/// Lets the app hear what is sent to every device on the network, which Android
+/// otherwise keeps from it to save power. Only while looking for one.
+Future<void> hearNearbyDevices(bool on) async {
+  if (Platform.isAndroid) {
+    await _storageChannel.invokeMethod<void>('hearNearbyDevices', on);
+  }
+}
+
 /// Asks for a folder, and returns its path. Null when nothing was picked.
 ///
 /// On Android this is the app's own code rather than file_selector, which

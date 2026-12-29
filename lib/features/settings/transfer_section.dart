@@ -13,6 +13,7 @@ import '../../data/transfer/transfer_report.dart';
 import '../../widgets/time_text.dart';
 import '../../widgets/info_button.dart';
 import '../library/add_music_folder.dart';
+import '../nearby/nearby_dialog.dart';
 import '../../l10n/tr.dart';
 
 /// Settings for using marmelade on more than one computer.
@@ -43,7 +44,7 @@ class TransferSection extends ConsumerWidget {
     final peers = ref.watch(syncPeersProvider).value ?? const <SyncPeer>[];
     final busy = progress != null;
 
-    return _Section(
+    final shared = _Section(
       title: tr('Another computer'),
       subtitle:
           tr('Take your tags, ratings and playlists along.'),
@@ -121,6 +122,26 @@ class TransferSection extends ConsumerWidget {
             ],
           ),
         ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Section(
+          title: tr('Nearby devices'),
+          subtitle: tr('Send songs over Wi-Fi, with everything about them.'),
+          children: [
+            ListTile(
+              leading: const Icon(Icons.devices_outlined),
+              title: Text(tr('Find a phone or computer')),
+              subtitle: Text(tr('See what each one has, and copy songs either way.')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showNearbyDialog(context),
+            ),
+          ],
+        ),
+        const SizedBox(height: 28),
+        shared,
       ],
     );
   }

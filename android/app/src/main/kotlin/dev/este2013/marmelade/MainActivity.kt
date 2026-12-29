@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import android.view.WindowManager
@@ -22,6 +23,15 @@ class MainActivity : FlutterActivity() {
                 Manifest.permission.READ_MEDIA_AUDIO
             } else {
                 Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+
+    // Up to Android 10, adding music to a folder takes a permission of its own.
+    private val audioPermissions: Array<String>
+        get() =
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+                arrayOf(audioPermission, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else {
+                arrayOf(audioPermission)
             }
 
     // One engine for as long as the process lives, whatever happens to the
@@ -56,21 +66,33 @@ class MainActivity : FlutterActivity() {
                         if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
                         result.success(null)
                     }
+                    "hearNearbyDevices" -> {
+                        hearNearbyDevices(call.arguments == true)
+                        result.success(null)
+                    }
                     "pickFolder" -> pickFolder(result)
                     else -> result.notImplemented()
                 }
             }
     }
 
+    private fun hearNearbyDevices(on: Boolean) {
+        val lock = nearbyLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+            .createMulticastLock("marmelade:nearby")
+            .apply { setReferenceCounted(false) }
+            .also { nearbyLock = it }
+        if (on) lock.acquire() else if (lock.isHeld) lock.release()
+    }
+
     private fun requestAudioAccess(result: MethodChannel.Result) {
-        if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) {
+        if (audioPermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
             result.success(true)
             return
         }
         // One dialog at a time: an earlier request still open is answered "no".
         pendingAudioAccess?.success(false)
         pendingAudioAccess = result
-        requestPermissions(arrayOf(audioPermission), AUDIO_ACCESS_REQUEST)
+        requestPermissions(audioPermissions, AUDIO_ACCESS_REQUEST)
     }
 
     private fun hasAudioAccess(): Boolean =
@@ -132,5 +154,6 @@ class MainActivity : FlutterActivity() {
         const val FOLDER_REQUEST = 4202
 
         var engine: FlutterEngine? = null
+        var nearbyLock: WifiManager.MulticastLock? = null
     }
 }
