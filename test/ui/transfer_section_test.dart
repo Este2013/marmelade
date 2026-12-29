@@ -159,7 +159,7 @@ void main() {
 
     expect(find.text('Share through a folder'), findsOneWidget);
     expect(find.text('Share now'), findsNothing);
-    expect(find.textContaining('Google Drive'), findsOneWidget);
+    expect(find.text('Not sharing yet.'), findsOneWidget);
   });
 
   testWidgets('with a folder set, it offers to share and says where',

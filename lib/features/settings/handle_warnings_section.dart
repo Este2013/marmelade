@@ -6,6 +6,7 @@ import '../../data/repositories/empty_albums_repository.dart';
 import '../../data/repositories/library_warnings.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart' show pluralize;
+import '../../widgets/info_button.dart';
 import 'combine_album_dialog.dart';
 import 'missing_files_section.dart';
 
@@ -86,8 +87,7 @@ class HandleWarningsSection extends ConsumerWidget {
         Text('Handle warnings', style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          'Things marmelade noticed in the library that you may want to deal '
-          'with. None of it stops anything from working.',
+          'Worth a look, but nothing is broken.',
           style: theme.textTheme.bodySmall
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -192,13 +192,14 @@ class _EmptyAlbumsCardState extends ConsumerState<_EmptyAlbumsCard> {
         children: [
           ListTile(
             leading: Icon(Icons.album_outlined, color: theme.colorScheme.tertiary),
-            title: Text(pluralize(albums.length, 'empty album')),
-            subtitle: const Text(
-              'Albums with no songs in them. They are what is left of a release '
-              'after its songs were retagged, moved or removed -- and some of '
-              'them still carry things you added. Each can be ignored, deleted, '
-              'or combined into the album it turned into.',
+            title: InfoTitle(
+              pluralize(albums.length, 'empty album'),
+              text: 'What is left of an album once its songs were retagged, moved '
+                  'or removed. Some still carry things you added. Ignore one, '
+                  'delete it, or combine it into the album its songs are in now.',
+              scene: InfoScene.emptyAlbum,
             ),
+            subtitle: const Text('Albums with no songs left in them.'),
             trailing: PopupMenuButton<_EmptyAlbumsAction>(
               tooltip: 'All ${pluralize(albums.length, 'empty album')}',
               onSelected: (action) => switch (action) {

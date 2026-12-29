@@ -26,7 +26,13 @@ class AlbumCard {
     this.artistAliases = const [],
     this.kind = 'unknown',
     this.tags = const [],
+    this.sortKey,
+    this.addedAt,
   });
+
+  /// What a list by name is ordered by, and when it came into the library.
+  final String? sortKey;
+  final DateTime? addedAt;
 
   final int id;
   final String title;
@@ -91,7 +97,15 @@ class TrackRow {
     this.releaseYear,
     this.isMissing = false,
     this.lossless = false,
+    this.sortKey,
+    this.addedAt,
+    this.lastPlayedAt,
   });
+
+  /// What a list by name is ordered by.
+  final String? sortKey;
+  final DateTime? addedAt;
+  final DateTime? lastPlayedAt;
 
   final int id;
   final String title;
@@ -174,7 +188,13 @@ class ArtistCard {
     this.roleCount = 0,
     this.groupCount = 0,
     this.isHidden = false,
+    this.sortKey,
+    this.addedAt,
   });
+
+  /// What a list by name is ordered by, and when it came into the library.
+  final String? sortKey;
+  final DateTime? addedAt;
 
   final int id;
   final String name;

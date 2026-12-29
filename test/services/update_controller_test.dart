@@ -105,6 +105,19 @@ void main() {
       expect(await updates().checkQuietly(), isNotNull);
     });
 
+    test('as the app starts, asks again after an hour, and offers a version once a day', () async {
+      expect(await updates().checkQuietly(starting: true), isNotNull);
+      final earlier = DateTime.now().subtract(const Duration(hours: 2)).toUtc().toIso8601String();
+      await settings.set(SettingKeys.lastUpdateCheck, earlier);
+      expect(await updates().checkQuietly(starting: true), isNull);
+      expect(checks, 2);
+
+      final yesterday = DateTime.now().subtract(const Duration(days: 1)).toUtc().toIso8601String();
+      await settings.set(SettingKeys.lastUpdateCheck, earlier);
+      await settings.set(SettingKeys.offeredVersion, '1.1.0 $yesterday');
+      expect(await updates().checkQuietly(starting: true), isNotNull);
+    });
+
     test('does not ask at all when switched off', () async {
       await settings.set(SettingKeys.checkForUpdates, false);
       expect(await updates().checkQuietly(), isNull);

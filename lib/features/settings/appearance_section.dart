@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../app/screen_size.dart';
 import '../../app/theme/theme_settings.dart';
 import '../../widgets/artwork.dart' show ArtworkFilterQuality;
 import '../../widgets/control_tile.dart';
+import '../../widgets/info_button.dart';
 import '../../core/os/platform_support.dart';
 
 /// Light or dark, and what colour the app is.
@@ -39,22 +41,23 @@ class AppearanceSection extends ConsumerWidget {
           leading: const Icon(Icons.gradient_outlined),
           title: const Text('Palette style'),
           subtitle: Text(switch (preference.variant) {
-            PaletteVariant.tonalSpot => "Gentle palettes at a fixed saturation.",
-            PaletteVariant.fidelity => "Keeps the accent's own saturation through the palette.",
+            PaletteVariant.tonalSpot => 'Gentle colours.',
+            PaletteVariant.fidelity => 'As strong as the accent itself.',
             PaletteVariant.vibrant => 'Maximum saturation!',
-            PaletteVariant.expressive => 'Medium saturation, with the main hue shifted off the accent for variety.',
+            PaletteVariant.expressive => 'A little off the accent.',
             PaletteVariant.neutral => 'Barely coloured at all.',
             PaletteVariant.monochrome => 'Grey. No colour anywhere.',
-            PaletteVariant.rainbow => "Playful: the accent's hue does not appear in the theme.",
+            PaletteVariant.rainbow => 'Playful, and never the accent.',
             PaletteVariant.fruitSalad => 'What even is happening here?',
-            PaletteVariant.swapped => "Inverting the hues to complement the accent color.",
+            PaletteVariant.swapped => "The accent's opposite.",
           }),
           // Material 3's dropdown, not the older DropdownButton: this one is
           // a menu anchored to a field, sized rather than sized-to-content,
           // which is what keeps a nine-item list from setting the width of
           // the whole settings row.
           control: SizedBox(
-            width: 200,
+            // Wide enough for the longest name beside the arrow, at any text size.
+            width: 90 + MediaQuery.textScalerOf(context).scale(150),
             child: DropdownMenu<PaletteVariant>(
               // Re-applied when it changes, which is what keeps this in step
               // with the stored setting rather than only its first value.
@@ -78,14 +81,14 @@ class AppearanceSection extends ConsumerWidget {
         if (preference.variant.hueShift != 0 || (preference.variant.movesHueItself && preference.accent == AccentSource.adaptive))
           SwitchListTile(
             secondary: const Icon(Icons.blur_on_outlined),
-            title: const Text('Turn artwork with the palette'),
-            subtitle: Text(
-              preference.variant.hueShift != 0
-                  ? 'Shift the artwork\'s hue ${preference.variant.hueShift.round()} degrees to match the palette style.'
-                  : 'This style lands on its own hue, so the blurred cover '
-                        'turns to meet it -- by however far it moved, which '
-                        'depends on the record.',
+            title: const InfoTitle(
+              'Turn artwork with the palette',
+              text: 'This palette style moves away from the accent. On, the '
+                  'blurred cover behind a page turns its colours by as much, so '
+                  'that the two still match.',
+              scene: InfoScene.palette,
             ),
+            subtitle: Text(preference.variant.hueShift != 0 ? 'By ${preference.variant.hueShift.round()} degrees.' : 'So that the two match.'),
             value: ref.watch(backdropFollowsPaletteProvider),
             onChanged: (value) => ref.read(backdropFollowsPaletteProvider.notifier).set(value),
           ),
@@ -94,10 +97,7 @@ class AppearanceSection extends ConsumerWidget {
           title: const Text('Accent colour'),
           subtitle: Text(accentDescription(preference.accent)),
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(56, 0, 16, 8),
-          child: AccentPicker(),
-        ),
+        const AccentPickerRow(),
         const Divider(height: 1),
         const _ArtworkRenderingTile(),
       ],
@@ -133,6 +133,19 @@ class ThemeModeTile extends ConsumerWidget {
   );
 }
 
+/// An [AccentPicker] under its tile, in line with the other controls.
+class AccentPickerRow extends StatelessWidget {
+  const AccentPickerRow({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    // The whole width, or the column would centre it.
+    width: double.infinity,
+    padding: EdgeInsets.fromLTRB(isCompact(context) ? 16 : 56, 0, 16, 12),
+    child: const AccentPicker(),
+  );
+}
+
 /// What a source of the accent colour does, in a line.
 String accentDescription(AccentSource accent) => switch (accent) {
   AccentSource.system => isDesktop ? 'Match your desktop environment.' : 'Match your wallpaper.',
@@ -140,7 +153,7 @@ String accentDescription(AccentSource accent) => switch (accent) {
   AccentSource.custom => 'Pick your own color.',
 };
 
-/// The sources of the accent colour, and the colours to pick from by hand.
+/// The sources of the accent colour, the last of them a colour picked by hand.
 /// Here and on the setup page.
 class AccentPicker extends ConsumerWidget {
   const AccentPicker({super.key});
@@ -149,25 +162,73 @@ class AccentPicker extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final preference = ref.watch(themeSettingsProvider);
     final settings = ref.read(themeSettingsProvider.notifier);
+    final custom = preference.accent == AccentSource.custom;
+    final color = preference.customAccent;
+    final name = accentChoices.where((c) => c.color.toARGB32() == color.toARGB32()).firstOrNull?.name;
 
     return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
       children: [
-        _SourceChip(label: isDesktop ? AccentSource.system.label : 'System accent', selected: preference.accent == AccentSource.system, onSelected: () => settings.setAccent(AccentSource.system)),
-        _SourceChip(label: AccentSource.adaptive.label, selected: preference.accent == AccentSource.adaptive, onSelected: () => settings.setAccent(AccentSource.adaptive)),
-        Container(width: 1, height: 26, color: Theme.of(context).colorScheme.outlineVariant),
-        for (final choice in accentChoices)
-          _Swatch(
-            name: choice.name,
-            color: choice.color,
-            selected: preference.accent == AccentSource.custom && preference.customAccent.toARGB32() == choice.color.toARGB32(),
-            onTap: () => settings.setCustomAccent(choice.color),
-          ),
+        ChoiceChip(
+          label: Text(isDesktop ? AccentSource.system.label : 'System'),
+          selected: preference.accent == AccentSource.system,
+          onSelected: (_) => settings.setAccent(AccentSource.system),
+        ),
+        ChoiceChip(
+          label: Text(AccentSource.adaptive.label),
+          selected: preference.accent == AccentSource.adaptive,
+          onSelected: (_) => settings.setAccent(AccentSource.adaptive),
+        ),
+        ChoiceChip(
+          key: const Key('accent-colour'),
+          showCheckmark: false,
+          avatar: custom
+              ? DecoratedBox(decoration: BoxDecoration(color: color, shape: BoxShape.circle))
+              : const Icon(Icons.colorize, size: 18),
+          label: Text(custom ? name ?? 'Your colour' : 'Pick a colour'),
+          selected: custom,
+          onSelected: (_) async {
+            final picked = await showDialog<Color>(
+              context: context,
+              builder: (context) => _ColourDialog(current: custom ? color : null),
+            );
+            if (picked != null) await settings.setCustomAccent(picked);
+          },
+        ),
       ],
     );
   }
+}
+
+/// The colours to choose from. Closes with the one that was.
+class _ColourDialog extends StatelessWidget {
+  const _ColourDialog({required this.current});
+
+  final Color? current;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Accent colour'),
+    content: SizedBox(
+      width: 300,
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final choice in accentChoices)
+            _Swatch(
+              name: choice.name,
+              color: choice.color,
+              selected: current?.toARGB32() == choice.color.toARGB32(),
+              onTap: () => Navigator.of(context).pop(choice.color),
+            ),
+        ],
+      ),
+    ),
+    actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel'))],
+  );
 }
 
 /// Testing knobs for a cover that looks softer than it should.
@@ -191,8 +252,13 @@ class _ArtworkRenderingTile extends ConsumerWidget {
       children: [
         ControlTile(
           leading: const Icon(Icons.deblur_outlined),
-          title: const Text('Artwork resampling'),
-          subtitle: const Text('How much resharpening is applied to images when resized.\nImages will look sharper at the cost of more computing.'),
+          title: const InfoTitle(
+            'Artwork resampling',
+            text: 'How much work goes into a cover drawn at another size than its '
+                'own. More looks sharper, and costs more computing.',
+            scene: InfoScene.sharpness,
+          ),
+          subtitle: const Text('Sharper covers, for more computing.'),
           control: SegmentedButton<ArtworkFilterQuality>(
             showSelectedIcon: false,
             segments: [for (final quality in ArtworkFilterQuality.values) ButtonSegment(value: quality, label: Text(quality.label))],
@@ -202,31 +268,21 @@ class _ArtworkRenderingTile extends ConsumerWidget {
         ),
         SwitchListTile(
           secondary: const Icon(Icons.hd_outlined),
-          title: const Text('Decode artwork at full resolution'),
-          subtitle: const Text(
-            'Loads every cover at the size it is stored at, not the size it is shown at. '
-            'A page of large covers can then use several gigabytes of memory, video memory '
-            'included, and slow the whole computer down. Leave it off unless you are '
-            'comparing how sharp covers look.',
+          title: const InfoTitle(
+            'Full resolution covers',
+            text: 'Loads every cover at the size it is stored at, not the size it '
+                'is shown at. A page of large covers can then use several '
+                'gigabytes of memory and slow everything down. Leave it off '
+                'unless you are comparing how sharp covers look.',
+            scene: InfoScene.sharpness,
           ),
+          subtitle: const Text('Uses a lot of memory.'),
           value: settings.decodeAtFullResolution,
           onChanged: notifier.setFullResolution,
         ),
       ],
     );
   }
-}
-
-/// One of the two non-colour sources.
-class _SourceChip extends StatelessWidget {
-  const _SourceChip({required this.label, required this.selected, required this.onSelected});
-
-  final String label;
-  final bool selected;
-  final VoidCallback onSelected;
-
-  @override
-  Widget build(BuildContext context) => ChoiceChip(label: Text(label), selected: selected, onSelected: (_) => onSelected());
 }
 
 /// One pickable colour.
@@ -252,8 +308,8 @@ class _Swatch extends StatelessWidget {
           onTap: onTap,
           customBorder: const CircleBorder(),
           child: Container(
-            width: 30,
-            height: 30,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               color: color,
               shape: BoxShape.circle,
@@ -262,7 +318,7 @@ class _Swatch extends StatelessWidget {
             child: selected
                 ? Icon(
                     Icons.check,
-                    size: 16,
+                    size: 20,
                     // Against the swatch, not against the page.
                     color: ThemeData.estimateBrightnessForColor(color) == Brightness.dark ? Colors.white : Colors.black,
                   )

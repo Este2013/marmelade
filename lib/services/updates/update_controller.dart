@@ -90,13 +90,17 @@ class UpdateController extends Notifier<UpdateState> {
   ///
   /// Answers with the version worth mentioning, or null. A check that fails is
   /// not worth mentioning, and neither is a version the person skipped.
-  Future<AppVersion?> checkQuietly() async {
+  ///
+  /// As the app starts, [starting], GitHub is asked again after an hour rather
+  /// than a day: that is when somebody expects to hear of it. The same version
+  /// is still only mentioned once a day.
+  Future<AppVersion?> checkQuietly({bool starting = false}) async {
     final settings = ref.read(settingsRepositoryProvider);
     if (!await settings.get(SettingKeys.checkForUpdates, true)) return null;
     final last = DateTime.tryParse(await settings.get(SettingKeys.lastUpdateCheck, ''));
     final now = DateTime.now();
     // A date in the future is a clock that was wrong, not a recent check.
-    if (last != null && !last.isAfter(now) && now.difference(last) < const Duration(hours: 20)) {
+    if (last != null && !last.isAfter(now) && now.difference(last) < (starting ? const Duration(hours: 1) : const Duration(hours: 20))) {
       return null;
     }
     if (state.busy || state.phase == UpdatePhase.ready) return null;
@@ -112,6 +116,13 @@ class UpdateController extends Notifier<UpdateState> {
     if (await settings.get(SettingKeys.skippedVersion, '') == '${status.latest}') return null;
     if (state.busy || state.phase == UpdatePhase.ready) return null;
     state = UpdateState(status: status);
+
+    final offered = (await settings.get(SettingKeys.offeredVersion, '')).split(' ');
+    final at = DateTime.tryParse(offered.last);
+    if (offered.first == '${status.latest}' && at != null && !at.isAfter(now) && now.difference(at) < const Duration(hours: 20)) {
+      return null;
+    }
+    await settings.set(SettingKeys.offeredVersion, '${status.latest} ${now.toUtc().toIso8601String()}');
     return status.latest;
   }
 

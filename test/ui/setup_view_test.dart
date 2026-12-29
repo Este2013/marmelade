@@ -65,18 +65,38 @@ void main() {
     });
   }
 
-  testWidgets('what is chosen is kept, and the page does not come back', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 1100));
+  Future<void> next(WidgetTester tester) async {
+    await tester.tap(find.text('Next'));
+    // The pictures never stop moving, so there is no settling.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+  }
+
+  testWidgets('what is chosen is kept, and the pages do not come back', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await pump(tester);
+    await capture(tester, 'setup-desktop-1');
+
+    await tester.tap(find.text('Light'));
+    await tester.tap(find.byKey(const Key('accent-colour')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byTooltip('Teal'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await next(tester);
+    await capture(tester, 'setup-desktop-2');
+    expect(find.text('Choose a folder'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
+    await next(tester);
+    await capture(tester, 'setup-desktop-3');
 
     // Told about updates unless it is switched off.
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isTrue);
-    await tester.tap(find.text('Light'));
-    await tester.tap(find.byTooltip('Teal'));
     await tester.tap(find.byType(SwitchListTile));
     await tester.pump();
-    await tester.tap(find.text('Continue without music'));
+    expect(find.text('Skip'), findsNothing);
+    await tester.tap(find.text('Start jamming!'));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));
 
@@ -87,11 +107,11 @@ void main() {
     expect(await settings.get(SettingKeys.checkForUpdates, true), isFalse);
   });
 
-  testWidgets('leaving it untouched changes no setting', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 1100));
+  testWidgets('skipping changes no setting', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await pump(tester);
-    await tester.tap(find.text('Continue without music'));
+    await tester.tap(find.text('Skip'));
     await tester.pump(const Duration(milliseconds: 50));
     expect((await settings.all()).keys, [SettingKeys.setupDone]);
   });
@@ -101,16 +121,20 @@ void main() {
     tearDown(() => debugTouch = null);
 
     for (final (name, size) in [('phone', phoneSize), ('small phone', smallPhoneSize)]) {
-      testWidgets('fits a $name, with the way on always in reach', (tester) async {
+      testWidgets('fits a $name, and can be swiped through', (tester) async {
         usePhoneScreen(tester, size);
         await pump(tester);
-        await capture(tester, 'setup-$name');
-        expect(tester.takeException(), isNull);
-        expect(find.text('Continue without music').hitTestable(), findsOneWidget);
-        await tester.dragUntilVisible(
-          find.byType(SwitchListTile), find.byType(ListView), const Offset(0, -200));
-        await tester.pump();
-        expect(tester.takeException(), isNull);
+        for (var page = 1; page <= 3; page++) {
+          await capture(tester, 'setup-$name-$page');
+          expect(tester.takeException(), isNull);
+          expect(find.bySemanticsLabel(RegExp('Page $page of 3')), findsOneWidget);
+          expect(find.byType(FilledButton).last.hitTestable(), findsOneWidget);
+          if (page == 3) break;
+          await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
+          for (var i = 0; i < 12; i++) {
+            await tester.pump(const Duration(milliseconds: 60));
+          }
+        }
       });
     }
   });

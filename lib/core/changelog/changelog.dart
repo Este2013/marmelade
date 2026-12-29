@@ -98,6 +98,20 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.5.7',
+    date: '2026-12-29',
+    headline: 'Quick scroll, and a friendlier phone app.',
+    changes: [
+      Change.added('Scroll songs, albums or artists on a phone, and drag the strip on the side to jump.'),
+      Change.added('Follow your feedback, in the Feedback settings.'),
+      Change.changed('A new welcome, in three pages.'),
+      Change.changed('Shorter settings, with an info button where it helps.'),
+      Change.changed('Adding a folder shows its progress and no longer freezes the app.'),
+      Change.changed('An update is offered when the app starts.'),
+      Change.fixed('Songs that stopped playing after 0.5.6 on Android: allow access when asked.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.5.6',
     date: '2026-12-29',
     headline: 'Music on a memory card, and a way to report bugs.',

@@ -12,15 +12,20 @@ import '../../data/db/sqlite_diagnostics.dart';
 import '../../data/indexer/library_indexer.dart';
 import '../../services/feedback/issue_report.dart';
 import '../library/add_music_folder.dart';
+import '../library/music_access.dart';
+import '../library/scan_dialog.dart' show scanPhaseLabel;
 import '../../widgets/time_text.dart';
 import 'appearance_section.dart';
 import 'connections_section.dart';
+import 'feedback_dialog.dart';
 import 'handle_warnings_section.dart';
+import 'log_view.dart';
 import 'report_dialog.dart';
 import 'transfer_section.dart';
 import 'updates_tile.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/control_tile.dart';
+import '../../widgets/info_button.dart';
 
 /// Where the project lives, shown in settings and used by the updater.
 const repositoryUrl = 'https://github.com/Este2013/marmelade';
@@ -28,7 +33,7 @@ const repositoryUrl = 'https://github.com/Este2013/marmelade';
 /// One of settings' tabs, stable enough for another page to ask for by name
 /// -- the "add a folder" empty state wants Library specifically, not
 /// whichever tab settings happened to open on last.
-enum SettingsTab { appearance, library, transfer, connections, diagnostics, about }
+enum SettingsTab { appearance, library, transfer, connections, feedback, about }
 
 /// One tab of the settings page.
 ///
@@ -52,7 +57,7 @@ final _tabs = <_SettingsTabInfo>[
   // PowerShell: nothing a phone has a use for.
   if (isDesktop)
     (id: SettingsTab.connections, icon: Icons.hub_outlined, label: 'Connections', sections: const [], page: const ConnectionsSection()),
-  (id: SettingsTab.diagnostics, icon: Icons.bug_report_outlined, label: 'Diagnostics', sections: const [_DiagnosticsSection(), _FeedbackSection(), _ToolsSection()], page: null),
+  (id: SettingsTab.feedback, icon: Icons.feedback_outlined, label: 'Feedback', sections: const [_FeedbackSection(), _DiagnosticsSection(), _ToolsSection()], page: null),
   (id: SettingsTab.about, icon: Icons.info_outline, label: 'About', sections: const [_AboutSection()], page: null),
 ];
 
@@ -168,79 +173,6 @@ class SettingsTabBody extends StatelessWidget {
   );
 }
 
-/// Matches one of [AppLog]'s own lines: `HH:MM:SS.mmm  LEVEL  [tag] message`.
-/// Whitespace is matched loosely rather than assuming the exact column
-/// widths the writer pads to, so this survives a formatting tweak there.
-/// The date is optional so that logs written before timestamps carried one
-/// still colour correctly rather than falling back to plain grey -- a log
-/// file outlives the build that wrote it, and the one worth reading is
-/// usually the one from before the thing being investigated was changed.
-final _logLinePattern = RegExp(
-    r'^((?:\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3})\s+(\S+)\s+(?:\[(\w+)\]\s+)?(.*)$');
-
-/// Colours one already-formatted log line for display: the timestamp in
-/// green, the level in a colour keyed to its severity, a `[tag]` in grey,
-/// and the message itself left as the theme's own text colour.
-///
-/// A line this cannot parse -- a wrapped stack frame, an error's own indented
-/// detail line -- is not a bug to fail loudly over: it prints uncoloured
-/// rather than disappearing.
-///
-/// Every colour is picked separately for light and dark, rather than derived
-/// from one value: green legible on a near-black background reads as barely
-/// there on a near-white one, and the reverse for a colour picked the other
-/// way -- there is no single shade that works against both, only two that
-/// agree on what they mean.
-TextSpan _colourLogLine(String line, ColorScheme scheme) {
-  final match = _logLinePattern.firstMatch(line);
-  if (match == null) {
-    return TextSpan(
-      text: line,
-      style: TextStyle(color: scheme.onSurfaceVariant),
-    );
-  }
-
-  final dark = scheme.brightness == Brightness.dark;
-  final timestamp = match.group(1)!;
-  final levelTag = match.group(2)!;
-  final tag = match.group(3);
-  final rest = match.group(4) ?? '';
-  final level = LogLevel.values.where((l) => l.tag.trim() == levelTag.trim()).firstOrNull;
-
-  final timestampColor = dark ? const Color(0xFF7EE2A0) : const Color(0xFF1B7A38);
-  final levelColor = switch (level) {
-    LogLevel.trace => dark ? const Color(0xFF98A5B3) : const Color(0xFF5B6472),
-    LogLevel.debug => dark ? const Color(0xFFBFC8D2) : const Color(0xFF3F4750),
-    LogLevel.info => dark ? const Color(0xFF8AC1FF) : const Color(0xFF11579E),
-    LogLevel.warn => dark ? const Color(0xFFFFC24D) : const Color(0xFF8A5A00),
-    LogLevel.error => dark ? const Color(0xFFFF8A8A) : const Color(0xFFB3261E),
-    null => scheme.onSurface,
-  };
-  final tagColor = dark ? const Color(0xFFA6ADB4) : const Color(0xFF6B7280);
-
-  return TextSpan(
-    style: TextStyle(color: scheme.onSurface),
-    children: [
-      TextSpan(
-        text: timestamp,
-        style: TextStyle(color: timestampColor, fontWeight: FontWeight.w600),
-      ),
-      const TextSpan(text: '  '),
-      TextSpan(
-        text: levelTag,
-        style: TextStyle(color: levelColor, fontWeight: FontWeight.w600),
-      ),
-      const TextSpan(text: '  '),
-      if (tag != null)
-        TextSpan(
-          text: '[$tag] ',
-          style: TextStyle(color: tagColor),
-        ),
-      TextSpan(text: rest),
-    ],
-  );
-}
-
 /// The log, and a way to get at it.
 ///
 /// Worth a place in the UI rather than only on disk: when the app misbehaves,
@@ -265,7 +197,6 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final log = AppLog.instance;
     final file = log.file;
     final lines = _expanded ? (_lines ??= log.readAllLines()) : const <String>[];
@@ -273,18 +204,22 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
 
     return _Section(
       title: 'Diagnostics',
-      subtitle:
-          'Every session writes a log, flushed line by line so it '
-          'survives a crash.',
+      subtitle: 'What the app wrote down since it started.',
       children: [
         ListTile(
           leading: const Icon(Icons.description_outlined),
           title: Text(file == null ? 'Logging to nowhere' : 'Session log'),
-          subtitle: Text(file?.path ?? 'A log file could not be opened.', maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: file == null
+              ? const Text('A log file could not be opened.')
+              : isTouch
+                  ? const Text('Read or share it')
+                  : Text(file.path, maxLines: 2, overflow: TextOverflow.ellipsis),
+          onTap: isTouch && file != null ? () => showLogDialog(context) : null,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
+              // The path is of no use where nothing else can open it.
+              if (isDesktop) IconButton(
                 tooltip: 'Copy path',
                 onPressed: file == null
                     ? null
@@ -307,10 +242,7 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
         ControlTile(
           leading: const Icon(Icons.tune),
           title: const Text('Log level'),
-          subtitle: Text(
-            'What gets written from now on. Lower levels write more, and '
-            'grow the file faster.',
-          ),
+          subtitle: const Text('How much gets written from now on.'),
           control: DropdownButton<LogLevel>(
             value: level,
             items: [for (final option in LogLevel.values) DropdownMenuItem(value: option, child: Text(option.label))],
@@ -324,14 +256,13 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
             },
           ),
         ),
-        ListTile(
+        if (isDesktop) ListTile(
           leading: const Icon(Icons.terminal),
           title: const Text('This session\'s log'),
           subtitle: Text(
             _expanded
                 ? '${pluralize(lines.length, 'line')} · newest last'
-                : 'Read straight from the file -- not just what fits in '
-                      'memory',
+                : 'Read it here',
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -347,25 +278,9 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
         ),
         if (_expanded)
           Container(
-            width: double.infinity,
             height: 400,
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: theme.colorScheme.outlineVariant),
-            ),
-            child: lines.isEmpty
-                ? Center(child: Text('Nothing logged yet.', style: theme.textTheme.bodySmall))
-                : SelectionArea(
-                    child: ListView.builder(
-                      reverse: true,
-                      itemCount: lines.length,
-                      itemBuilder: (context, index) =>
-                          Text.rich(_colourLogLine(lines[lines.length - 1 - index], theme.colorScheme), style: const TextStyle(fontFamily: 'Consolas', fontSize: 11, height: 1.45)),
-                    ),
-                  ),
+            child: LogLines(lines),
           ),
       ],
     );
@@ -391,9 +306,16 @@ class _FeedbackSection extends StatelessWidget {
       ListTile(
         leading: const Icon(Icons.lightbulb_outline),
         title: const Text('Request a feature'),
-        subtitle: const Text('Something Marmelade should do, or do better.'),
+        subtitle: const Text('What it should do, or do better.'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => showReportDialog(context, IssueKind.feature),
+      ),
+      ListTile(
+        leading: const Icon(Icons.forum_outlined),
+        title: const Text('Follow your feedback'),
+        subtitle: const Text('What became of your reports.'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => showFeedbackDialog(context),
       ),
     ],
   );
@@ -412,7 +334,7 @@ class _ToolsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const _Section(
     title: 'Tools',
-    subtitle: 'Quick tests and one-off maintenance. Nothing here runs unless you press it.',
+    subtitle: 'Nothing here runs unless you press it.',
     children: [_OptimizeTile()],
   );
 }
@@ -472,17 +394,17 @@ class _OptimizeTileState extends ConsumerState<_OptimizeTile> {
 
     return ListTile(
       leading: const Icon(Icons.speed_outlined),
-      title: const Text('Optimise database'),
+      title: const InfoTitle(
+        'Optimise database',
+        text: 'Lets the library learn its own shape, so that big pages open '
+            'quickly, like an artist with thousands of songs. Worth doing once '
+            'on a large library. Your music, tags and settings stay as they are.',
+        scene: InfoScene.sorting,
+      ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Lets SQLite learn the shape of the library, which helps big pages '
-            '-- an artist with thousands of songs, say -- open quickly. Safe to '
-            'run any time, and worth running once on a large library: it only '
-            'updates the database\'s own statistics, never your music, tags or '
-            'settings.',
-          ),
+          const Text('Makes big pages open faster.'),
           if (outcome != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -574,10 +496,10 @@ class _LibrarySection extends ConsumerWidget {
 
     return _Section(
       title: 'Music folders',
-      subtitle: 'Marmelade indexes these folders and watches them for changes.',
+      subtitle: 'Where Marmelade looks for songs.',
       children: [
         ...?folders.value?.map((folder) => _FolderTile(folder: folder)),
-        if (folders.value?.isEmpty ?? true) const ListTile(leading: Icon(Icons.folder_off_outlined), title: Text('No folders yet'), subtitle: Text('Add one to start building your library.')),
+        if (folders.value?.isEmpty ?? true) const ListTile(leading: Icon(Icons.folder_off_outlined), title: Text('No folders yet'), subtitle: Text('Add one to start.')),
         if (progress != null) _ScanProgressTile(progress: progress),
         const Divider(height: 1),
         Padding(
@@ -599,6 +521,7 @@ class _LibrarySection extends ConsumerWidget {
   }
 
   Future<void> _refresh(BuildContext context, IndexJobController jobs) async {
+    if (!await allowMusicAccess(context)) return;
     final outcomes = await jobs.refreshAll();
     if (!context.mounted) return;
     showScanOutcome(context, outcomes);
@@ -663,16 +586,7 @@ class _ScanProgressTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = switch (progress.phase) {
-      IndexPhase.scanning => 'Looking for files',
-      IndexPhase.reconciling => 'Working out what changed',
-      IndexPhase.readingTags => 'Reading tags',
-      IndexPhase.resolvingCredits => 'Matching artists',
-      IndexPhase.writing => 'Saving',
-      IndexPhase.artwork => 'Importing artwork',
-      IndexPhase.indexingSearch => 'Building the search index',
-      IndexPhase.done => 'Finishing up',
-    };
+    final label = scanPhaseLabel(progress.phase);
 
     return ListTile(
       leading: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
@@ -725,7 +639,7 @@ class _StatisticsSection extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.help_outline),
               title: Text('${pluralize(data.pendingCredits, 'credit')} to review'),
-              subtitle: const Text('Artist names marmelade would rather ask about than guess at.'),
+              subtitle: const Text('Names it would rather ask about.'),
             ),
         ],
         const _SearchIndexTile(),
@@ -796,12 +710,8 @@ class _SearchIndexTileState extends ConsumerState<_SearchIndexTile> {
       title: const Text('Search index'),
       subtitle: Text(switch (counts) {
         null => 'Counting...',
-        final c when c.trigrams == 0 =>
-          '${pluralize(c.tokens, 'entry', 'entries')} · no substring index, '
-              'so mid-word and Japanese search are unavailable',
-        final c =>
-          '${pluralize(c.tokens, 'entry', 'entries')} · '
-              '${pluralize(c.trigrams, 'substring entry', 'substring entries')}',
+        final c when c.trigrams == 0 => 'No search inside words',
+        final c => pluralize(c.tokens, 'entry', 'entries'),
       }),
       trailing: _rebuilding
           ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
@@ -853,8 +763,13 @@ class _ImageCacheTileState extends State<_ImageCacheTile> {
   Widget build(BuildContext context) {
     return ListTile(
       leading: const Icon(Icons.image_not_supported_outlined),
-      title: const Text('Delete image cache'),
-      subtitle: const Text('Worth a try if a cover looks softer than it should, but won\'t help if the picture on disk is itself low-resolution.'),
+      title: const InfoTitle(
+        'Delete image cache',
+        text: 'Has every cover loaded again. It cannot help one whose picture is '
+            'small to begin with.',
+        scene: InfoScene.sharpness,
+      ),
+      subtitle: const Text('For covers that look blurry.'),
       trailing: _clearing
           ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
           : IconButton(tooltip: 'Clear', onPressed: _clear, icon: const Icon(Icons.delete_outline)),
@@ -888,7 +803,7 @@ class _AboutSection extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.code),
           title: const Text('Source code'),
-          subtitle: const Text(repositoryUrl),
+          subtitle: const Text('Este2013/marmelade on GitHub'),
           trailing: const Icon(Icons.open_in_new, size: 18),
           onTap: () => launchUrl(Uri.parse(repositoryUrl)),
         ),

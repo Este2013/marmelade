@@ -136,6 +136,12 @@ abstract final class SettingKeys {
   static const checkForUpdates = 'updates.checkOnStartup';
   static const lastUpdateCheck = 'updates.lastCheck';
   static const skippedVersion = 'updates.skippedVersion';
+
+  /// The version last offered as the app started, and when: `0.5.7 2026-...`.
+  static const offeredVersion = 'updates.offeredVersion';
+
+  /// Whose reports "Follow your feedback" lists.
+  static const githubUser = 'feedback.githubUser';
   /// Keep songs whose files have gone out of the lists, rather than showing
   /// something that cannot be played. Off, because a missing file is usually
   /// an unplugged drive and hiding it silently would be its own confusion.

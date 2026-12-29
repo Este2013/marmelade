@@ -30,6 +30,8 @@ final _privateField = RegExp(
   multiLine: true,
 );
 
+final _titleField = RegExp(r'^(title|names?|query)$');
+
 /// [text] without paths, e-mail addresses, titles, and the names of the person
 /// and their computer.
 String withoutPrivateDetails(String text, {Iterable<String?> names = const []}) {
@@ -41,8 +43,9 @@ String withoutPrivateDetails(String text, {Iterable<String?> names = const []}) 
       .replaceAll(_email, '<email>')
       .replaceAllMapped(
         _privateField,
-        // A number is an id or a count, and says nothing about anybody.
-        (match) => num.tryParse(match[2]!) != null
+        // A number is an id or a count, and says nothing about anybody. Except
+        // as a title: there are songs called 10000.
+        (match) => num.tryParse(match[2]!) != null && !_titleField.hasMatch(match[1]!)
             ? match[0]!
             : '${match[1]}=<removed>',
       );

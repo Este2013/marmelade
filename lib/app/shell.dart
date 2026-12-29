@@ -22,6 +22,7 @@ import '../features/edit/copyright_editor_view.dart';
 import '../features/edit/editor_save_state.dart';
 import '../features/edit/track_editor_view.dart';
 import '../features/library/songs_view.dart';
+import '../features/library/music_access.dart';
 import '../features/player/now_playing_view.dart';
 import '../features/playlists/playlist_detail_view.dart';
 import '../features/playlists/playlists_view.dart';
@@ -238,16 +239,14 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
       if (player.hasTrack || player.hasQueue) _bar.value = 1;
     });
 
-    // First launch after an update: say what changed, once. Answered from the
-    // built-in changelog, so it needs no network and cannot be late.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showWhatIsNew());
+    // Dialogs, so one after the other.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _greet());
 
     // And whether the library has anything in it worth a look.
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkLibrary());
 
-    // And whether there is a newer version. Asked again now and then, because
-    // the app is left open for days; the check itself keeps to once a day.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate(starting: true));
+    // The app is left open for days, so a newer version is looked for now and
+    // then; the check itself keeps to once a day.
     _updateTimer = Timer.periodic(const Duration(hours: 3), (_) => _checkForUpdate());
 
     if (Platform.environment['MARMELADE_NOW_PLAYING'] == '1') {
@@ -650,6 +649,47 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     _select(LibrarySection.settings);
   }
 
+  /// What there is to say as the app starts, most pressing first.
+  Future<void> _greet() async {
+    try {
+      await restoreMusicAccess(context, ref);
+    } catch (error, stack) {
+      AppLog.instance.error('could not check the access to the music', tag: 'library', error: error, stack: stack);
+    }
+    // First launch after an update: what changed, once. Answered from the
+    // built-in changelog, so it needs no network and cannot be late.
+    if (mounted) await _showWhatIsNew();
+    if (mounted) await _checkForUpdate(starting: true);
+  }
+
+  /// Why the song that was picked is not playing.
+  Future<void> _sayPlayFailed(String message) async {
+    // Without access every song fails, and the reason in the message is no help.
+    if (await restoreMusicAccess(context, ref) || !mounted) return;
+    final scheme = Theme.of(context).colorScheme;
+    const shownFor = Duration(seconds: 8);
+    // Ahead of whatever else is up or waiting -- the warning from startup,
+    // say -- not behind it: a song that would not play is what the person
+    // is looking at right now, and snack bars are shown one at a time, in
+    // the order they were asked for.
+    ScaffoldMessenger.of(context).clearSnackBars();
+    final controller = ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: shownFor,
+        backgroundColor: scheme.errorContainer,
+        content: Text(message, style: TextStyle(color: scheme.onErrorContainer)),
+        action: SnackBarAction(
+          label: 'Details',
+          textColor: scheme.onErrorContainer,
+          onPressed: () => _showPlaybackErrorDetails(context, message),
+        ),
+      ),
+    );
+    // A new error replaces whatever the last one was waiting to close.
+    _errorSnackBarTimer?.cancel();
+    _errorSnackBarTimer = Timer(shownFor, controller.close);
+  }
+
   Future<void> _showWhatIsNew() async {
     // Debug affordance: show it regardless of whether the version changed,
     // which is the only way to look at it without bumping the version.
@@ -681,7 +721,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
         }
       }
 
-      final version = await ref.read(updateControllerProvider.notifier).checkQuietly();
+      final version = await ref.read(updateControllerProvider.notifier).checkQuietly(starting: starting);
       if (version == null || !mounted) return;
 
       // Debug affordance: go through an update without driving the mouse.
@@ -692,6 +732,12 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
         return;
       }
 
+      if (starting) {
+        await showUpdateDialog(context);
+        return;
+      }
+
+      // Later on it would come up in the middle of something.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Marmelade $version is out'),
@@ -800,27 +846,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
         (_, next) {
       final (status, message) = next;
       if (status == PlaybackStatus.error && message != null) {
-        const shownFor = Duration(seconds: 8);
-        // Ahead of whatever else is up or waiting -- the warning from startup,
-        // say -- not behind it: a song that would not play is what the person
-        // is looking at right now, and snack bars are shown one at a time, in
-        // the order they were asked for.
-        ScaffoldMessenger.of(context).clearSnackBars();
-        final controller = ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            duration: shownFor,
-            backgroundColor: scheme.errorContainer,
-            content: Text(message, style: TextStyle(color: scheme.onErrorContainer)),
-            action: SnackBarAction(
-              label: 'Details',
-              textColor: scheme.onErrorContainer,
-              onPressed: () => _showPlaybackErrorDetails(context, message),
-            ),
-          ),
-        );
-        // A new error replaces whatever the last one was waiting to close.
-        _errorSnackBarTimer?.cancel();
-        _errorSnackBarTimer = Timer(shownFor, controller.close);
+        unawaited(_sayPlayFailed(message));
       }
     });
 

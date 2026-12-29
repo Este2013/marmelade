@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/os/platform_support.dart';
+import '../../domain/list_sections.dart';
 import '../../domain/models/library_views.dart';
 import '../../data/repositories/tag_repository.dart' show TagTarget;
 import '../../domain/search/smart_query.dart';
@@ -12,7 +14,9 @@ import '../../widgets/filter_field.dart';
 import '../../widgets/section_title.dart';
 import '../../widgets/selection.dart';
 import 'bulk_actions.dart';
+import 'list_sections_by_sort.dart';
 import '../../widgets/time_text.dart';
+import '../../widgets/quick_scroll.dart';
 import '../../widgets/track_list.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
@@ -98,6 +102,10 @@ final songsShownProvider =
   return (all: all, shown: _faceted(ref, shown));
 });
 
+final _songSectionsProvider = Provider<List<ListSection>>(
+  (ref) => trackSections(ref.watch(songsShownProvider).shown, ref.watch(trackSortProvider)),
+);
+
 /// The full song list.
 class SongsView extends ConsumerWidget {
   const SongsView({
@@ -148,13 +156,20 @@ class SongsView extends ConsumerWidget {
                   },
                 );
               }
-              return TrackList(
-                tracks: shown,
-                onOpenArtist: onOpenArtist,
-                onOpenAlbum: onOpenAlbum,
-                onEditTrack: onEditTrack,
-                selectionScope: SelectionScope.songs,
-                menuFor: (track) => _trackMenu(context, ref, track),
+              return QuickScroll(
+                sections: ref.watch(_songSectionsProvider),
+                itemCount: shown.length,
+                padding: const EdgeInsets.only(bottom: 24),
+                builder: (context, controller) => TrackList(
+                  controller: controller,
+                  evenRows: isTouch,
+                  tracks: shown,
+                  onOpenArtist: onOpenArtist,
+                  onOpenAlbum: onOpenAlbum,
+                  onEditTrack: onEditTrack,
+                  selectionScope: SelectionScope.songs,
+                  menuFor: (track) => _trackMenu(context, ref, track),
+                ),
               );
             },
           ),

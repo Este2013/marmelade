@@ -1020,7 +1020,7 @@ void main() {
     await open(tester);
     await tester.tap(settingsRailItem());
     await settle(tester);
-    await tester.tap(find.text('Diagnostics'));
+    await tester.tap(find.text('Feedback'));
     await settle(tester);
     await tester.tap(find.text("This session's log"));
     await settle(tester);
@@ -3629,9 +3629,23 @@ void main() {
         await capture(tester, '$name-artist-page');
       });
 
+      // What a setting does is said in one line; the rest is behind its info
+      // button. Paths and names are as long as they are.
+      void longExplanations(WidgetTester tester, String tab) {
+        for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) {
+          final subtitle = tile.subtitle;
+          if (subtitle is! Text || (subtitle.data?.contains(RegExp(r'[\\/]')) ?? false)) continue;
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: find.byWidget(subtitle), matching: find.byType(RichText)),
+          );
+          final line = paragraph.getFullHeightForCaret(const TextPosition(offset: 0));
+          expect(paragraph.size.height, lessThan(line * 1.6), reason: '$tab: "${subtitle.data}" takes more than a line');
+        }
+      }
+
       testWidgets('every settings tab fits a $name screen', (tester) async {
         await openPhone(tester, app: fullApp(), size: size, section: LibrarySection.settings);
-        for (final tab in ['Library', 'Transfer', 'Diagnostics', 'About']) {
+        for (final tab in ['Appearance', 'Library', 'Transfer', 'Feedback', 'About']) {
           final label = find.descendant(of: find.byType(TabBar), matching: find.text(tab));
           await tester.ensureVisible(label);
           await settle(tester);
@@ -3639,10 +3653,12 @@ void main() {
           await settle(tester);
           expect(tester.takeException(), isNull, reason: tab);
           await capture(tester, '$name-settings-${tab.toLowerCase()}');
+          longExplanations(tester, tab);
           for (var i = 0; i < 4; i++) {
             await tester.drag(find.byType(TabBarView).last, const Offset(0, -400));
             await settle(tester);
             expect(tester.takeException(), isNull, reason: '$tab, scrolled');
+            longExplanations(tester, tab);
           }
           await capture(tester, '$name-settings-${tab.toLowerCase()}-end');
         }

@@ -22,8 +22,14 @@ class ControlTile extends StatelessWidget {
   final Widget control;
 
   @override
-  Widget build(BuildContext context) {
-    if (!isCompact(context)) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    // By its own room rather than the screen's: a narrow card on a wide
+    // screen has no more of it than a phone.
+    builder: (context, box) => _build(context, stacked: box.maxWidth < compactWidth),
+  );
+
+  Widget _build(BuildContext context, {required bool stacked}) {
+    if (!stacked) {
       return ListTile(
         leading: leading,
         title: title,
@@ -36,7 +42,7 @@ class ControlTile extends StatelessWidget {
       children: [
         ListTile(leading: leading, title: title, subtitle: subtitle),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: EdgeInsets.fromLTRB(isCompact(context) ? 16 : 56, 0, 16, 12),
           // Scrolls rather than overflows, for large text on a small phone.
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,

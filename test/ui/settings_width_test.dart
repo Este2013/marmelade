@@ -25,7 +25,7 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(db),
           settingsTabRequestProvider.overrideWith(
-            () => ViewSetting<SettingsTab?>(SettingsTab.diagnostics),
+            () => ViewSetting<SettingsTab?>(SettingsTab.feedback),
           ),
         ],
         child: const MaterialApp(home: Scaffold(body: SettingsView())),

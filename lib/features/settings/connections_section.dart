@@ -145,9 +145,7 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
                   _Section(
                     title: 'Control API',
                     subtitle:
-                        'Lets apps on this computer -- Claude, ChatGPT, later a Stream '
-                        'Deck -- search your library and control playback. Only programs '
-                        'running on this PC can connect, and only with the token below.',
+                        'Lets apps on this PC search your library and control playback.',
                     children: [
                       _SwitchTile(state: state),
                       if (state.phase == ControlPhase.listening) _ClientsTile(clients: state.clients),
@@ -155,12 +153,12 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
                   ),
                   _Section(
                     title: 'Access token',
-                    subtitle: 'Clients read it, with the port, from the discovery file; you rarely need to copy it yourself.',
+                    subtitle: 'Apps find it by themselves. You rarely need to copy it.',
                     children: [_TokenTile(state: state), _DiscoveryTile(state: state)],
                   ),
                   const _Section(
                     title: 'Connect a client',
-                    subtitle: 'Each client starts marmelade\'s MCP adapter, which talks to this app while it is running.',
+                    subtitle: 'It works while Marmelade is running.',
                     children: [_ClientChips()],
                   ),
                 ],
@@ -170,15 +168,14 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
                 [
                   _Section(
                     title: 'What apps may do',
-                    subtitle: 'Enforced by marmelade itself, whatever a client asks. Reading the library is always allowed while the API is on.',
+                    subtitle: 'Reading the library is always allowed while the API is on.',
                     children: [
                       for (final tier in PolicyTier.values) _PolicyTile(tier: tier, state: state),
                       const ListTile(
                         dense: true,
                         leading: Icon(Icons.info_outline),
                         title: Text('Ask me keeps a change for you to look at first.'),
-                        subtitle: Text('It waits in Activity until you approve or reject it. Apply does it at once; '
-                            'either way, what was done can be undone from Activity.'),
+                        subtitle: Text('Either way, it can be undone from Activity.'),
                       ),
                     ],
                   ),
@@ -253,7 +250,7 @@ class _ClientsTile extends StatelessWidget {
       return const ListTile(
         leading: Icon(Icons.devices_other_outlined),
         title: Text('No apps connected'),
-        subtitle: Text('An app shows here while it has events open, or for ten minutes after its last request.'),
+        subtitle: Text('Apps used in the last ten minutes show here.'),
       );
     }
     final time = DateFormat.Hm();

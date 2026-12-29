@@ -11,6 +11,7 @@ import '../../data/transfer/library_sync.dart';
 import '../../data/transfer/transfer_bundle.dart';
 import '../../data/transfer/transfer_report.dart';
 import '../../widgets/time_text.dart';
+import '../../widgets/info_button.dart';
 import '../library/add_music_folder.dart';
 
 /// Settings for using marmelade on more than one computer.
@@ -44,8 +45,7 @@ class TransferSection extends ConsumerWidget {
     return _Section(
       title: 'Another computer',
       subtitle:
-          'Carry tags, credits, ratings and playlists between the '
-          'computers you use, so the same work is never done twice.',
+          'Take your tags, ratings and playlists along.',
       children: [
         ListTile(
           leading: const Icon(Icons.computer_outlined),
@@ -56,8 +56,14 @@ class TransferSection extends ConsumerWidget {
         const Divider(height: 1),
         ListTile(
           leading: const Icon(Icons.folder_shared_outlined),
-          title: const Text('Shared folder'),
-          subtitle: Text(folder.isEmpty ? 'Not sharing. Pick a folder both computers can see, like in Google Drive, Dropbox or OneDrive.' : folder),
+          title: const InfoTitle(
+            'Shared folder',
+            text: 'Pick a folder that all your devices can see, like one in Google '
+                'Drive, Dropbox or OneDrive. Each device leaves its library there '
+                'for the others to read.',
+            scene: InfoScene.transfer,
+          ),
+          subtitle: Text(folder.isEmpty ? 'Not sharing yet.' : folder),
           trailing: folder.isEmpty
               ? null
               : IconButton(tooltip: 'Stop sharing through this folder', onPressed: busy ? null : () => ref.read(syncFolderProvider.notifier).set(''), icon: const Icon(Icons.link_off)),
@@ -69,8 +75,7 @@ class TransferSection extends ConsumerWidget {
               leading: Icon(Icons.hourglass_empty),
               title: Text('No other computers yet'),
               subtitle: Text(
-                'Set the same folder up on the other computer and share from '
-                'there once. It will appear here.',
+                'Share from the other one to see it here.',
               ),
             ),
           const _LastSharedTile(),
@@ -81,8 +86,7 @@ class TransferSection extends ConsumerWidget {
           secondary: const Icon(Icons.image_outlined),
           title: const Text('Include artwork'),
           subtitle: const Text(
-            'Carries pictures chosen by hand. A few megabytes for a large '
-            'library.',
+            'Pictures you chose by hand.',
           ),
           value: ref.watch(syncArtworkProvider),
           onChanged: busy ? null : (value) => ref.read(syncArtworkProvider.notifier).set(value),
@@ -90,17 +94,14 @@ class TransferSection extends ConsumerWidget {
         SwitchListTile(
           secondary: const Icon(Icons.home_outlined),
           title: const Text('Include home layout'),
-          subtitle: const Text(
-            'Your sections, collections and searches, with any pictures you '
-            'chose for them. A few kilobytes.',
-          ),
+          subtitle: const Text('Sections and collections.'),
           value: ref.watch(syncHomeProvider),
           onChanged: busy ? null : (value) => ref.read(syncHomeProvider.notifier).set(value),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.audio_file_outlined),
           title: const Text('Include the music files'),
-          subtitle: const Text('The exported bundle will be as big as the musics themselves. Beware of data usage!'),
+          subtitle: const Text('As big as the music itself!'),
           value: ref.watch(syncAudioProvider),
           onChanged: busy ? null : (value) => ref.read(syncAudioProvider.notifier).set(value),
         ),
@@ -491,20 +492,19 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Let the other computer win'),
                 subtitle: const Text(
-                  'Off, anything already set here is kept and only blanks are '
-                  'filled. On, the incoming values replace them.',
+                  'Off, only what is blank here is filled.',
                 ),
                 value: _options.conflicts == TransferConflictPolicy.preferTheirs,
                 onChanged: _loading || _applying ? null : (value) => _change(_options.copyWith(conflicts: value ? TransferConflictPolicy.preferTheirs : TransferConflictPolicy.keepMine)),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Also match by title and album'),
-                subtitle: const Text(
-                  'For a different copy of the same song -- a re-download, or '
-                  'an MP3 here and a FLAC there. Less certain than matching '
-                  'the audio itself.',
+                title: const InfoTitle(
+                  'Also match by title and album',
+                  text: 'For another copy of the same song, like an MP3 here and a '
+                      'FLAC there. Less certain than matching the audio itself.',
                 ),
+                subtitle: const Text('Finds other copies of a song.'),
                 value: _options.matching == TransferMatchMode.alsoByTags,
                 onChanged: _loading || _applying ? null : (value) => _change(_options.copyWith(matching: value ? TransferMatchMode.alsoByTags : TransferMatchMode.sameFiles)),
               ),
@@ -518,9 +518,7 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Include home layout'),
                 subtitle: const Text(
-                  'Adds sections this computer does not already have. One it '
-                  'has by the same name is left alone unless "Prefer theirs" '
-                  'is on, which rebuilds it from the bundle.',
+                  'Adds the sections missing here.',
                 ),
                 value: _options.importHome,
                 onChanged: _loading || _applying ? null : (value) => _change(_options.copyWith(importHome: value)),
@@ -741,8 +739,7 @@ class _MusicFiles extends ConsumerWidget {
             '${audio.files == 1 ? 'file' : 'files'} into the library',
           ),
           subtitle: Text(
-            '$size, and they are indexed straight away so what '
-            'arrives with them has something to attach to.',
+            '$size, added right away.',
           ),
           value: options.importAudio && folders.isNotEmpty,
           onChanged: !enabled || folders.isEmpty ? null : (value) => onChanged(options.copyWith(importAudio: value)),

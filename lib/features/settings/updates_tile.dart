@@ -40,7 +40,7 @@ class UpdatesTile extends ConsumerWidget {
                   onPressed: update.busy
                       ? null
                       : ref.read(updateControllerProvider.notifier).check,
-                  child: const Text('Check for updates'),
+                  child: Text(isCompact(context) ? 'Check' : 'Check for updates'),
                 ),
         ),
         if (update.available != null)
@@ -62,9 +62,9 @@ class UpdatesTile extends ConsumerWidget {
           ),
         SwitchListTile(
           secondary: const Icon(Icons.update),
-          title: const Text('Look for updates automatically'),
+          title: const Text('Look for updates'),
           subtitle: const Text(
-            'Asks GitHub once a day. Nothing is downloaded until you say so.',
+            'You choose when to install.',
           ),
           value: ref.watch(automaticUpdateCheckProvider),
           onChanged: (value) =>
@@ -76,7 +76,7 @@ class UpdatesTile extends ConsumerWidget {
           subtitle: Text(
             version == null
                 ? 'What each version changed.'
-                : 'What changed in $version, and in every version before it.',
+                : 'What changed in $version, and before.',
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
@@ -97,7 +97,7 @@ class UpdatesTile extends ConsumerWidget {
           secondary: const Icon(Icons.science_outlined),
           title: const Text('Include pre-releases'),
           subtitle: const Text(
-            'Offers betas as well as finished releases.',
+            'Betas too.',
           ),
           value: beta,
           onChanged: (value) =>
@@ -109,7 +109,7 @@ class UpdatesTile extends ConsumerWidget {
 
   /// What the check last said, in one line.
   String _subtitle(UpdateStatus? status) => switch (status) {
-        null => 'See whether there is a newer version.',
+        null => 'Is there a newer one?',
         UpToDate() => 'This is the newest release.',
         UpdateAvailable(:final latest) => 'Version $latest is available.',
         // Said plainly, because "could not check" and "up to date" are
@@ -239,6 +239,11 @@ class UpdateOffer extends ConsumerWidget {
               ),
             // Always there when the update cannot be made from here, or did
             // not work.
+            if (upcoming.isNotEmpty)
+              TextButton(
+                onPressed: () => showChangelog(context, versions: upcoming, title: 'What an update brings'),
+                child: Text('Details', style: TextStyle(color: color)),
+              ),
             if (!update.busy && (asset == null || update.problem != null))
               OutlinedButton.icon(
                 onPressed: () => launchUrl(Uri.parse(available.url)),
@@ -303,21 +308,6 @@ class _UpcomingSummary extends StatelessWidget {
               style: theme.textTheme.bodySmall?.copyWith(color: color),
             ),
           ),
-        const SizedBox(height: 4),
-        TextButton(
-          onPressed: () => showChangelog(
-            context,
-            versions: versions,
-            title: 'What an update brings',
-            subtitle: changes.length > 4
-                ? '${changes.length} changes across '
-                    '${versions.length} version${versions.length == 1 ? '' : 's'}'
-                : null,
-          ),
-          child: Text(
-            changes.length > 4 ? 'All ${changes.length} changes' : 'Details',
-          ),
-        ),
       ],
     );
   }

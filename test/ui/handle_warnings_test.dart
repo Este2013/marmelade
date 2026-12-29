@@ -229,7 +229,7 @@ void main() {
       expect(find.text('Handle warnings'), findsOneWidget);
       expect(find.textContaining('12 songs are missing their files'),
           findsOneWidget);
-      expect(find.text('Keep them out of the lists'), findsOneWidget);
+      expect(find.text('Hide them'), findsOneWidget);
       expect(find.text('Show what is missing'), findsOneWidget);
       expect(find.text('Remove them from the library'), findsOneWidget);
     });

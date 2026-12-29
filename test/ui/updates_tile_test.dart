@@ -86,7 +86,7 @@ void main() {
     await pump(tester, body: releases('v1.0.0'));
 
     expect(find.text('marmelade 1.0.0'), findsOneWidget);
-    expect(find.textContaining('Nothing is downloaded until'), findsOneWidget);
+    expect(find.text('You choose when to install.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -131,7 +131,7 @@ void main() {
   testWidgets('looking by itself is on until switched off', (tester) async {
     await pump(tester, body: releases('v1.0.0'));
     final finder =
-        find.widgetWithText(SwitchListTile, 'Look for updates automatically');
+        find.widgetWithText(SwitchListTile, 'Look for updates');
     expect(tester.widget<SwitchListTile>(finder).value, isTrue);
 
     await tester.tap(finder);

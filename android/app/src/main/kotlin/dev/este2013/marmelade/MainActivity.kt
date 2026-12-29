@@ -4,7 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -38,6 +41,21 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "requestAudioAccess" -> requestAudioAccess(result)
+                    "hasAudioAccess" -> result.success(hasAudioAccess())
+                    "openAppSettings" -> {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null),
+                            ),
+                        )
+                        result.success(null)
+                    }
+                    "keepScreenOn" -> {
+                        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                        result.success(null)
+                    }
                     "pickFolder" -> pickFolder(result)
                     else -> result.notImplemented()
                 }
@@ -54,6 +72,9 @@ class MainActivity : FlutterActivity() {
         pendingAudioAccess = result
         requestPermissions(arrayOf(audioPermission), AUDIO_ACCESS_REQUEST)
     }
+
+    private fun hasAudioAccess(): Boolean =
+        checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
 
     private fun pickFolder(result: MethodChannel.Result) {
         pendingFolder?.success(null)

@@ -62,6 +62,7 @@ class TrackList extends ConsumerWidget {
     this.pathMemory,
     this.mapMemory,
     this.controller,
+    this.evenRows = false,
   });
 
   final List<TrackRow> tracks;
@@ -151,6 +152,11 @@ class TrackList extends ConsumerWidget {
   final MapBoardMemory? mapMemory;
   final ScrollController? controller;
 
+  /// Makes every row as tall as the tallest can be, so that a long list can be
+  /// jumped through without laying out all that is in between. For a plain list
+  /// of songs only.
+  final bool evenRows;
+
   /// The songs of the stop of [board] that is open, while it is still there.
   List<int>? get _openCells =>
       openStop == null ? null : board?.cellsOf(openStop!);
@@ -228,6 +234,16 @@ class TrackList extends ConsumerWidget {
       // One extra slot for the header, so it scrolls with the content instead
       // of eating vertical space permanently.
       itemCount: rows.length + (header == null ? 0 : 1),
+      // The scripts a title can be in are not all equally tall.
+      prototypeItem: evenRows
+          ? TrackTile(
+              track: const TrackRow(id: -1, title: 'Ág漢あ한', credits: [], durationMs: 0),
+              index: 0,
+              isCurrent: false,
+              isPlaying: false,
+              onPlay: () {},
+            )
+          : null,
       itemBuilder: (context, index) {
         if (header != null) {
           if (index == 0) {

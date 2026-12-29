@@ -55,7 +55,7 @@ guess: on a synthetic library of twenty thousand songs one artist's page took
 about fifteen seconds -- the planner read every "main artist" credit in the
 library to find each song's picture -- and about a millisecond once the
 statistics existed. The real library has not been measured, so it is a button
-and not a startup step: Settings, Diagnostics, Tools, Optimise database runs
+and not a startup step: Settings, Feedback, Tools, Optimise database runs
 `PRAGMA optimize(0x10002)` (`MarmeladeDatabase.optimize`), which analyses only
 the tables that have none or have grown 25-fold, over *every* table rather than
 the ones this connection happened to plan a query for. It says what it changed by

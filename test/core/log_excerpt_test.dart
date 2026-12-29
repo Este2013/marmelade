@@ -23,6 +23,7 @@ void main() {
         ),
         'playing  {trackId=12, title=<removed>, track=7, ms=30}',
       );
+      expect(withoutPrivateDetails('playing  {title=10000, ms=30}'), 'playing  {title=<removed>, ms=30}');
       expect(
         withoutPrivateDetails('hello Sam-PC, mail sam@example.com', names: ['sam-pc', 'x', null]),
         'hello <name>, mail <email>',

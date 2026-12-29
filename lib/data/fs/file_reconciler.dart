@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import '../db/enums.dart';
 import 'file_identity.dart';
@@ -164,6 +165,26 @@ class ReconciliationPlan {
       'adds: ${adds.length}, missing: ${missing.length})';
 }
 
+/// The identity of each of [files]. Null for one that vanished between the walk
+/// and here, which is simply not identifiable.
+List<FileIdentity?> _identifyAll(FileHasher hasher, List<File> files) => [
+      for (final file in files) _identifyOrNull(hasher, file),
+    ];
+
+FileIdentity? _identifyOrNull(FileHasher hasher, File file) {
+  try {
+    return hasher.quickIdentify(file);
+  } on FileSystemException {
+    return null;
+  }
+}
+
+Future<List<FileIdentity?>> _identifyInBackground(
+  FileHasher hasher,
+  List<File> files,
+) =>
+    Isolate.run(() => _identifyAll(hasher, files));
+
 /// Works out what changed between the database and the disk.
 ///
 /// The interesting part is move detection. A file that disappears from one
@@ -310,7 +331,8 @@ class FileReconciler {
     );
   }
 
-  /// Builds a plan, yielding to the event loop while it hashes.
+  /// Builds a plan, yielding to the event loop while it hashes, or hashing on
+  /// another thread when [background] is set.
   ///
   /// Hashing is synchronous file I/O, so on a library of a few thousand files
   /// the synchronous [reconcile] blocks the isolate long enough for the window
@@ -319,7 +341,8 @@ class FileReconciler {
   Future<ReconciliationPlan> reconcileAsync({
     required List<ScannedFile> scanned,
     required List<KnownFile> known,
-    int sliceSize = 64,
+    int sliceSize = 16,
+    bool background = false,
     void Function(int done, int total)? onProgress,
   }) async {
     final knownByPath = {for (final k in known) k.relativePath: k};
@@ -333,18 +356,17 @@ class FileReconciler {
     ];
 
     final identities = <String, FileIdentity>{};
-    for (var i = 0; i < needsHashing.length; i++) {
-      final file = needsHashing[i];
-      try {
-        identities[file.relativePath] = _hasher.quickIdentify(file.file);
-      } on FileSystemException {
-        // A file that vanished between the walk and here is simply not
-        // identifiable; reconcile() will treat it as it finds it.
+    for (var start = 0; start < needsHashing.length; start += sliceSize) {
+      final slice = needsHashing.skip(start).take(sliceSize).toList();
+      final files = [for (final file in slice) file.file];
+      final found = background
+          ? await _identifyInBackground(_hasher, files)
+          : _identifyAll(_hasher, files);
+      for (final (i, file) in slice.indexed) {
+        if (found[i] case final identity?) identities[file.relativePath] = identity;
       }
-      if (i % sliceSize == sliceSize - 1) {
-        onProgress?.call(i + 1, needsHashing.length);
-        await Future<void>.delayed(Duration.zero);
-      }
+      onProgress?.call(start + slice.length, needsHashing.length);
+      await Future<void>.delayed(Duration.zero);
     }
     onProgress?.call(needsHashing.length, needsHashing.length);
 

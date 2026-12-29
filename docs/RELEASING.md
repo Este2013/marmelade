@@ -186,7 +186,7 @@ different things:
   switch. When an update is found, the banner lists what it brings from the
   published changelog, falling back to GitHub's generated notes when the site
   has nothing.
-- **It looks by itself once a day**, unless that is switched off, and says when
+- **It looks by itself once a day, and as it starts**, unless that is switched off, and says when
   there is something. Nothing is downloaded until the person asks for it. See
   [How an update is installed](#how-an-update-is-installed).
 

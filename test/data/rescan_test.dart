@@ -62,6 +62,8 @@ void main() {
       db: db,
       artStore: ArtStore(artRoot),
       tagReader: reader,
+      // It counts, which only works where the test can see it.
+      background: false,
     );
     edit = EditRepository(
       db: db,

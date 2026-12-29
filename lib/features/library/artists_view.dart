@@ -13,9 +13,11 @@ import '../../domain/text/normalize.dart' show matchesQuery;
 import '../../widgets/facet_filter.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_field.dart';
+import '../../widgets/quick_scroll.dart';
 import '../../widgets/section_title.dart';
 import '../../widgets/selection.dart';
 import 'bulk_actions.dart';
+import 'list_sections_by_sort.dart';
 import '../../widgets/time_text.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../app/screen_size.dart';
@@ -359,25 +361,35 @@ class ArtistsToolbar extends ConsumerWidget {
   }
 }
 
-class _ArtistGrid extends StatelessWidget {
+class _ArtistGrid extends ConsumerWidget {
   const _ArtistGrid({required this.artists, required this.onOpen});
 
   final List<ArtistCard> artists;
   final void Function(int artistId) onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final order = [for (final artist in artists) artist.id];
+    final sections = artistSections(artists, ref.watch(artistSortProvider));
 
     return LayoutBuilder(
       builder: (context, constraints) {
         const target = 170.0;
         final columns = (constraints.maxWidth / target).floor().clamp(2, 12);
-        return GridView.builder(
+        final padding = EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 24);
+
+        return QuickScroll(
+          sections: sections,
+          itemCount: artists.length,
+          columns: columns,
+          padding: padding,
+          spacing: 22,
+          builder: (context, controller) => GridView.builder(
+          controller: controller,
           // A few pixels of headroom at the top: the hover lift scales a
           // tile up in place, and with no top padding the top row's lift
           // pokes past the grid's own clip boundary and gets cut off.
-          padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 24),
+          padding: padding,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: isCompact(context) ? 14 : 18,
@@ -389,6 +401,7 @@ class _ArtistGrid extends StatelessWidget {
             artist: artists[index],
             order: order,
             onOpen: onOpen,
+          ),
           ),
         );
       },

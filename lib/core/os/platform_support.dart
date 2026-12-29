@@ -32,6 +32,27 @@ Future<bool> ensureMusicAccess() async {
       false;
 }
 
+/// Whether the music files can be read, without asking for anything.
+///
+/// Adding a folder asks, but what was allowed then can be gone later: the
+/// person can take it back in the system settings, and Android itself takes it
+/// away when an update changes how the app says it uses storage, as 0.5.6 did.
+Future<bool> hasMusicAccess() async =>
+    !Platform.isAndroid ||
+    (await _storageChannel.invokeMethod<bool>('hasAudioAccess') ?? false);
+
+/// Opens this app's page in the system settings, the only place left to allow
+/// something once Android has stopped asking. Android only.
+Future<void> openAppSettings() =>
+    _storageChannel.invokeMethod<void>('openAppSettings');
+
+/// Keeps the screen from switching off, which would pause what is under way.
+Future<void> keepScreenOn(bool on) async {
+  if (Platform.isAndroid) {
+    await _storageChannel.invokeMethod<void>('keepScreenOn', on);
+  }
+}
+
 /// Asks for a folder, and returns its path. Null when nothing was picked.
 ///
 /// On Android this is the app's own code rather than file_selector, which

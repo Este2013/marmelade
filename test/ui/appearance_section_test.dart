@@ -43,7 +43,7 @@ void main() {
 
     for (final source in AccentSource.values) {
       if (source == AccentSource.custom) {
-        // Chosen by picking one of the swatches, not by a chip of its own.
+        // Its chip names the colour instead.
         continue;
       }
       expect(find.text(source.label), findsOne, reason: source.name);
@@ -193,6 +193,26 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('Match the currently playing song'), findsOne);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('a colour is picked in a dialog, and its chip shows it',
+      (tester) async {
+    await pump(tester);
+    expect(find.text('Pick a colour'), findsOne);
+    await tester.tap(find.byKey(const Key('accent-colour')));
+    await tester.pumpAndSettle();
+    for (final choice in accentChoices) {
+      expect(find.byTooltip(choice.name), findsOne);
+    }
+    await tester.tap(find.byTooltip('Teal'));
+    await tester.pumpAndSettle();
+
+    final chip = tester.widget<ChoiceChip>(find.byKey(const Key('accent-colour')));
+    expect(chip.selected, isTrue);
+    expect(find.text('Teal'), findsOne);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));

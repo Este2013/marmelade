@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../data/repositories/missing_files_repository.dart';
+import '../../widgets/info_button.dart';
+import '../library/music_access.dart';
 import '../library/add_music_folder.dart' show reportScanOutcome;
 
 /// What to do about songs whose files are gone.
@@ -63,17 +65,18 @@ class MissingFilesSection extends ConsumerWidget {
               ],
             ),
             subtitle: const Text(
-              'They are still listed with everything known about them, because '
-              'a file usually goes missing for a while rather than for good -- '
-              'a drive left at home, a folder being reorganised.',
+              'They come back when their files do.',
             ),
           ),
           SwitchListTile(
-            title: const Text('Keep them out of the lists'),
-            subtitle: const Text(
-              'Nothing is deleted: they come back on their own when the files '
-              'do.',
+            title: const InfoTitle(
+              'Hide them',
+              text: 'Leaves songs without a file out of the lists. Nothing is '
+                  'deleted: they return by themselves once their files are back, '
+                  'like when a drive is plugged in again.',
+              scene: InfoScene.driveAway,
             ),
+            subtitle: const Text('Until their files are back.'),
             value: ref.watch(hideMissingProvider),
             onChanged: (value) =>
                 ref.read(hideMissingProvider.notifier).set(value),
@@ -142,6 +145,7 @@ Future<void> _ignoreAll(BuildContext context, WidgetRef ref) async {
 /// way -- a second route to one action, not a second action.
 Future<void> _lookAgain(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
+  if (!await allowMusicAccess(context)) return;
   final outcomes = await ref.read(indexProgressProvider.notifier).refreshAll();
   if (outcomes.isEmpty) {
     // Nothing was scanned: no folders to look in, or a scan already running.

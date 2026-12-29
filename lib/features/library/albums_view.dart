@@ -13,9 +13,11 @@ import '../../domain/text/normalize.dart' show matchesQuery;
 import '../../widgets/facet_filter.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_field.dart';
+import '../../widgets/quick_scroll.dart';
 import '../../widgets/section_title.dart';
 import '../../widgets/selection.dart';
 import 'bulk_actions.dart';
+import 'list_sections_by_sort.dart';
 import '../../widgets/time_text.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../core/os/platform_support.dart';
@@ -325,7 +327,7 @@ class AlbumsToolbar extends ConsumerWidget {
 }
 
 /// A responsive grid of album cards.
-class _AlbumGrid extends StatelessWidget {
+class _AlbumGrid extends ConsumerWidget {
   const _AlbumGrid({
     required this.albums,
     required this.onOpenAlbum,
@@ -337,10 +339,11 @@ class _AlbumGrid extends StatelessWidget {
   final void Function(int trackId)? onOpenTrack;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     // The ids in the order shown, so a Shift-click means "between these two on
     // screen" rather than between by id, which after any sort is meaningless.
     final order = [for (final album in albums) album.id];
+    final sections = albumSections(albums, ref.watch(albumSortProvider));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -350,11 +353,20 @@ class _AlbumGrid extends StatelessWidget {
         final columns =
             (constraints.maxWidth / target).floor().clamp(2, 12);
 
-        return GridView.builder(
+        final padding = EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 24);
+
+        return QuickScroll(
+          sections: sections,
+          itemCount: albums.length,
+          columns: columns,
+          padding: padding,
+          spacing: 22,
+          builder: (context, controller) => GridView.builder(
+          controller: controller,
           // A few pixels of headroom at the top: the hover lift scales a
           // tile up in place, and with no top padding the top row's lift
           // pokes past the grid's own clip boundary and gets cut off.
-          padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 24),
+          padding: padding,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: isCompact(context) ? 14 : 18,
@@ -372,6 +384,7 @@ class _AlbumGrid extends StatelessWidget {
               onOpenTrack: onOpenTrack,
             );
           },
+          ),
         );
       },
     );

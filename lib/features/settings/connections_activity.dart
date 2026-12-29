@@ -79,7 +79,7 @@ class _ActivitySectionState extends ConsumerState<ActivitySection> {
         Text('Activity', style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          'What apps asked to change. Changes waiting for you come first; anything done can be undone.',
+          'What apps changed. All of it can be undone.',
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
@@ -90,7 +90,7 @@ class _ActivitySectionState extends ConsumerState<ActivitySection> {
               SwitchListTile(
                 secondary: const Icon(Icons.notifications_outlined),
                 title: const Text('Tell me when an app changes something'),
-                subtitle: const Text('A message with Undo, each time. Changes waiting for you are always announced.'),
+                subtitle: const Text('A message with Undo, each time.'),
                 value: announce,
                 onChanged: (on) => ref.read(announceAppliedChangesProvider.notifier).set(on),
               ),

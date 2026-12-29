@@ -6,6 +6,8 @@ import '../../app/providers.dart';
 import '../../core/logging/app_log.dart';
 import '../../core/os/platform_support.dart';
 import '../../data/indexer/library_indexer.dart';
+import 'music_access.dart';
+import 'scan_dialog.dart';
 
 /// Asks for a folder and indexes it.
 ///
@@ -30,22 +32,18 @@ Future<void> pickAndAddMusicFolder(BuildContext context, WidgetRef ref) async {
   }
   if (path == null) return;
 
-  if (!await ensureMusicAccess()) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          "Marmelade needs access to your music to read that folder. You can allow it in the system settings.",
-        ),
-      ),
-    );
-    return;
+  if (!context.mounted || !await allowMusicAccess(context)) return;
+  if (!context.mounted) return;
+
+  final messenger = ScaffoldMessenger.of(context);
+  final jobs = ref.read(indexProgressProvider.notifier);
+  try {
+    final outcome = await withScanDialog(context, () => jobs.addFolder(path!));
+    if (outcome != null) reportScanOutcome(messenger, [outcome]);
+  } catch (error, stack) {
+    AppLog.instance.error('could not add the folder', tag: 'library', error: error, stack: stack);
+    messenger.showSnackBar(SnackBar(content: Text('Adding the folder did not work: $error')));
   }
-
-  final outcome = await ref.read(indexProgressProvider.notifier).addFolder(path);
-  if (!context.mounted || outcome == null) return;
-
-  showScanOutcome(context, [outcome]);
 }
 
 /// Reports what a scan did, including what it wants reviewed.

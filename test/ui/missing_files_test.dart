@@ -58,7 +58,7 @@ void main() {
     // a plain text button.
     await pump(tester, const MissingSummary(tracks: 3, albums: 0, files: 3));
 
-    expect(find.text('Keep them out of the lists'), findsOneWidget);
+    expect(find.text('Hide them'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Remove them from the library'),
         findsOneWidget);
   });

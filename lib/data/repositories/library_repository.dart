@@ -123,6 +123,8 @@ class LibraryRepository {
         al.is_various_artists AS is_various_artists,
         al.is_favorite AS is_favorite,
         al.kind AS kind,
+        al.sort_title AS sort_key,
+        al.created_at AS added_at,
         ar.id AS artist_id,
         ar.name AS artist_name,
         ai.stored_path AS image_path,
@@ -186,6 +188,8 @@ class LibraryRepository {
             artistAliases: _split(row.read<String>('artist_aliases')),
             kind: row.read<String>('kind'),
             tags: _split(row.read<String>('tags')),
+            sortKey: row.read<String?>('sort_key'),
+            addedAt: row.read<DateTime?>('added_at'),
           ),
       ];
       if (!includeSingles) return albums;
@@ -361,7 +365,8 @@ class LibraryRepository {
         t.id AS id, t.title AS title, COALESCE(t.duration_ms, 0) AS duration_ms,
         t.album_id AS album_id, t.track_no AS track_no, t.disc_no AS disc_no,
         t.rating AS rating, t.is_favorite AS is_favorite,
-        t.play_count AS play_count,
+        t.play_count AS play_count, t.sort_title AS sort_key,
+        t.added_at AS added_at, t.last_played_at AS last_played_at,
         -- The track's own year when it has one, else the album's: a
         -- compilation dates its tracks individually and most releases do not.
         COALESCE(t.release_year, alb.release_year) AS release_year,
@@ -415,6 +420,9 @@ class LibraryRepository {
             releaseYear: row.read<int?>('release_year'),
             isMissing: row.read<int>('present_files') == 0,
             lossless: (row.read<int?>('lossless') ?? 0) == 1,
+            sortKey: row.read<String?>('sort_key'),
+            addedAt: row.read<DateTime?>('added_at'),
+            lastPlayedAt: row.read<DateTime?>('last_played_at'),
           ),
       ];
     });
@@ -508,6 +516,7 @@ class LibraryRepository {
         a.id AS id, a.name AS name, a.kind AS kind,
         a.disambiguation AS disambiguation,
         a.is_favorite AS is_favorite, a.is_hidden AS is_hidden,
+        a.sort_name AS sort_key, a.created_at AS added_at,
         im.stored_path AS image_path,
         -- The songs on their page: their own and those of the characters they
         -- play, each once.
@@ -566,6 +575,8 @@ class LibraryRepository {
               roleCount: row.read<int>('role_count'),
               isFavorite: row.read<int>('is_favorite') == 1,
               isHidden: row.read<int>('is_hidden') == 1,
+              sortKey: row.read<String?>('sort_key'),
+              addedAt: row.read<DateTime?>('added_at'),
             ),
         ]);
   }

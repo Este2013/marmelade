@@ -20,7 +20,7 @@ class _HeldDatabase extends MarmeladeDatabase {
   Future<OptimizeResult> optimize() => gate.future;
 }
 
-/// Settings, Diagnostics: the log, and below it a place for things to press.
+/// Settings, Feedback: the log, and below it a place for things to press.
 void main() {
   late MarmeladeDatabase db;
 
@@ -42,7 +42,7 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(database ?? db),
           settingsTabRequestProvider.overrideWith(
-            () => ViewSetting<SettingsTab?>(SettingsTab.diagnostics),
+            () => ViewSetting<SettingsTab?>(SettingsTab.feedback),
           ),
         ],
         child: const MaterialApp(home: Scaffold(body: SettingsView())),

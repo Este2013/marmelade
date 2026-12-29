@@ -19,6 +19,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/experimental.dart';
+import '../core/os/platform_support.dart' show hasMusicAccess;
 import '../core/logging/app_log.dart';
 import '../data/db/database.dart';
 import '../data/indexer/library_indexer.dart';
@@ -2147,7 +2148,8 @@ class IndexJobController extends Notifier<IndexProgress?> {
   Future<List<IndexOutcome>> refreshAll({
     ScanTrigger trigger = ScanTrigger.manual,
   }) async {
-    if (_running) return const [];
+    // Without access, every file would look like it was gone.
+    if (_running || !await hasMusicAccess() || _running) return const [];
     _running = true;
     state = const IndexProgress(phase: IndexPhase.scanning);
     try {
@@ -2173,7 +2175,7 @@ class IndexJobController extends Notifier<IndexProgress?> {
   /// in the database knows them yet, and until they are indexed the metadata
   /// arriving in the same run has nothing to attach to.
   Future<IndexOutcome?> refreshFolder(int folderId) async {
-    if (_running) return null;
+    if (_running || !await hasMusicAccess() || _running) return null;
     _running = true;
     state = const IndexProgress(phase: IndexPhase.scanning);
     try {

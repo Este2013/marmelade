@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
@@ -102,6 +103,50 @@ bool removableStorageAway(String path) {
   return volume != null && !Directory(volume).existsSync();
 }
 
+/// What an album or song can take its picture from inside [file]: the declared
+/// front cover, or else whatever comes first.
+EmbeddedPicture? _coverIn(TagReader reader, File file) {
+  final pictures =
+      reader.tryRead(file, includePictures: true)?.pictures ?? const [];
+  return pictures.where((pic) => pic.role == ImageRole.front).firstOrNull ??
+      pictures.firstOrNull;
+}
+
+({TrackFileMetadata? metadata, String? error}) _tagsOf(
+  TagReader reader,
+  File file,
+) {
+  try {
+    return (metadata: reader.read(file), error: null);
+  } catch (e) {
+    return (metadata: null, error: e.toString().split('\n').first);
+  }
+}
+
+// The slow parts of a scan, each on another thread. Functions of their own,
+// so that what crosses over is their arguments and nothing else.
+
+Future<ScanResult> _walkInBackground(
+  List<String> excludes,
+  String path,
+  bool recursive,
+) =>
+    Isolate.run(
+      () => LibraryScanner(excludeGlobs: excludes).scan(path, recursive: recursive),
+    );
+
+Future<List<({TrackFileMetadata? metadata, String? error})>> _tagsInBackground(
+  TagReader reader,
+  List<File> files,
+) =>
+    Isolate.run(() => [for (final file in files) _tagsOf(reader, file)]);
+
+Future<List<EmbeddedPicture?>> _coversInBackground(
+  TagReader reader,
+  List<File> files,
+) =>
+    Isolate.run(() => [for (final file in files) _coverIn(reader, file)]);
+
 /// One file that needs its metadata written.
 class _PendingFile {
   _PendingFile({
@@ -144,6 +189,7 @@ class LibraryIndexer {
     this.resolverOptions = const ResolverOptions(),
     this.batchSize = 200,
     this.computeContentKeys = false,
+    this.background = true,
   })  : writer = CatalogWriter(db),
         searchIndexer = SearchIndexer(db);
 
@@ -169,14 +215,28 @@ class LibraryIndexer {
   /// who want moves confirmed rather than merely inferred.
   final bool computeContentKeys;
 
+  /// Whether files are read on another thread.
+  ///
+  /// Reading them on this one froze the app for as long as a memory card took
+  /// to answer, and Android offers to close an app that is frozen for five
+  /// seconds. Off only for a test whose reader keeps count, which it could not
+  /// do from another thread.
+  final bool background;
+
   final CatalogWriter writer;
   final SearchIndexer searchIndexer;
 
-  /// How many files to process between yields to the event loop.
-  ///
-  /// Small enough that the window keeps painting, large enough that the
-  /// yielding itself is not the cost.
-  static const _yieldEvery = 16;
+  Future<List<EmbeddedPicture?>> _covers(List<File> files) => background
+      ? _coversInBackground(tagReader, files)
+      : Future.value([for (final file in files) _coverIn(tagReader, file)]);
+
+  /// How many files to read the tags of at a time. Also how often the progress
+  /// moves on.
+  static const _tagSlice = 32;
+
+  /// How many files to read the pictures of at a time: few, because every one
+  /// of them can be several megabytes.
+  static const _coverSlice = 8;
 
   /// How many files between progress log lines.
   static const _logEvery = 64;
@@ -280,9 +340,11 @@ class LibraryIndexer {
       final excludes = (jsonDecode(folder.excludeGlobs) as List)
           .map((e) => e.toString())
           .toList();
-      final scanner = LibraryScanner(excludeGlobs: excludes);
       final walkStarted = DateTime.now();
-      final scan = scanner.scan(folder.path, recursive: folder.recursive);
+      final scan = background
+          ? await _walkInBackground(excludes, folder.path, folder.recursive)
+          : LibraryScanner(excludeGlobs: excludes)
+              .scan(folder.path, recursive: folder.recursive);
       outcome.filesSeen = scan.files.length;
       outcome.filesUnreadable = scan.unreadable.length;
       log.info('walk finished', tag: 'indexer', fields: {
@@ -308,6 +370,7 @@ class LibraryIndexer {
       final plan = await FileReconciler(hasher: hasher).reconcileAsync(
         scanned: scan.files,
         known: known,
+        background: background,
         onProgress: (done, total) => onProgress?.call(IndexProgress(
           phase: IndexPhase.reconciling,
           completed: done,
@@ -358,44 +421,46 @@ class LibraryIndexer {
       log.info('reading tags', tag: 'indexer',
           fields: {'files': pending.length});
 
-      for (var i = 0; i < pending.length; i++) {
-        final file = pending[i];
+      var read = 0;
+      for (final slice in _chunks(pending, _tagSlice)) {
         onProgress?.call(IndexProgress(
           phase: IndexPhase.readingTags,
-          completed: i,
+          completed: read,
           total: pending.length,
-          detail: file.scanned.fileName,
+          detail: slice.first.scanned.fileName,
         ));
-
-        // Tag reading is synchronous, so without an explicit yield this
-        // loop runs to completion in one turn of the event loop and the
-        // window stops responding for the whole scan.
-        if (i % _yieldEvery == 0) {
-          await Future<void>.delayed(Duration.zero);
-          if (i > 0 && i % _logEvery == 0) {
-            log.debug('tag progress', tag: 'indexer', fields: {
-              'done': i,
-              'of': pending.length,
-              'rss': AppLog.formatBytes(AppLog.residentBytes()),
-            });
-          }
-        }
-
-        try {
-          // Logged before the read, so a hard crash names the file that
-          // caused it rather than the last one that succeeded.
+        // Logged before the read, so a hard crash leaves the files it may have
+        // been about, rather than the last ones that succeeded.
+        for (final file in slice) {
           log.trace('reading', tag: 'indexer',
               fields: {'file': file.scanned.relativePath});
-          file.metadata = tagReader.read(file.scanned.file);
-        } catch (e) {
-          file.error = e.toString().split('\n').first;
-          await _recordIssue(
-            scanRunId: scanRunId,
-            kind: ScanIssueKind.unsupportedFormat,
-            filePath: file.scanned.file.path,
-            message: file.error!,
-          );
-          outcome.problems.add('${file.scanned.fileName}: ${file.error}');
+        }
+
+        final files = [for (final file in slice) file.scanned.file];
+        final results = background
+            ? await _tagsInBackground(tagReader, files)
+            : [for (final file in files) _tagsOf(tagReader, file)];
+
+        for (final (i, file) in slice.indexed) {
+          file.metadata = results[i].metadata;
+          file.error = results[i].error;
+          if (file.error case final error?) {
+            await _recordIssue(
+              scanRunId: scanRunId,
+              kind: ScanIssueKind.unsupportedFormat,
+              filePath: file.scanned.file.path,
+              message: error,
+            );
+            outcome.problems.add('${file.scanned.fileName}: $error');
+          }
+        }
+        read += slice.length;
+        if (read % _logEvery == 0) {
+          log.debug('tag progress', tag: 'indexer', fields: {
+            'done': read,
+            'of': pending.length,
+            'rss': AppLog.formatBytes(AppLog.residentBytes()),
+          });
         }
       }
 
@@ -850,21 +915,31 @@ class LibraryIndexer {
     });
 
     var found = 0;
-    for (final row in rows) {
+    for (final slice in _chunks(rows, _coverSlice)) {
       // Relative paths are stored with forward slashes; Windows accepts them.
-      final file = File(
-        '${row.read<String>('folder_path')}/'
-        '${row.read<String>('relative_path')}',
-      );
-      if (!file.existsSync()) continue;
-      final imageId = await _importEmbeddedArtFrom(
-        file,
-        outcome,
-        sourceFileId: row.read<int>('file_id'),
-      );
-      if (imageId == null) continue;
-      await writer.setTrackImageIfAbsent(row.read<int>('track_id'), imageId);
-      found++;
+      final files = [
+        for (final row in slice)
+          File(
+            '${row.read<String>('folder_path')}/'
+            '${row.read<String>('relative_path')}',
+          ),
+      ];
+      // One that is not there has no picture, like any other that cannot be
+      // read.
+      final covers = await _covers(files);
+      for (final (i, row) in slice.indexed) {
+        final cover = covers[i];
+        if (cover == null) continue;
+        final imageId = await _storeEmbedded(
+          cover,
+          files[i],
+          outcome,
+          sourceFileId: row.read<int>('file_id'),
+        );
+        if (imageId == null) continue;
+        await writer.setTrackImageIfAbsent(row.read<int>('track_id'), imageId);
+        found++;
+      }
     }
 
     log.info('loose track artwork', tag: 'artwork', fields: {
@@ -877,33 +952,19 @@ class LibraryIndexer {
   Future<int?> _importEmbeddedArt(
     _PendingFile file,
     IndexOutcome outcome,
-  ) =>
-      _importEmbeddedArtFrom(
-        file.scanned.file,
-        outcome,
-        sourceFileId: file.mediaFileId,
-      );
+  ) async {
+    final source = file.scanned.file;
+    final cover = (await _covers([source])).single;
+    if (cover == null) return null;
+    return _storeEmbedded(cover, source, outcome, sourceFileId: file.mediaFileId);
+  }
 
-  Future<int?> _importEmbeddedArtFrom(
+  Future<int?> _storeEmbedded(
+    EmbeddedPicture picture,
     File source,
     IndexOutcome outcome, {
     int? sourceFileId,
   }) async {
-    TrackFileMetadata withPictures;
-    try {
-      withPictures = tagReader.read(source, includePictures: true);
-    } catch (_) {
-      return null;
-    }
-    if (withPictures.pictures.isEmpty) return null;
-
-    // Prefer a declared front cover over whatever happened to come first.
-    final pictures = withPictures.pictures;
-    final picture = pictures.firstWhere(
-      (pic) => pic.role == ImageRole.front,
-      orElse: () => pictures.first,
-    );
-
     final stored = await artStore.putBytes(picture.bytes);
     if (stored == null) return null;
     if (!stored.wasAlreadyStored) outcome.imagesStored++;
