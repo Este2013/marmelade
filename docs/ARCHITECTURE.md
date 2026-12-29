@@ -347,7 +347,10 @@ Sharing is a folder, not a service: each machine writes only
 write the same file and a cloud client can sync it whenever it likes. Put the
 folder in Drive or Dropbox and that is the integration. Audio is opt-in.
 
-See [TRANSFER.md](TRANSFER.md).
+Two devices on the same Wi-Fi can also do it directly, songs included. The same
+bundle and the same merge, over a connection between the two.
+
+See [TRANSFER.md](TRANSFER.md) and [NEARBY.md](NEARBY.md).
 
 ### Lyrics: markdown with timestamps
 

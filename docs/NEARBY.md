@@ -1,0 +1,81 @@
+# Nearby devices
+
+Two devices on the same Wi-Fi compare their libraries and copy songs to each
+other, with everything known about them. Phone and PC, two phones or two PCs: the
+code is the same on both sides. No server, account or cloud in between.
+
+What travels is the bundle of [TRANSFER.md](TRANSFER.md), merged by the same
+importer, so the same promises hold: blanks are filled, nothing is overwritten,
+and nothing is ever deleted on the other side.
+
+## The parts
+
+| File | What it does |
+|---|---|
+| `services/nearby/nearby_discovery.dart` | finds devices that have the page open |
+| `services/nearby/pairing.dart` | the six digits |
+| `services/nearby/nearby_server.dart` | answers the other device |
+| `services/nearby/nearby_client.dart` | asks the other device |
+| `services/nearby/nearby_service.dart` | ties them to the app, `nearbyProvider` |
+| `data/nearby/library_comparison.dart` | what each has that the other lacks |
+| `data/nearby/bundle_subset.dart` | the part of a bundle about some songs |
+| `data/nearby/incoming_songs.dart` | songs on their way into the library |
+| `features/nearby/` | the page |
+
+A device only listens while the page is open. A transfer that is running when
+the page closes is finished first.
+
+## Finding each other
+
+Each device calls out by UDP broadcast every three seconds on port 47831 and
+answers any call it hears, to the caller alone. Many phones never see broadcasts
+but do see the answer to their own, so one side hearing the other is enough.
+
+Some networks block this, guest Wi-Fi above all, and so can a firewall. Hence
+"Enter an address". Either device can start and copy both ways, so where a PC's
+firewall refuses the phone, starting from the PC works.
+
+## Pairing and encryption
+
+Every device makes itself a certificate once. The connection is TLS, and a
+paired device is recognised by its certificate's fingerprint, not by its name or
+address.
+
+The first time, both screens show the same six digits, worked out from both
+certificates and a random number from each. Somebody in between would have to
+present a certificate of their own, which changes the digits. The device that is
+asked commits to its number before seeing the other, so nobody can try numbers
+until the digits fit. Both people have to say yes.
+
+Pairing also asks whose device it is. Hearts, ratings, notes, play counts and
+playlists only travel between devices of the same person.
+
+## Same song or not
+
+By the fingerprint of the audio (`content_key`, then `quick_key`), so different
+tags do not matter. File name and size only count for a file that has no
+fingerprint yet: two different songs called `01.mp3` can have the same size. Last
+comes title, artist and a length within two seconds, which catches the same song
+in another format.
+
+## A song on its way
+
+Songs are put together in the app's own storage, a part at a time. A connection
+that drops is taken up again where it stopped. A complete song is checked, moved
+into the music folder and added to the library, fifty at a time, so whatever had
+arrived when things broke off is kept. A file that is already there under that
+name is never replaced.
+
+Names from the other device are not trusted: `safe_path.dart` takes out
+everything that could lead outside the music folder.
+
+## Franchises
+
+They travel with their name, picture, other titles and what belongs to them.
+Chapters, maps and versions stay behind.
+
+## Tests
+
+`test/support/nearby_machine.dart` is a whole device with a library of its own.
+The tests in `test/services/nearby/` and `test/ui/nearby_dialog_test.dart` have
+two of them talk over the real network stack of the computer.
