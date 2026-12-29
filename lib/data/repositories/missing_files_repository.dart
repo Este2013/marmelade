@@ -166,7 +166,7 @@ class MissingFilesRepository {
         FROM tracks t
         LEFT JOIN albums al ON al.id = t.album_id
        WHERE t.id IN (${_missingTracks(ignored)})
-       ORDER BY al.title, t.sort_title, t.title
+       ORDER BY name_order(al.sort_title, al.title), name_order(t.sort_title, t.title), t.title
        LIMIT ?1
       ''',
       variables: [Variable(limit)],

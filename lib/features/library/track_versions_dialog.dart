@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../domain/models/library_views.dart';
 import '../../domain/models/versions.dart';
+import '../../l10n/tr.dart';
 
 /// A song's other versions: the original, its instrumental, its remixes --
 /// wherever in the library they are -- each one a click away from playing.
@@ -33,13 +34,13 @@ class _TrackVersionsDialog extends ConsumerWidget {
     ];
 
     return AlertDialog(
-      title: Text(groups.isEmpty ? 'Versions' : 'Versions of ${groups.first.name}'),
+      title: Text(groups.isEmpty ? tr('Versions') : tr('Versions of {0}', [groups.first.name])),
       content: SizedBox(
         width: 520,
         child: versions == null
             ? const Center(child: CircularProgressIndicator())
             : members.isEmpty
-                ? const Text('This song has no other versions.')
+                ? Text(tr('This song has no other versions.'))
                 : FutureBuilder<List<TrackRow>>(
                     future: ref
                         .read(libraryRepositoryProvider)
@@ -84,7 +85,7 @@ class _TrackVersionsDialog extends ConsumerWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          child: Text(tr('Close')),
         ),
       ],
     );

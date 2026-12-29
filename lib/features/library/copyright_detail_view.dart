@@ -26,6 +26,7 @@ import 'bulk_actions.dart';
 import 'collection_squares.dart';
 import '../../widgets/detail_header_row.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// One franchise: its picture, its characters, the real artists in it, its albums
 /// and every song that belongs to it.
@@ -114,20 +115,20 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
     final named = what.isEmpty ? '' : ' $what';
     return [
       MenuAction(
-        label: 'Open',
+        label: tr('Open'),
         icon: Icons.open_in_full,
         onSelected: () => _openBoardStop(id),
       ),
       if (cells.isNotEmpty)
         MenuAction(
-          label: board is CastLayout ? 'Play their songs' : 'Play from here',
+          label: board is CastLayout ? tr('Play their songs') : tr('Play from here'),
           icon: Icons.play_arrow,
           onSelected: () => play(cells.first),
         ),
       if (board is CastLayout) ...[
         const MenuAction.separator(),
         MenuAction(
-          label: 'Go to their page',
+          label: tr('Go to their page'),
           icon: Icons.person_outline,
           onSelected: () => widget.onOpenArtist(id),
         ),
@@ -136,14 +137,14 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
         const MenuAction.separator(),
         MenuAction(
           label: picture == null
-              ? 'Choose a picture$named...'
-              : 'Change the picture$named...',
+              ? tr('Choose a picture{0}...', [named])
+              : tr('Change the picture{0}...', [named]),
           icon: Icons.image_outlined,
           onSelected: () => _choosePicture(id),
         ),
         if (picture != null)
           MenuAction(
-            label: 'Remove the picture',
+            label: tr('Remove the picture'),
             icon: Icons.hide_image_outlined,
             onSelected: () =>
                 ref.read(editRepositoryProvider).clearPartPicture(id),
@@ -166,7 +167,7 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
     });
     if (!ok) {
       messenger?.showSnackBar(
-        const SnackBar(content: Text('That file could not be read as an image.')),
+        SnackBar(content: Text(tr('That file could not be read as an image.'))),
       );
     }
   }
@@ -183,17 +184,16 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => EmptyState(
         icon: Icons.error_outline,
-        title: 'Could not load that copyright',
+        title: tr('Could not load that copyright'),
         message: '$error',
       ),
       data: (card) {
         if (card == null) {
           return EmptyState(
             icon: Icons.copyright_outlined,
-            title: 'That copyright is gone',
-            message: 'It was deleted. Its characters, albums and songs are '
-                'still in the library.',
-            action: FilledButton(onPressed: widget.onBack, child: const Text('Back')),
+            title: tr('That copyright is gone'),
+            message: tr('It was deleted. Its characters, albums and songs are still in the library.'),
+            action: FilledButton(onPressed: widget.onBack, child: Text(tr('Back'))),
           );
         }
         final tracks = ref.watch(copyrightTracksProvider(widget.copyrightId));
@@ -201,7 +201,7 @@ class _CopyrightDetailViewState extends ConsumerState<CopyrightDetailView> {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => EmptyState(
             icon: Icons.error_outline,
-            title: 'Could not load that copyright',
+            title: tr('Could not load that copyright'),
             message: '$error',
           ),
           data: (items) {
@@ -430,7 +430,7 @@ class CopyrightDetailChrome extends ConsumerWidget {
     return Row(
       children: [
         IconButton(
-          tooltip: 'Back',
+          tooltip: tr('Back'),
           onPressed: onBack,
           icon: const Icon(Icons.arrow_back),
         ),
@@ -451,7 +451,7 @@ class CopyrightDetailChrome extends ConsumerWidget {
               actions: [
                 if (onEdit != null)
                   IconButton(
-                    tooltip: 'Edit this copyright',
+                    tooltip: tr('Edit this copyright'),
                     onPressed: onEdit,
                     icon: const Icon(Icons.edit_outlined),
                   ),
@@ -555,7 +555,7 @@ class _Header extends ConsumerWidget {
                     actions: [
                       if (onEdit != null)
                         IconButton(
-                          tooltip: 'Edit this copyright',
+                          tooltip: tr('Edit this copyright'),
                           onPressed: onEdit,
                           icon: const Icon(Icons.edit_outlined),
                           iconSize: 20,
@@ -575,7 +575,7 @@ class _Header extends ConsumerWidget {
                   if (copyright.aliases.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      'Also known as ${copyright.aliases.join(', ')}',
+                      tr('Also known as {0}', [copyright.aliases.join(', ')]),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall
@@ -614,7 +614,7 @@ class _Header extends ConsumerWidget {
                                 await player.playAt(0);
                               },
                         icon: const Icon(Icons.shuffle),
-                        label: const Text('Shuffle'),
+                        label: Text(tr('Shuffle')),
                       ),
                     ],
                   ),
@@ -629,7 +629,7 @@ class _Header extends ConsumerWidget {
             ),
           if (albums.isNotEmpty)
             _Row(
-              title: Text('Albums', style: theme.textTheme.titleMedium),
+              title: Text(tr('Albums'), style: theme.textTheme.titleMedium),
               children: [
                 for (final album in albums)
                   AlbumSquare(
@@ -645,7 +645,7 @@ class _Header extends ConsumerWidget {
               // The heading, the gap after it and the sort button.
               final headingText = TextPainter(
                 text: TextSpan(
-                  text: 'All tracks',
+                  text: tr('All tracks'),
                   style: theme.textTheme.titleMedium,
                 ),
                 textDirection: TextDirection.ltr,
@@ -671,7 +671,7 @@ class _Header extends ConsumerWidget {
                     );
               final heading = Row(
             children: [
-              Text('All tracks', style: theme.textTheme.titleMedium),
+              Text(tr('All tracks'), style: theme.textTheme.titleMedium),
               const Spacer(),
               if (viewSwitch != null && !phone) ...[
                 viewSwitch,
@@ -681,7 +681,7 @@ class _Header extends ConsumerWidget {
               // list's.
               if (view == CopyrightTrackView.tracks)
                 PopupMenuButton<LibrarySort>(
-                  tooltip: 'Sort tracks',
+                  tooltip: tr('Sort tracks'),
                   initialValue: ref.watch(copyrightTrackSortProvider),
                   onSelected: (value) =>
                       ref.read(copyrightTrackSortProvider.notifier).set(value),
@@ -740,23 +740,23 @@ class _ViewSwitch extends StatelessWidget {
   final bool compact;
 
   /// Each view's icon, name and what it does, in the order offered.
-  static const _choices = [
-    (CopyrightTrackView.chapters, Icons.account_tree_outlined, 'Chapters',
-        'Under its games, seasons and parts'),
-    (CopyrightTrackView.seasons, Icons.live_tv_outlined, 'Seasons',
-        'A card per season and film, its opening and ending first'),
-    (CopyrightTrackView.cast, Icons.groups_outlined, 'Cast',
-        'Each character with the songs they sing and the songs about them'),
-    (CopyrightTrackView.path, Icons.route_outlined, 'Path',
-        'Along its climb or descent, its forks and side paths'),
-    (CopyrightTrackView.map, Icons.map_outlined, 'Map',
-        'Its places on a map, each opening onto the places inside it'),
-    (CopyrightTrackView.versions, Icons.layers_outlined, 'Versions',
-        'Each song with its other versions'),
-    (CopyrightTrackView.threads, Icons.timeline, 'Threads',
-        'The themes heard through the soundtrack'),
-    (CopyrightTrackView.tracks, Icons.view_list_outlined, 'List',
-        'One list, sorted as you choose'),
+  static List<(CopyrightTrackView, IconData, String, String)> get _choices => [
+    (CopyrightTrackView.chapters, Icons.account_tree_outlined, tr('Chapters'),
+        tr('Under its games, seasons and parts')),
+    (CopyrightTrackView.seasons, Icons.live_tv_outlined, tr('Seasons'),
+        tr('A card per season and film, its opening and ending first')),
+    (CopyrightTrackView.cast, Icons.groups_outlined, tr('Cast'),
+        tr('Each character with the songs they sing and the songs about them')),
+    (CopyrightTrackView.path, Icons.route_outlined, tr('Path'),
+        tr('Along its climb or descent, its forks and side paths')),
+    (CopyrightTrackView.map, Icons.map_outlined, tr('Map'),
+        tr('Its places on a map, each opening onto the places inside it')),
+    (CopyrightTrackView.versions, Icons.layers_outlined, tr('Versions'),
+        tr('Each song with its other versions')),
+    (CopyrightTrackView.threads, Icons.timeline, tr('Threads'),
+        tr('The themes heard through the soundtrack')),
+    (CopyrightTrackView.tracks, Icons.view_list_outlined, tr('List'),
+        tr('One list, sorted as you choose')),
   ];
 
   /// How wide the switch is with its names on: icon, gap, name and padding
@@ -863,26 +863,26 @@ class _PeopleRowState extends State<_PeopleRow> {
             children: [
               _FilterWord(
                 key: const Key('people-artists'),
-                word: 'Artists',
+                word: tr('Artists'),
                 tooltip: _showing == _People.artists
-                    ? 'Show the characters too'
-                    : 'Show only artists',
+                    ? tr('Show the characters too')
+                    : tr('Show only artists'),
                 active: _showing == _People.artists,
                 onTap: () => _toggle(_People.artists),
               ),
               Text(' & ', style: style),
               _FilterWord(
                 key: const Key('people-characters'),
-                word: 'Characters',
+                word: tr('Characters'),
                 tooltip: _showing == _People.characters
-                    ? 'Show the artists too'
-                    : 'Show only characters',
+                    ? tr('Show the artists too')
+                    : tr('Show only characters'),
                 active: _showing == _People.characters,
                 onTap: () => _toggle(_People.characters),
               ),
             ],
           )
-        : Text(hasCharacters ? 'Characters' : 'Artists', style: style);
+        : Text(hasCharacters ? tr('Characters') : tr('Artists'), style: style);
 
     return _Row(
       title: title,

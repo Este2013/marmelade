@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../../core/logging/app_log.dart';
 import '../../core/net/web_url.dart';
 import 'link_artwork_service.dart';
+import '../../l10n/tr.dart';
 
 /// Fetches a picture from a web address an app sent: the picture itself, or
 /// a page whose own picture to use.
@@ -47,7 +48,7 @@ class PictureFetcher {
   }) async {
     final uri = webUrl(url);
     if (uri == null || !uri.hasAuthority || (uri.scheme != 'http' && uri.scheme != 'https')) {
-      throw const PictureFetchError('That is not a web address (http or https).');
+      throw PictureFetchError(tr('That is not a web address (http or https).'));
     }
 
     final request = http.Request('GET', uri)
@@ -61,11 +62,11 @@ class PictureFetcher {
     } on PictureFetchError {
       rethrow;
     } catch (e) {
-      throw PictureFetchError('${uri.host} could not be reached.');
+      throw PictureFetchError(tr('{0} could not be reached.', [uri.host]));
     }
     if (response.statusCode != 200) {
       unawaited(response.stream.listen(null).cancel());
-      throw PictureFetchError('${uri.host} answered ${response.statusCode}.');
+      throw PictureFetchError(tr('{0} answered {1}.', [uri.host, response.statusCode]));
     }
 
     final type = response.headers['content-type']?.toLowerCase() ?? '';
@@ -92,20 +93,20 @@ class PictureFetcher {
     final length = response.contentLength;
     if (length != null && length > maxBytes) {
       unawaited(response.stream.listen(null).cancel());
-      throw const PictureFetchError('That picture is larger than 20 MB.');
+      throw PictureFetchError(tr('That picture is larger than 20 MB.'));
     }
     final bytes = BytesBuilder(copy: false);
     try {
       await for (final chunk in response.stream.timeout(timeout)) {
         bytes.add(chunk);
         if (bytes.length > maxBytes) {
-          throw const PictureFetchError('That picture is larger than 20 MB.');
+          throw PictureFetchError(tr('That picture is larger than 20 MB.'));
         }
       }
     } on PictureFetchError {
       rethrow;
     } catch (e) {
-      throw PictureFetchError('The picture from ${uri.host} could not be read.');
+      throw PictureFetchError(tr('The picture from {0} could not be read.', [uri.host]));
     }
     return bytes.takeBytes();
   }
@@ -140,24 +141,24 @@ class AddressGuard {
   /// to is a public one.
   Future<void> check(Uri uri) async {
     if (uri.scheme != 'http' && uri.scheme != 'https') {
-      throw PictureFetchError('Only web addresses can be fetched (not ${uri.scheme}).');
+      throw PictureFetchError(tr('Only web addresses can be fetched (not {0}).', [uri.scheme]));
     }
     final host = uri.host;
-    if (host.isEmpty) throw const PictureFetchError('That address has no host.');
+    if (host.isEmpty) throw PictureFetchError(tr('That address has no host.'));
     final literal = InternetAddress.tryParse(host);
     final List<InternetAddress> addresses;
     try {
       addresses = literal != null ? [literal] : await _lookup(host);
     } catch (_) {
-      throw PictureFetchError('$host could not be found.');
+      throw PictureFetchError(tr('{0} could not be found.', [host]));
     }
-    if (addresses.isEmpty) throw PictureFetchError('$host could not be found.');
+    if (addresses.isEmpty) throw PictureFetchError(tr('{0} could not be found.', [host]));
     for (final address in addresses) {
       if (allow.contains(address.address)) continue;
       if (!isPublic(address)) {
         AppLog.instance.warn('refused to fetch from a local address',
             tag: 'control', fields: {'host': host, 'address': address.address});
-        throw PictureFetchError('$host is on this computer or its network, which is not fetched from.');
+        throw PictureFetchError(tr('{0} is on this computer or its network, which is not fetched from.', [host]));
       }
     }
   }
@@ -228,7 +229,7 @@ class GuardedClient extends http.BaseClient {
       final location = response.headers['location'];
       if (location == null || location.isEmpty) return response;
       unawaited(response.stream.listen(null).cancel());
-      if (hop >= maxRedirects) throw PictureFetchError('${request.url.host} redirected too many times.');
+      if (hop >= maxRedirects) throw PictureFetchError(tr('{0} redirected too many times.', [request.url.host]));
       url = url.resolve(location);
     }
   }

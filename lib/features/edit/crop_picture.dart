@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/fs/image_probe.dart';
 import 'crop_frame.dart';
 import '../../core/os/platform_support.dart';
+import '../../l10n/tr.dart';
 
 /// The most a cropped picture is kept at, across, in pixels.
 ///
@@ -379,7 +380,7 @@ class _CropDialogState extends State<_CropDialog> {
     final keeps = '${kept.width.round()} × ${kept.height.round()}';
 
     return AlertDialog(
-      title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(tr(widget.title), maxLines: 1, overflow: TextOverflow.ellipsis),
       content: SizedBox(
         width: 560,
         height: 470,
@@ -393,11 +394,8 @@ class _CropDialogState extends State<_CropDialog> {
             children: [
               Text(
                 isTouch
-                    ? 'Drag the square over the part to keep, or tap to put it '
-                        'there. The slider zooms it. The rest is left out.'
-                    : 'Drag the square over the part to keep, or click to put it '
-                        'there. Scroll to zoom it, and hold Ctrl while dragging to snap '
-                        'it to the centre. The rest is left out.',
+                    ? tr('Drag the square over the part to keep, or tap to put it there. The slider zooms it. The rest is left out.')
+                    : tr('Drag the square over the part to keep, or click to put it there. Scroll to zoom it, and hold Ctrl while dragging to snap it to the centre. The rest is left out.'),
                 style: muted,
               ),
               const SizedBox(height: 12),
@@ -413,8 +411,8 @@ class _CropDialogState extends State<_CropDialog> {
                   child: Focus(
                     autofocus: true,
                     child: Semantics(
-                      label: 'The part of the picture to keep',
-                      hint: 'Drag it, or use the arrow keys',
+                      label: tr('The part of the picture to keep'),
+                      hint: tr('Drag it, or use the arrow keys'),
                       child: _CropSurface(
                         image: image,
                         frame: _frame,
@@ -448,7 +446,7 @@ class _CropDialogState extends State<_CropDialog> {
                           value: math.log(_frame.zoom).clamp(0.0, math.log(_frame.maxZoom)),
                           max: math.log(_frame.maxZoom),
                           divisions: math.max(1, (math.log(_frame.maxZoom) / math.log(1 + _zoomStep)).ceil()),
-                          semanticFormatterCallback: (value) => 'Zoom ${(math.exp(value) * 100).round()} per cent',
+                          semanticFormatterCallback: (value) => tr('Zoom {0} per cent', [(math.exp(value) * 100).round()]),
                           onChanged: (value) => setState(() => _frame = _frame.zoomedTo(math.exp(value))),
                         ),
                       ),
@@ -466,7 +464,7 @@ class _CropDialogState extends State<_CropDialog> {
       actionsAlignment: MainAxisAlignment.spaceBetween,
       actions: [
         Tooltip(
-          message: 'Keeps $keeps of the ${image.width} × ${image.height} picture',
+          message: tr('Keeps {0} of the {1} × {2} picture', [keeps, image.width, image.height]),
           child: Text(
             keeps,
             style: theme.textTheme.bodyMedium
@@ -478,10 +476,10 @@ class _CropDialogState extends State<_CropDialog> {
           children: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel')),
             ),
             const SizedBox(width: 8),
-            FilledButton(onPressed: _confirm, child: const Text('Use this part')),
+            FilledButton(onPressed: _confirm, child: Text(tr('Use this part'))),
           ],
         ),
       ],

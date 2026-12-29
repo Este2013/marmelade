@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../l10n/tr.dart';
 
 /// A small button beside a title, for what does not fit in the line under it.
 ///
@@ -15,7 +16,7 @@ class InfoButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    tooltip: 'About "$title"',
+    tooltip: tr('About "{0}"', [title]),
     visualDensity: VisualDensity.compact,
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints.tightFor(width: 32, height: 32),
@@ -50,7 +51,7 @@ class InfoButton extends StatelessWidget {
           ),
         ),
         actions: [
-          FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Got it')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Got it'))),
         ],
       ),
     ),

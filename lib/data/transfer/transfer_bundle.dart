@@ -29,6 +29,7 @@
 library;
 
 import 'dart:convert';
+import '../../l10n/tr.dart';
 
 /// Bundle format version.
 ///
@@ -1446,7 +1447,7 @@ class TransferOrigin {
 
   factory TransferOrigin.fromJson(Map<String, Object?> json) => TransferOrigin(
         machineId: _str(json['machineId']),
-        machineName: _str(json['machineName'], 'another computer'),
+        machineName: _str(json['machineName'], tr('another computer')),
         appVersion: _strOrNull(json['appVersion']),
       );
 
@@ -1491,7 +1492,7 @@ class TransferHomeSection extends TransferEntity {
   factory TransferHomeSection.fromJson(Map<String, Object?> json) =>
       TransferHomeSection(
         id: _int(json['id'], 0),
-        title: _str(json['title'], 'Section'),
+        title: _str(json['title'], tr('Section')),
         position: _int(json['position'], 0),
         layout: _str(json['layout'], 'grid'),
         source: _str(json['source'], 'curated'),
@@ -1686,16 +1687,14 @@ class TransferBundle {
   factory TransferBundle.fromJson(Map<String, Object?> json) {
     final kind = json['kind'];
     if (kind != transferBundleKind) {
-      throw const TransferFormatException(
-        'That file is not a marmelade library bundle.',
+      throw TransferFormatException(
+        tr('That file is not a marmelade library bundle.'),
       );
     }
     final schema = _int(json['schema'], 0);
     if (schema > transferSchemaVersion) {
       throw TransferFormatException(
-        'That bundle was written by a newer version of marmelade '
-        '(format $schema, this one reads up to $transferSchemaVersion). '
-        'Update marmelade on this computer and try again.',
+        tr('That bundle was written by a newer version of marmelade (format {0}, this one reads up to {1}). Update marmelade on this computer and try again.', [schema, transferSchemaVersion]),
       );
     }
 
@@ -1728,11 +1727,11 @@ class TransferBundle {
     try {
       decoded = jsonDecode(source);
     } on FormatException catch (error) {
-      throw TransferFormatException('That file is not valid JSON: ${error.message}');
+      throw TransferFormatException(tr('That file is not valid JSON: {0}', [error.message]));
     }
     if (decoded is! Map<String, Object?>) {
-      throw const TransferFormatException(
-        'That file is not a marmelade library bundle.',
+      throw TransferFormatException(
+        tr('That file is not a marmelade library bundle.'),
       );
     }
     return TransferBundle.fromJson(decoded);

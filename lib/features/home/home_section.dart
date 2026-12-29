@@ -12,6 +12,7 @@ import 'home_drag.dart';
 import 'item_menu.dart';
 import 'section_header.dart';
 import 'home_tile.dart';
+import '../../l10n/tr.dart';
 
 /// One section of the home page, in whichever layout it is set to.
 class HomeSectionBlock extends ConsumerWidget {
@@ -114,16 +115,15 @@ class _EmptySection extends StatelessWidget {
   /// happen, and the second needs to say what.
   String get _message => switch (section.source) {
         HomeSectionSource.curated =>
-          'Empty. Use the + beside the title, or drag something here '
-              'from anywhere in the library.',
+          tr('Empty. Use the + beside the title, or drag something here from anywhere in the library.'),
         HomeSectionSource.recentlyPlayed =>
-          'Nothing played yet. This fills itself in as you listen.',
+          tr('Nothing played yet. This fills itself in as you listen.'),
         HomeSectionSource.favouriteTracks =>
-          'No favourite songs yet. Give one a heart and it shows up here.',
+          tr('No favourite songs yet. Give one a heart and it shows up here.'),
         HomeSectionSource.favouriteAlbums =>
-          'No favourite albums yet. Give one a heart and it shows up here.',
+          tr('No favourite albums yet. Give one a heart and it shows up here.'),
         HomeSectionSource.favouriteArtists =>
-          'No favourite artists yet. Give one a heart and it shows up here.',
+          tr('No favourite artists yet. Give one a heart and it shows up here.'),
       };
 
   @override

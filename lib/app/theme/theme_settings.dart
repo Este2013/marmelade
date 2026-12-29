@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import '../../core/os/platform_support.dart';
+import '../../l10n/tr.dart';
 
 /// Where the palette's seed colour comes from.
 enum AccentSource {
@@ -20,9 +21,10 @@ enum AccentSource {
   /// A colour chosen here.
   custom('A colour I picked');
 
-  const AccentSource(this.label);
+  const AccentSource(this._label);
 
-  final String label;
+  final String _label;
+  String get label => tr(_label);
 
   static AccentSource of(String name) =>
       AccentSource.values.where((s) => s.name == name).firstOrNull ??
@@ -54,9 +56,10 @@ enum ContrastLevel {
   /// Material's high contrast: near-black on near-white, or the reverse.
   highest('Highest', 1);
 
-  const ContrastLevel(this.label, this.value);
+  const ContrastLevel(this._label, this.value);
 
-  final String label;
+  final String _label;
+  String get label => tr(_label);
 
   /// Passed straight to `ColorScheme.fromSeed`.
   final double value;
@@ -112,13 +115,14 @@ enum PaletteVariant {
   swapped('Swapped', DynamicSchemeVariant.tonalSpot, hueShift: 180);
 
   const PaletteVariant(
-    this.label,
+    this._label,
     this.variant, {
     this.hueShift = 0,
     this.movesHueItself = false,
   });
 
-  final String label;
+  final String _label;
+  String get label => tr(_label);
 
   /// Passed straight to `ColorScheme.fromSeed`.
   final DynamicSchemeVariant variant;
@@ -223,22 +227,22 @@ class ThemePreference {
 /// Material's palette generation makes a readable scheme from, in both
 /// brightnesses. A wheel would let someone pick a colour that produces grey
 /// text on a grey background and leave them wondering what they broke.
-const accentChoices = <({String name, Color color})>[
-  (name: 'Marmalade', color: marmeladeSeed),
-  (name: 'Ember', color: Color(0xFFD84315)),
-  (name: 'Rose', color: Color(0xFFE0457B)),
-  (name: 'Violet', color: Color(0xFF7C4DFF)),
-  (name: 'Indigo', color: Color(0xFF3F51B5)),
-  (name: 'Sky', color: Color(0xFF0288D1)),
-  (name: 'Teal', color: Color(0xFF00897B)),
-  (name: 'Moss', color: Color(0xFF558B2F)),
-  (name: 'Amber', color: Color(0xFFFFA000)),
-  (name: 'Slate', color: Color(0xFF546E7A)),
+List<({String name, Color color})> get accentChoices => [
+  (name: tr('Marmalade'), color: marmeladeSeed),
+  (name: tr('Ember'), color: Color(0xFFD84315)),
+  (name: tr('Rose'), color: Color(0xFFE0457B)),
+  (name: tr('Violet'), color: Color(0xFF7C4DFF)),
+  (name: tr('Indigo'), color: Color(0xFF3F51B5)),
+  (name: tr('Sky'), color: Color(0xFF0288D1)),
+  (name: tr('Teal'), color: Color(0xFF00897B)),
+  (name: tr('Moss'), color: Color(0xFF558B2F)),
+  (name: tr('Amber'), color: Color(0xFFFFA000)),
+  (name: tr('Slate'), color: Color(0xFF546E7A)),
 ];
 
 /// What to call a theme mode in the UI.
 String themeModeLabel(ThemeMode mode) => switch (mode) {
-      ThemeMode.system => isDesktop ? 'Match Windows' : 'System',
-      ThemeMode.light => 'Light',
-      ThemeMode.dark => 'Dark',
+      ThemeMode.system => isDesktop ? tr('Match Windows') : tr('System'),
+      ThemeMode.light => tr('Light'),
+      ThemeMode.dark => tr('Dark'),
     };

@@ -13,6 +13,7 @@ import '../../data/transfer/transfer_report.dart';
 import '../../widgets/time_text.dart';
 import '../../widgets/info_button.dart';
 import '../library/add_music_folder.dart';
+import '../../l10n/tr.dart';
 
 /// Settings for using marmelade on more than one computer.
 ///
@@ -43,39 +44,37 @@ class TransferSection extends ConsumerWidget {
     final busy = progress != null;
 
     return _Section(
-      title: 'Another computer',
+      title: tr('Another computer'),
       subtitle:
-          'Take your tags, ratings and playlists along.',
+          tr('Take your tags, ratings and playlists along.'),
       children: [
         ListTile(
           leading: const Icon(Icons.computer_outlined),
-          title: const Text('This computer'),
-          subtitle: Text(identity == null ? 'Working it out...' : 'Shared as "${identity.machineName}"'),
-          trailing: IconButton(tooltip: 'Rename this computer', onPressed: identity == null || busy ? null : () => _rename(context, ref, identity.machineName), icon: const Icon(Icons.edit_outlined)),
+          title: Text(tr('This computer')),
+          subtitle: Text(identity == null ? tr('Working it out...') : tr('Shared as "{0}"', [identity.machineName])),
+          trailing: IconButton(tooltip: tr('Rename this computer'), onPressed: identity == null || busy ? null : () => _rename(context, ref, identity.machineName), icon: const Icon(Icons.edit_outlined)),
         ),
         const Divider(height: 1),
         ListTile(
           leading: const Icon(Icons.folder_shared_outlined),
-          title: const InfoTitle(
-            'Shared folder',
-            text: 'Pick a folder that all your devices can see, like one in Google '
-                'Drive, Dropbox or OneDrive. Each device leaves its library there '
-                'for the others to read.',
+          title: InfoTitle(
+            tr('Shared folder'),
+            text: tr('Pick a folder that all your devices can see, like one in Google Drive, Dropbox or OneDrive. Each device leaves its library there for the others to read.'),
             scene: InfoScene.transfer,
           ),
-          subtitle: Text(folder.isEmpty ? 'Not sharing yet.' : folder),
+          subtitle: Text(folder.isEmpty ? tr('Not sharing yet.') : folder),
           trailing: folder.isEmpty
               ? null
-              : IconButton(tooltip: 'Stop sharing through this folder', onPressed: busy ? null : () => ref.read(syncFolderProvider.notifier).set(''), icon: const Icon(Icons.link_off)),
+              : IconButton(tooltip: tr('Stop sharing through this folder'), onPressed: busy ? null : () => ref.read(syncFolderProvider.notifier).set(''), icon: const Icon(Icons.link_off)),
         ),
         if (folder.isNotEmpty) ...[
           for (final peer in peers.where((p) => !p.isSelf)) _PeerTile(peer: peer),
           if (peers.where((p) => !p.isSelf).isEmpty)
-            const ListTile(
+            ListTile(
               leading: Icon(Icons.hourglass_empty),
-              title: Text('No other computers yet'),
+              title: Text(tr('No other computers yet')),
               subtitle: Text(
-                'Share from the other one to see it here.',
+                tr('Share from the other one to see it here.'),
               ),
             ),
           const _LastSharedTile(),
@@ -84,24 +83,24 @@ class TransferSection extends ConsumerWidget {
         const Divider(height: 1),
         SwitchListTile(
           secondary: const Icon(Icons.image_outlined),
-          title: const Text('Include artwork'),
-          subtitle: const Text(
-            'Pictures you chose by hand.',
+          title: Text(tr('Include artwork')),
+          subtitle: Text(
+            tr('Pictures you chose by hand.'),
           ),
           value: ref.watch(syncArtworkProvider),
           onChanged: busy ? null : (value) => ref.read(syncArtworkProvider.notifier).set(value),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.home_outlined),
-          title: const Text('Include home layout'),
-          subtitle: const Text('Sections and collections.'),
+          title: Text(tr('Include home layout')),
+          subtitle: Text(tr('Sections and collections.')),
           value: ref.watch(syncHomeProvider),
           onChanged: busy ? null : (value) => ref.read(syncHomeProvider.notifier).set(value),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.audio_file_outlined),
-          title: const Text('Include the music files'),
-          subtitle: const Text('As big as the music itself!'),
+          title: Text(tr('Include the music files')),
+          subtitle: Text(tr('As big as the music itself!')),
           value: ref.watch(syncAudioProvider),
           onChanged: busy ? null : (value) => ref.read(syncAudioProvider.notifier).set(value),
         ),
@@ -113,12 +112,12 @@ class TransferSection extends ConsumerWidget {
             runSpacing: 10,
             children: [
               if (folder.isEmpty)
-                FilledButton.icon(onPressed: busy ? null : () => _pickFolder(context, ref), icon: const Icon(Icons.folder_shared_outlined), label: const Text('Share through a folder'))
+                FilledButton.icon(onPressed: busy ? null : () => _pickFolder(context, ref), icon: const Icon(Icons.folder_shared_outlined), label: Text(tr('Share through a folder')))
               else
-                FilledButton.icon(onPressed: busy ? null : () => _shareNow(context, ref), icon: const Icon(Icons.sync), label: const Text('Share now')),
-              OutlinedButton.icon(onPressed: busy ? null : () => _exportOnce(context, ref), icon: const Icon(Icons.drive_file_move_outline), label: const Text('Export to a folder')),
-              OutlinedButton.icon(onPressed: busy ? null : () => importLibrary(context, ref), icon: const Icon(Icons.file_download_outlined), label: const Text('Import from a folder')),
-              if (folder.isNotEmpty) TextButton.icon(onPressed: busy ? null : () => _pickFolder(context, ref), icon: const Icon(Icons.edit_outlined), label: const Text('Change folder')),
+                FilledButton.icon(onPressed: busy ? null : () => _shareNow(context, ref), icon: const Icon(Icons.sync), label: Text(tr('Share now'))),
+              OutlinedButton.icon(onPressed: busy ? null : () => _exportOnce(context, ref), icon: const Icon(Icons.drive_file_move_outline), label: Text(tr('Export to a folder'))),
+              OutlinedButton.icon(onPressed: busy ? null : () => importLibrary(context, ref), icon: const Icon(Icons.file_download_outlined), label: Text(tr('Import from a folder'))),
+              if (folder.isNotEmpty) TextButton.icon(onPressed: busy ? null : () => _pickFolder(context, ref), icon: const Icon(Icons.edit_outlined), label: Text(tr('Change folder'))),
             ],
           ),
         ),
@@ -138,7 +137,7 @@ class TransferSection extends ConsumerWidget {
   }
 
   Future<void> _pickFolder(BuildContext context, WidgetRef ref) async {
-    final path = await pickFolder(confirmButtonText: 'Share through this folder');
+    final path = await pickFolder(confirmButtonText: tr('Share through this folder'));
     if (path == null) return;
     await ref.read(syncFolderProvider.notifier).set(path);
     ref.invalidate(syncPeersProvider);
@@ -156,7 +155,7 @@ class TransferSection extends ConsumerWidget {
   }
 
   Future<void> _exportOnce(BuildContext context, WidgetRef ref) async {
-    final path = await pickFolder(confirmButtonText: 'Export here');
+    final path = await pickFolder(confirmButtonText: tr('Export here'));
     if (path == null) return;
 
     try {
@@ -165,9 +164,7 @@ class TransferSection extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Exported ${pluralize(report.tracks, 'track')} and '
-            '${pluralize(report.playlists, 'playlist')} '
-            '(${_bytes(report.bytes)}) to ${p.basename(report.path)}',
+            tr('Exported {0} and {1} ({2}) to {3}', [pluralize(report.tracks, 'track'), pluralize(report.playlists, 'playlist'), _bytes(report.bytes), p.basename(report.path)]),
           ),
         ),
       );
@@ -179,7 +176,7 @@ class TransferSection extends ConsumerWidget {
   Future<void> _showOutcome(BuildContext context, SyncOutcome outcome) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Shared'),
+      title: Text(tr('Shared')),
       content: SizedBox(
         width: 460,
         child: Column(
@@ -192,7 +189,7 @@ class TransferSection extends ConsumerWidget {
           ],
         ),
       ),
-      actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
+      actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Done')))],
     ),
   );
 
@@ -203,7 +200,7 @@ class TransferSection extends ConsumerWidget {
 /// For the settings and for the setup page, where bringing a library over is
 /// one of the two ways to start.
 Future<void> importLibrary(BuildContext context, WidgetRef ref) async {
-  final path = await pickFolder(confirmButtonText: 'Import from here');
+  final path = await pickFolder(confirmButtonText: tr('Import from here'));
   if (path == null) return;
 
   final file = File(p.join(path, transferBundleFileName));
@@ -211,9 +208,7 @@ Future<void> importLibrary(BuildContext context, WidgetRef ref) async {
     if (!context.mounted) return;
     await _showFailure(
       context,
-      'There is no $transferBundleFileName in that folder. Pick the '
-      'folder a bundle was exported into -- or, in a shared folder, one of '
-      'the folders under "machines".',
+      tr('There is no {0} in that folder. Pick the folder a bundle was exported into -- or, in a shared folder, one of the folders under "machines".', [transferBundleFileName]),
     );
     return;
   }
@@ -229,7 +224,7 @@ Future<void> importLibrary(BuildContext context, WidgetRef ref) async {
 Future<void> _showFailure(BuildContext context, Object error) => showDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
-    title: const Text('That did not work'),
+    title: Text(tr('That did not work')),
     content: Text('$error'),
     actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
   ),
@@ -266,16 +261,16 @@ class _RenameDialogState extends State<_RenameDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Name this computer'),
+      title: Text(tr('Name this computer')),
       content: TextField(
         controller: _controller,
         autofocus: true,
-        decoration: const InputDecoration(border: OutlineInputBorder(), helperText: 'Only used to tell the computers apart.'),
+        decoration: InputDecoration(border: OutlineInputBorder(), helperText: tr('Only used to tell the computers apart.')),
         onSubmitted: (value) => Navigator.of(context).pop(value),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.of(context).pop(_controller.text), child: const Text('Rename')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.of(context).pop(_controller.text), child: Text(tr('Rename'))),
       ],
     );
   }
@@ -293,15 +288,14 @@ class _PeerTile extends ConsumerWidget {
     final parts = [
       pluralize((counts['tracks'] as int?) ?? 0, 'track'),
       if (((counts['playlists'] as int?) ?? 0) > 0) pluralize(counts['playlists'] as int, 'playlist'),
-      if (peer.hasAudio) 'with music files',
+      if (peer.hasAudio) tr('with music files'),
     ];
 
     return ListTile(
       leading: Icon(peer.isUpToDate ? Icons.cloud_done_outlined : Icons.cloud_download_outlined, color: peer.isUpToDate ? null : Theme.of(context).colorScheme.primary),
       title: Text(peer.origin.machineName),
       subtitle: Text(
-        '${parts.join(' · ')} · shared ${_when(peer.exportedAt)}'
-        '${peer.isUpToDate ? '' : ' · not read yet'}',
+        [...parts, tr('shared {0}', [_when(peer.exportedAt)]), if (!peer.isUpToDate) tr('not read yet')].join(' · '),
       ),
     );
   }
@@ -318,7 +312,7 @@ class _LastSharedTile extends ConsumerWidget {
     final when = DateTime.tryParse(stored);
     if (when == null) return const SizedBox.shrink();
 
-    return ListTile(leading: const Icon(Icons.history), dense: true, title: Text('Last shared ${_when(when)}'));
+    return ListTile(leading: const Icon(Icons.history), dense: true, title: Text(tr('Last shared {0}', [_when(when)])));
   }
 }
 
@@ -331,15 +325,15 @@ class _TransferProgressTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = switch (progress.phase) {
-      TransferPhase.readingLibrary => 'Reading this library',
-      TransferPhase.writingBundle => 'Writing the bundle',
-      TransferPhase.copyingArtwork => 'Copying artwork',
-      TransferPhase.copyingAudio => 'Copying music files',
-      TransferPhase.readingBundle => 'Reading the other computer',
-      TransferPhase.matchingTracks => 'Finding these tracks here',
-      TransferPhase.merging => 'Bringing it in',
-      TransferPhase.rebuildingIndex => 'Rebuilding the search index',
-      TransferPhase.done => 'Finishing up',
+      TransferPhase.readingLibrary => tr('Reading this library'),
+      TransferPhase.writingBundle => tr('Writing the bundle'),
+      TransferPhase.copyingArtwork => tr('Copying artwork'),
+      TransferPhase.copyingAudio => tr('Copying music files'),
+      TransferPhase.readingBundle => tr('Reading the other computer'),
+      TransferPhase.matchingTracks => tr('Finding these tracks here'),
+      TransferPhase.merging => tr('Bringing it in'),
+      TransferPhase.rebuildingIndex => tr('Rebuilding the search index'),
+      TransferPhase.done => tr('Finishing up'),
     };
 
     return ListTile(
@@ -353,7 +347,7 @@ class _TransferProgressTile extends StatelessWidget {
                 const SizedBox(height: 6),
                 LinearProgressIndicator(value: progress.fraction),
                 const SizedBox(height: 4),
-                Text('${progress.completed} of ${progress.total}'),
+                Text(tr('{0} of {1}', [progress.completed, progress.total])),
               ],
             ),
     );
@@ -460,7 +454,7 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
     final preview = _preview;
 
     return AlertDialog(
-      title: const Text('Bring this in?'),
+      title: Text(tr('Bring this in?')),
       content: SizedBox(
         width: 520,
         child: SingleChildScrollView(
@@ -468,16 +462,16 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (preview != null) Text('From ${preview.origin}, exported ${_when(preview.exportedAt)}.', style: Theme.of(context).textTheme.bodyMedium),
+              if (preview != null) Text(tr('From {0}, exported {1}.', [preview.origin, _when(preview.exportedAt)]), style: Theme.of(context).textTheme.bodyMedium),
               const SizedBox(height: 12),
               if (_loading)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Row(
                     children: [
                       SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                       SizedBox(width: 12),
-                      Text('Working out what would change...'),
+                      Text(tr('Working out what would change...')),
                     ],
                   ),
                 )
@@ -490,35 +484,34 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
               _MusicFiles(audio: _audio, options: _options, enabled: !_loading && !_applying, onChanged: _change),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Let the other computer win'),
-                subtitle: const Text(
-                  'Off, only what is blank here is filled.',
+                title: Text(tr('Let the other computer win')),
+                subtitle: Text(
+                  tr('Off, only what is blank here is filled.'),
                 ),
                 value: _options.conflicts == TransferConflictPolicy.preferTheirs,
                 onChanged: _loading || _applying ? null : (value) => _change(_options.copyWith(conflicts: value ? TransferConflictPolicy.preferTheirs : TransferConflictPolicy.keepMine)),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const InfoTitle(
-                  'Also match by title and album',
-                  text: 'For another copy of the same song, like an MP3 here and a '
-                      'FLAC there. Less certain than matching the audio itself.',
+                title: InfoTitle(
+                  tr('Also match by title and album'),
+                  text: tr('For another copy of the same song, like an MP3 here and a FLAC there. Less certain than matching the audio itself.'),
                 ),
-                subtitle: const Text('Finds other copies of a song.'),
+                subtitle: Text(tr('Finds other copies of a song.')),
                 value: _options.matching == TransferMatchMode.alsoByTags,
                 onChanged: _loading || _applying ? null : (value) => _change(_options.copyWith(matching: value ? TransferMatchMode.alsoByTags : TransferMatchMode.sameFiles)),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Include playlists'),
+                title: Text(tr('Include playlists')),
                 value: _options.importPlaylists,
                 onChanged: _loading || _applying ? null : (value) => _change(_options.copyWith(importPlaylists: value)),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Include home layout'),
-                subtitle: const Text(
-                  'Adds the sections missing here.',
+                title: Text(tr('Include home layout')),
+                subtitle: Text(
+                  tr('Adds the sections missing here.'),
                 ),
                 value: _options.importHome,
                 onChanged: _loading || _applying ? null : (value) => _change(_options.copyWith(importHome: value)),
@@ -528,8 +521,8 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _applying ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(onPressed: _loading || _applying || preview == null || _error != null ? null : _apply, child: Text(_applying ? 'Bringing it in...' : 'Bring it over')),
+        TextButton(onPressed: _applying ? null : () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: _loading || _applying || preview == null || _error != null ? null : _apply, child: Text(_applying ? tr('Bringing it in...') : tr('Bring it over'))),
       ],
     );
   }
@@ -545,32 +538,32 @@ class _PreviewSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final lines = <(String, int)>[
-      ('tracks updated', report.tracksUpdated),
-      ('tags applied', report.tagLinksAdded),
-      ('credits added', report.creditsAdded),
-      ('alternative names added', report.aliasesAdded),
-      ('artists added', report.artistsCreated),
-      ('artists updated', report.artistsUpdated),
-      ('albums added', report.albumsCreated),
-      ('albums updated', report.albumsUpdated),
-      ('copyrights added', report.copyrightsCreated),
-      ('copyrights updated', report.copyrightsUpdated),
-      ('voices added', report.voicesAdded),
-      ('themes added', report.subjectsAdded),
-      ('franchise parts added', report.partsCreated),
-      ('franchise parts updated', report.partsUpdated),
-      ('songs placed in parts', report.partPlacesAdded),
-      ('ways added between places', report.partLinksAdded),
-      ('version groups added', report.versionGroupsCreated),
-      ('version groups updated', report.versionGroupsUpdated),
-      ('songs grouped as versions', report.versionPlacesAdded),
-      ('version looks added', report.versionLooksAdded),
-      ('tags created', report.tagsCreated),
-      ('playlists added', report.playlistsCreated),
-      ('playlist entries added', report.playlistItemsAdded),
-      ('pictures brought in', report.imagesAdded),
-      ('lyrics added', report.lyricsAdded),
-      ('credit-splitting rules learned', report.splitRulesAdded),
+      (tr('tracks updated'), report.tracksUpdated),
+      (tr('tags applied'), report.tagLinksAdded),
+      (tr('credits added'), report.creditsAdded),
+      (tr('alternative names added'), report.aliasesAdded),
+      (tr('artists added'), report.artistsCreated),
+      (tr('artists updated'), report.artistsUpdated),
+      (tr('albums added'), report.albumsCreated),
+      (tr('albums updated'), report.albumsUpdated),
+      (tr('copyrights added'), report.copyrightsCreated),
+      (tr('copyrights updated'), report.copyrightsUpdated),
+      (tr('voices added'), report.voicesAdded),
+      (tr('themes added'), report.subjectsAdded),
+      (tr('franchise parts added'), report.partsCreated),
+      (tr('franchise parts updated'), report.partsUpdated),
+      (tr('songs placed in parts'), report.partPlacesAdded),
+      (tr('ways added between places'), report.partLinksAdded),
+      (tr('version groups added'), report.versionGroupsCreated),
+      (tr('version groups updated'), report.versionGroupsUpdated),
+      (tr('songs grouped as versions'), report.versionPlacesAdded),
+      (tr('version looks added'), report.versionLooksAdded),
+      (tr('tags created'), report.tagsCreated),
+      (tr('playlists added'), report.playlistsCreated),
+      (tr('playlist entries added'), report.playlistItemsAdded),
+      (tr('pictures brought in'), report.imagesAdded),
+      (tr('lyrics added'), report.lyricsAdded),
+      (tr('credit-splitting rules learned'), report.splitRulesAdded),
     ].where((line) => line.$2 > 0).toList();
 
     return Column(
@@ -578,8 +571,7 @@ class _PreviewSummary extends StatelessWidget {
       children: [
         if (lines.isEmpty)
           Text(
-            'Nothing to bring over -- this computer already has everything in '
-            'that bundle.',
+            tr('Nothing to bring over -- this computer already has everything in that bundle.'),
             style: theme.textTheme.bodyMedium,
           )
         else
@@ -587,9 +579,7 @@ class _PreviewSummary extends StatelessWidget {
         if (report.conflictsKept > 0) ...[
           const SizedBox(height: 10),
           Text(
-            '${report.conflictsKept} values differ and this computer\'s are '
-            'kept. Turn on "let the other computer win" to take theirs '
-            'instead.',
+            tr('{0} values differ and this computer\'s are kept. Turn on "let the other computer win" to take theirs instead.', [report.conflictsKept]),
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
         ],
@@ -616,17 +606,15 @@ class _MissingTracks extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('${pluralize(missing.length, 'track')} not on this computer yet', style: theme.textTheme.titleSmall),
+        Text(tr('{0} not on this computer yet', [pluralize(missing.length, 'track')]), style: theme.textTheme.titleSmall),
         const SizedBox(height: 4),
         Text(
-          'Their tags are waiting. Copy the music across -- turning on '
-          '"include the music files" over there does it for you -- then import '
-          'again.',
+          tr('Their tags are waiting. Copy the music across -- turning on "include the music files" over there does it for you -- then import again.'),
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 6),
         for (final track in shown) Text('· ${track.describe()}', maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
-        if (missing.length > shown.length) Text('· and ${missing.length - shown.length} more', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        if (missing.length > shown.length) Text(tr('· and {0} more', [missing.length - shown.length]), style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
       ],
     );
   }
@@ -661,13 +649,12 @@ class _Section extends StatelessWidget {
 /// A rough "when", which is all anyone wants from a sync timestamp.
 String _when(DateTime time) {
   final delta = DateTime.now().toUtc().difference(time.toUtc());
-  if (delta.inMinutes < 1) return 'just now';
-  if (delta.inMinutes < 60) return '${pluralize(delta.inMinutes, 'minute')} ago';
-  if (delta.inHours < 24) return '${pluralize(delta.inHours, 'hour')} ago';
-  if (delta.inDays < 7) return '${pluralize(delta.inDays, 'day')} ago';
+  if (delta.inMinutes < 1) return tr('just now');
+  if (delta.inMinutes < 60) return tr('{0} ago', [pluralize(delta.inMinutes, 'minute')]);
+  if (delta.inHours < 24) return tr('{0} ago', [pluralize(delta.inHours, 'hour')]);
+  if (delta.inDays < 7) return tr('{0} ago', [pluralize(delta.inDays, 'day')]);
   final local = time.toLocal();
-  return 'on ${local.year}-${local.month.toString().padLeft(2, '0')}-'
-      '${local.day.toString().padLeft(2, '0')}';
+  return tr('on {0}-{1}-{2}', [local.year, local.month.toString().padLeft(2, '0'), local.day.toString().padLeft(2, '0')]);
 }
 
 String _bytes(int bytes) {
@@ -714,9 +701,7 @@ class _MusicFiles extends ConsumerWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'This bundle carries no music, only what is known about it. '
-                'To bring the songs as well, turn on "Include the music '
-                'files" before exporting.',
+                tr('This bundle carries no music, only what is known about it. To bring the songs as well, turn on "Include the music files" before exporting.'),
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ),
@@ -735,11 +720,10 @@ class _MusicFiles extends ConsumerWidget {
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.library_add_outlined),
           title: Text(
-            'Copy ${audio.files} music '
-            '${audio.files == 1 ? 'file' : 'files'} into the library',
+            tr('Copy {0} music {0:file|files} into the library', [audio.files]),
           ),
           subtitle: Text(
-            '$size, added right away.',
+            tr('{0}, added right away.', [size]),
           ),
           value: options.importAudio && folders.isNotEmpty,
           onChanged: !enabled || folders.isEmpty ? null : (value) => onChanged(options.copyWith(importAudio: value)),
@@ -757,15 +741,14 @@ class _MusicFiles extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'There is no music folder here yet, so there is nowhere '
-                    'to put them. Add one and they will be copied in.',
+                    tr('There is no music folder here yet, so there is nowhere to put them. Add one and they will be copied in.'),
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 10),
                   FilledButton.tonalIcon(
                     onPressed: enabled ? () => pickAndAddMusicFolder(context, ref) : null,
                     icon: const Icon(Icons.create_new_folder_outlined),
-                    label: const Text('Choose a music folder'),
+                    label: Text(tr('Choose a music folder')),
                   ),
                 ],
               ),
@@ -774,7 +757,7 @@ class _MusicFiles extends ConsumerWidget {
         else if (folders.length == 1)
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text('Into ${folders.single.path}', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            child: Text(tr('Into {0}', [folders.single.path]), style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           )
         else
           // Several folders and no obvious winner: which one grows by a few
@@ -783,7 +766,7 @@ class _MusicFiles extends ConsumerWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: DropdownButtonFormField<String>(
               initialValue: options.audioDestination ?? folders.first.path,
-              decoration: const InputDecoration(labelText: 'Put them in', isDense: true),
+              decoration: InputDecoration(labelText: tr('Put them in'), isDense: true),
               items: [
                 for (final folder in folders)
                   DropdownMenuItem(

@@ -1,4 +1,5 @@
 import 'text/normalize.dart' show normalizeKey;
+import '../l10n/tr.dart';
 
 /// A stretch of a list that belongs together under the way it is sorted: the
 /// songs starting with M, or the ones from 2019.
@@ -61,7 +62,7 @@ String _kanaRow(int kana) => switch (kana) {
 };
 
 SectionName yearSection(int? year) => year == null
-    ? (label: '?', name: 'No year')
+    ? (label: '?', name: tr('No year'))
     : (label: '$year', name: '$year');
 
 /// One by one up to ten, then in steps that grow with the number.
@@ -75,7 +76,7 @@ SectionName countSection(int count, String noun) {
   };
   final floor = count - count % step;
   final label = step == 1 ? '$floor' : '$floor+';
-  return (label: label, name: '$label $noun${floor == 1 ? '' : 's'}');
+  return (label: label, name: step == 1 ? countOf(floor, noun) : countOf(floor, noun).replaceFirst('$floor', label));
 }
 
 /// By the minute up to ten, by ten minutes up to an hour, then by the hour.
@@ -83,25 +84,25 @@ SectionName durationSection(int milliseconds) {
   final minutes = milliseconds ~/ 60000;
   if (minutes >= 60) {
     final hours = minutes ~/ 60;
-    return (label: '${hours}h', name: hours == 1 ? '1 hour' : '$hours hours');
+    return (label: '${hours}h', name: hours == 1 ? tr('1 hour') : tr('{0} hours', [hours]));
   }
-  if (minutes < 1) return (label: '<1m', name: 'Under a minute');
+  if (minutes < 1) return (label: '<1m', name: tr('Under a minute'));
   final floor = minutes < 10 ? minutes : minutes - minutes % 10;
-  return (label: '${floor}m', name: floor == 1 ? '1 minute' : '$floor minutes');
+  return (label: '${floor}m', name: floor == 1 ? tr('1 minute') : tr('{0} minutes', [floor]));
 }
 
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+List<String> get _months => [tr('Jan'), tr('Feb'), tr('Mar'), tr('Apr'), tr('May'), tr('Jun'), tr('Jul'), tr('Aug'), tr('Sep'), tr('Oct'), tr('Nov'), tr('Dec')];
 
 /// By month, or by day when everything happened within two months: most of a
 /// library is added on the day it is set up.
 SectionName Function(DateTime? at) dateSections(
   Iterable<DateTime?> all, {
-  String never = 'Never',
+  String? never,
 }) {
   final months = {for (final at in all) if (at != null) (at.toLocal().year, at.toLocal().month)};
   final byDay = months.length < 3;
   return (at) {
-    if (at == null) return (label: '–', name: never);
+    if (at == null) return (label: '–', name: never ?? tr('Never'));
     final local = at.toLocal();
     final month = _months[local.month - 1];
     return byDay

@@ -1,6 +1,8 @@
 /// Duration formatting shared by every surface that shows a time.
 library;
 
+import '../l10n/tr.dart';
+
 /// Formats a duration as `m:ss`, or `h:mm:ss` past an hour.
 ///
 /// Never shows a leading zero on the first unit, and always pads the rest, so
@@ -22,12 +24,12 @@ String formatDurationLong(Duration duration) {
   final hours = duration.inHours;
   final minutes = duration.inMinutes.remainder(60);
   if (hours > 0) {
-    return minutes == 0 ? '$hours hr' : '$hours hr $minutes min';
+    return minutes == 0 ? tr('{0} hr', [hours]) : tr('{0} hr {1} min', [hours, minutes]);
   }
-  if (minutes > 0) return '$minutes min';
-  return '${duration.inSeconds} sec';
+  if (minutes > 0) return tr('{0} min', [minutes]);
+  return tr('{0} sec', [duration.inSeconds]);
 }
 
 /// Formats a count with its noun, pluralised: "1 track", "12 tracks".
 String pluralize(int count, String singular, [String? plural]) =>
-    '$count ${count == 1 ? singular : (plural ?? '${singular}s')}';
+    countOf(count, singular, plural);

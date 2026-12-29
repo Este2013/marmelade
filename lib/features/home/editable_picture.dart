@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/models/home_views.dart';
 import 'home_artwork.dart';
+import '../../l10n/tr.dart';
 
 /// A panel's picture, with the way to change it laid over it.
 ///
@@ -66,7 +67,7 @@ class _EditablePictureState extends State<EditablePicture> {
                     borderRadius: BorderRadius.circular(10),
                     onTap: onPressed,
                     child: Tooltip(
-                      message: 'Change picture',
+                      message: tr('Change picture'),
                       child: Icon(
                         Icons.edit_outlined,
                         size: 20,

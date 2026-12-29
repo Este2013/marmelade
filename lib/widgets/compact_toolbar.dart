@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'filter_field.dart';
+import '../l10n/tr.dart';
 
 /// A list's toolbar on a phone.
 ///
@@ -59,7 +60,7 @@ class _CompactToolbarState extends State<CompactToolbar> {
       return Row(
         children: [
           IconButton(
-            tooltip: 'Close the filter',
+            tooltip: tr('Close the filter'),
             onPressed: () {
               widget.onFilterChanged?.call('');
               setState(() => _filtering = false);

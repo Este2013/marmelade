@@ -6,6 +6,7 @@ import '../../data/db/enums.dart' show QueueSource;
 
 import '../../domain/models/library_views.dart';
 import '../../widgets/artwork.dart';
+import '../../l10n/tr.dart';
 
 /// The characters an artist plays: a row of cards on their page, above their
 /// songs.
@@ -37,7 +38,7 @@ class RolesStrip extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Roles', style: theme.textTheme.titleMedium),
+        Text(tr('Roles'), style: theme.textTheme.titleMedium),
         const SizedBox(height: 12),
         SizedBox(
           height: height,
@@ -86,7 +87,7 @@ class RoleCard extends StatelessWidget {
       onOpen: onOpen,
       subtitle: role.copyrightName == null
           ? Text(
-              'No franchise set',
+              tr('No franchise set'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall
@@ -112,7 +113,7 @@ class MembersStrip extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Members', style: theme.textTheme.titleMedium),
+        Text(tr('Members'), style: theme.textTheme.titleMedium),
         const SizedBox(height: 12),
         SizedBox(
           height: RolesStrip.height,
@@ -160,8 +161,8 @@ class MemberCard extends StatelessWidget {
         role != null && role.isNotEmpty
             ? role
             : count == 1
-                ? '1 track'
-                : '$count tracks',
+                ? tr('1 track')
+                : tr('{0} tracks', [count]),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.bodySmall
@@ -320,7 +321,7 @@ class ThemesStrip extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Themes', style: theme.textTheme.titleMedium),
+        Text(tr('Themes'), style: theme.textTheme.titleMedium),
         const SizedBox(height: 12),
         SizedBox(
           height: RolesStrip.height,

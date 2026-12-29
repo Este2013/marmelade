@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../domain/models/home_views.dart';
 import 'query_fields.dart';
+import '../../l10n/tr.dart';
 
 /// Rewrites one search: what it looks for, what makes a match, how its answers
 /// are ordered and gathered, and whether it leaves out what is already beside
@@ -34,7 +35,7 @@ Future<void> editHomeSearch(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
-        title: const Text('Edit the search'),
+        title: Text(tr('Edit the search')),
         content: SizedBox(
           width: 460,
           child: QueryFields(
@@ -59,7 +60,7 @@ Future<void> editHomeSearch(
               setState(() => excludeDuplicates = chosen),
           onCancel: () => Navigator.of(context).pop(false),
           onConfirm: () => Navigator.of(context).pop(true),
-          confirmLabel: 'Save',
+          confirmLabel: tr('Save'),
         ),
       ),
     ),

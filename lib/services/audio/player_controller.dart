@@ -13,6 +13,7 @@ import '../../data/repositories/settings_repository.dart';
 import '../../domain/models/library_views.dart';
 import 'playback_engine.dart';
 import '../../core/os/platform_support.dart';
+import '../../l10n/tr.dart';
 
 /// What happens when the queue runs out.
 enum QueueRepeat {
@@ -321,7 +322,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       state = state.copyWith(
         currentIndex: index,
         status: PlaybackStatus.error,
-        errorMessage: 'No playable file for "${entry.title}"',
+        errorMessage: tr('No playable file for "{0}"', [entry.title]),
       );
       return;
     }
@@ -377,7 +378,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       state = state.copyWith(
         status: PlaybackStatus.error,
         currentIndex: index,
-        errorMessage: 'Could not play "${entry.title}": $e',
+        errorMessage: tr('Could not play "{0}": {1}', [entry.title, e]),
       );
     }
   }

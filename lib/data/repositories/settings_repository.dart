@@ -113,6 +113,9 @@ abstract final class SettingKeys {
   static const themeMode = 'appearance.themeMode';
   static const accentSource = 'appearance.accentSource';
   static const customAccent = 'appearance.customAccent';
+
+  /// An [AppLanguage] by name; the system's unless one was picked.
+  static const language = 'appearance.language';
   /// How far apart the palette's foreground and background tones sit.
   static const contrast = 'appearance.contrast';
 
@@ -142,6 +145,15 @@ abstract final class SettingKeys {
 
   /// Whose reports "Follow your feedback" lists.
   static const githubUser = 'feedback.githubUser';
+
+  /// A bug report, or a request, that was begun and not finished: its title and
+  /// its text.
+  /// Songs that look alike and are not the same, as pairs of ids.
+  static const notDuplicates = 'library.notDuplicates';
+
+  static const bugDraft = 'feedback.draft.bug';
+  static const featureDraft = 'feedback.draft.feature';
+
   /// Keep songs whose files have gone out of the lists, rather than showing
   /// something that cannot be played. Off, because a missing file is usually
   /// an unplugged drive and hiding it silently would be its own confusion.

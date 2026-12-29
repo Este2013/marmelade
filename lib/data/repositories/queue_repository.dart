@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 
 import '../db/database.dart';
+import '../../l10n/tr.dart';
 
 /// One entry in the play queue, with just enough track detail to render it.
 class QueueEntry {
@@ -113,7 +114,7 @@ class QueueRepository {
           trackId: row.read<int>('track_id'),
           position: row.read<int>('position'),
           title: row.read<String>('title'),
-          artistLine: row.read<String?>('artist_line') ?? 'Unknown artist',
+          artistLine: row.read<String?>('artist_line') ?? tr('Unknown artist'),
           durationMs: row.read<int>('duration_ms'),
           source: row.read<String>('source'),
           albumTitle: row.read<String?>('album_title'),

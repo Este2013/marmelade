@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/db/enums.dart';
 import '../playlists/smart_query_field.dart';
+import '../../l10n/tr.dart';
 
 /// The icon a search type wears in its menu.
 ///
@@ -72,7 +73,7 @@ class QueryFields extends StatelessWidget {
     final allowedSorts = HomeQuerySort.forType(type);
     final allowedGroups = HomeQueryGroup.forType(type);
     final reversed = inverted && sort.canInvert
-        ? ' Reversed: ${sort.invertedLabel.toLowerCase()}.'
+        ? tr(' Reversed: {0}.', [sort.invertedLabel.toLowerCase()])
         : '';
 
     return Column(
@@ -91,7 +92,7 @@ class QueryFields extends StatelessWidget {
             Expanded(
               child: DropdownMenu<HomeQueryType>(
                 initialSelection: type,
-                label: const Text('Find'),
+                label: Text(tr('Find')),
                 expandedInsets: EdgeInsets.zero,
                 requestFocusOnTap: false,
                 leadingIcon: Icon(homeQueryTypeIcon(type)),
@@ -123,9 +124,9 @@ class QueryFields extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Query title',
-                  hintText: 'Optional',
+                decoration: InputDecoration(
+                  labelText: tr('Query title'),
+                  hintText: tr('Optional'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -154,7 +155,7 @@ class QueryFields extends StatelessWidget {
                 key: ValueKey('sort-$type'),
                 initialSelection:
                     allowedSorts.contains(sort) ? sort : HomeQuerySort.matched,
-                label: const Text('Sorted by'),
+                label: Text(tr('Sorted by')),
                 expandedInsets: EdgeInsets.zero,
                 requestFocusOnTap: false,
                 onSelected: (chosen) =>
@@ -178,7 +179,7 @@ class QueryFields extends StatelessWidget {
                 initialSelection: allowedGroups.contains(group)
                     ? group
                     : HomeQueryGroup.none,
-                label: const Text('Group by'),
+                label: Text(tr('Group by')),
                 expandedInsets: EdgeInsets.zero,
                 requestFocusOnTap: false,
                 onSelected: (chosen) =>
@@ -193,8 +194,7 @@ class QueryFields extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          '${_explain(type)}$reversed Without a title it shows the rule '
-          'itself.',
+          tr('{0}{1} Without a title it shows the rule itself.', [_explain(type), reversed]),
           style: theme.textTheme.bodySmall
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -208,13 +208,10 @@ class QueryFields extends StatelessWidget {
   /// thing: every rule describes a song, and the type decides what that song
   /// stands for.
   static String _explain(HomeQueryType type) => switch (type) {
-        HomeQueryType.track => 'The songs that match.',
+        HomeQueryType.track => tr('The songs that match.'),
         HomeQueryType.any =>
-          'Everything the rule implies: the albums, then the artists, then '
-              'the songs.',
-        _ => 'The ${type.label.toLowerCase()} holding a song that matches. '
-            'The rule itself always describes a song -- this is what comes '
-            'back.',
+          tr('Everything the rule implies: the albums, then the artists, then the songs.'),
+        _ => tr('The {0} holding a song that matches. The rule itself always describes a song -- this is what comes back.', [type.label.toLowerCase()]),
       };
 }
 
@@ -237,13 +234,12 @@ class ExcludeDuplicatesCheck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _FooterCheck(
-        label: 'Exclude duplicates',
+        label: tr('Exclude duplicates'),
         // Spelled out because "duplicates" alone does not say of what: of
         // anything already in the same collection -- put there by hand, or
         // found by a search above this one, including from inside a collection
         // above.
-        tooltip: 'Leave out anything already here -- put there by hand, or '
-            'found by a search above this one.',
+        tooltip: tr('Leave out anything already here -- put there by hand, or found by a search above this one.'),
         value: value,
         onChanged: onChanged,
       );
@@ -266,9 +262,8 @@ class ShowAsTileCheck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _FooterCheck(
-        label: 'Show as a tile',
-        tooltip: 'A tile that opens into what the search finds, instead of '
-            'listing it here.',
+        label: tr('Show as a tile'),
+        tooltip: tr('A tile that opens into what the search finds, instead of listing it here.'),
         value: value,
         onChanged: onChanged,
       );
@@ -360,7 +355,7 @@ List<Widget> queryDialogActions({
         mainAxisSize: MainAxisSize.min,
         spacing: 8,
         children: [
-          TextButton(onPressed: onCancel, child: const Text('Cancel')),
+          TextButton(onPressed: onCancel, child: Text(tr('Cancel'))),
           FilledButton(onPressed: onConfirm, child: Text(confirmLabel)),
         ],
       ),
@@ -393,9 +388,9 @@ class _InvertButton extends StatelessWidget {
     final can = sort.canInvert;
     final tooltip = can
         ? (inverted
-            ? 'Reversed: ${sort.invertedLabel.toLowerCase()}'
-            : 'Reverse the order')
-        : 'A shuffle has no reverse';
+            ? tr('Reversed: {0}', [sort.invertedLabel.toLowerCase()])
+            : tr('Reverse the order'))
+        : tr('A shuffle has no reverse');
 
     return SizedBox(
       height: 56,

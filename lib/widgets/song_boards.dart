@@ -6,6 +6,7 @@ import 'artwork.dart';
 import 'selection.dart' show MenuAction, showItemMenu;
 import 'time_text.dart' show pluralize;
 import 'long_press_menu.dart';
+import '../l10n/tr.dart';
 
 /// Boards a franchise page shows its songs on besides the Path: the Seasons
 /// (a card per season, film or collection, its opening and ending first) and
@@ -157,7 +158,7 @@ class BoardStopHeader extends StatelessWidget {
                           FilledButton.icon(
                             onPressed: onPlay,
                             icon: const Icon(Icons.play_arrow_rounded),
-                            label: Text(playLabel),
+                            label: Text(tr(playLabel)),
                           ),
                         ],
                       ],
@@ -334,7 +335,7 @@ class SeasonCardView extends StatelessWidget {
             Semantics(
               button: true,
               label: '${card.name}, ${seasonCaption(card)}',
-              hint: 'Opens its songs',
+              hint: tr('Opens its songs'),
               child: SizedBox(
                 height: SeasonsMetrics.banner,
                 child: Stack(
@@ -394,7 +395,7 @@ class SeasonCardView extends StatelessWidget {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'Play ${card.name}',
+                                tooltip: tr('Play {0}', [card.name]),
                                 onPressed: () => onPlay(card.cells.first),
                                 color: Colors.white,
                                 style: IconButton.styleFrom(
@@ -436,7 +437,7 @@ class SeasonCardView extends StatelessWidget {
                     ),
                     TextButton(
                       onPressed: onOpen,
-                      child: Text('All ${card.cells.length}'),
+                      child: Text(tr('All {0}', [card.cells.length])),
                     ),
                   ],
                 ),
@@ -466,7 +467,7 @@ class SeasonCardView extends StatelessWidget {
     return [
       '+${hidden.length}',
       for (final MapEntry(:key, :value) in counts.entries) '$key $value',
-      if (unsaid > 0 && counts.isNotEmpty) 'other $unsaid',
+      if (unsaid > 0 && counts.isNotEmpty) tr('other {0}', [unsaid]),
     ].join(' · ');
   }
 }
@@ -570,7 +571,7 @@ String castCounts(CastMember member) => [
 /// "CV Aoi Yuki", or nothing for someone nobody is said to play.
 String castVoices(CastMember member) => member.person.voices.isEmpty
     ? ''
-    : 'CV ${member.person.voices.join(' · ')}';
+    : tr('CV {0}', [member.person.voices.join(' · ')]);
 
 /// Where the Cast view's tiles sit.
 abstract final class CastMetrics {
@@ -663,7 +664,7 @@ class CastTile extends StatelessWidget {
     return Semantics(
       button: true,
       label: '${person.name}, ${lines.join(', ')}',
-      hint: 'Opens their songs',
+      hint: tr('Opens their songs'),
       child: LongPressMenu(
       onMenu: menu == null ? null : (at) => showItemMenu(context, at, menu!()),
       child: GestureDetector(
@@ -718,7 +719,7 @@ class CastTile extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Play ${person.name}\'s songs',
+                    tooltip: tr('Play {0}\'s songs', [person.name]),
                     onPressed: onPlay,
                     icon: Icon(
                       playing ? Icons.graphic_eq : Icons.play_arrow_rounded,

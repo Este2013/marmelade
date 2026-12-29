@@ -8,6 +8,7 @@ import '../../core/changelog/changelog.dart';
 import '../../services/updates/update_controller.dart';
 import '../../services/updates/update_service.dart';
 import 'changelog_dialog.dart';
+import '../../l10n/tr.dart';
 
 /// The version, and whether there is a newer one.
 ///
@@ -40,7 +41,7 @@ class UpdatesTile extends ConsumerWidget {
                   onPressed: update.busy
                       ? null
                       : ref.read(updateControllerProvider.notifier).check,
-                  child: Text(isCompact(context) ? 'Check' : 'Check for updates'),
+                  child: Text(isCompact(context) ? tr('Check') : tr('Check for updates')),
                 ),
         ),
         if (update.available != null)
@@ -62,9 +63,9 @@ class UpdatesTile extends ConsumerWidget {
           ),
         SwitchListTile(
           secondary: const Icon(Icons.update),
-          title: const Text('Look for updates'),
-          subtitle: const Text(
-            'You choose when to install.',
+          title: Text(tr('Look for updates')),
+          subtitle: Text(
+            tr('You choose when to install.'),
           ),
           value: ref.watch(automaticUpdateCheckProvider),
           onChanged: (value) =>
@@ -72,11 +73,11 @@ class UpdatesTile extends ConsumerWidget {
         ),
         ListTile(
           leading: const Icon(Icons.history),
-          title: const Text('Release notes'),
+          title: Text(tr('Release notes')),
           subtitle: Text(
             version == null
-                ? 'What each version changed.'
-                : 'What changed in $version, and before.',
+                ? tr('What each version changed.')
+                : tr('What changed in {0}, and before.', [version]),
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
@@ -85,19 +86,19 @@ class UpdatesTile extends ConsumerWidget {
               context,
               versions: current == null ? null : [current],
               title: current == null
-                  ? 'Release history'
-                  : 'What is new in ${current.version}',
+                  ? tr('Release history')
+                  : tr('What is new in {0}', [current.version]),
               subtitle: current == null
                   ? null
-                  : 'The version you are running.',
+                  : tr('The version you are running.'),
             );
           },
         ),
         SwitchListTile(
           secondary: const Icon(Icons.science_outlined),
-          title: const Text('Include pre-releases'),
-          subtitle: const Text(
-            'Betas too.',
+          title: Text(tr('Include pre-releases')),
+          subtitle: Text(
+            tr('Betas too.'),
           ),
           value: beta,
           onChanged: (value) =>
@@ -109,9 +110,9 @@ class UpdatesTile extends ConsumerWidget {
 
   /// What the check last said, in one line.
   String _subtitle(UpdateStatus? status) => switch (status) {
-        null => 'Is there a newer one?',
-        UpToDate() => 'This is the newest release.',
-        UpdateAvailable(:final latest) => 'Version $latest is available.',
+        null => tr('Is there a newer one?'),
+        UpToDate() => tr('This is the newest release.'),
+        UpdateAvailable(:final latest) => tr('Version {0} is available.', [latest]),
         // Said plainly, because "could not check" and "up to date" are
         // different answers and only one of them is known.
         UpdateCheckFailed(:final reason) => reason,
@@ -142,13 +143,13 @@ Future<void> showUpdateDialog(BuildContext context) => showDialog<void>(
                     ref.read(updateControllerProvider.notifier).skip();
                     Navigator.of(context).pop();
                   },
-                  child: const Text('Skip this version'),
+                  child: Text(tr('Skip this version')),
                 ),
               // The download goes on without the window, and can be found
               // again under Settings > About.
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: Text(idle ? 'Not now' : 'Hide'),
+                child: Text(idle ? tr('Not now') : tr('Hide')),
               ),
             ],
           );
@@ -184,7 +185,7 @@ class UpdateOffer extends ConsumerWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'marmelade ${available.latest} is out',
+                tr('marmelade {0} is out', [available.latest]),
                 style: theme.textTheme.titleSmall?.copyWith(color: color),
               ),
             ),
@@ -224,31 +225,31 @@ class UpdateOffer extends ConsumerWidget {
               FilledButton.icon(
                 onPressed: updates.install,
                 icon: const Icon(Icons.restart_alt, size: 16),
-                label: Text(update.closesApp ? 'Restart and update' : 'Install'),
+                label: Text(update.closesApp ? tr('Restart and update') : tr('Install')),
               )
             else if (update.phase == UpdatePhase.downloading)
               OutlinedButton(
                 onPressed: updates.cancel,
-                child: const Text('Stop'),
+                child: Text(tr('Stop')),
               )
             else if (!update.busy && asset != null)
               FilledButton.icon(
                 onPressed: updates.download,
                 icon: const Icon(Icons.download, size: 16),
-                label: Text('Update (${(asset.size / (1024 * 1024)).ceil()} MB)'),
+                label: Text(tr('Update ({0} MB)', [(asset.size / (1024 * 1024)).ceil()])),
               ),
             // Always there when the update cannot be made from here, or did
             // not work.
             if (upcoming.isNotEmpty)
               TextButton(
-                onPressed: () => showChangelog(context, versions: upcoming, title: 'What an update brings'),
-                child: Text('Details', style: TextStyle(color: color)),
+                onPressed: () => showChangelog(context, versions: upcoming, title: tr('What an update brings')),
+                child: Text(tr('Details'), style: TextStyle(color: color)),
               ),
             if (!update.busy && (asset == null || update.problem != null))
               OutlinedButton.icon(
                 onPressed: () => launchUrl(Uri.parse(available.url)),
                 icon: const Icon(Icons.open_in_new, size: 16),
-                label: const Text('Open the release'),
+                label: Text(tr('Open the release')),
               ),
           ],
         ),
@@ -259,12 +260,11 @@ class UpdateOffer extends ConsumerWidget {
   static String? _explain(UpdateState update) => switch (update.phase) {
         _ when update.problem != null => update.problem,
         UpdatePhase.downloading =>
-          'Downloading, ${(update.progress * 100).floor()}%',
-        UpdatePhase.preparing => 'Checking that it works on this device…',
-        UpdatePhase.installing => 'Installing…',
+          tr('Downloading, {0}%', [(update.progress * 100).floor()]),
+        UpdatePhase.preparing => tr('Checking that it works on this device…'),
+        UpdatePhase.installing => tr('Installing…'),
         UpdatePhase.ready when update.closesApp =>
-          'Ready. Marmelade closes, and opens again by itself. A copy of your '
-              'library is kept.',
+          tr('Ready. Marmelade closes, and opens again by itself. A copy of your library is kept.'),
         _ => null,
       };
 }

@@ -6,17 +6,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../core/os/platform_support.dart';
 import '../../data/indexer/library_indexer.dart';
+import '../../l10n/tr.dart';
 
 /// What a scan is doing, for the person waiting on it.
 String scanPhaseLabel(IndexPhase phase) => switch (phase) {
-  IndexPhase.scanning => 'Looking for files',
-  IndexPhase.reconciling => 'Checking your files',
-  IndexPhase.readingTags => 'Reading tags',
-  IndexPhase.resolvingCredits => 'Matching artists',
-  IndexPhase.writing => 'Saving',
-  IndexPhase.artwork => 'Importing artwork',
-  IndexPhase.indexingSearch => 'Building the search index',
-  IndexPhase.done => 'Finishing up',
+  IndexPhase.scanning => tr('Looking for files'),
+  IndexPhase.reconciling => tr('Checking your files'),
+  IndexPhase.readingTags => tr('Reading tags'),
+  IndexPhase.resolvingCredits => tr('Matching artists'),
+  IndexPhase.writing => tr('Saving'),
+  IndexPhase.artwork => tr('Importing artwork'),
+  IndexPhase.indexingSearch => tr('Building the search index'),
+  IndexPhase.done => tr('Finishing up'),
 };
 
 /// Runs [work], a scan, behind a dialog that stays until it is done.
@@ -60,7 +61,7 @@ class ScanDialog extends ConsumerWidget {
             children: [
               const SizedBox(height: 150, child: SpinningRecord()),
               const SizedBox(height: 20),
-              Text('Adding your music', style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
+              Text(tr('Adding your music'), style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
               const SizedBox(height: 6),
               Text(scanPhaseLabel(progress?.phase ?? IndexPhase.scanning), style: theme.textTheme.bodyMedium),
               const SizedBox(height: 16),
@@ -70,9 +71,9 @@ class ScanDialog extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               // Always a line, so that the dialog keeps its height.
-              Text(counted ? '${progress.completed} of ${progress.total}' : ' ', style: muted),
+              Text(counted ? tr('{0} of {1}', [progress.completed, progress.total]) : ' ', style: muted),
               const SizedBox(height: 8),
-              Text('This can take a few minutes.\nPlease keep Marmelade open.', style: muted, textAlign: TextAlign.center),
+              Text(tr('This can take a few minutes.\nPlease keep Marmelade open.'), style: muted, textAlign: TextAlign.center),
             ],
           ),
         ),
@@ -82,7 +83,7 @@ class ScanDialog extends ConsumerWidget {
           if (isDesktop)
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Continue in the background'),
+              child: Text(tr('Continue in the background')),
             ),
         ],
       ),

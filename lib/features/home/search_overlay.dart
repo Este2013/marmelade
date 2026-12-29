@@ -13,6 +13,7 @@ import 'home_actions.dart';
 import 'home_overlay.dart';
 import 'search_results.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Expands a search that is a tile into a panel of what it finds.
 ///
@@ -29,7 +30,7 @@ Future<void> showHomeSearch(
 ) {
   return showHomeOverlay<void>(
     from,
-    label: 'Close ${search.displayTitle}',
+    label: tr('Close {0}', [search.displayTitle]),
     builder: (context) => _SearchPanel(search: search, actions: actions),
   );
 }
@@ -196,7 +197,7 @@ class _SearchPanelState extends ConsumerState<_SearchPanel> {
             Padding(
               padding: const EdgeInsets.all(28),
               child: Text(
-                'Nothing matches it right now.',
+                tr('Nothing matches it right now.'),
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -261,12 +262,12 @@ class _Header extends StatelessWidget {
           // Icons alone on a phone, which leaves the name room to be read.
           if (isCompact(context)) ...[
             IconButton(
-              tooltip: 'Edit the search',
+              tooltip: tr('Edit the search'),
               onPressed: onEdit,
               icon: const Icon(Icons.edit_outlined),
             ),
             IconButton.filled(
-              tooltip: 'Play all',
+              tooltip: tr('Play all'),
               onPressed: onPlay,
               icon: const Icon(Icons.play_arrow),
             ),
@@ -274,18 +275,18 @@ class _Header extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: onEdit,
               icon: const Icon(Icons.edit_outlined),
-              label: const Text('Edit the search'),
+              label: Text(tr('Edit the search')),
             ),
             const SizedBox(width: 8),
             FilledButton.icon(
               onPressed: onPlay,
               icon: const Icon(Icons.play_arrow),
-              label: const Text('Play all'),
+              label: Text(tr('Play all')),
             ),
             const SizedBox(width: 8),
           ],
           IconButton(
-            tooltip: 'Close',
+            tooltip: tr('Close'),
             onPressed: () => Navigator.of(context).pop(),
             icon: const Icon(Icons.close),
           ),

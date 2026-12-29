@@ -8,6 +8,7 @@ import 'selection.dart' show MenuAction, showItemMenu;
 import 'song_boards.dart' show BoardStopHeader;
 import 'time_text.dart' show pluralize;
 import 'long_press_menu.dart';
+import '../l10n/tr.dart';
 
 /// A franchise's Path as a board of places: each trail a column of tiles
 /// along a rail, a picture of the place behind each name. The songs are not
@@ -295,7 +296,7 @@ class _TabState extends State<_Tab> {
 }
 
 String _trailTitle(PathTrail trail) =>
-    trail.name ?? (trail.goesUp ? 'The climb' : 'The descent');
+    trail.name ?? (trail.goesUp ? tr('The climb') : tr('The descent'));
 
 IconData _trailIcon(PathTrail trail) =>
     trail.goesUp ? Icons.landscape_outlined : Icons.south;
@@ -340,7 +341,7 @@ class PathTrailHeading extends StatelessWidget {
     final scheme = theme.colorScheme;
     final caption = [
       if (trail.kind != null && trail.kind != 'part') partKindLabel(trail.kind!),
-      trail.goesUp ? 'Climbs' : 'Goes down',
+      trail.goesUp ? tr('Climbs') : tr('Goes down'),
       pluralize(trail.stopCount, 'stop'),
       pluralize(trail.trackCount, 'track'),
     ].join(' · ');
@@ -546,8 +547,8 @@ class PathStepView extends StatelessWidget {
 /// What a stop's tile and its page say under its name.
 String pathStopCaption(PathNode node, {bool fork = false}) => [
       if (node.kind != 'part') partKindLabel(node.kind),
-      if (node.isBranch) 'off ${node.branchOfName ?? 'the path'}',
-      if (fork) 'or',
+      if (node.isBranch) tr('off {0}', [node.branchOfName ?? tr('the path')]),
+      if (fork) tr('or'),
       pluralize(node.cells.length, 'track'),
     ].join(' · ');
 
@@ -598,7 +599,7 @@ class _PathStopTileState extends State<PathStopTile> {
     return Semantics(
       button: true,
       label: '${node.name}, $caption',
-      hint: 'Opens its songs',
+      hint: tr('Opens its songs'),
       excludeSemantics: false,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovering = true),
@@ -680,7 +681,7 @@ class _PathStopTileState extends State<PathStopTile> {
                               ),
                               if (roomy && widget.onPlay != null)
                                 IconButton(
-                                  tooltip: 'Play from ${node.name}',
+                                  tooltip: tr('Play from {0}', [node.name]),
                                   onPressed: widget.onPlay,
                                   color: Colors.white,
                                   style: IconButton.styleFrom(
@@ -737,9 +738,9 @@ class PathStopHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BoardStopHeader(
         backKey: const Key('path-back'),
-        backTooltip: 'Back to the Path',
+        backTooltip: tr('Back to the Path'),
         contextIcon: trail == null ? Icons.route_outlined : _trailIcon(trail!),
-        contextLabel: trail == null ? 'The Path' : _trailTitle(trail!),
+        contextLabel: trail == null ? tr('The Path') : _trailTitle(trail!),
         title: node.name,
         caption: pathStopCaption(node),
         picture: picture,

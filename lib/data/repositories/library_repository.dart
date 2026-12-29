@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/models/library_views.dart';
 import '../db/database.dart';
+import '../../l10n/tr.dart';
 
 /// Reads the library for the screens that display it.
 ///
@@ -90,14 +91,14 @@ class LibraryRepository {
   }) {
     if (ids != null && ids.isEmpty) return Stream.value(const []);
     final order = switch (sort) {
-      LibrarySort.nameAscending => 'al.sort_title, al.title',
-      LibrarySort.nameDescending => 'al.sort_title DESC, al.title DESC',
+      LibrarySort.nameAscending => 'name_order(al.sort_title, al.title), al.title',
+      LibrarySort.nameDescending => 'name_order(al.sort_title, al.title) DESC, al.title DESC',
       LibrarySort.recentlyAdded => 'al.created_at DESC',
-      LibrarySort.releaseYear => 'al.release_year DESC, al.title',
-      LibrarySort.trackCount => 'track_count DESC, al.title',
-      LibrarySort.duration => 'total_ms DESC, al.title',
+      LibrarySort.releaseYear => 'al.release_year DESC, name_order(al.sort_title, al.title)',
+      LibrarySort.trackCount => 'track_count DESC, name_order(al.sort_title, al.title)',
+      LibrarySort.duration => 'total_ms DESC, name_order(al.sort_title, al.title)',
       LibrarySort.random => 'RANDOM()',
-      _ => 'al.sort_title, al.title',
+      _ => 'name_order(al.sort_title, al.title), al.title',
     };
 
     final filters = <String>[
@@ -123,7 +124,7 @@ class LibraryRepository {
         al.is_various_artists AS is_various_artists,
         al.is_favorite AS is_favorite,
         al.kind AS kind,
-        al.sort_title AS sort_key,
+        name_order(al.sort_title, al.title) AS sort_key,
         al.created_at AS added_at,
         ar.id AS artist_id,
         ar.name AS artist_name,
@@ -173,8 +174,8 @@ class LibraryRepository {
             title: row.read<String>('title'),
             artistName: row.read<String?>('artist_name') ??
                 (row.read<int>('is_various_artists') == 1
-                    ? 'Various Artists'
-                    : 'Unknown artist'),
+                    ? tr('Various Artists')
+                    : tr('Unknown artist')),
             artistId: row.read<int?>('artist_id'),
             trackCount: row.read<int>('track_count'),
             imagePath: row.read<String?>('image_path'),
@@ -226,7 +227,7 @@ class LibraryRepository {
       LEFT JOIN v_track_artwork vt ON vt.track_id = t.id
       LEFT JOIN images ti ON ti.id = vt.image_id
       WHERE t.album_id IS NULL
-      ORDER BY t.sort_title, t.title
+      ORDER BY name_order(t.sort_title, t.title), t.title
       ''',
     ).get();
 
@@ -237,7 +238,7 @@ class LibraryRepository {
           // to the track rather than to a non-existent album.
           id: -row.read<int>('id'),
           title: row.read<String>('title'),
-          artistName: row.read<String?>('artist_name') ?? 'Unknown artist',
+          artistName: row.read<String?>('artist_name') ?? tr('Unknown artist'),
           artistId: row.read<int?>('artist_id'),
           trackCount: 1,
           imagePath: row.read<String?>('image_path'),
@@ -279,8 +280,8 @@ class LibraryRepository {
       title: row.read<String>('title'),
       artistName: row.read<String?>('artist_name') ??
           (row.read<int>('is_various_artists') == 1
-              ? 'Various Artists'
-              : 'Unknown artist'),
+              ? tr('Various Artists')
+              : tr('Unknown artist')),
       artistId: row.read<int?>('artist_id'),
       trackCount: row.read<int>('track_count'),
       imagePath: row.read<String?>('image_path'),
@@ -339,12 +340,12 @@ class LibraryRepository {
     }
 
     final order = switch (sort) {
-      LibrarySort.nameAscending => 't.sort_title, t.title',
-      LibrarySort.nameDescending => 't.sort_title DESC',
+      LibrarySort.nameAscending => 'name_order(t.sort_title, t.title), t.title',
+      LibrarySort.nameDescending => 'name_order(t.sort_title, t.title) DESC, t.title DESC',
       LibrarySort.recentlyAdded => 't.added_at DESC',
       LibrarySort.recentlyPlayed => 't.last_played_at DESC',
-      LibrarySort.mostPlayed => 't.play_count DESC, t.title',
-      LibrarySort.releaseYear => 't.release_year DESC, t.title',
+      LibrarySort.mostPlayed => 't.play_count DESC, name_order(t.sort_title, t.title)',
+      LibrarySort.releaseYear => 't.release_year DESC, name_order(t.sort_title, t.title)',
       LibrarySort.duration => 't.duration_ms DESC',
       LibrarySort.random => 'RANDOM()',
       // Disc and track order. Tracks with no number sort last rather than
@@ -353,10 +354,10 @@ class LibraryRepository {
         'COALESCE(t.disc_no, 1), t.track_no IS NULL, t.track_no, t.title',
       // By release, then running order within it. Tracks belonging to no album
       // gather at the end rather than under a blank heading at the top.
-      LibrarySort.albumThenTrack => 't.album_id IS NULL, alb.sort_title, '
+      LibrarySort.albumThenTrack => 't.album_id IS NULL, name_order(alb.sort_title, alb.title), '
           'alb.title, COALESCE(t.disc_no, 1), t.track_no IS NULL, t.track_no, '
           't.title',
-      _ => 't.sort_title, t.title',
+      _ => 'name_order(t.sort_title, t.title), t.title',
     };
 
     return db.customSelect(
@@ -365,7 +366,7 @@ class LibraryRepository {
         t.id AS id, t.title AS title, COALESCE(t.duration_ms, 0) AS duration_ms,
         t.album_id AS album_id, t.track_no AS track_no, t.disc_no AS disc_no,
         t.rating AS rating, t.is_favorite AS is_favorite,
-        t.play_count AS play_count, t.sort_title AS sort_key,
+        t.play_count AS play_count, name_order(t.sort_title, t.title) AS sort_key,
         t.added_at AS added_at, t.last_played_at AS last_played_at,
         -- The track's own year when it has one, else the album's: a
         -- compilation dates its tracks individually and most releases do not.
@@ -503,11 +504,11 @@ class LibraryRepository {
     }
 
     final order = switch (sort) {
-      LibrarySort.nameDescending => 'a.sort_name DESC, a.name DESC',
-      LibrarySort.trackCount => 'track_count DESC, a.name',
+      LibrarySort.nameDescending => 'name_order(a.sort_name, a.name) DESC, a.name DESC',
+      LibrarySort.trackCount => 'track_count DESC, name_order(a.sort_name, a.name)',
       LibrarySort.recentlyAdded => 'a.created_at DESC',
       LibrarySort.random => 'RANDOM()',
-      _ => 'a.sort_name, a.name',
+      _ => 'name_order(a.sort_name, a.name), a.name',
     };
 
     return db.customSelect(
@@ -516,7 +517,7 @@ class LibraryRepository {
         a.id AS id, a.name AS name, a.kind AS kind,
         a.disambiguation AS disambiguation,
         a.is_favorite AS is_favorite, a.is_hidden AS is_hidden,
-        a.sort_name AS sort_key, a.created_at AS added_at,
+        name_order(a.sort_name, a.name) AS sort_key, a.created_at AS added_at,
         im.stored_path AS image_path,
         -- The songs on their page: their own and those of the characters they
         -- play, each once.
@@ -612,7 +613,7 @@ class LibraryRepository {
       JOIN artists a ON a.id = m.$other
       LEFT JOIN images im ON im.id = a.image_id
       WHERE m.$self = ?1
-      ORDER BY m.sort_order, a.sort_name, a.name
+      ORDER BY m.sort_order, name_order(a.sort_name, a.name), a.name
       ''',
       variables: [Variable(artistId)],
       readsFrom: {
@@ -663,7 +664,7 @@ class LibraryRepository {
       $_albumArtJoin
       WHERE al.id IN (SELECT va.album_id FROM v_artist_albums va
                        WHERE va.artist_id = ?)
-      ORDER BY al.release_year DESC, al.sort_title
+      ORDER BY al.release_year DESC, name_order(al.sort_title, al.title)
       ''',
       variables: [Variable(artistId)],
       readsFrom: {
@@ -684,7 +685,7 @@ class LibraryRepository {
               id: row.read<int>('id'),
               title: row.read<String>('title'),
               artistName:
-                  row.read<String?>('artist_name') ?? 'Various Artists',
+                  row.read<String?>('artist_name') ?? tr('Various Artists'),
               artistId: row.read<int?>('artist_id'),
               trackCount: row.read<int>('track_count'),
               imagePath: row.read<String?>('image_path'),
@@ -748,7 +749,7 @@ class LibraryRepository {
       // Relative paths are stored with forward slashes; Windows accepts them.
       filePath: '$folder/$relative',
       title: row.read<String>('title'),
-      artistLine: row.read<String?>('artist_line') ?? 'Unknown artist',
+      artistLine: row.read<String?>('artist_line') ?? tr('Unknown artist'),
       durationMs: row.read<int>('duration_ms'),
       albumId: row.read<int?>('album_id'),
       albumTitle: row.read<String?>('album_title'),

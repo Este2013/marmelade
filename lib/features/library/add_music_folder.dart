@@ -8,6 +8,7 @@ import '../../core/os/platform_support.dart';
 import '../../data/indexer/library_indexer.dart';
 import 'music_access.dart';
 import 'scan_dialog.dart';
+import '../../l10n/tr.dart';
 
 /// Asks for a folder and indexes it.
 ///
@@ -19,13 +20,13 @@ import 'scan_dialog.dart';
 Future<void> pickAndAddMusicFolder(BuildContext context, WidgetRef ref) async {
   final String? path;
   try {
-    path = await pickFolder(confirmButtonText: 'Add to library');
+    path = await pickFolder(confirmButtonText: tr('Add to library'));
   } on PlatformException catch (error, stack) {
     AppLog.instance.warn('could not use the picked folder', tag: 'library', error: error, stack: stack);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('That folder cannot be read as files. Pick one on this device or its memory card.'),
+      SnackBar(
+        content: Text(tr('That folder cannot be read as files. Pick one on this device or its memory card.')),
       ),
     );
     return;
@@ -42,7 +43,7 @@ Future<void> pickAndAddMusicFolder(BuildContext context, WidgetRef ref) async {
     if (outcome != null) reportScanOutcome(messenger, [outcome]);
   } catch (error, stack) {
     AppLog.instance.error('could not add the folder', tag: 'library', error: error, stack: stack);
-    messenger.showSnackBar(SnackBar(content: Text('Adding the folder did not work: $error')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Adding the folder did not work: {0}', [error]))));
   }
 }
 
@@ -60,7 +61,7 @@ void reportScanOutcome(
   if (outcomes.isEmpty) return;
   if (outcomes.every((outcome) => outcome.storageAway)) {
     messenger.showSnackBar(
-      const SnackBar(content: Text('The memory card with your music is not in this device.')),
+      SnackBar(content: Text(tr('The memory card with your music is not in this device.'))),
     );
     return;
   }
@@ -74,20 +75,19 @@ void reportScanOutcome(
   }
 
   final parts = <String>[
-    if (tracks > 0) '$tracks new ${tracks == 1 ? 'track' : 'tracks'}',
+    if (tracks > 0) tr('{0} new {0:track|tracks}', [tracks]),
     // Moves are worth reporting: it is the app telling the user it noticed
     // their reorganisation rather than silently duplicating everything.
-    if (moved > 0) '$moved moved',
-    if (missing > 0) '$missing missing',
-    if (pending > 0) '$pending to review',
+    if (moved > 0) tr('{0} moved', [moved]),
+    if (missing > 0) tr('{0} missing', [missing]),
+    if (pending > 0) tr('{0} to review', [pending]),
   ];
 
   messenger.showSnackBar(SnackBar(
     content: Text(
       parts.isEmpty
-          ? 'Library is up to date'
-          : 'Scanned $added ${added == 1 ? 'file' : 'files'} · '
-              '${parts.join(' · ')}',
+          ? tr('Library is up to date')
+          : tr('Scanned {0} · {1}', [countOf(added, 'file'), parts.join(' · ')]),
     ),
   ));
 }

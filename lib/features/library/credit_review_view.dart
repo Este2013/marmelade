@@ -5,6 +5,7 @@ import '../../app/providers.dart';
 import '../../data/repositories/review_repository.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/time_text.dart';
+import '../../l10n/tr.dart';
 
 /// The credits the resolver refused to guess at, and the decision for each.
 ///
@@ -32,12 +33,12 @@ class CreditReviewView extends ConsumerWidget {
           child: Row(
             children: [
               IconButton(
-                tooltip: 'Back',
+                tooltip: tr('Back'),
                 onPressed: onBack,
                 icon: const Icon(Icons.arrow_back),
               ),
               const SizedBox(width: 8),
-              Text('Credits to review', style: theme.textTheme.headlineSmall),
+              Text(tr('Credits to review'), style: theme.textTheme.headlineSmall),
               const SizedBox(width: 12),
               Text(
                 pluralize(pending.value?.length ?? 0, 'credit'),
@@ -52,17 +53,15 @@ class CreditReviewView extends ConsumerWidget {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => EmptyState(
               icon: Icons.error_outline,
-              title: 'Could not load the review queue',
+              title: tr('Could not load the review queue'),
               message: '$error',
             ),
             data: (groups) {
               if (groups.isEmpty) {
-                return const EmptyState(
+                return EmptyState(
                   icon: Icons.done_all,
-                  title: 'Nothing to review',
-                  message: 'Every credit in the library has been resolved. New '
-                      'ones will appear here when a scan finds a name it '
-                      'cannot confidently split.',
+                  title: tr('Nothing to review'),
+                  message: tr('Every credit in the library has been resolved. New ones will appear here when a scan finds a name it cannot confidently split.'),
                 );
               }
               // Capped rather than full-width: a card is a short question with
@@ -188,9 +187,7 @@ class _ReviewCardState extends ConsumerState<_ReviewCard> {
             if (group.sampleTitles.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(
-                'On ${group.sampleTitles.join(', ')}'
-                '${group.trackCount > group.sampleTitles.length ? ' and '
-                    '${group.trackCount - group.sampleTitles.length} more' : ''}',
+                tr('On {0}{1}', [group.sampleTitles.join(', '), group.trackCount > group.sampleTitles.length ? tr(' and {0} more', [group.trackCount - group.sampleTitles.length]) : '']),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -198,7 +195,7 @@ class _ReviewCardState extends ConsumerState<_ReviewCard> {
             const SizedBox(height: 18),
             if (group.hasSplit) ...[
               Text(
-                'Split into',
+                tr('Split into'),
                 style: theme.textTheme.labelLarge
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -220,7 +217,7 @@ class _ReviewCardState extends ConsumerState<_ReviewCard> {
                           suffixIcon: group.parts[i].artistIds.isEmpty
                               ? null
                               : Tooltip(
-                                  message: 'Already an artist in your library',
+                                  message: tr('Already an artist in your library'),
                                   child: Icon(Icons.check_circle_outline,
                                       size: 18, color: scheme.primary),
                                 ),
@@ -246,7 +243,7 @@ class _ReviewCardState extends ConsumerState<_ReviewCard> {
                               ],
                             )),
                     icon: const Icon(Icons.call_split, size: 18),
-                    label: const Text('Split'),
+                    label: Text(tr('Split')),
                   ),
                 if (group.hasSplit) const SizedBox(width: 12),
                 OutlinedButton.icon(
@@ -254,21 +251,20 @@ class _ReviewCardState extends ConsumerState<_ReviewCard> {
                       ? null
                       : () => _run(() => repository.keepWhole(group)),
                   icon: const Icon(Icons.person_outline, size: 18),
-                  label: const Text('Keep as one artist'),
+                  label: Text(tr('Keep as one artist')),
                 ),
                 const Spacer(),
                 TextButton(
                   onPressed:
                       _busy ? null : () => _run(() => repository.dismiss(group)),
-                  child: const Text('Skip'),
+                  child: Text(tr('Skip')),
                 ),
               ],
             ),
             if (!group.hasSplit) ...[
               const SizedBox(height: 8),
               Text(
-                'No alternative reading was recorded for this one, so the '
-                'choice is to accept it as a name or leave it for later.',
+                tr('No alternative reading was recorded for this one, so the choice is to accept it as a name or leave it for later.'),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -283,8 +279,8 @@ class _ReviewCardState extends ConsumerState<_ReviewCard> {
 extension on CreditOption {
   /// A field label naming what this part would be credited as.
   String get segmentRoleLabel => switch (role) {
-        'featured' => 'Featured artist',
-        'remixer' => 'Remixer',
-        _ => 'Artist',
+        'featured' => tr('Featured artist'),
+        'remixer' => tr('Remixer'),
+        _ => tr('Artist'),
       };
 }

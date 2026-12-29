@@ -98,6 +98,18 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.5.8',
+    date: '2026-12-29',
+    headline: 'Marmelade parle français.',
+    changes: [
+      Change.added('French, following your system. Change it in the Appearance settings.'),
+      Change.added('Find duplicates, in the Library settings, and merge them.'),
+      Change.added('A report you close is kept as a draft.'),
+      Change.changed('Without a GitHub account, a report can be shared instead.'),
+      Change.fixed('Names sort the same in capitals, small letters and accents.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.5.7',
     date: '2026-12-29',
     headline: 'Quick scroll, and a friendlier phone app.',

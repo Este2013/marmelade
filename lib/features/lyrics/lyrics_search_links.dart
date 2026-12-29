@@ -14,6 +14,8 @@
 /// button.
 library;
 
+import '../../l10n/tr.dart';
+
 /// One place to look, and how to ask it.
 class LyricsSite {
   const LyricsSite({
@@ -48,17 +50,17 @@ String searchTermsFor({required String title, String? artist}) {
 final lyricsSites = <LyricsSite>[
   LyricsSite(
     label: 'LRCLIB',
-    note: 'Timed lyrics you can paste straight in',
+    note: tr('Timed lyrics you can paste straight in'),
     build: (q) => Uri.https('lrclib.net', '/search/$q'),
   ),
   LyricsSite(
     label: 'Genius',
-    note: 'The widest catalogue, with annotations',
+    note: tr('The widest catalogue, with annotations'),
     build: (q) => Uri.https('genius.com', '/search', {'q': q}),
   ),
   LyricsSite(
     label: 'Vocaloid Lyrics Wiki',
-    note: 'Vocaloid and doujin, usually with a translation',
+    note: tr('Vocaloid and doujin, usually with a translation'),
     // It left Fandom for Miraheze, and the old address is a dead page. The
     // move changed more than the host: Fandom's search box takes `query`, a
     // stock MediaWiki one takes `search`, so swapping the host alone would
@@ -70,8 +72,8 @@ final lyricsSites = <LyricsSite>[
     ),
   ),
   LyricsSite(
-    label: 'Search the web',
-    note: 'For everything the others do not have',
+    label: tr('Search the web'),
+    note: tr('For everything the others do not have'),
     build: (q) => Uri.https('duckduckgo.com', '/', {'q': '$q lyrics'}),
   ),
 ];

@@ -11,6 +11,7 @@ import '../library/add_music_folder.dart';
 import '../library/scan_dialog.dart';
 import '../settings/appearance_section.dart';
 import '../settings/transfer_section.dart' show importLibrary;
+import '../../l10n/tr.dart';
 
 /// The first thing a new installation shows: the few settings worth choosing
 /// before anything else, a page for each.
@@ -70,7 +71,7 @@ class _SetupViewState extends ConsumerState<SetupView> {
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: _last ? null : TextButton(onPressed: _finish, child: const Text('Skip')),
+                      child: _last ? null : TextButton(onPressed: _finish, child: Text(tr('Skip'))),
                     ),
                   ),
                   _Dots(count: _pages.length, current: _page, onTap: _goTo),
@@ -79,7 +80,7 @@ class _SetupViewState extends ConsumerState<SetupView> {
                       alignment: Alignment.centerRight,
                       child: FilledButton(
                         onPressed: _last ? _finish : () => _goTo(_page + 1),
-                        child: Text(_last ? 'Start jamming!' : 'Next', maxLines: 1, softWrap: false),
+                        child: Text(_last ? tr('Start jamming!') : tr('Next'), maxLines: 1, softWrap: false),
                       ),
                     ),
                   ),
@@ -105,7 +106,7 @@ class _Dots extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
-      label: 'Page ${current + 1} of $count',
+      label: tr('Page {0} of {1}', [current + 1, count]),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -201,13 +202,13 @@ class _LookPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => _Page(
     picture: const InfoAnimation(InfoScene.palette),
-    title: 'Welcome to Marmelade',
-    text: 'First, make it yours.',
+    title: tr('Welcome to Marmelade'),
+    text: tr('First, make it yours.'),
     children: [
       const ThemeModeTile(),
       ListTile(
         leading: const Icon(Icons.palette_outlined),
-        title: const Text('Accent colour'),
+        title: Text(tr('Accent colour')),
         subtitle: Text(accentDescription(ref.watch(themeSettingsProvider).accent)),
       ),
       const AccentPickerRow(),
@@ -225,8 +226,8 @@ class _MusicPage extends ConsumerWidget {
     final busy = scan != null || ref.watch(transferProgressProvider) != null;
     return _Page(
       picture: const SpinningRecord(),
-      title: 'Where is your music?',
-      text: folders.isEmpty ? 'Choose the folder your songs are in.' : 'Got it! Add more, or move on.',
+      title: tr('Where is your music?'),
+      text: folders.isEmpty ? tr('Choose the folder your songs are in.') : tr('Got it! Add more, or move on.'),
       children: [
         for (final folder in folders)
           ListTile(
@@ -237,8 +238,8 @@ class _MusicPage extends ConsumerWidget {
         if (scan != null)
           ListTile(
             leading: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
-            title: const Text('Reading your music'),
-            subtitle: Text(scan.total > 0 ? '${scan.completed} of ${scan.total}' : scanPhaseLabel(scan.phase)),
+            title: Text(tr('Reading your music')),
+            subtitle: Text(scan.total > 0 ? tr('{0} of {1}', [scan.completed, scan.total]) : scanPhaseLabel(scan.phase)),
           ),
         Padding(
           padding: const EdgeInsets.all(12),
@@ -248,13 +249,13 @@ class _MusicPage extends ConsumerWidget {
               FilledButton.tonalIcon(
                 onPressed: busy ? null : () => pickAndAddMusicFolder(context, ref),
                 icon: const Icon(Icons.create_new_folder_outlined),
-                label: Text(folders.isEmpty ? 'Choose a folder' : 'Add another folder'),
+                label: Text(folders.isEmpty ? tr('Choose a folder') : tr('Add another folder')),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: busy ? null : () => importLibrary(context, ref),
                 icon: const Icon(Icons.file_download_outlined),
-                label: const Text('Import from another device'),
+                label: Text(tr('Import from another device')),
               ),
             ],
           ),
@@ -270,13 +271,13 @@ class _UpdatesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => _Page(
     picture: const InfoAnimation(InfoScene.update),
-    title: 'Stay up to date',
-    text: 'Hear about it when there is something new.',
+    title: tr('Stay up to date'),
+    text: tr('Hear about it when there is something new.'),
     children: [
       SwitchListTile(
         secondary: const Icon(Icons.update),
-        title: const Text('Tell me about updates'),
-        subtitle: const Text('You choose when to install.'),
+        title: Text(tr('Tell me about updates')),
+        subtitle: Text(tr('You choose when to install.')),
         value: ref.watch(automaticUpdateCheckProvider),
         onChanged: (value) => ref.read(automaticUpdateCheckProvider.notifier).set(value),
       ),

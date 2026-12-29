@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../core/os/platform_support.dart';
+import '../../l10n/tr.dart';
 
 /// Asks for access to the music files, and says where to allow it when Android
 /// no longer asks. True when they can be read.
@@ -12,11 +13,11 @@ Future<bool> allowMusicAccess(BuildContext context) async {
   if (await ensureMusicAccess()) return true;
   if (!context.mounted) return false;
   ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(
-      content: Text('Marmelade may not read your music.'),
+    SnackBar(
+      content: Text(tr('Marmelade may not read your music.')),
       duration: Duration(seconds: 10),
       persist: false,
-      action: SnackBarAction(label: 'Settings', onPressed: openAppSettings),
+      action: SnackBarAction(label: tr('Settings'), onPressed: openAppSettings),
     ),
   );
   return false;
@@ -63,14 +64,13 @@ class MusicAccessDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AlertDialog(
     icon: const Icon(Icons.library_music_outlined),
-    title: const Text('Let Marmelade read your music'),
-    content: const Text(
-      'Android took the access away, so nothing can play. '
-      'Your library is still here.',
+    title: Text(tr('Let Marmelade read your music')),
+    content: Text(
+      tr('Android took the access away, so nothing can play. Your library is still here.'),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
-      FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Allow')),
+      TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Not now'))),
+      FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Allow'))),
     ],
   );
 }

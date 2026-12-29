@@ -10,6 +10,7 @@ import '../tags/category_icons.dart';
 import '../../core/os/platform_support.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../widgets/text_prompt.dart';
+import '../../l10n/tr.dart';
 
 /// A section's title bar, and everywhere its settings live.
 ///
@@ -113,7 +114,7 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
                         // it, which is what floods the Windows accessibility bridge.
                         alwaysIncludeSemantics: true,
                         child: IconButton(
-                          tooltip: 'Add items to "${section.title}"',
+                          tooltip: tr('Add items to "{0}"', [section.title]),
                           visualDensity: VisualDensity.compact,
                           onPressed: widget.onAddItems,
                           iconSize: 20,
@@ -124,7 +125,7 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
                     if (section.hasMore && !section.collapsed)
                       TextButton(
                         onPressed: widget.onViewAll,
-                        child: Text('View all ${section.items.length}'),
+                        child: Text(tr('View all {0}', [section.items.length])),
                       ),
                   ],
                 ),
@@ -145,7 +146,7 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
                 alwaysIncludeSemantics: true,
                 child: PopupMenuButton<VoidCallback>(
                   key: const Key('section-edit'),
-                  tooltip: 'Edit "${section.title}"',
+                  tooltip: tr('Edit "{0}"', [section.title]),
                   icon: const Icon(Icons.edit_outlined, size: 20),
                   style: const ButtonStyle(visualDensity: VisualDensity.compact),
                   position: PopupMenuPosition.under,
@@ -189,7 +190,7 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
     final section = widget.section;
     return [
       MenuAction(
-        label: section.collapsed ? 'Expand' : 'Collapse',
+        label: section.collapsed ? tr('Expand') : tr('Collapse'),
         icon: section.collapsed ? Icons.unfold_more : Icons.unfold_less,
         onSelected: () => _repository.setSectionCollapsed(section.id, !section.collapsed),
       ),
@@ -203,16 +204,16 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
   List<MenuAction> _settings(BuildContext context) {
     final section = widget.section;
     return [
-      MenuAction(label: 'Rename', icon: Icons.edit_outlined, onSelected: () => _rename(context)),
-      MenuAction(label: section.icon == null ? 'Give it an icon' : 'Change its icon', icon: Icons.emoji_symbols_outlined, onSelected: () => _pickIcon(context)),
-      if (section.source.isCurated) MenuAction(label: 'Add items', icon: Icons.add, onSelected: widget.onAddItems),
+      MenuAction(label: tr('Rename'), icon: Icons.edit_outlined, onSelected: () => _rename(context)),
+      MenuAction(label: section.icon == null ? tr('Give it an icon') : tr('Change its icon'), icon: Icons.emoji_symbols_outlined, onSelected: () => _pickIcon(context)),
+      if (section.source.isCurated) MenuAction(label: tr('Add items'), icon: Icons.add, onSelected: widget.onAddItems),
       const MenuAction.separator(),
-      MenuAction(label: 'Remove section', icon: Icons.delete_outline, isDestructive: true, onSelected: () => _confirmRemove(context)),
+      MenuAction(label: tr('Remove section'), icon: Icons.delete_outline, isDestructive: true, onSelected: () => _confirmRemove(context)),
     ];
   }
 
   Future<void> _rename(BuildContext context) async {
-    final name = await askForText(context, title: 'Rename section', label: 'Name', initial: widget.section.title, confirm: 'Rename');
+    final name = await askForText(context, title: tr('Rename section'), label: tr('Name'), initial: widget.section.title, confirm: tr('Rename'));
     if (name == null || name.trim().isEmpty) return;
     await _repository.renameSection(widget.section.id, name.trim());
   }
@@ -234,16 +235,15 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Remove "${section.title}"?'),
+        title: Text(tr('Remove "{0}"?', [section.title])),
         content: Text(
           section.source.isCurated
-              ? 'The items in it are only removed from the home page. '
-                    'Nothing is deleted from your library.'
-              : 'It can be added again from "New section".',
+              ? tr('The items in it are only removed from the home page. Nothing is deleted from your library.')
+              : tr('It can be added again from "New section".'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Keep'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Remove'))),
         ],
       ),
     );
@@ -290,7 +290,7 @@ class _LayoutPickerState extends State<_LayoutPicker> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'Layout',
+            tr('Layout'),
             style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 6),
@@ -344,7 +344,7 @@ class _CollapseButtonState extends State<_CollapseButton> {
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: IconButton(
-        tooltip: widget.collapsed ? 'Expand' : 'Collapse',
+        tooltip: widget.collapsed ? tr('Expand') : tr('Collapse'),
         visualDensity: VisualDensity.compact,
         onPressed: widget.onTap,
         icon: Icon(showChevron ? (widget.collapsed ? Icons.chevron_right : Icons.expand_more) : tagCategoryIcon(widget.icon), color: hasIcon && !_hovering ? scheme.primary : null),
@@ -370,7 +370,7 @@ class _IconPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: const Text('Section icon'),
+      title: Text(tr('Section icon')),
       content: SizedBox(
         width: 400,
         child: Wrap(
@@ -388,8 +388,8 @@ class _IconPicker extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        if (current != null) TextButton(onPressed: () => Navigator.of(context).pop(none), child: const Text('No icon')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+        if (current != null) TextButton(onPressed: () => Navigator.of(context).pop(none), child: Text(tr('No icon'))),
       ],
     );
   }

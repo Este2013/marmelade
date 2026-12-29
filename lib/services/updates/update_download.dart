@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import 'update_service.dart';
+import '../../l10n/tr.dart';
 
 /// Something about an update went wrong, in words for the person reading them.
 class UpdateException implements Exception {
@@ -60,7 +61,7 @@ class UpdateDownloader {
           .timeout(stallTimeout);
       if (response.statusCode != 200) {
         throw UpdateException(
-            'The download was refused (${response.statusCode}).');
+            tr('The download was refused ({0}).', [response.statusCode]));
       }
 
       var received = 0;
@@ -85,10 +86,10 @@ class UpdateDownloader {
     } on UpdateCancelled {
       rethrow;
     } on FileSystemException catch (error) {
-      throw UpdateException('The update could not be saved: ${error.message}.');
+      throw UpdateException(tr('The update could not be saved: {0}.', [error.message]));
     } on Exception {
-      throw const UpdateException(
-          'The download stopped. Check your connection and try again.');
+      throw UpdateException(
+          tr('The download stopped. Check your connection and try again.'));
     } finally {
       if (open) {
         try {
@@ -101,9 +102,8 @@ class UpdateDownloader {
     }
   }
 
-  static const _notWhatWasPublished = UpdateException(
-    'The download does not match what was published, so it was thrown away. '
-    'Try again.',
+  static UpdateException get _notWhatWasPublished => UpdateException(
+    tr('The download does not match what was published, so it was thrown away. Try again.'),
   );
 
   Future<bool> _matches(File file, UpdateAsset asset) async {

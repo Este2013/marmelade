@@ -4,6 +4,8 @@
 /// change. Add new values at the end and never reuse a removed name.
 library;
 
+import '../../l10n/tr.dart';
+
 // Separators are domain knowledge, not storage detail; re-exported here so
 // table definitions keep a single enum import.
 export '../../domain/credits/separator.dart' show SeparatorKind;
@@ -192,16 +194,16 @@ enum PlaylistSort {
 
   /// What to call it in a menu.
   String get label => switch (this) {
-        PlaylistSort.added => 'As added',
-        PlaylistSort.custom => 'Custom order',
-        PlaylistSort.title => 'Title',
-        PlaylistSort.artist => 'Artist',
-        PlaylistSort.album => 'Album',
-        PlaylistSort.releaseYear => 'Release year',
-        PlaylistSort.duration => 'Length',
-        PlaylistSort.rating => 'Rating',
-        PlaylistSort.playCount => 'Times played',
-        PlaylistSort.random => 'Shuffled',
+        PlaylistSort.added => tr('As added'),
+        PlaylistSort.custom => tr('Custom order'),
+        PlaylistSort.title => tr('Title'),
+        PlaylistSort.artist => tr('Artist'),
+        PlaylistSort.album => tr('Album'),
+        PlaylistSort.releaseYear => tr('Release year'),
+        PlaylistSort.duration => tr('Length'),
+        PlaylistSort.rating => tr('Rating'),
+        PlaylistSort.playCount => tr('Times played'),
+        PlaylistSort.random => tr('Shuffled'),
       };
 
   static PlaylistSort of(String name) =>
@@ -217,10 +219,10 @@ enum PlaylistGrouping {
   releaseYear;
 
   String get label => switch (this) {
-        PlaylistGrouping.none => 'No groups',
-        PlaylistGrouping.album => 'By album',
-        PlaylistGrouping.artist => 'By artist',
-        PlaylistGrouping.releaseYear => 'By year',
+        PlaylistGrouping.none => tr('No groups'),
+        PlaylistGrouping.album => tr('By album'),
+        PlaylistGrouping.artist => tr('By artist'),
+        PlaylistGrouping.releaseYear => tr('By year'),
       };
 
   static PlaylistGrouping of(String name) =>
@@ -313,9 +315,9 @@ enum HomeLayout {
   grid;
 
   String get label => switch (this) {
-        HomeLayout.list => 'List',
-        HomeLayout.columns => 'Columns',
-        HomeLayout.grid => 'Grid',
+        HomeLayout.list => tr('List'),
+        HomeLayout.columns => tr('Columns'),
+        HomeLayout.grid => tr('Grid'),
       };
 }
 
@@ -354,11 +356,11 @@ enum HomeSectionSource {
       };
 
   String get label => switch (this) {
-        HomeSectionSource.curated => 'Chosen by hand',
-        HomeSectionSource.recentlyPlayed => 'Recently played',
-        HomeSectionSource.favouriteTracks => 'Favourite songs',
-        HomeSectionSource.favouriteAlbums => 'Favourite albums',
-        HomeSectionSource.favouriteArtists => 'Favourite artists',
+        HomeSectionSource.curated => tr('Chosen by hand'),
+        HomeSectionSource.recentlyPlayed => tr('Recently played'),
+        HomeSectionSource.favouriteTracks => tr('Favourite songs'),
+        HomeSectionSource.favouriteAlbums => tr('Favourite albums'),
+        HomeSectionSource.favouriteArtists => tr('Favourite artists'),
       };
 }
 
@@ -399,13 +401,13 @@ enum HomeItemKind {
   bool get isRound => this == HomeItemKind.artist;
 
   String get label => switch (this) {
-        HomeItemKind.album => 'Album',
-        HomeItemKind.artist => 'Artist',
-        HomeItemKind.copyright => 'Copyright',
-        HomeItemKind.playlist => 'Playlist',
-        HomeItemKind.track => 'Song',
-        HomeItemKind.collection => 'Collection',
-        HomeItemKind.query => 'Search',
+        HomeItemKind.album => tr('Album'),
+        HomeItemKind.artist => tr('Artist'),
+        HomeItemKind.copyright => tr('Copyright'),
+        HomeItemKind.playlist => tr('Playlist'),
+        HomeItemKind.track => tr('Song'),
+        HomeItemKind.collection => tr('Collection'),
+        HomeItemKind.query => tr('Search'),
       };
 }
 
@@ -429,11 +431,11 @@ enum HomeQueryType {
 
   /// The word the UI puts in front of "where".
   String get label => switch (this) {
-        HomeQueryType.any => 'Any',
-        HomeQueryType.album => 'Albums',
-        HomeQueryType.artist => 'Artists',
-        HomeQueryType.playlist => 'Playlists',
-        HomeQueryType.track => 'Songs',
+        HomeQueryType.any => tr('Any'),
+        HomeQueryType.album => tr('Albums'),
+        HomeQueryType.artist => tr('Artists'),
+        HomeQueryType.playlist => tr('Playlists'),
+        HomeQueryType.track => tr('Songs'),
       };
 }
 
@@ -466,15 +468,15 @@ enum HomeQuerySort {
   random;
 
   String get label => switch (this) {
-        HomeQuerySort.matched => 'As found',
-        HomeQuerySort.name => 'Name',
-        HomeQuerySort.recentlyAdded => 'Recently added',
-        HomeQuerySort.recentlyPlayed => 'Recently played',
-        HomeQuerySort.mostPlayed => 'Most played',
-        HomeQuerySort.releaseYear => 'Release year',
-        HomeQuerySort.trackCount => 'Number of songs',
-        HomeQuerySort.duration => 'Length',
-        HomeQuerySort.random => 'Shuffled',
+        HomeQuerySort.matched => tr('As found'),
+        HomeQuerySort.name => tr('Name'),
+        HomeQuerySort.recentlyAdded => tr('Recently added'),
+        HomeQuerySort.recentlyPlayed => tr('Recently played'),
+        HomeQuerySort.mostPlayed => tr('Most played'),
+        HomeQuerySort.releaseYear => tr('Release year'),
+        HomeQuerySort.trackCount => tr('Number of songs'),
+        HomeQuerySort.duration => tr('Length'),
+        HomeQuerySort.random => tr('Shuffled'),
       };
 
   /// Whether this order counts down rather than up when nobody inverts it.
@@ -505,17 +507,17 @@ enum HomeQuerySort {
   /// what they are about to get, and the answer differs: the opposite of
   /// recently added is oldest first, not "added descending".
   String get invertedLabel => switch (this) {
-        HomeQuerySort.matched => 'Last match first',
-        HomeQuerySort.name => 'Z to A',
-        HomeQuerySort.recentlyAdded => 'Oldest first',
-        HomeQuerySort.recentlyPlayed => 'Least recently played first',
-        HomeQuerySort.mostPlayed => 'Least played first',
-        HomeQuerySort.releaseYear => 'Oldest release first',
-        HomeQuerySort.trackCount => 'Fewest songs first',
-        HomeQuerySort.duration => 'Shortest first',
+        HomeQuerySort.matched => tr('Last match first'),
+        HomeQuerySort.name => tr('Z to A'),
+        HomeQuerySort.recentlyAdded => tr('Oldest first'),
+        HomeQuerySort.recentlyPlayed => tr('Least recently played first'),
+        HomeQuerySort.mostPlayed => tr('Least played first'),
+        HomeQuerySort.releaseYear => tr('Oldest release first'),
+        HomeQuerySort.trackCount => tr('Fewest songs first'),
+        HomeQuerySort.duration => tr('Shortest first'),
         // Reversing a shuffle is still a shuffle, which is why the button is
         // not offered for it. Worded so that a stale tooltip cannot lie.
-        HomeQuerySort.random => 'Shuffled',
+        HomeQuerySort.random => tr('Shuffled'),
       };
 
   /// Whether reversing this order would produce a different list at all.
@@ -588,18 +590,18 @@ enum HomeQueryGroup {
 
   /// What the menu calls it, under the label "Group by".
   String get label => switch (this) {
-        HomeQueryGroup.none => 'No groups',
-        HomeQueryGroup.album => 'Album',
-        HomeQueryGroup.artist => 'Artist',
-        HomeQueryGroup.releaseYear => 'Year',
+        HomeQueryGroup.none => tr('No groups'),
+        HomeQueryGroup.album => tr('Album'),
+        HomeQueryGroup.artist => tr('Artist'),
+        HomeQueryGroup.releaseYear => tr('Year'),
       };
 
   /// How a search's sentence says it: "grouped by album".
   String get phrase => switch (this) {
         HomeQueryGroup.none => '',
-        HomeQueryGroup.album => 'by album',
-        HomeQueryGroup.artist => 'by artist',
-        HomeQueryGroup.releaseYear => 'by year',
+        HomeQueryGroup.album => tr('by album'),
+        HomeQueryGroup.artist => tr('by artist'),
+        HomeQueryGroup.releaseYear => tr('by year'),
       };
 
   /// The groupings that mean something for [type].
@@ -628,7 +630,7 @@ enum HomeArtworkMode {
   single;
 
   String get label => switch (this) {
-        HomeArtworkMode.quadrant => 'Quadrant',
-        HomeArtworkMode.single => 'Picture',
+        HomeArtworkMode.quadrant => tr('Quadrant'),
+        HomeArtworkMode.single => tr('Picture'),
       };
 }

@@ -9,6 +9,7 @@ import '../../domain/version.dart';
 import 'update_download.dart';
 import 'update_installer.dart';
 import 'windows_update_script.dart';
+import '../../l10n/tr.dart';
 
 /// Replaces an unpacked Windows build with a newer one.
 ///
@@ -60,17 +61,14 @@ class WindowsUpdateInstaller implements UpdateInstaller {
   @override
   Future<String?> blocker(int downloadSize) async {
     if (executable.contains(r'\build\windows\')) {
-      return 'This is a build from the source folder, which the next build '
-          'would overwrite.';
+      return tr('This is a build from the source folder, which the next build would overwrite.');
     }
 
     final data = Directory(p.join(_install.path, 'data'));
     if (await data.exists()) {
       await for (final entry in data.list()) {
         if (!_dataContents.contains(p.basename(entry.path))) {
-          return 'Marmelade’s “data” folder holds something that is not '
-              'Marmelade’s (${p.basename(entry.path)}), and updating would '
-              'replace that folder.';
+          return tr('Marmelade’s “data” folder holds something that is not Marmelade’s ({0}), and updating would replace that folder.', [p.basename(entry.path)]);
         }
       }
     }
@@ -80,8 +78,7 @@ class WindowsUpdateInstaller implements UpdateInstaller {
       await probe.writeAsString('');
       await probe.delete();
     } on FileSystemException {
-      return 'Marmelade is in a folder this account cannot change '
-          '(${_install.path}).';
+      return tr('Marmelade is in a folder this account cannot change ({0}).', [_install.path]);
     }
 
     try {
@@ -92,20 +89,18 @@ class WindowsUpdateInstaller implements UpdateInstaller {
       );
       final answer = RegExp(r'copies=(\d+) free=(\d+)').firstMatch('${result.stdout}');
       if (answer == null) {
-        return 'This computer does not allow the script that replaces '
-            'Marmelade’s files.';
+        return tr('This computer does not allow the script that replaces Marmelade’s files.');
       }
       if (int.parse(answer.group(1)!) > 1) {
-        return 'Marmelade is open more than once. Close the others first.';
+        return tr('Marmelade is open more than once. Close the others first.');
       }
       // The download, unpacked, comes to about two and a half times its size,
       // and is there twice for a moment.
       if (int.parse(answer.group(2)!) < downloadSize * 6) {
-        return 'There is not enough free space on the drive Marmelade is on.';
+        return tr('There is not enough free space on the drive Marmelade is on.');
       }
     } on ProcessException {
-      return 'This computer does not allow the script that replaces '
-          'Marmelade’s files.';
+      return tr('This computer does not allow the script that replaces Marmelade’s files.');
     }
     return null;
   }
@@ -124,13 +119,13 @@ class WindowsUpdateInstaller implements UpdateInstaller {
     );
     if (unpacked.exitCode != 0) {
       throw UpdateException(
-          'The update could not be unpacked. ${unpacked.stderr}'.trim());
+          tr('The update could not be unpacked. {0}', [unpacked.stderr]).trim());
     }
 
     for (final name in _required) {
       final file = File(p.joinAll([payload.path, ...name.split('/')]));
       if (!await file.exists() || await file.length() == 0) {
-        throw UpdateException('The update is incomplete: $name is missing.');
+        throw UpdateException(tr('The update is incomplete: {0} is missing.', [name]));
       }
     }
 
@@ -159,8 +154,7 @@ class WindowsUpdateInstaller implements UpdateInstaller {
         fields: {'version': '$version', 'code': code, 'output': await said},
       );
       throw UpdateException(
-          'Version $version does not start on this computer, so it was not '
-          'installed.');
+          tr('Version {0} does not start on this computer, so it was not installed.', [version]));
     }
 
     _payload = payload;
@@ -214,8 +208,8 @@ class WindowsUpdateInstaller implements UpdateInstaller {
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    throw const UpdateException(
-        'The updater did not start, so nothing was changed.');
+    throw UpdateException(
+        tr('The updater did not start, so nothing was changed.'));
   }
 
   /// Copies the library, keeping this copy and the one before it.
@@ -228,8 +222,8 @@ class WindowsUpdateInstaller implements UpdateInstaller {
     } catch (error) {
       AppLog.instance.error('could not copy the library',
           tag: 'updates', error: error);
-      throw const UpdateException(
-          'Your library could not be backed up first, so nothing was changed.');
+      throw UpdateException(
+          tr('Your library could not be backed up first, so nothing was changed.'));
     }
 
     final all = [
@@ -302,7 +296,7 @@ abstract final class UpdateAftermath {
       final report = jsonDecode(await file.readAsString());
       return report is Map ? report['reason'] as String? : null;
     } on FormatException {
-      return 'The update did not finish.';
+      return tr('The update did not finish.');
     } finally {
       await file.delete();
     }

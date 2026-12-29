@@ -9,6 +9,7 @@ import '../../widgets/time_text.dart';
 import '../../widgets/track_list.dart';
 import '../library/bulk_actions.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// A playlist's tracks: grouped, and arrangeable by hand.
 ///
@@ -196,11 +197,11 @@ class PlaylistTracks extends ConsumerStatefulWidget {
 
   static String groupLabel(TrackRow track, PlaylistGrouping grouping) =>
       switch (grouping) {
-        PlaylistGrouping.album => track.albumTitle ?? 'No album',
+        PlaylistGrouping.album => track.albumTitle ?? tr('No album'),
         PlaylistGrouping.artist =>
-          track.mainCredits.firstOrNull?.name ?? 'Unknown artist',
+          track.mainCredits.firstOrNull?.name ?? tr('Unknown artist'),
         PlaylistGrouping.releaseYear =>
-          track.releaseYear?.toString() ?? 'Unknown year',
+          track.releaseYear?.toString() ?? tr('Unknown year'),
         PlaylistGrouping.none => '',
       };
 }
@@ -348,7 +349,7 @@ class PlaylistTracksState extends ConsumerState<PlaylistTracks> {
             allCollapsed ? Icons.unfold_more : Icons.unfold_less,
             size: 18,
           ),
-          label: Text(allCollapsed ? 'Expand all' : 'Collapse all'),
+          label: Text(allCollapsed ? tr('Expand all') : tr('Collapse all')),
         ),
     ];
     final controls = <Widget>[
@@ -357,8 +358,8 @@ class PlaylistTracksState extends ConsumerState<PlaylistTracks> {
         DropdownButtonFormField<PlaylistSort>(
           isExpanded: true,
           initialValue: playlist.displaySort,
-          decoration: const InputDecoration(
-            labelText: 'Order',
+          decoration: InputDecoration(
+            labelText: tr('Order'),
             isDense: true,
             border: OutlineInputBorder(),
           ),
@@ -373,7 +374,7 @@ class PlaylistTracksState extends ConsumerState<PlaylistTracks> {
         ),
       ),
       IconButton(
-        tooltip: playlist.sortDescending ? 'Ascending' : 'Descending',
+        tooltip: playlist.sortDescending ? tr('Ascending') : tr('Descending'),
         isSelected: playlist.sortDescending,
         onPressed: () => repository.setDisplayRules(
           playlist.id,
@@ -393,8 +394,8 @@ class PlaylistTracksState extends ConsumerState<PlaylistTracks> {
         DropdownButtonFormField<PlaylistGrouping>(
           isExpanded: true,
           initialValue: playlist.grouping,
-          decoration: const InputDecoration(
-            labelText: 'Groups',
+          decoration: InputDecoration(
+            labelText: tr('Groups'),
             isDense: true,
             border: OutlineInputBorder(),
           ),
@@ -411,7 +412,7 @@ class PlaylistTracksState extends ConsumerState<PlaylistTracks> {
       if (playlist.displaySort == PlaylistSort.custom) ...[
         const SizedBox(width: 8),
         Tooltip(
-          message: 'Arranged by hand',
+          message: tr('Arranged by hand'),
           child: Icon(Icons.drag_indicator, size: 18, color: scheme.primary),
         ),
       ],
@@ -544,7 +545,7 @@ class _GroupHeader extends StatelessWidget {
               ReorderableDragStartListener(
                 index: index,
                 child: Tooltip(
-                  message: 'Drag to move this whole group',
+                  message: tr('Drag to move this whole group'),
                   child: Icon(
                     Icons.drag_handle,
                     color: scheme.onSurfaceVariant,
@@ -626,7 +627,7 @@ class _Row extends ConsumerWidget {
           child: Padding(
             padding: const EdgeInsets.only(left: 4, right: 2),
             child: Tooltip(
-              message: 'Drag to rearrange',
+              message: tr('Drag to rearrange'),
               child: Icon(
                 Icons.drag_indicator,
                 size: 18,

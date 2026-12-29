@@ -1,3 +1,4 @@
+import '../l10n/tr.dart';
 import 'package:flutter/material.dart';
 
 /// Asks for one line of text, and answers null when it is dismissed.
@@ -73,7 +74,7 @@ class _TextPromptState extends State<_TextPrompt> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(widget.cancel),
+          child: Text(tr(widget.cancel)),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text),

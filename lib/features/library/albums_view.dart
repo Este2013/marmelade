@@ -23,6 +23,7 @@ import '../../widgets/long_press_menu.dart';
 import '../../core/os/platform_support.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
+import '../../l10n/tr.dart';
 
 /// The albums a smart-query filter currently matches, or null when the
 /// filter is not written that way.
@@ -71,34 +72,34 @@ final _smartAlbumFilterProvider = FutureProvider<Set<int>?>((ref) async {
 /// box that does not is just the same library answering differently
 /// depending on which field you typed into.
 /// How an album kind reads in the filter panel.
-const _albumKindLabels = {
-  'album': 'Albums',
+Map<String, String> get _albumKindLabels => {
+  'album': tr('Albums'),
   'ep': 'EPs',
-  'single': 'Singles',
-  'compilation': 'Compilations',
-  'soundtrack': 'Soundtracks',
-  'live': 'Live',
-  'remixAlbum': 'Remix albums',
-  'demo': 'Demos',
-  'mixtape': 'Mixtapes',
-  'unknown': 'Type not set',
+  'single': tr('Singles'),
+  'compilation': tr('Compilations'),
+  'soundtrack': tr('Soundtracks'),
+  'live': tr('Live'),
+  'remixAlbum': tr('Remix albums'),
+  'demo': tr('Demos'),
+  'mixtape': tr('Mixtapes'),
+  'unknown': tr('Type not set'),
 };
 
 /// What the filter panel offers for albums: their type, their decade, a few
 /// things worth tidying, and their tags.
 List<FacetGroup<AlbumCard>> albumFacets(List<AlbumCard> all) => [
-      FacetGroup(title: 'Type', facets: [
+      FacetGroup(title: tr('Type'), facets: [
         for (final entry in _albumKindLabels.entries)
           Facet(key: 'kind:${entry.key}', label: entry.value, test: (a) => a.kind == entry.key),
       ]),
-      FacetGroup(title: 'Released', facets: decadeFacets<AlbumCard>(all.map((a) => a.releaseYear), (a) => a.releaseYear)),
-      FacetGroup(title: 'In your library', facets: [
-        Facet(key: 'is:favourite', label: 'Favourites', icon: Icons.favorite_border, test: (a) => a.isFavorite),
-        Facet(key: 'is:various', label: 'Various artists', icon: Icons.groups_outlined, test: (a) => a.isVariousArtists),
-        Facet(key: 'is:missing', label: 'Files missing', icon: Icons.error_outline, test: (a) => a.isMissing),
-        Facet(key: 'no:picture', label: 'No cover', icon: Icons.hide_image_outlined, test: (a) => a.imagePath == null),
+      FacetGroup(title: tr('Released'), facets: decadeFacets<AlbumCard>(all.map((a) => a.releaseYear), (a) => a.releaseYear)),
+      FacetGroup(title: tr('In your library'), facets: [
+        Facet(key: 'is:favourite', label: tr('Favourites'), icon: Icons.favorite_border, test: (a) => a.isFavorite),
+        Facet(key: 'is:various', label: tr('Various artists'), icon: Icons.groups_outlined, test: (a) => a.isVariousArtists),
+        Facet(key: 'is:missing', label: tr('Files missing'), icon: Icons.error_outline, test: (a) => a.isMissing),
+        Facet(key: 'no:picture', label: tr('No cover'), icon: Icons.hide_image_outlined, test: (a) => a.imagePath == null),
       ]),
-      FacetGroup(title: 'Tags', facets: tagFacets(all, (a) => a.tags)),
+      FacetGroup(title: tr('Tags'), facets: tagFacets(all, (a) => a.tags)),
     ];
 
 final albumFacetsProvider = Provider<List<FacetGroup<AlbumCard>>>(
@@ -174,7 +175,7 @@ class AlbumsView extends ConsumerWidget {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => EmptyState(
               icon: Icons.error_outline,
-              title: 'Could not read the library',
+              title: tr('Could not read the library'),
               message: '$error',
             ),
             data: (items) {
@@ -223,7 +224,7 @@ class AlbumsToolbar extends ConsumerWidget {
     final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
 
     final sortMenu = PopupMenuButton<LibrarySort>(
-      tooltip: 'Sort',
+      tooltip: tr('Sort'),
       initialValue: sort,
       onSelected: (value) =>
           ref.read(albumSortProvider.notifier).set(value),
@@ -244,12 +245,12 @@ class AlbumsToolbar extends ConsumerWidget {
 
     if (isCompact(context)) {
       return CompactToolbar(
-        label: 'Albums',
+        label: tr('Albums'),
         count: !narrowed
             ? pluralize(data.all.length, 'album')
-            : '${data.shown.length} of ${pluralize(data.all.length, 'album')}',
+            : tr('{0} of {1}', [data.shown.length, pluralize(data.all.length, 'album')]),
         filter: filter,
-        filterHint: 'Filter albums',
+        filterHint: tr('Filter albums'),
         onFilterChanged: (value) =>
             ref.read(albumFilterProvider.notifier).set(value),
         facets: FacetFilterButton<AlbumCard>(
@@ -262,7 +263,7 @@ class AlbumsToolbar extends ConsumerWidget {
         ),
         actions: [
           IconButton(
-            tooltip: 'Also show tracks that belong to no album',
+            tooltip: tr('Also show tracks that belong to no album'),
             isSelected: showSingles,
             onPressed: () =>
                 ref.read(showSinglesProvider.notifier).set(!showSingles),
@@ -275,12 +276,12 @@ class AlbumsToolbar extends ConsumerWidget {
 
     return Row(
       children: [
-        const SectionTitle(icon: Icons.album, label: 'Albums'),
+        SectionTitle(icon: Icons.album, label: tr('Albums')),
         const SizedBox(width: 12),
         Text(
           !narrowed
               ? pluralize(data.all.length, 'album')
-              : '${data.shown.length} of ${pluralize(data.all.length, 'album')}',
+              : tr('{0} of {1}', [data.shown.length, pluralize(data.all.length, 'album')]),
           style: theme.textTheme.bodyMedium
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -295,7 +296,7 @@ class AlbumsToolbar extends ConsumerWidget {
               child: FilterField(
                 value: filter,
                 width: null,
-                hint: 'Filter albums',
+                hint: tr('Filter albums'),
                 leading: FacetFilterButton<AlbumCard>(
                   items: data.all,
                   groups: facets,
@@ -316,8 +317,8 @@ class AlbumsToolbar extends ConsumerWidget {
           onSelected: (value) =>
               ref.read(showSinglesProvider.notifier).set(value),
           avatar: const Icon(Icons.music_note_outlined, size: 18),
-          label: const Text('Singles'),
-          tooltip: 'Also show tracks that belong to no album',
+          label: Text(tr('Singles')),
+          tooltip: tr('Also show tracks that belong to no album'),
         ),
         const SizedBox(width: 8),
         sortMenu,
@@ -437,12 +438,12 @@ class _AlbumTileState extends ConsumerState<_AlbumTile> {
     return [
       if (!many)
         MenuAction(
-          label: 'Open',
+          label: tr('Open'),
           icon: Icons.open_in_new,
           onSelected: _open,
         ),
       MenuAction(
-        label: many ? 'Play these ${ids.length} albums' : 'Play',
+        label: many ? tr('Play these {0} albums', [ids.length]) : tr('Play'),
         icon: Icons.play_arrow,
         onSelected: () async {
           final tracks = await bulk.tracksOfAlbums(ids);
@@ -452,20 +453,20 @@ class _AlbumTileState extends ConsumerState<_AlbumTile> {
         },
       ),
       MenuAction(
-        label: 'Play next',
+        label: tr('Play next'),
         icon: Icons.playlist_play,
         onSelected: () async =>
             player.playNext(await bulk.tracksOfAlbums(ids)),
       ),
       MenuAction(
-        label: 'Add to the queue',
+        label: tr('Add to the queue'),
         icon: Icons.playlist_add,
         onSelected: () async =>
             player.addToQueue(await bulk.tracksOfAlbums(ids)),
       ),
       const MenuAction.separator(),
       MenuAction(
-        label: 'Add to a playlist',
+        label: tr('Add to a playlist'),
         icon: Icons.library_add_outlined,
         onSelected: () async {
           final tracks = await bulk.tracksOfAlbums(ids);
@@ -475,7 +476,7 @@ class _AlbumTileState extends ConsumerState<_AlbumTile> {
         },
       ),
       MenuAction(
-        label: many ? 'Tag these ${ids.length} albums' : 'Add a tag',
+        label: many ? tr('Tag these {0} albums', [ids.length]) : tr('Add a tag'),
         icon: Icons.label_outline,
         onSelected: () => tagSelection(
           context,
@@ -717,13 +718,13 @@ class _AlbumSelectionBar extends ConsumerWidget {
           .selectAll([for (final album in albums) album.id]),
       actions: [
         MenuAction(
-          label: 'Queue',
+          label: tr('Queue'),
           icon: Icons.playlist_add,
           onSelected: () async =>
               player.addToQueue(await bulk.tracksOfAlbums(ids)),
         ),
         MenuAction(
-          label: 'Playlist',
+          label: tr('Playlist'),
           icon: Icons.library_add_outlined,
           onSelected: () async {
             final tracks = await bulk.tracksOfAlbums(ids);
@@ -733,7 +734,7 @@ class _AlbumSelectionBar extends ConsumerWidget {
           },
         ),
         MenuAction(
-          label: 'Tag',
+          label: tr('Tag'),
           icon: Icons.label_outline,
           onSelected: () => tagSelection(
             context,

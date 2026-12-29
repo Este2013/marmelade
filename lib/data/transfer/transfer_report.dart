@@ -5,6 +5,8 @@
 /// command-line tool and testable without a binding.
 library;
 
+import '../../l10n/tr.dart';
+
 /// Stage of a transfer job.
 enum TransferPhase {
   readingLibrary,
@@ -328,34 +330,34 @@ class TransferReport {
   /// person wants to know: what landed, and what could not.
   String summarize() {
     if (changedNothing && missingTracks.isEmpty && audioCopied == 0) {
-      return 'Nothing to bring over -- this computer is already up to date.';
+      return tr('Nothing to bring over -- this computer is already up to date.');
     }
     final parts = <String>[
       // First, because it is the part that took the time and the disk space.
-      if (audioCopied > 0) '$audioCopied music files copied in',
-      if (tracksUpdated > 0) '$tracksUpdated tracks updated',
-      if (tagLinksAdded > 0) '$tagLinksAdded tags applied',
-      if (creditsAdded > 0) '$creditsAdded credits added',
-      if (aliasesAdded > 0) '$aliasesAdded aliases added',
-      if (artistsCreated > 0) '$artistsCreated artists added',
-      if (copyrightsCreated > 0) '$copyrightsCreated copyrights added',
-      if (voicesAdded > 0) '$voicesAdded voices added',
-      if (subjectsAdded > 0) '$subjectsAdded themes added',
-      if (partsCreated > 0) '$partsCreated franchise parts added',
-      if (partPlacesAdded > 0) '$partPlacesAdded songs placed in parts',
-      if (partLinksAdded > 0) '$partLinksAdded ways added between places',
+      if (audioCopied > 0) tr('{0} music files copied in', [audioCopied]),
+      if (tracksUpdated > 0) tr('{0} tracks updated', [tracksUpdated]),
+      if (tagLinksAdded > 0) tr('{0} tags applied', [tagLinksAdded]),
+      if (creditsAdded > 0) tr('{0} credits added', [creditsAdded]),
+      if (aliasesAdded > 0) tr('{0} aliases added', [aliasesAdded]),
+      if (artistsCreated > 0) tr('{0} artists added', [artistsCreated]),
+      if (copyrightsCreated > 0) tr('{0} copyrights added', [copyrightsCreated]),
+      if (voicesAdded > 0) tr('{0} voices added', [voicesAdded]),
+      if (subjectsAdded > 0) tr('{0} themes added', [subjectsAdded]),
+      if (partsCreated > 0) tr('{0} franchise parts added', [partsCreated]),
+      if (partPlacesAdded > 0) tr('{0} songs placed in parts', [partPlacesAdded]),
+      if (partLinksAdded > 0) tr('{0} ways added between places', [partLinksAdded]),
       if (versionGroupsCreated > 0)
-        '$versionGroupsCreated version groups added',
+        tr('{0} version groups added', [versionGroupsCreated]),
       if (versionPlacesAdded > 0)
-        '$versionPlacesAdded songs grouped as versions',
-      if (playlistsCreated > 0) '$playlistsCreated playlists added',
-      if (playlistItemsAdded > 0) '$playlistItemsAdded playlist entries added',
-      if (artworkAttached > 0) '$artworkAttached pictures attached',
-      if (splitRulesAdded > 0) '$splitRulesAdded split rules learned',
+        tr('{0} songs grouped as versions', [versionPlacesAdded]),
+      if (playlistsCreated > 0) tr('{0} playlists added', [playlistsCreated]),
+      if (playlistItemsAdded > 0) tr('{0} playlist entries added', [playlistItemsAdded]),
+      if (artworkAttached > 0) tr('{0} pictures attached', [artworkAttached]),
+      if (splitRulesAdded > 0) tr('{0} split rules learned', [splitRulesAdded]),
     ];
-    final head = parts.isEmpty ? 'No changes' : parts.join(' · ');
+    final head = parts.isEmpty ? tr('No changes') : parts.join(' · ');
     if (missingTracks.isEmpty) return head;
-    return '$head · ${missingTracks.length} tracks not on this computer yet';
+    return tr('{0} · {1} tracks not on this computer yet', [head, missingTracks.length]);
   }
 }
 

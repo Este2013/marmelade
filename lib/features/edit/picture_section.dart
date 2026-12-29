@@ -14,6 +14,7 @@ import '../../widgets/artwork.dart';
 import 'crop_picture.dart';
 import 'edit_widgets.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Opens a picker restricted to image files, and returns the one chosen.
 ///
@@ -24,9 +25,9 @@ import '../../app/screen_size.dart';
 /// without duplicating the file-picker setup.
 Future<File?> pickImageFile() async {
   final file = await openFile(
-    acceptedTypeGroups: const [
+    acceptedTypeGroups: [
       XTypeGroup(
-        label: 'Images',
+        label: tr('Images'),
         extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
       ),
     ],
@@ -124,8 +125,8 @@ class _PictureSectionState extends ConsumerState<PictureSection> {
       if (!mounted) return;
       if (ok == false) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('That file could not be read as an image.'),
+          SnackBar(
+            content: Text(tr('That file could not be read as an image.')),
           ),
         );
       }
@@ -149,7 +150,7 @@ class _PictureSectionState extends ConsumerState<PictureSection> {
     final hasPicture = widget.imagePath != null;
 
     return EditSection(
-      title: 'Picture',
+      title: tr('Picture'),
       subtitle: widget.subtitle,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,10 +169,8 @@ class _PictureSectionState extends ConsumerState<PictureSection> {
               children: [
                 Text(
                   hasPicture
-                      ? 'A picture chosen here wins over anything read out of '
-                          'the files.'
-                      : 'Nothing chosen. The picture shown comes from the '
-                          'files, or from the album or artist above it.',
+                      ? tr('A picture chosen here wins over anything read out of the files.')
+                      : tr('Nothing chosen. The picture shown comes from the files, or from the album or artist above it.'),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -184,13 +183,13 @@ class _PictureSectionState extends ConsumerState<PictureSection> {
                     FilledButton.tonalIcon(
                       onPressed: _busy ? null : _pick,
                       icon: const Icon(Icons.image_outlined, size: 18),
-                      label: Text(hasPicture ? 'Replace' : 'Choose a picture'),
+                      label: Text(hasPicture ? tr('Replace') : tr('Choose a picture')),
                     ),
                     if (hasPicture)
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _clear,
                         icon: const Icon(Icons.close, size: 18),
-                        label: const Text('Remove'),
+                        label: Text(tr('Remove')),
                       ),
                   ],
                 ),
@@ -464,8 +463,7 @@ class _AliasEditorState extends State<AliasEditor> {
   String? _note() {
     if (_kind != AliasKind.romanization) return null;
     if (needsReading(_controller.text)) {
-      return "Anything it can't read, kanji especially, is left as it is. "
-          'Type its reading over it.';
+      return tr('Anything it can\'t read, kanji especially, is left as it is. Type its reading over it.');
     }
     if (_controller.text.isEmpty) {
       // Nothing was filled in, and it is not for want of a title: it has no
@@ -473,8 +471,7 @@ class _AliasEditorState extends State<AliasEditor> {
       // which is why this does not name a script.
       final read = romanize(widget.sourceName);
       if (!read.converted && !read.isComplete) {
-        return "It can't read these on its own, kanji especially. Type the "
-            'romanisation yourself.';
+        return tr('It can\'t read these on its own, kanji especially. Type the romanisation yourself.');
       }
     }
     return null;
@@ -550,7 +547,7 @@ class _AliasEditorState extends State<AliasEditor> {
       child: EditField(
         controller: _controller,
         focusNode: _focus,
-        label: editing ? widget.editLabel : widget.addLabel,
+        label: tr(editing ? widget.editLabel : widget.addLabel),
         onSubmitted: (_) => _submit(),
       ),
     );
@@ -560,7 +557,7 @@ class _AliasEditorState extends State<AliasEditor> {
       children: [
         if (widget.aliases.isEmpty)
           Text(
-            widget.emptyMessage,
+            tr(widget.emptyMessage),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -612,8 +609,8 @@ class _AliasEditorState extends State<AliasEditor> {
                 child: DropdownButtonFormField<AliasKind>(
                 isExpanded: true,
                 initialValue: _kind,
-                decoration: const InputDecoration(
-                  labelText: 'Kind',
+                decoration: InputDecoration(
+                  labelText: tr('Kind'),
                   isDense: true,
                   border: OutlineInputBorder(),
                 ),
@@ -630,13 +627,13 @@ class _AliasEditorState extends State<AliasEditor> {
             ),
             const SizedBox(width: 12),
             IconButton.filledTonal(
-              tooltip: editing ? 'Update' : 'Add',
+              tooltip: editing ? tr('Update') : tr('Add'),
               onPressed: enabled ? _submit : null,
               icon: Icon(editing ? Icons.check : Icons.add),
             ),
             if (editing)
               IconButton(
-                tooltip: 'Cancel',
+                tooltip: tr('Cancel'),
                 onPressed: enabled ? _stopEditing : null,
                 icon: const Icon(Icons.close),
               ),

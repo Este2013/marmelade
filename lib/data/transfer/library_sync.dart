@@ -9,6 +9,7 @@ import 'library_exporter.dart';
 import 'library_importer.dart';
 import 'transfer_bundle.dart';
 import 'transfer_report.dart';
+import '../../l10n/tr.dart';
 
 /// Sharing a library between computers through one folder.
 ///
@@ -213,7 +214,7 @@ class LibrarySync {
           exportedAt: peer.exportedAt,
         );
         failed.problems.add(
-          'Could not read the bundle from ${peer.origin.machineName}: $error',
+          tr('Could not read the bundle from {0}: {1}', [peer.origin.machineName, error]),
         );
         reports.add(failed);
       }
@@ -257,7 +258,7 @@ class LibrarySync {
     } catch (_) {
       // Some sandboxes refuse. A name is a label, not a requirement.
     }
-    return 'This computer';
+    return tr('This computer');
   }
 }
 
@@ -327,19 +328,18 @@ class SyncOutcome {
   String summarize() {
     if (imported.isEmpty) {
       return upToDate.isEmpty
-          ? 'Shared this library. No other computers here yet.'
-          : 'Shared this library. Every other computer was already up to date.';
+          ? tr('Shared this library. No other computers here yet.')
+          : tr('Shared this library. Every other computer was already up to date.');
     }
     final changed = changeCount;
     final names = imported.map((r) => r.origin).join(', ');
     if (changed == 0) {
-      return 'Shared this library. Nothing new from $names.';
+      return tr('Shared this library. Nothing new from {0}.', [names]);
     }
     final missing = missingTracks.length;
     final tail = missing == 0
         ? ''
-        : ' $missing tracks are not on this computer yet -- copy the files '
-            'across and share again.';
-    return 'Shared this library and brought $changed changes from $names.$tail';
+        : tr(' {0} tracks are not on this computer yet -- copy the files across and share again.', [missing]);
+    return tr('Shared this library and brought {0} changes from {1}.{2}', [changed, names, tail]);
   }
 }

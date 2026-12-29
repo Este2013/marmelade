@@ -14,6 +14,7 @@ import 'edit_widgets.dart';
 import 'editor_save_state.dart';
 import 'picture_section.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Everything about one franchise that a person can change: its name and notes,
 /// its picture, the other titles it goes by, and which characters belong to it.
@@ -46,17 +47,16 @@ class CopyrightEditorView extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => EmptyState(
         icon: Icons.error_outline,
-        title: 'Could not load that copyright',
+        title: tr('Could not load that copyright'),
         message: '$error',
       ),
       data: (edit) {
         if (edit == null) {
           return EmptyState(
             icon: Icons.copyright_outlined,
-            title: 'That copyright is gone',
-            message: 'It was deleted. Its characters, albums and songs are '
-                'still in the library.',
-            action: FilledButton(onPressed: onBack, child: const Text('Back')),
+            title: tr('That copyright is gone'),
+            message: tr('It was deleted. Its characters, albums and songs are still in the library.'),
+            action: FilledButton(onPressed: onBack, child: Text(tr('Back'))),
           );
         }
         return _Editor(
@@ -95,7 +95,7 @@ class CopyrightEditorChrome extends ConsumerWidget {
       builder: (context, _) => Row(
         children: [
           IconButton(
-            tooltip: 'Back',
+            tooltip: tr('Back'),
             onPressed: onBack,
             icon: const Icon(Icons.arrow_back),
           ),
@@ -140,7 +140,7 @@ class CopyrightEditorChrome extends ConsumerWidget {
                 ? null
                 : saveState.onSave,
             icon: const Icon(Icons.check, size: 18),
-            label: const Text('Save'),
+            label: Text(tr('Save')),
           ),
         ],
       ),
@@ -229,11 +229,10 @@ class _EditorState extends ConsumerState<_Editor> {
         SnackBar(
           content: Text(
             saved
-                ? 'Saved'
+                ? tr('Saved')
                 // Either it is empty or something else already goes by it, and
                 // the second is the one worth saying: nothing was written.
-                : 'Not saved: it needs a name, and no other copyright can '
-                    'already be called that.',
+                : tr('Not saved: it needs a name, and no other copyright can already be called that.'),
           ),
         ),
       );
@@ -268,19 +267,17 @@ class _EditorState extends ConsumerState<_Editor> {
                 padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 40),
                 children: [
                   EditSection(
-                    title: 'Name',
-                    subtitle: 'The name shown everywhere. Changing it keeps the '
-                        'old name under Other titles, so searching it still '
-                        'finds this copyright.',
+                    title: tr('Name'),
+                    subtitle: tr('The name shown everywhere. Changing it keeps the old name under Other titles, so searching it still finds this copyright.'),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        EditField(controller: _name, label: 'Name', width: 420),
+                        EditField(controller: _name, label: tr('Name'), width: 420),
                         const SizedBox(height: 16),
                         EditField(
                           controller: _description,
-                          label: 'Notes',
-                          hint: 'Anything worth remembering about it.',
+                          label: tr('Notes'),
+                          hint: tr('Anything worth remembering about it.'),
                           maxLines: 5,
                         ),
                       ],
@@ -290,8 +287,7 @@ class _EditorState extends ConsumerState<_Editor> {
                     imagePath: edit.imagePath,
                     fallbackSeed: edit.name,
                     fallbackIcon: Icons.copyright,
-                    subtitle: 'A poster, a logo, a key visual. Shown on its '
-                        'page and in the list of copyrights.',
+                    subtitle: tr('A poster, a logo, a key visual. Shown on its page and in the list of copyrights.'),
                     onPick: (file) => ref
                         .read(editRepositoryProvider)
                         .setCopyrightPicture(edit.id, file),
@@ -307,13 +303,11 @@ class _EditorState extends ConsumerState<_Editor> {
                         .clearCopyrightPicture(edit.id),
                   ),
                   AliasSection(
-                    title: 'Other titles',
-                    subtitle: 'Other names it goes by: the title in its own '
-                        'script, a romanisation, an abbreviation. Any of them '
-                        'finds it.',
+                    title: tr('Other titles'),
+                    subtitle: tr('Other names it goes by: the title in its own script, a romanisation, an abbreviation. Any of them finds it.'),
                     aliases: edit.aliases,
-                    emptyMessage: 'No other titles yet.',
-                    addLabel: 'Add a title',
+                    emptyMessage: tr('No other titles yet.'),
+                    addLabel: tr('Add a title'),
                     enabled: !_saving,
                     // As typed in the form, not as stored: a name being
                     // corrected is what its romanisation should follow.
@@ -342,19 +336,16 @@ class _EditorState extends ConsumerState<_Editor> {
     final theme = Theme.of(context);
 
     return EditSection(
-      title: 'Characters',
-      subtitle: 'The fictional characters that belong to it, and who plays '
-          'each. A character is an artist, so it keeps its own page, picture '
-          'and tags -- and everything it is credited on counts as this '
-          'copyright\'s.',
+      title: tr('Characters'),
+      subtitle: tr('The fictional characters that belong to it, and who plays each. A character is an artist, so it keeps its own page, picture and tags -- and everything it is credited on counts as this copyright\'s.'),
       trailing: FilledButton.tonalIcon(
         onPressed: _saving ? null : _addCharacter,
         icon: const Icon(Icons.person_add_outlined, size: 18),
-        label: const Text('Add a character'),
+        label: Text(tr('Add a character')),
       ),
       child: edit.characters.isEmpty
           ? Text(
-              'No characters yet.',
+              tr('No characters yet.'),
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             )
@@ -383,7 +374,7 @@ class _EditorState extends ConsumerState<_Editor> {
     final picked = await pickArtist(
       context,
       ref,
-      title: 'Add a character to ${edit.name}',
+      title: tr('Add a character to {0}', [edit.name]),
       // Not one that is already here.
       exclude: {for (final character in edit.characters) character.id},
     );
@@ -398,7 +389,7 @@ class _EditorState extends ConsumerState<_Editor> {
         }
         await _repository.setCharacterCopyright(picked.id, edit.id);
       },
-      done: '${picked.name} added',
+      done: tr('{0} added', [picked.name]),
     );
   }
 
@@ -408,10 +399,8 @@ class _EditorState extends ConsumerState<_Editor> {
     final scheme = Theme.of(context).colorScheme;
 
     return EditSection(
-      title: 'Delete',
-      subtitle: 'Removes the copyright, its picture, its other titles and any '
-          'tile for it on the home page. Its characters, albums and songs stay '
-          'in the library; they just stop belonging to it.',
+      title: tr('Delete'),
+      subtitle: tr('Removes the copyright, its picture, its other titles and any tile for it on the home page. Its characters, albums and songs stay in the library; they just stop belonging to it.'),
       child: Align(
         alignment: Alignment.centerLeft,
         child: OutlinedButton.icon(
@@ -429,7 +418,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   if (deleted) widget.onBack();
                 },
           icon: Icon(Icons.delete_outline, color: scheme.error),
-          label: Text('Delete ${edit.name}', style: TextStyle(color: scheme.error)),
+          label: Text(tr('Delete {0}', [edit.name]), style: TextStyle(color: scheme.error)),
         ),
       ),
     );
@@ -462,10 +451,10 @@ class _CharacterTile extends StatelessWidget {
         ),
       ),
       title: Text(character.name),
-      subtitle: Text(voices.isEmpty ? 'No voice recorded' : 'Voiced by $voices'),
+      subtitle: Text(voices.isEmpty ? tr('No voice recorded') : tr('Voiced by {0}', [voices])),
       onTap: onOpen == null ? null : () => onOpen!(character.id),
       trailing: IconButton(
-        tooltip: 'Take out of this copyright',
+        tooltip: tr('Take out of this copyright'),
         onPressed: onRemove,
         icon: const Icon(Icons.close, size: 18),
       ),

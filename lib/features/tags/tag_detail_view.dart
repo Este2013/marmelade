@@ -15,6 +15,7 @@ import 'category_dialog.dart';
 import 'tag_visuals.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/detail_header_row.dart';
+import '../../l10n/tr.dart';
 
 /// Everything carrying one tag.
 ///
@@ -60,17 +61,17 @@ class _TagDetailViewState extends ConsumerState<TagDetailView> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => EmptyState(
         icon: Icons.error_outline,
-        title: 'Could not load that tag',
+        title: tr('Could not load that tag'),
         message: '$error',
       ),
       data: (items) {
         if (tag == null) {
           return EmptyState(
             icon: Icons.label_off_outlined,
-            title: 'That tag is gone',
-            message: 'It was deleted.',
+            title: tr('That tag is gone'),
+            message: tr('It was deleted.'),
             action:
-                FilledButton(onPressed: onBack, child: const Text('Back')),
+                FilledButton(onPressed: onBack, child: Text(tr('Back'))),
           );
         }
         return CollapsingHeader(
@@ -138,7 +139,7 @@ class TagDetailChrome extends ConsumerWidget {
     return Row(
       children: [
         IconButton(
-          tooltip: 'Back',
+          tooltip: tr('Back'),
           onPressed: onBack,
           icon: const Icon(Icons.arrow_back),
         ),
@@ -151,7 +152,7 @@ class TagDetailChrome extends ConsumerWidget {
               title: tag.name,
               actions: [
                 IconButton(
-                  tooltip: 'Edit this tag',
+                  tooltip: tr('Edit this tag'),
                   onPressed: () => editTag(
                     context,
                     ref,
@@ -179,7 +180,7 @@ class TagDetailChrome extends ConsumerWidget {
           const SizedBox(width: 4),
         ],
         PopupMenuButton<String>(
-          tooltip: 'More',
+          tooltip: tr('More'),
           enabled: tag != null,
           icon: const Icon(Icons.more_vert),
           onSelected: (action) async {
@@ -187,20 +188,18 @@ class TagDetailChrome extends ConsumerWidget {
             final confirmed = await showDialog<bool>(
               context: context,
               builder: (context) => AlertDialog(
-                title: Text('Delete ${tag!.name}?'),
+                title: Text(tr('Delete {0}?', [tag!.name])),
                 content: Text(
-                  'It comes off everything carrying it -- '
-                  '${pluralize(tag.trackCount, 'track')}. The music itself '
-                  'is untouched.',
+                  tr('It comes off everything carrying it -- {0}. The music itself is untouched.', [pluralize(tag.trackCount, 'track')]),
                 ),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(false),
-                    child: const Text('Cancel'),
+                    child: Text(tr('Cancel')),
                   ),
                   FilledButton(
                     onPressed: () => Navigator.of(context).pop(true),
-                    child: const Text('Delete'),
+                    child: Text(tr('Delete')),
                   ),
                 ],
               ),
@@ -212,8 +211,8 @@ class TagDetailChrome extends ConsumerWidget {
             // used to be.
             onBack();
           },
-          itemBuilder: (context) => const [
-            PopupMenuItem(value: 'delete', child: Text('Delete')),
+          itemBuilder: (context) => [
+            PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),
           ],
         ),
       ],
@@ -262,7 +261,7 @@ class _Header extends ConsumerWidget {
                   sourceRefId: tag.id,
                 ),
         icon: const Icon(Icons.play_arrow, size: 20),
-        label: const Text('Play'),
+        label: Text(tr('Play')),
       ),
       const SizedBox(width: 12),
       OutlinedButton.icon(
@@ -277,7 +276,7 @@ class _Header extends ConsumerWidget {
                 await player.shuffleQueue();
               },
         icon: const Icon(Icons.shuffle, size: 18),
-        label: const Text('Shuffle'),
+        label: Text(tr('Shuffle')),
       ),
     ];
 
@@ -301,7 +300,7 @@ class _Header extends ConsumerWidget {
                       ),
                       actions: [
                         IconButton(
-                          tooltip: 'Edit this tag',
+                          tooltip: tr('Edit this tag'),
                           onPressed: () => editTag(
                             context,
                             ref,
@@ -316,7 +315,7 @@ class _Header extends ConsumerWidget {
                     const SizedBox(height: 6),
                     Text(
                       [
-                        if (tag.categoryName != null) tag.categoryName!,
+                        if (tag.categoryName != null) seededName(tag.categoryName!),
                         pluralize(tracks.length, 'track'),
                         if (total > Duration.zero) formatDurationLong(total),
                       ].join(' · '),
@@ -341,8 +340,7 @@ class _Header extends ConsumerWidget {
           ),
           _TaggedArtists(tagId: tag.id, onOpen: onOpenArtist),
           Text(
-            'Tracks carrying this tag, including through an album, a playlist '
-            'or someone credited on them',
+            tr('Tracks carrying this tag, including through an album, a playlist or someone credited on them'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -442,7 +440,7 @@ class _TaggedAlbums extends ConsumerWidget {
           [
             if (albums.isNotEmpty) pluralize(albums.length, 'album'),
             if (singles > 0) pluralize(singles, 'single'),
-          ].join(' and '),
+          ].join(tr(' and ')),
           style: theme.textTheme.bodySmall
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -482,7 +480,7 @@ class _SinglesSquare extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     return Tooltip(
-      message: 'Tagged tracks that are not on any album',
+      message: tr('Tagged tracks that are not on any album'),
       child: SizedBox(
         width: squareTile,
         child: Column(
@@ -502,7 +500,7 @@ class _SinglesSquare extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Text('Singles', style: theme.textTheme.bodyMedium),
+            Text(tr('Singles'), style: theme.textTheme.bodyMedium),
             Text(
               pluralize(count, 'track'),
               style: theme.textTheme.bodySmall

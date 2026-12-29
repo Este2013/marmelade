@@ -1,3 +1,4 @@
+import '../l10n/tr.dart';
 import 'dart:io' show File;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -36,9 +37,10 @@ enum ArtworkFilterQuality {
   medium('Default', FilterQuality.medium),
   high('High', FilterQuality.high);
 
-  const ArtworkFilterQuality(this.label, this.value);
+  const ArtworkFilterQuality(this._label, this.value);
 
-  final String label;
+  final String _label;
+  String get label => tr(_label);
   final FilterQuality value;
 
   static ArtworkFilterQuality of(String name) => ArtworkFilterQuality.values.where((v) => v.name == name).firstOrNull ?? ArtworkFilterQuality.medium;

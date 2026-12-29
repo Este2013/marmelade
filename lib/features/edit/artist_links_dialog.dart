@@ -7,6 +7,7 @@ import '../../data/repositories/edit_repository.dart';
 import 'link_icon.dart';
 import 'link_visuals.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Add, edit, reorder or remove an artist's external links.
 ///
@@ -41,9 +42,9 @@ class ArtistLinksDialog extends ConsumerWidget {
     return AlertDialog(
       title: Row(
         children: [
-          const Expanded(child: Text('Links')),
+          Expanded(child: Text(tr('Links'))),
           IconButton(
-            tooltip: 'Add a website',
+            tooltip: tr('Add a website'),
             onPressed: () => _addLink(ref, LinkKind.website),
             icon: const Icon(Icons.add),
           ),
@@ -59,7 +60,7 @@ class ArtistLinksDialog extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  'No links yet. Pick a site below, or add a website with +.',
+                  tr('No links yet. Pick a site below, or add a website with +.'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -77,7 +78,7 @@ class ArtistLinksDialog extends ConsumerWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Done'),
+          child: Text(tr('Done')),
         ),
       ],
     );
@@ -117,7 +118,7 @@ class _Presets extends StatelessWidget {
     final [music, social, rest] = linkPresetGroups;
 
     final heading =
-        Text('Add from a site', style: theme.textTheme.labelMedium);
+        Text(tr('Add from a site'), style: theme.textTheme.labelMedium);
     final buttons = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -354,9 +355,9 @@ class _LinkRowState extends ConsumerState<_LinkRow> {
       controller: _label,
       focusNode: _labelFocus,
       onSubmitted: (_) => _commit(),
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         isDense: true,
-        hintText: 'Label',
+        hintText: tr('Label'),
         border: OutlineInputBorder(),
       ),
     );
@@ -369,7 +370,7 @@ class _LinkRowState extends ConsumerState<_LinkRow> {
             child: MouseRegion(
               cursor: SystemMouseCursors.grab,
               child: Tooltip(
-                message: 'Drag to reorder',
+                message: tr('Drag to reorder'),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 2,
@@ -399,7 +400,7 @@ class _LinkRowState extends ConsumerState<_LinkRow> {
             Expanded(child: label),
           ],
           IconButton(
-            tooltip: 'Remove',
+            tooltip: tr('Remove'),
             onPressed: () =>
                 ref.read(editRepositoryProvider).removeArtistLink(
                       widget.link.id,

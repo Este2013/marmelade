@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../domain/models/versions.dart';
 import '../../widgets/version_icons.dart';
+import '../../l10n/tr.dart';
 
 /// Lets the person choose how [label] -- "Instrumental", "A_Rival" -- shows
 /// where its songs are folded down to squares: an icon, the song's artist or
@@ -51,7 +52,7 @@ class _LookDialog extends StatelessWidget {
         );
 
     return AlertDialog(
-      title: Text('How "$label" looks when folded'),
+      title: Text(tr('How "{0}" looks when folded', [label])),
       content: SizedBox(
         width: 460,
         child: Column(
@@ -59,8 +60,7 @@ class _LookDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Where a song\'s versions do not fit beside it, they fold into '
-              'squares. This is what every "$label" square shows.',
+              tr('Where a song\'s versions do not fit beside it, they fold into squares. This is what every "{0}" square shows.', [label]),
               style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
@@ -69,19 +69,19 @@ class _LookDialog extends StatelessWidget {
               runSpacing: 8,
               children: [
                 choice(
-                  text: 'Initials',
+                  text: tr('Initials'),
                   leading: Text(versionInitials(label), style: const TextStyle(fontWeight: FontWeight.w600)),
                   selected: current.isNone,
                   look: VersionLook.none,
                 ),
                 choice(
-                  text: "The artist's picture",
+                  text: tr('The artist\'s picture'),
                   leading: const Icon(Icons.person_outline, size: 18),
                   selected: current.picture == lookFromArtist,
                   look: const VersionLook(picture: lookFromArtist),
                 ),
                 choice(
-                  text: "The album's picture",
+                  text: tr('The album\'s picture'),
                   leading: const Icon(Icons.album_outlined, size: 18),
                   selected: current.picture == lookFromAlbum,
                   look: const VersionLook(picture: lookFromAlbum),
@@ -89,7 +89,7 @@ class _LookDialog extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            Text('Or an icon', style: theme.textTheme.titleSmall),
+            Text(tr('Or an icon'), style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
             Wrap(
               spacing: 4,
@@ -116,7 +116,7 @@ class _LookDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
       ],
     );

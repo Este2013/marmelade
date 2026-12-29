@@ -17,6 +17,7 @@ import '../library/bulk_actions.dart';
 import '../tags/category_icons.dart';
 import '../../core/os/platform_support.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Everything in the library a query could mean.
 ///
@@ -72,7 +73,7 @@ class SearchView extends ConsumerWidget {
       child: switch (results) {
         AsyncValue(hasError: true, :final error) => EmptyState(
             icon: Icons.error_outline,
-            title: 'The search failed',
+            title: tr('The search failed'),
             message: '$error',
           ),
         // Previous results stay visible while the next search runs, so the
@@ -219,7 +220,7 @@ class _SearchToolbarState extends ConsumerState<SearchToolbar> {
         Suggestion(
           insert: 'tag=${quoteIfNeeded(tag.name)}',
           label: tag.name,
-          detail: '${tag.trackCount} tracks',
+          detail: tr('{0} tracks', [tag.trackCount]),
         ),
     ];
   }
@@ -373,11 +374,11 @@ class _SearchToolbarState extends ConsumerState<SearchToolbar> {
                 suffixIcon: query.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: 'Clear',
+                        tooltip: tr('Clear'),
                         onPressed: widget.onClear,
                         icon: const Icon(Icons.close),
                       ),
-                hintText: 'An artist, a song, an album, a tag, a playlist',
+                hintText: tr('An artist, a song, an album, a tag, a playlist'),
                 border: const OutlineInputBorder(),
               ),
               onChanged: (value) =>
@@ -485,21 +486,18 @@ class _Results extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (searchTerms(query).isEmpty) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.search,
-        title: 'Search the library',
-        message: 'Any name it holds: an artist, a song, an album, a tag, a '
-            'copyright or a playlist. Part of a word is enough, another script '
-            'is fine, and a song shows up under every artist credited on it.',
+        title: tr('Search the library'),
+        message: tr('Any name it holds: an artist, a song, an album, a tag, a copyright or a playlist. Part of a word is enough, another script is fine, and a song shows up under every artist credited on it.'),
       );
     }
 
     if (results.isEmpty) {
       return EmptyState(
         icon: Icons.search_off,
-        title: 'Nothing matched',
-        message: 'No artist, song, album, tag, copyright or playlist matches '
-            '"$query".',
+        title: tr('Nothing matched'),
+        message: tr('No artist, song, album, tag, copyright or playlist matches "{0}".', [query]),
       );
     }
 
@@ -516,7 +514,7 @@ class _Results extends ConsumerWidget {
         ),
       if (results.artists.isNotEmpty)
         _Section(
-          title: 'Artists',
+          title: tr('Artists'),
           hidden: results.hidden(SearchEntity.artist, results.artists.length),
           onSeeMore: onSeeMore == null
               ? null
@@ -555,7 +553,7 @@ class _Results extends ConsumerWidget {
         ),
       if (results.copyrights.isNotEmpty)
         _Section(
-          title: 'Copyrights',
+          title: tr('Copyrights'),
           hidden: results.hidden(
             SearchEntity.copyright,
             results.copyrights.length,
@@ -593,7 +591,7 @@ class _Results extends ConsumerWidget {
         ),
       if (results.albums.isNotEmpty)
         _Section(
-          title: 'Albums',
+          title: tr('Albums'),
           hidden: results.hidden(SearchEntity.album, results.albums.length),
           onSeeMore: onSeeMore == null
               ? null
@@ -626,7 +624,7 @@ class _Results extends ConsumerWidget {
         ),
       if (results.tracks.isNotEmpty)
         _Section(
-          title: 'Songs',
+          title: tr('Songs'),
           hidden: results.hidden(SearchEntity.track, results.tracks.length),
           onSeeMore: onSeeMore == null
               ? null
@@ -647,7 +645,7 @@ class _Results extends ConsumerWidget {
         ),
       if (results.tags.isNotEmpty)
         _Section(
-          title: 'Tags',
+          title: tr('Tags'),
           hidden: results.hidden(SearchEntity.tag, results.tags.length),
           onSeeMore:
               onSeeMore == null ? null : () => onSeeMore!(SearchEntity.tag),
@@ -660,7 +658,7 @@ class _Results extends ConsumerWidget {
                 colour: tag.color == null ? null : Color(tag.color!),
                 title: tag.name,
                 subtitle: [
-                  if (tag.categoryName != null) tag.categoryName!,
+                  if (tag.categoryName != null) seededName(tag.categoryName!),
                   pluralize(tag.trackCount, 'track'),
                 ].join(' · '),
                 onTap: onOpenTag == null ? null : () => onOpenTag!(tag.id),
@@ -669,7 +667,7 @@ class _Results extends ConsumerWidget {
         ),
       if (results.playlists.isNotEmpty)
         _Section(
-          title: 'Playlists',
+          title: tr('Playlists'),
           hidden:
               results.hidden(SearchEntity.playlist, results.playlists.length),
           onSeeMore: onSeeMore == null
@@ -752,7 +750,7 @@ class _TopResult extends ConsumerWidget {
               results.artists.firstWhere((a) => a.id == best.id);
           return (
             artist.name,
-            'Artist · ${pluralize(artist.trackCount, 'track')}',
+            tr('Artist · {0}', [pluralize(artist.trackCount, 'track')]),
             artist.imagePath,
             Icons.person_outline,
             onOpenArtist == null ? null : () => onOpenArtist!(artist.id),
@@ -763,7 +761,7 @@ class _TopResult extends ConsumerWidget {
           final album = results.albums.firstWhere((a) => a.id == best.id);
           return (
             album.title,
-            'Album · ${album.artistName}',
+            tr('Album · {0}', [album.artistName]),
             album.imagePath,
             Icons.album_outlined,
             onOpenAlbum == null ? null : () => onOpenAlbum!(album.id),
@@ -775,7 +773,7 @@ class _TopResult extends ConsumerWidget {
               results.playlists.firstWhere((p) => p.id == best.id);
           return (
             playlist.name,
-            'Playlist · ${pluralize(playlist.trackCount, 'track')}',
+            tr('Playlist · {0}', [pluralize(playlist.trackCount, 'track')]),
             playlist.imagePath,
             Icons.playlist_play,
             onOpenPlaylist == null ? null : () => onOpenPlaylist!(playlist.id),
@@ -786,7 +784,7 @@ class _TopResult extends ConsumerWidget {
           final tag = results.tags.firstWhere((t) => t.id == best.id);
           return (
             tag.name,
-            'Tag · ${pluralize(tag.trackCount, 'track')}',
+            tr('Tag · {0}', [pluralize(tag.trackCount, 'track')]),
             null,
             Icons.label_outline,
             onOpenTag == null ? null : () => onOpenTag!(tag.id),
@@ -798,7 +796,7 @@ class _TopResult extends ConsumerWidget {
               results.copyrights.firstWhere((c) => c.id == best.id);
           return (
             copyright.name,
-            'Copyright · ${pluralize(copyright.trackCount, 'track')}',
+            tr('Copyright · {0}', [pluralize(copyright.trackCount, 'track')]),
             copyright.imagePath,
             Icons.copyright,
             onOpenCopyright == null
@@ -811,7 +809,7 @@ class _TopResult extends ConsumerWidget {
           final track = results.tracks.firstWhere((t) => t.id == best.id);
           return (
             track.title,
-            'Song · ${_creditLine(track)}',
+            tr('Song · {0}', [_creditLine(track)]),
             track.imagePath,
             Icons.music_note,
             null,
@@ -849,7 +847,7 @@ class _TopResult extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Top result',
+                        tr('Top result'),
                         style: theme.textTheme.labelMedium
                             ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
@@ -875,13 +873,13 @@ class _TopResult extends ConsumerWidget {
                 const SizedBox(width: 12),
                 if (card.$6 != null)
                   IconButton.filled(
-                    tooltip: 'Play',
+                    tooltip: tr('Play'),
                     onPressed: () => card.$6!(),
                     icon: const Icon(Icons.play_arrow),
                   )
                 else if (card.$5 != null)
                   IconButton.filledTonal(
-                    tooltip: 'Open',
+                    tooltip: tr('Open'),
                     onPressed: card.$5,
                     icon: const Icon(Icons.arrow_forward),
                   ),
@@ -900,9 +898,9 @@ class _TopResult extends ConsumerWidget {
 /// could not tell. Printing that admission next to the track count reads as a
 /// fact about the artist rather than about the metadata.
 String? _kindLabel(String kind) => switch (kind) {
-      'group' => 'Group',
-      'orchestra' => 'Orchestra',
-      'character' => 'Character',
+      'group' => tr('Group'),
+      'orchestra' => tr('Orchestra'),
+      'character' => tr('Character'),
       _ => null,
     };
 
@@ -915,7 +913,7 @@ String _creditLine(TrackRow track) {
   final names = [
     for (final credit in track.credits) credit.name,
   ];
-  return names.isEmpty ? 'Unknown artist' : names.join(', ');
+  return names.isEmpty ? tr('Unknown artist') : names.join(', ');
 }
 
 /// A heading, its rows, and what it is not showing.
@@ -954,7 +952,7 @@ class _Section extends StatelessWidget {
                 const SizedBox(width: 10),
                 if (onSeeMore == null)
                   Text(
-                    '$hidden more',
+                    tr('{0} more', [hidden]),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -972,7 +970,7 @@ class _Section extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            '$hidden more',
+                            tr('{0} more', [hidden]),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.primary,
                               fontWeight: FontWeight.w600,
@@ -1101,7 +1099,7 @@ class _ResultRowState extends State<_ResultRow> {
                   duration: const Duration(milliseconds: 120),
                   alwaysIncludeSemantics: true,
                   child: IconButton(
-                    tooltip: 'Play',
+                    tooltip: tr('Play'),
                     onPressed: () => widget.onPlay!(),
                     icon: const Icon(Icons.play_arrow),
                   ),

@@ -7,6 +7,7 @@ import '../../services/art/art_store.dart';
 
 import '../db/database.dart';
 import '../../domain/models/home_views.dart';
+import '../../l10n/tr.dart';
 
 /// Reads and edits the home page.
 ///
@@ -61,7 +62,7 @@ class HomeRepository {
         sections.add(
           HomeSectionView(
             id: id,
-            title: row.read<String>('title'),
+            title: seededName(row.read<String>('title')),
             layout: HomeLayout.values
                     .where((l) => l.name == row.read<String>('layout'))
                     .firstOrNull ??
@@ -195,7 +196,7 @@ class HomeRepository {
       id: row.read<int>('id'),
       sectionId: sectionId,
       kind: kind,
-      title: row.read<String?>('label') ?? refTitle ?? 'Untitled',
+      title: row.read<String?>('label') ?? refTitle ?? tr('Untitled'),
       label: row.read<String?>('label'),
       subtitle: switch (kind) {
         HomeItemKind.collection => _countLabel(children),
@@ -249,15 +250,15 @@ class HomeRepository {
   /// for two albums and a search would be the one number that is certainly
   /// wrong.
   static String? _countLabel(List<HomeItemView> children) {
-    if (children.isEmpty) return 'Empty';
+    if (children.isEmpty) return tr('Empty');
     final searches =
         children.where((c) => c.kind == HomeItemKind.query).length;
     final picked = children.length - searches;
     final parts = [
-      if (picked > 0) '$picked item${picked == 1 ? '' : 's'}',
-      if (searches > 0) '$searches search${searches == 1 ? '' : 'es'}',
+      if (picked > 0) countOf(picked, 'item'),
+      if (searches > 0) countOf(searches, 'search', 'searches'),
     ];
-    return parts.join(' and ');
+    return parts.join(tr(' and '));
   }
 
   /// What a franchise's tile says it holds: "3 characters · 428 tracks", or
@@ -266,10 +267,9 @@ class HomeRepository {
   /// Written out here rather than borrowed from the grid's own helper, which
   /// lives with the widgets: the data layer does not reach up to them.
   static String _franchiseLabel({required int characters, required int tracks}) {
-    String count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
     return [
-      if (characters > 0) count(characters, 'character'),
-      count(tracks, 'track'),
+      if (characters > 0) countOf(characters, 'character'),
+      countOf(tracks, 'track'),
     ].join(' · ');
   }
 
@@ -345,7 +345,7 @@ class HomeRepository {
         LEFT JOIN v_track_artwork vt ON vt.track_id = t.id
         LEFT JOIN images im ON im.id = vt.image_id
         WHERE t.is_favorite = 1
-        ORDER BY COALESCE(t.sort_title, t.title) COLLATE NOCASE, t.id
+        ORDER BY name_order(t.sort_title, t.title), t.id
         LIMIT ?1
         ''',
       HomeItemKind.album => '''
@@ -356,7 +356,7 @@ class HomeRepository {
         LEFT JOIN v_album_artwork va ON va.album_id = al.id
         LEFT JOIN images im ON im.id = va.image_id
         WHERE al.is_favorite = 1
-        ORDER BY COALESCE(al.sort_title, al.title) COLLATE NOCASE, al.id
+        ORDER BY name_order(al.sort_title, al.title), al.id
         LIMIT ?1
         ''',
       HomeItemKind.artist => '''
@@ -365,7 +365,7 @@ class HomeRepository {
         FROM artists ar
         LEFT JOIN images im ON im.id = ar.image_id
         WHERE ar.is_favorite = 1
-        ORDER BY COALESCE(ar.sort_name, ar.name) COLLATE NOCASE, ar.id
+        ORDER BY name_order(ar.sort_name, ar.name), ar.id
         LIMIT ?1
         ''',
       _ => null,
@@ -1043,9 +1043,9 @@ class HomeRepository {
   /// The same words a playlist uses, so a song with no album sits under the
   /// same "No album" heading wherever it is grouped.
   static String _groupFallback(HomeQueryGroup group) => switch (group) {
-        HomeQueryGroup.album => 'No album',
-        HomeQueryGroup.artist => 'Unknown artist',
-        HomeQueryGroup.releaseYear => 'Unknown year',
+        HomeQueryGroup.album => tr('No album'),
+        HomeQueryGroup.artist => tr('Unknown artist'),
+        HomeQueryGroup.releaseYear => tr('Unknown year'),
         HomeQueryGroup.none => '',
       };
 
@@ -1186,7 +1186,7 @@ class HomeRepository {
   static String _trackOrderFor(HomeQuerySort sort, {bool inverted = false}) {
     final column = switch (sort) {
       HomeQuerySort.matched => null,
-      HomeQuerySort.name => 'COALESCE(t.sort_title, t.title) COLLATE NOCASE',
+      HomeQuerySort.name => 'name_order(t.sort_title, t.title)',
       HomeQuerySort.recentlyAdded => 't.added_at',
       HomeQuerySort.recentlyPlayed => 't.last_played_at',
       HomeQuerySort.mostPlayed => 't.play_count',
@@ -1227,10 +1227,10 @@ class HomeRepository {
     bool inverted = false,
   }) {
     final name = switch (kind) {
-      HomeItemKind.album => 'COALESCE(al.sort_title, al.title)',
-      HomeItemKind.artist => 'COALESCE(ar.sort_name, ar.name)',
-      HomeItemKind.playlist => 'p.name',
-      _ => 'title',
+      HomeItemKind.album => 'name_order(al.sort_title, al.title)',
+      HomeItemKind.artist => 'name_order(ar.sort_name, ar.name)',
+      HomeItemKind.playlist => 'name_order(p.name, NULL)',
+      _ => 'name_order(title, NULL)',
     };
     final added = switch (kind) {
       HomeItemKind.album => 'al.created_at',
@@ -1257,7 +1257,7 @@ class HomeRepository {
 
     final column = switch (sort) {
       HomeQuerySort.matched => null,
-      HomeQuerySort.name => '$name COLLATE NOCASE',
+      HomeQuerySort.name => name,
       HomeQuerySort.recentlyAdded => added,
       HomeQuerySort.releaseYear =>
         kind == HomeItemKind.album ? 'al.release_year' : null,
@@ -1384,7 +1384,7 @@ class HomeRepository {
       JOIN tracks t ON t.id = vt.track_id
       LEFT JOIN albums al ON al.id = t.album_id
       WHERE vt.artist_id = ?1
-      ORDER BY al.release_year, al.sort_title, t.disc_no, t.track_no, t.id
+      ORDER BY al.release_year, name_order(al.sort_title, al.title), t.disc_no, t.track_no, t.id
       ''',
       variables: [Variable(artistId)],
       readsFrom: {

@@ -8,6 +8,7 @@ import '../library/copyright_detail_view.dart';
 import '../playlists/playlist_detail_view.dart';
 import 'home_actions.dart';
 import 'home_overlay.dart';
+import '../../l10n/tr.dart';
 
 /// The actions a panel hands to the tiles inside it.
 ///
@@ -67,7 +68,7 @@ Future<void> showHomeDetail(
 }) {
   return showHomeOverlay<void>(
     from,
-    label: 'Close',
+    label: tr('Close'),
     builder: (context) => _DetailPanel(kind: kind, refId: refId),
   );
 }
@@ -90,7 +91,7 @@ class _DetailPanel extends ConsumerWidget {
             right: 8,
             top: 8,
             child: IconButton.filledTonal(
-              tooltip: 'Close',
+              tooltip: tr('Close'),
               onPressed: () => Navigator.of(context).pop(),
               icon: const Icon(Icons.close),
             ),

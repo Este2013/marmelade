@@ -113,7 +113,7 @@ class PlaylistRepository {
          WHERE i.playlist_id = p.id AND i.is_exclusion = 0) AS total_ms
       FROM playlists p
       LEFT JOIN images im ON im.id = p.image_id
-      ORDER BY p.sort_order, p.name
+      ORDER BY p.sort_order, name_order(p.name, NULL)
       ''',
           readsFrom: {db.playlists, db.playlistItems, db.tracks, db.images},
         )
@@ -490,20 +490,20 @@ class PlaylistRepository {
     if (ids.length < 2) return ids;
 
     final order = switch (sort) {
-      PlaylistSort.title => 't.sort_title, t.title',
+      PlaylistSort.title => 'name_order(t.sort_title, t.title), t.title',
       PlaylistSort.artist =>
-        "(SELECT group_concat(a.name) FROM track_credits tc "
+        "name_order((SELECT group_concat(a.name) FROM track_credits tc "
             "JOIN artists a ON a.id = tc.artist_id "
-            "WHERE tc.track_id = t.id AND tc.role = 'mainArtist'), t.title",
+            "WHERE tc.track_id = t.id AND tc.role = 'mainArtist'), NULL), name_order(t.sort_title, t.title)",
       PlaylistSort.album =>
-        'alb.sort_title, alb.title, COALESCE(t.disc_no, 1), '
+        'name_order(alb.sort_title, alb.title), alb.title, COALESCE(t.disc_no, 1), '
             't.track_no IS NULL, t.track_no, t.title',
       PlaylistSort.releaseYear =>
         'COALESCE(t.release_year, alb.release_year) IS NULL, '
             'COALESCE(t.release_year, alb.release_year), t.title',
-      PlaylistSort.duration => 'COALESCE(t.duration_ms, 0), t.title',
-      PlaylistSort.rating => 't.rating IS NULL, t.rating DESC, t.title',
-      PlaylistSort.playCount => 't.play_count DESC, t.title',
+      PlaylistSort.duration => 'COALESCE(t.duration_ms, 0), name_order(t.sort_title, t.title)',
+      PlaylistSort.rating => 't.rating IS NULL, t.rating DESC, name_order(t.sort_title, t.title)',
+      PlaylistSort.playCount => 't.play_count DESC, name_order(t.sort_title, t.title)',
       PlaylistSort.random => 'RANDOM()',
       // Handled by the caller: neither is a property of a track.
       PlaylistSort.added || PlaylistSort.custom => 't.id',
@@ -830,7 +830,7 @@ class PlaylistRepository {
       LEFT JOIN artists ar ON ar.id = al.album_artist_id
       LEFT JOIN album_aliases aa ON aa.album_id = al.id
       WHERE al.name_key LIKE ?1 OR aa.alias_key LIKE ?1
-      ORDER BY (al.name_key = ?2) DESC, al.sort_title, al.title
+      ORDER BY (al.name_key = ?2) DESC, name_order(al.sort_title, al.title), al.title
       LIMIT 40
       ''',
           variables: [Variable('%$key%'), Variable(key)],
@@ -866,7 +866,7 @@ class PlaylistRepository {
       LEFT JOIN albums alb ON alb.id = t.album_id
       LEFT JOIN track_aliases ta ON ta.track_id = t.id
       WHERE t.name_key LIKE ?1 OR ta.alias_key LIKE ?1
-      ORDER BY (t.name_key = ?2) DESC, t.sort_title, t.title
+      ORDER BY (t.name_key = ?2) DESC, name_order(t.sort_title, t.title), t.title
       LIMIT 60
       ''',
           variables: [Variable('%$key%'), Variable(key)],

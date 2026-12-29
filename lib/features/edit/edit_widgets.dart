@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/db/enums.dart';
 import '../../widgets/time_text.dart';
+import '../../l10n/tr.dart';
 
 /// A titled block on an editor page.
 class EditSection extends StatelessWidget {
@@ -264,9 +265,9 @@ class _ArtistPickerDialogState extends State<_ArtistPickerDialog> {
               controller: _controller,
               autofocus: true,
               onChanged: _search,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search by name or alias',
+                hintText: tr('Search by name or alias'),
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
@@ -292,7 +293,7 @@ class _ArtistPickerDialogState extends State<_ArtistPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
       ],
     );
@@ -307,7 +308,7 @@ class _ArtistPickerDialogState extends State<_ArtistPickerDialog> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
             child: Text(
-              widget.suggestionsLabel,
+              tr(widget.suggestionsLabel),
               style: theme.textTheme.labelMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -318,8 +319,7 @@ class _ArtistPickerDialogState extends State<_ArtistPickerDialog> {
               suggestion.artist,
               // How much of the release they are on, which is what separates
               // the act whose record it is from a guest on one song.
-              subtitle: 'on ${pluralize(suggestion.appearances, 'track')} '
-                  'of this release',
+              subtitle: tr('on {0} of this release', [pluralize(suggestion.appearances, 'track')]),
             ),
         ],
       );
@@ -329,10 +329,10 @@ class _ArtistPickerDialogState extends State<_ArtistPickerDialog> {
       return Center(
         child: Text(
           _controller.text.trim().isEmpty
-              ? 'Start typing to find an artist.'
+              ? tr('Start typing to find an artist.')
               : _searching
-                  ? 'Searching...'
-                  : 'Nothing matches that.',
+                  ? tr('Searching...')
+                  : tr('Nothing matches that.'),
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -483,9 +483,9 @@ class _AlbumPickerDialogState extends State<_AlbumPickerDialog> {
               controller: _controller,
               autofocus: true,
               onChanged: _search,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search by title or alias',
+                hintText: tr('Search by title or alias'),
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
@@ -496,10 +496,10 @@ class _AlbumPickerDialogState extends State<_AlbumPickerDialog> {
                   ? Center(
                       child: Text(
                         _controller.text.trim().isEmpty
-                            ? 'Start typing to find an album.'
+                            ? tr('Start typing to find an album.')
                             : _searching
-                                ? 'Searching...'
-                                : 'Nothing matches that.',
+                                ? tr('Searching...')
+                                : tr('Nothing matches that.'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -513,7 +513,7 @@ class _AlbumPickerDialogState extends State<_AlbumPickerDialog> {
                           dense: true,
                           leading: const Icon(Icons.album_outlined),
                           title: Text(album.title),
-                          subtitle: Text(album.artistName ?? 'Unknown artist'),
+                          subtitle: Text(album.artistName ?? tr('Unknown artist')),
                           onTap: () => Navigator.of(context).pop(album),
                         );
                       },
@@ -534,7 +534,7 @@ class _AlbumPickerDialogState extends State<_AlbumPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
       ],
     );
@@ -634,7 +634,7 @@ class _CopyrightPickerDialogState extends State<_CopyrightPickerDialog> {
       // nothing.
       setState(() => _creating = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('That name has nothing in it to go by.')),
+        SnackBar(content: Text(tr('That name has nothing in it to go by.'))),
       );
       return;
     }
@@ -656,9 +656,9 @@ class _CopyrightPickerDialogState extends State<_CopyrightPickerDialog> {
               controller: _controller,
               autofocus: true,
               onChanged: _search,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search by name or other title',
+                hintText: tr('Search by name or other title'),
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
@@ -669,10 +669,10 @@ class _CopyrightPickerDialogState extends State<_CopyrightPickerDialog> {
                   ? Center(
                       child: Text(
                         _controller.text.trim().isEmpty
-                            ? 'No copyrights yet. Type a name to make one.'
+                            ? tr('No copyrights yet. Type a name to make one.')
                             : _searching
-                                ? 'Searching...'
-                                : 'Nothing matches that.',
+                                ? tr('Searching...')
+                                : tr('Nothing matches that.'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -713,7 +713,7 @@ class _CopyrightPickerDialogState extends State<_CopyrightPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
       ],
     );
@@ -742,7 +742,7 @@ class _CreateRow extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            'No $label called "$name" yet.',
+            tr('No {0} called "{1}" yet.', [label, name]),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall
@@ -759,7 +759,7 @@ class _CreateRow extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.add, size: 18),
-          label: Text('Create $label'),
+          label: Text(tr('Create {0}', [label])),
         ),
       ],
     );
@@ -768,11 +768,11 @@ class _CreateRow extends StatelessWidget {
 
 /// A friendlier name for an artist kind.
 String artistKindLabel(ArtistKind kind) => switch (kind) {
-      ArtistKind.person => 'Person',
-      ArtistKind.group => 'Group',
-      ArtistKind.orchestra => 'Orchestra',
-      ArtistKind.character => 'Character',
-      ArtistKind.unknown => 'Not set',
+      ArtistKind.person => tr('Person'),
+      ArtistKind.group => tr('Group'),
+      ArtistKind.orchestra => tr('Orchestra'),
+      ArtistKind.character => tr('Character'),
+      ArtistKind.unknown => tr('Not set'),
     };
 
 /// The icon an artist kind goes by, wherever one is picked or shown on its own.
@@ -792,31 +792,31 @@ IconData artistKindIcon(ArtistKind kind) => switch (kind) {
 
 /// A friendlier name for an alias kind.
 String aliasKindLabel(AliasKind kind) => switch (kind) {
-      AliasKind.alias => 'Alias',
-      AliasKind.romanization => 'Romanisation',
-      AliasKind.nativeScript => 'Native script',
-      AliasKind.abbreviation => 'Abbreviation',
-      AliasKind.misspelling => 'Misspelling',
-      AliasKind.formerName => 'Former name',
-      AliasKind.sortName => 'Sort name',
+      AliasKind.alias => tr('Alias'),
+      AliasKind.romanization => tr('Romanisation'),
+      AliasKind.nativeScript => tr('Native script'),
+      AliasKind.abbreviation => tr('Abbreviation'),
+      AliasKind.misspelling => tr('Misspelling'),
+      AliasKind.formerName => tr('Former name'),
+      AliasKind.sortName => tr('Sort name'),
     };
 
 /// A friendlier name for a credit role.
 String creditRoleLabel(CreditRole role) => switch (role) {
-      CreditRole.mainArtist => 'Main artist',
-      CreditRole.featured => 'Featured',
-      CreditRole.composer => 'Composer',
-      CreditRole.lyricist => 'Lyricist',
-      CreditRole.arranger => 'Arranger',
-      CreditRole.producer => 'Producer',
-      CreditRole.remixer => 'Remixer',
-      CreditRole.vocalist => 'Vocalist',
-      CreditRole.performer => 'Performer',
-      CreditRole.conductor => 'Conductor',
-      CreditRole.band => 'Band',
-      CreditRole.originalArtist => 'Original artist',
-      CreditRole.illustrator => 'Illustrator',
-      CreditRole.mixEngineer => 'Mix engineer',
-      CreditRole.masteringEngineer => 'Mastering engineer',
-      CreditRole.other => 'Other',
+      CreditRole.mainArtist => tr('Main artist'),
+      CreditRole.featured => tr('Featured'),
+      CreditRole.composer => tr('Composer'),
+      CreditRole.lyricist => tr('Lyricist'),
+      CreditRole.arranger => tr('Arranger'),
+      CreditRole.producer => tr('Producer'),
+      CreditRole.remixer => tr('Remixer'),
+      CreditRole.vocalist => tr('Vocalist'),
+      CreditRole.performer => tr('Performer'),
+      CreditRole.conductor => tr('Conductor'),
+      CreditRole.band => tr('Band'),
+      CreditRole.originalArtist => tr('Original artist'),
+      CreditRole.illustrator => tr('Illustrator'),
+      CreditRole.mixEngineer => tr('Mix engineer'),
+      CreditRole.masteringEngineer => tr('Mastering engineer'),
+      CreditRole.other => tr('Other'),
     };

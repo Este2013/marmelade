@@ -22,6 +22,7 @@ import '../../widgets/time_text.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
+import '../../l10n/tr.dart';
 
 /// The artists a smart-query filter currently matches, or null when the
 /// filter is not written that way.
@@ -70,8 +71,8 @@ List<FacetGroup<ArtistCard>> artistFacets(List<ArtistCard> all, {bool hiddenShow
           for (final facet in group.facets)
             Facet(key: facet.key, label: facet.label, icon: facet.icon, test: (a) => a.isHidden == hiddenShown && facet.test(a)),
         ]),
-      FacetGroup(title: 'Out of the list', facets: [
-        Facet(key: hiddenArtistsFacet, label: 'Hidden artists', icon: Icons.visibility_off_outlined, test: (a) => a.isHidden),
+      FacetGroup(title: tr('Out of the list'), facets: [
+        Facet(key: hiddenArtistsFacet, label: tr('Hidden artists'), icon: Icons.visibility_off_outlined, test: (a) => a.isHidden),
       ]),
     ];
 
@@ -79,25 +80,25 @@ List<FacetGroup<ArtistCard>> artistFacets(List<ArtistCard> all, {bool hiddenShow
 const hiddenArtistsFacet = 'is:hidden';
 
 List<FacetGroup<ArtistCard>> _artistFacets(List<ArtistCard> all) => [
-      FacetGroup(title: 'Type', facets: [
+      FacetGroup(title: tr('Type'), facets: [
         // An artist whose kind was never set counts as a person, the way the
         // editor shows them.
-        Facet(key: 'kind:person', label: 'People', icon: Icons.person_outline, test: (a) => a.kind == 'person' || a.kind == 'unknown'),
-        Facet(key: 'kind:group', label: 'Groups', icon: Icons.groups_outlined, test: (a) => a.kind == 'group'),
-        Facet(key: 'kind:orchestra', label: 'Orchestras', icon: Icons.queue_music_outlined, test: (a) => a.kind == 'orchestra'),
-        Facet(key: 'kind:character', label: 'Characters', icon: Icons.theater_comedy_outlined, test: (a) => a.isCharacter),
+        Facet(key: 'kind:person', label: tr('People'), icon: Icons.person_outline, test: (a) => a.kind == 'person' || a.kind == 'unknown'),
+        Facet(key: 'kind:group', label: tr('Groups'), icon: Icons.groups_outlined, test: (a) => a.kind == 'group'),
+        Facet(key: 'kind:orchestra', label: tr('Orchestras'), icon: Icons.queue_music_outlined, test: (a) => a.kind == 'orchestra'),
+        Facet(key: 'kind:character', label: tr('Characters'), icon: Icons.theater_comedy_outlined, test: (a) => a.isCharacter),
       ]),
-      FacetGroup(title: 'Connections', facets: [
-        Facet(key: 'has:roles', label: 'Has roles', icon: Icons.record_voice_over_outlined, test: (a) => a.roleCount > 0),
-        Facet(key: 'has:groups', label: 'In a group', icon: Icons.group_work_outlined, test: (a) => a.groupCount > 0),
-        Facet(key: 'has:members', label: 'Has members', icon: Icons.groups_outlined, test: (a) => a.memberCount > 0),
+      FacetGroup(title: tr('Connections'), facets: [
+        Facet(key: 'has:roles', label: tr('Has roles'), icon: Icons.record_voice_over_outlined, test: (a) => a.roleCount > 0),
+        Facet(key: 'has:groups', label: tr('In a group'), icon: Icons.group_work_outlined, test: (a) => a.groupCount > 0),
+        Facet(key: 'has:members', label: tr('Has members'), icon: Icons.groups_outlined, test: (a) => a.memberCount > 0),
       ]),
-      FacetGroup(title: 'In your library', facets: [
-        Facet(key: 'is:favourite', label: 'Favourites', icon: Icons.favorite_border, test: (a) => a.isFavorite),
-        Facet(key: 'no:picture', label: 'No picture', icon: Icons.hide_image_outlined, test: (a) => a.imagePath == null),
-        Facet(key: 'no:tracks', label: 'No songs', icon: Icons.music_off_outlined, test: (a) => a.trackCount == 0),
+      FacetGroup(title: tr('In your library'), facets: [
+        Facet(key: 'is:favourite', label: tr('Favourites'), icon: Icons.favorite_border, test: (a) => a.isFavorite),
+        Facet(key: 'no:picture', label: tr('No picture'), icon: Icons.hide_image_outlined, test: (a) => a.imagePath == null),
+        Facet(key: 'no:tracks', label: tr('No songs'), icon: Icons.music_off_outlined, test: (a) => a.trackCount == 0),
       ]),
-      FacetGroup(title: 'Tags', facets: tagFacets(all, (a) => a.tags)),
+      FacetGroup(title: tr('Tags'), facets: tagFacets(all, (a) => a.tags)),
     ];
 
 final artistFacetsProvider = Provider<List<FacetGroup<ArtistCard>>>(
@@ -152,10 +153,10 @@ final artistsShownProvider =
 });
 
 String _hideLabel(bool hidden, int count) => hidden
-    ? 'Show in the artists list'
+    ? tr('Show in the artists list')
     : count > 1
-        ? 'Hide these $count artists'
-        : 'Hide from the artists list';
+        ? tr('Hide these {0} artists', [count])
+        : tr('Hide from the artists list');
 
 /// Hides artists from the list or puts them back, and says so with a way back:
 /// they vanish from under the pointer either way.
@@ -170,16 +171,15 @@ Future<void> setArtistsHidden(
   final library = ref.read(libraryRepositoryProvider);
   final messenger = ScaffoldMessenger.of(context);
   await library.setArtistsHidden(ids, hidden);
-  final who = ids.length == 1 ? 'Artist' : pluralize(ids.length, 'artist');
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text(hidden
-          ? '$who hidden from the list. "Hidden artists" in the filters shows ${ids.length == 1 ? 'it' : 'them'}.'
-          : '$who back in the list.'),
+          ? tr('{0} {0:artist|artists} hidden from the list. "Hidden artists" in the filters shows {0:it|them}.', [ids.length])
+          : tr('{0} {0:artist|artists} back in the list.', [ids.length])),
       persist: false,
       action: SnackBarAction(
-        label: 'Undo',
+        label: tr('Undo'),
         onPressed: () => library.setArtistsHidden(ids, !hidden),
       ),
     ));
@@ -219,24 +219,24 @@ class ArtistsView extends ConsumerWidget {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => EmptyState(
               icon: Icons.error_outline,
-              title: 'Could not read the library',
+              title: tr('Could not read the library'),
               message: '$error',
             ),
             data: (items) {
               if (items.isEmpty) {
-                return const EmptyState(
+                return EmptyState(
                   icon: Icons.person_outline,
-                  title: 'No artists yet',
-                  message: 'Artists appear once music has been indexed.',
+                  title: tr('No artists yet'),
+                  message: tr('Artists appear once music has been indexed.'),
                 );
               }
               if (shown.isEmpty) {
                 // Every artist hidden, and nothing typed or chosen.
                 if (filter.isEmpty && ref.watch(facetChoiceProvider(FacetView.artists)).isEmpty) {
-                  return const EmptyState(
+                  return EmptyState(
                     icon: Icons.visibility_off_outlined,
-                    title: 'Every artist is hidden',
-                    message: 'Choose Hidden artists in the filters to see them.',
+                    title: tr('Every artist is hidden'),
+                    message: tr('Choose Hidden artists in the filters to see them.'),
                   );
                 }
                 return FilteredEmpty(
@@ -281,7 +281,7 @@ class ArtistsToolbar extends ConsumerWidget {
     final everyone = ref.watch(artistsProvider).value ?? const <ArtistCard>[];
 
     final sortMenu = PopupMenuButton<LibrarySort>(
-      tooltip: 'Sort',
+      tooltip: tr('Sort'),
       initialValue: sort,
       onSelected: (value) =>
           ref.read(artistSortProvider.notifier).set(value),
@@ -299,12 +299,12 @@ class ArtistsToolbar extends ConsumerWidget {
 
     if (isCompact(context)) {
       return CompactToolbar(
-        label: 'Artists',
+        label: tr('Artists'),
         count: !narrowed
             ? pluralize(data.all.length, 'artist')
-            : '${data.shown.length} of ${pluralize(data.all.length, 'artist')}',
+            : tr('{0} of {1}', [data.shown.length, pluralize(data.all.length, 'artist')]),
         filter: filter,
-        filterHint: 'Filter artists',
+        filterHint: tr('Filter artists'),
         onFilterChanged: (value) =>
             ref.read(artistFilterProvider.notifier).set(value),
         facets: FacetFilterButton<ArtistCard>(
@@ -323,12 +323,12 @@ class ArtistsToolbar extends ConsumerWidget {
 
     return Row(
       children: [
-        const SectionTitle(icon: Icons.people, label: 'Artists'),
+        SectionTitle(icon: Icons.people, label: tr('Artists')),
         const SizedBox(width: 12),
         Text(
           !narrowed
               ? pluralize(data.all.length, 'artist')
-              : '${data.shown.length} of ${pluralize(data.all.length, 'artist')}',
+              : tr('{0} of {1}', [data.shown.length, pluralize(data.all.length, 'artist')]),
           style: theme.textTheme.bodyMedium
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -341,7 +341,7 @@ class ArtistsToolbar extends ConsumerWidget {
               child: FilterField(
                 value: filter,
                 width: null,
-                hint: 'Filter artists',
+                hint: tr('Filter artists'),
                 leading: FacetFilterButton<ArtistCard>(
                   items: everyone,
                   groups: facets,
@@ -436,12 +436,12 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
     return [
       if (!many)
         MenuAction(
-          label: 'Open',
+          label: tr('Open'),
           icon: Icons.open_in_new,
           onSelected: () => widget.onOpen(widget.artist.id),
         ),
       MenuAction(
-        label: many ? 'Play everything by these ${ids.length}' : 'Play all',
+        label: many ? tr('Play everything by these {0}', [ids.length]) : tr('Play all'),
         icon: Icons.play_arrow,
         onSelected: () async {
           final tracks = await bulk.tracksOfArtists(ids);
@@ -451,14 +451,14 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
         },
       ),
       MenuAction(
-        label: 'Add to the queue',
+        label: tr('Add to the queue'),
         icon: Icons.playlist_add,
         onSelected: () async =>
             player.addToQueue(await bulk.tracksOfArtists(ids)),
       ),
       const MenuAction.separator(),
       MenuAction(
-        label: 'Add to a playlist',
+        label: tr('Add to a playlist'),
         icon: Icons.library_add_outlined,
         onSelected: () async {
           final tracks = await bulk.tracksOfArtists(ids);
@@ -466,7 +466,7 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
         },
       ),
       MenuAction(
-        label: many ? 'Tag these ${ids.length} artists' : 'Add a tag',
+        label: many ? tr('Tag these {0} artists', [ids.length]) : tr('Add a tag'),
         icon: Icons.label_outline,
         onSelected: () => tagSelection(
           context,
@@ -577,11 +577,11 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
               [
                 // Said first: "Madoka Kaname" the character and a person who
                 // shares the name look the same in a grid of portraits.
-                if (artist.isCharacter) 'Character',
+                if (artist.isCharacter) tr('Character'),
                 pluralize(artist.trackCount, 'track'),
                 if (artist.isGroup && artist.memberCount > 0)
                   pluralize(artist.memberCount, 'member'),
-                if (artist.aliasCount > 0) '${artist.aliasCount} alias',
+                if (artist.aliasCount > 0) tr('{0} alias', [artist.aliasCount]),
               ].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -640,15 +640,13 @@ class _ReviewBanner extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  '${pluralize(count, 'credit')} could not be split '
-                  'confidently, so ${count == 1 ? 'it is' : 'they are'} '
-                  'waiting on you.',
+                  tr('{0} {0:credit|credits} could not be split for sure, and {0:waits|wait} for you.', [count]),
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: scheme.onSecondaryContainer),
                 ),
               ),
               const SizedBox(width: 12),
-              TextButton(onPressed: onOpen, child: const Text('Review')),
+              TextButton(onPressed: onOpen, child: Text(tr('Review'))),
             ],
           ),
         ),
@@ -682,13 +680,13 @@ class _ArtistSelectionBar extends ConsumerWidget {
           .selectAll([for (final artist in artists) artist.id]),
       actions: [
         MenuAction(
-          label: 'Queue',
+          label: tr('Queue'),
           icon: Icons.playlist_add,
           onSelected: () async =>
               player.addToQueue(await bulk.tracksOfArtists(ids)),
         ),
         MenuAction(
-          label: 'Playlist',
+          label: tr('Playlist'),
           icon: Icons.library_add_outlined,
           onSelected: () async {
             final tracks = await bulk.tracksOfArtists(ids);
@@ -698,7 +696,7 @@ class _ArtistSelectionBar extends ConsumerWidget {
           },
         ),
         MenuAction(
-          label: 'Tag',
+          label: tr('Tag'),
           icon: Icons.label_outline,
           onSelected: () => tagSelection(
             context,
@@ -709,7 +707,7 @@ class _ArtistSelectionBar extends ConsumerWidget {
           ),
         ),
         MenuAction(
-          label: ref.watch(_hiddenShownProvider) ? 'Show in list' : 'Hide',
+          label: ref.watch(_hiddenShownProvider) ? tr('Show in list') : tr('Hide'),
           icon: ref.watch(_hiddenShownProvider) ? Icons.visibility_outlined : Icons.visibility_off_outlined,
           onSelected: () {
             setArtistsHidden(context, ref, ids, !ref.read(_hiddenShownProvider));
@@ -721,7 +719,7 @@ class _ArtistSelectionBar extends ConsumerWidget {
         // them is the fastest way to say so.
         if (ids.length > 1)
           MenuAction(
-            label: 'Merge',
+            label: tr('Merge'),
             icon: Icons.merge_type,
             onSelected: () => _merge(context, ref, ids),
           ),
@@ -744,18 +742,15 @@ class _ArtistSelectionBar extends ConsumerWidget {
     final keep = await showDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Merge ${candidates.length} artists'),
+        title: Text(tr('Merge {0} artists', [candidates.length])),
         content: SizedBox(
           width: 420,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Which name should survive? Every credit, other name, album, '
-                'tag and link from the others moves onto it, and a picture or '
-                'description it lacks is taken from them. Then the others are '
-                'deleted.',
+              Text(
+                tr('Which name should survive? Every credit, other name, album, tag and link from the others moves onto it, and a picture or description it lacks is taken from them. Then the others are deleted.'),
               ),
               const SizedBox(height: 16),
               for (final artist in candidates)
@@ -772,7 +767,7 @@ class _ArtistSelectionBar extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
         ],
       ),
@@ -787,7 +782,7 @@ class _ArtistSelectionBar extends ConsumerWidget {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Merged ${ids.length} artists into one.'),
+        content: Text(tr('Merged {0} artists into one.', [ids.length])),
       ),
     );
   }

@@ -5,6 +5,7 @@ import '../../app/providers.dart';
 import '../../widgets/time_text.dart';
 import 'playlists_view.dart';
 import '../../app/read_once.dart';
+import '../../l10n/tr.dart';
 
 /// Adds an album to a playlist, asking which one.
 ///
@@ -20,8 +21,8 @@ Future<void> showAddAlbumToPlaylist(
     context,
     ref,
     title: albumTitle == null
-        ? 'Add this album to a playlist'
-        : 'Add $albumTitle to a playlist',
+        ? tr('Add this album to a playlist')
+        : tr('Add {0} to a playlist', [albumTitle]),
   );
   if (target == null || !context.mounted) return;
 
@@ -32,8 +33,8 @@ Future<void> showAddAlbumToPlaylist(
     SnackBar(
       content: Text(
         added == 0
-            ? 'That album has no tracks to add.'
-            : 'Added ${pluralize(added, 'track')}',
+            ? tr('That album has no tracks to add.')
+            : tr('Added {0}', [pluralize(added, 'track')]),
       ),
       duration: const Duration(seconds: 2),
     ),
@@ -56,13 +57,13 @@ Future<int?> _chooseTarget(
       children: [
         SimpleDialogOption(
           onPressed: () => Navigator.of(context).pop(-1),
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: [
                 Icon(Icons.add, size: 18),
                 SizedBox(width: 12),
-                Text('New playlist...'),
+                Text(tr('New playlist...')),
               ],
             ),
           ),
@@ -107,8 +108,8 @@ Future<void> showAddTracksToPlaylist(
     context: context,
     builder: (context) => _TrackPickerDialog(
       title: playlistName == null
-          ? 'Add songs'
-          : 'Add songs to $playlistName',
+          ? tr('Add songs')
+          : tr('Add songs to {0}', [playlistName]),
       ref: ref,
     ),
   );
@@ -118,7 +119,7 @@ Future<void> showAddTracksToPlaylist(
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text('Added ${pluralize(chosen.length, 'track')}'),
+      content: Text(tr('Added {0}', [pluralize(chosen.length, 'track')])),
       duration: const Duration(seconds: 2),
     ),
   );
@@ -135,8 +136,8 @@ Future<void> showAddAlbumToThisPlaylist(
     context: context,
     builder: (context) => _AlbumPickerDialog(
       title: playlistName == null
-          ? 'Add an album'
-          : 'Add an album to $playlistName',
+          ? tr('Add an album')
+          : tr('Add an album to {0}', [playlistName]),
       ref: ref,
     ),
   );
@@ -147,7 +148,7 @@ Future<void> showAddAlbumToThisPlaylist(
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text('Added ${pluralize(added, 'track')}'),
+      content: Text(tr('Added {0}', [pluralize(added, 'track')])),
       duration: const Duration(seconds: 2),
     ),
   );
@@ -203,9 +204,9 @@ class _TrackPickerDialogState extends State<_TrackPickerDialog> {
               controller: _controller,
               autofocus: true,
               onChanged: _search,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search by title',
+                hintText: tr('Search by title'),
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
@@ -216,10 +217,10 @@ class _TrackPickerDialogState extends State<_TrackPickerDialog> {
                   ? Center(
                       child: Text(
                         _controller.text.trim().isEmpty
-                            ? 'Start typing to find songs.'
+                            ? tr('Start typing to find songs.')
                             : _searching
-                                ? 'Searching...'
-                                : 'Nothing matches that.',
+                                ? tr('Searching...')
+                                : tr('Nothing matches that.'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -259,7 +260,7 @@ class _TrackPickerDialogState extends State<_TrackPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _selected.isEmpty
@@ -267,8 +268,8 @@ class _TrackPickerDialogState extends State<_TrackPickerDialog> {
               : () => Navigator.of(context).pop(_selected),
           child: Text(
             _selected.isEmpty
-                ? 'Add'
-                : 'Add ${pluralize(_selected.length, 'song')}',
+                ? tr('Add')
+                : tr('Add {0}', [pluralize(_selected.length, 'song')]),
           ),
         ),
       ],
@@ -325,9 +326,9 @@ class _AlbumPickerDialogState extends State<_AlbumPickerDialog> {
               controller: _controller,
               autofocus: true,
               onChanged: _search,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search by title',
+                hintText: tr('Search by title'),
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
@@ -338,10 +339,10 @@ class _AlbumPickerDialogState extends State<_AlbumPickerDialog> {
                   ? Center(
                       child: Text(
                         _controller.text.trim().isEmpty
-                            ? 'Start typing to find an album.'
+                            ? tr('Start typing to find an album.')
                             : _searching
-                                ? 'Searching...'
-                                : 'Nothing matches that.',
+                                ? tr('Searching...')
+                                : tr('Nothing matches that.'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -372,7 +373,7 @@ class _AlbumPickerDialogState extends State<_AlbumPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
       ],
     );

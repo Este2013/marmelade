@@ -19,6 +19,7 @@ import 'picture_section.dart' show AliasSection;
 import '../../app/screen_size.dart';
 import '../../core/os/platform_support.dart';
 import '../../widgets/text_prompt.dart';
+import '../../l10n/tr.dart';
 
 /// Everything about one artist that a person can change.
 ///
@@ -46,16 +47,15 @@ class ArtistEditorView extends ConsumerWidget {
 
     return artist.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => EmptyState(icon: Icons.error_outline, title: 'Could not load that artist', message: '$error'),
+      error: (error, _) => EmptyState(icon: Icons.error_outline, title: tr('Could not load that artist'), message: '$error'),
       data: (edit) {
         if (edit == null) {
           return EmptyState(
             icon: Icons.person_off_outlined,
-            title: 'That artist is gone',
+            title: tr('That artist is gone'),
             message:
-                'It was probably merged into another one, or removed when '
-                'its last credit was split apart.',
-            action: FilledButton(onPressed: onBack, child: const Text('Back')),
+                tr('It was probably merged into another one, or removed when its last credit was split apart.'),
+            action: FilledButton(onPressed: onBack, child: Text(tr('Back'))),
           );
         }
         return _Editor(key: ValueKey(edit.id), edit: edit, onBack: onBack, saveState: saveState, onOpenArtist: onOpenArtist, onOpenCopyright: onOpenCopyright);
@@ -88,7 +88,7 @@ class ArtistEditorChrome extends ConsumerWidget {
       listenable: saveState,
       builder: (context, _) => Row(
         children: [
-          IconButton(tooltip: 'Back', onPressed: onBack, icon: const Icon(Icons.arrow_back)),
+          IconButton(tooltip: tr('Back'), onPressed: onBack, icon: const Icon(Icons.arrow_back)),
           const SizedBox(width: 8),
           if (edit == null)
             const Spacer()
@@ -103,7 +103,7 @@ class ArtistEditorChrome extends ConsumerWidget {
                   Text(edit.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
                   Text(
                     '${pluralize(edit.trackCount, 'track')}'
-                    '${edit.isVerified ? ' · reviewed' : ''}',
+                    '${edit.isVerified ? tr(' · reviewed') : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
@@ -113,7 +113,7 @@ class ArtistEditorChrome extends ConsumerWidget {
             ),
           ],
           const SizedBox(width: 12),
-          FilledButton.icon(onPressed: saveState.saving || !saveState.dirty ? null : saveState.onSave, icon: const Icon(Icons.check, size: 18), label: const Text('Save')),
+          FilledButton.icon(onPressed: saveState.saving || !saveState.dirty ? null : saveState.onSave, icon: const Icon(Icons.check, size: 18), label: Text(tr('Save'))),
         ],
       ),
     );
@@ -283,7 +283,7 @@ class _EditorState extends ConsumerState<_Editor> {
       description: _description.text,
       neverSplit: _neverSplit,
     ),
-    done: 'Saved',
+    done: tr('Saved'),
   );
 
   /// The sort name as it is written.
@@ -349,11 +349,9 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget _identity(ArtistEdit edit) {
     return EditSection(
       key: const Key('name-card'),
-      title: 'Name',
+      title: tr('Name'),
       subtitle:
-          'The name shown everywhere. Changing it keeps the old name '
-          'under Other names, so a rescan still finds this artist by what its '
-          'files say.',
+          tr('The name shown everywhere. Changing it keeps the old name under Other names, so a rescan still finds this artist by what its files say.'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -367,12 +365,11 @@ class _EditorState extends ConsumerState<_Editor> {
             // are read once and then only take room.
             title: Row(
               children: [
-                const Flexible(child: Text('Never split this name')),
+                Flexible(child: Text(tr('Never split this name'))),
                 const SizedBox(width: 6),
                 Tooltip(
                   message:
-                      'For a name that contains what looks like a separator and '
-                      'is nonetheless one artist: AC/DC, Earth, Wind & Fire.',
+                      tr('For a name that contains what looks like a separator and is nonetheless one artist: AC/DC, Earth, Wind & Fire.'),
                   child: Icon(Icons.info_outline, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
@@ -412,7 +409,7 @@ class _EditorState extends ConsumerState<_Editor> {
               : _isCharacter
               ? Icons.theater_comedy_outlined
               : Icons.person_outline,
-          modifyLabel: 'Modify',
+          modifyLabel: tr('Modify'),
         ),
       ),
     ),
@@ -432,8 +429,8 @@ class _EditorState extends ConsumerState<_Editor> {
         final wide = box.maxWidth >= 600;
 
         final kind = _kindMenu();
-        final name = EditField(controller: _name, label: 'Name');
-        final disambiguation = EditField(controller: _disambiguation, label: 'Disambiguation', hint: 'UK punk band');
+        final name = EditField(controller: _name, label: tr('Name'));
+        final disambiguation = EditField(controller: _disambiguation, label: tr('Disambiguation'), hint: tr('UK punk band'));
         final sort = _sortNameCell();
 
         if (wide) {
@@ -483,7 +480,7 @@ class _EditorState extends ConsumerState<_Editor> {
   /// them with their names when it is opened.
   Widget _kindMenu() {
     return PopupMenuButton<ArtistKind>(
-      tooltip: 'Kind: ${artistKindLabel(_kind)}',
+      tooltip: tr('Kind: {0}', [artistKindLabel(_kind)]),
       initialValue: _kind,
       onSelected: (kind) => setState(() => _kind = kind),
       itemBuilder: (context) => [
@@ -513,7 +510,7 @@ class _EditorState extends ConsumerState<_Editor> {
       return EditField(
         controller: _sortName,
         focusNode: _sortFocus,
-        label: 'Sort name',
+        label: tr('Sort name'),
         // What it sorts as when nothing is said, so that an empty field is not a
         // blank: it is the name.
         hint: _name.text,
@@ -534,7 +531,7 @@ class _EditorState extends ConsumerState<_Editor> {
     return LayoutBuilder(
       builder: (context, box) {
         const icon = Icon(Icons.sort_by_alpha, size: 18);
-        final label = [_changeSortName, 'Sort name'].where((words) => _sortButtonWidth(context, words) <= box.maxWidth).firstOrNull;
+        final label = [_changeSortName, tr('Sort name')].where((words) => _sortButtonWidth(context, words) <= box.maxWidth).firstOrNull;
         final Widget button;
         if (label == null) {
           button = IconButton(key: const Key('change-sort-name'), tooltip: _changeSortName, onPressed: open, icon: icon);
@@ -548,7 +545,7 @@ class _EditorState extends ConsumerState<_Editor> {
     );
   }
 
-  static const _changeSortName = 'Change sort name';
+  static String get _changeSortName => tr('Change sort name');
 
   /// Narrower at the sides than a text button's own 12 and 16: the room is what
   /// keeps all three words on it at the usual text size, without taking it from
@@ -577,11 +574,9 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget _otherNames(ArtistEdit edit) {
     return AliasSection(
       key: const Key('aliases-card'),
-      title: 'Other names',
+      title: tr('Other names'),
       subtitle:
-          'Alternative spellings that should find this artist. A native '
-          'script name, a romanisation, an abbreviation, or just what the '
-          'files happen to say. ${isTouch ? 'Tap' : 'Click'} one to change it.',
+          tr('Alternative spellings that should find this artist. A native script name, a romanisation, an abbreviation, or just what the files happen to say. {0} one to change it.', [isTouch ? tr('Tap') : tr('Click')]),
       aliases: edit.aliases,
       enabled: !_saving,
       // As typed in the form, not as stored: a name being corrected is what its
@@ -598,10 +593,10 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget _members(ArtistEdit edit) {
     return EditSection(
       key: const Key('members-card'),
-      title: 'Members',
-      trailing: FilledButton.tonalIcon(onPressed: _saving ? null : _addMember, icon: const Icon(Icons.person_add_outlined, size: 18), label: const Text('Add member')),
+      title: tr('Members'),
+      trailing: FilledButton.tonalIcon(onPressed: _saving ? null : _addMember, icon: const Icon(Icons.person_add_outlined, size: 18), label: Text(tr('Add member'))),
       child: edit.members.isEmpty
-          ? _empty('No members recorded.')
+          ? _empty(tr('No members recorded.'))
           : Column(
               children: [
                 for (final member in edit.members) _MembershipTile(row: member, onOpen: widget.onOpenArtist, onRemove: _saving ? null : () => _run(() => _repository.removeMember(member.id))),
@@ -615,15 +610,15 @@ class _EditorState extends ConsumerState<_Editor> {
     final picked = await pickArtist(
       context,
       ref,
-      title: 'Add a member to ${edit.name}',
+      title: tr('Add a member to {0}', [edit.name]),
       // Neither itself nor anyone already in it.
       exclude: {edit.id, ...edit.members.map((m) => m.artistId)},
     );
     if (picked == null || !mounted) return;
 
-    final role = await askForText(context, title: 'Role of ${picked.name}', hint: 'Vocals, guitar, composer... (optional)', cancel: 'Skip', confirm: 'Done');
+    final role = await askForText(context, title: tr('Role of {0}', [picked.name]), hint: tr('Vocals, guitar, composer... (optional)'), cancel: tr('Skip'), confirm: tr('Done'));
     // A dismissed role prompt still means "add them", just without a role.
-    await _run(() => _repository.addMember(edit.id, picked.id, role: role), done: '${picked.name} added');
+    await _run(() => _repository.addMember(edit.id, picked.id, role: role), done: tr('{0} added', [picked.name]));
   }
 
   // ------------------------------------------------------------------- shelf
@@ -648,7 +643,7 @@ class _EditorState extends ConsumerState<_Editor> {
           id: 'notes',
           defined: _notesOpen,
           full: _notes(),
-          compact: _smallCard(key: const Key('notes-compact'), icon: Icons.notes, title: 'Notes', tooltip: 'Add notes', onAdd: _openNotes),
+          compact: _smallCard(key: const Key('notes-compact'), icon: Icons.notes, title: tr('Notes'), tooltip: tr('Add notes'), onAdd: _openNotes),
         ),
         // Always a card in full when it is there at all: a group's members are
         // what a group is, and an empty list is the place to start one.
@@ -660,20 +655,20 @@ class _EditorState extends ConsumerState<_Editor> {
           applies: _isCharacter,
           defined: edit.voices.isNotEmpty,
           full: _voices(edit),
-          compact: _smallCard(key: const Key('voices-compact'), icon: Icons.record_voice_over_outlined, title: 'Voiced by', tooltip: 'Add a voice', onAdd: _addVoice),
+          compact: _smallCard(key: const Key('voices-compact'), icon: Icons.record_voice_over_outlined, title: tr('Voiced by'), tooltip: tr('Add a voice'), onAdd: _addVoice),
         ),
         ShelfCard(
           id: 'copyright',
           applies: _isCharacter,
           defined: edit.copyrightId != null && edit.copyrightName != null,
           full: _franchise(edit),
-          compact: _smallCard(key: const Key('copyright-compact'), icon: Icons.copyright_outlined, title: 'Copyright', tooltip: 'Choose a copyright', onAdd: _pickFranchise),
+          compact: _smallCard(key: const Key('copyright-compact'), icon: Icons.copyright_outlined, title: tr('Copyright'), tooltip: tr('Choose a copyright'), onAdd: _pickFranchise),
         ),
         ShelfCard(
           id: 'groups',
           defined: edit.memberOf.isNotEmpty,
           full: _partOf(edit),
-          compact: _smallCard(key: const Key('groups-compact'), icon: Icons.groups_outlined, title: 'Part of', tooltip: 'Add to a group', onAdd: _addToGroup),
+          compact: _smallCard(key: const Key('groups-compact'), icon: Icons.groups_outlined, title: tr('Part of'), tooltip: tr('Add to a group'), onAdd: _addToGroup),
         ),
         // Nobody recorded, and not a character: the other thing they could be.
         // Never a card in full -- there is nothing to list, only to do.
@@ -685,8 +680,8 @@ class _EditorState extends ConsumerState<_Editor> {
           compact: _smallCard(
             key: const Key('character-compact'),
             icon: Icons.theater_comedy_outlined,
-            title: 'Fictional character',
-            tooltip: 'Define as a fictional character',
+            title: tr('Fictional character'),
+            tooltip: tr('Define as a fictional character'),
             onAdd: _defineCharacter,
           ),
         ),
@@ -714,7 +709,7 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget _notes() {
     return EditSection(
       key: const Key('notes-card'),
-      title: 'Notes',
+      title: tr('Notes'),
       child: _NotesField(controller: _description, focusRequest: _notesFocusRequest),
     );
   }
@@ -729,8 +724,8 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget _partOf(ArtistEdit edit) {
     return EditSection(
       key: const Key('groups-card'),
-      title: 'Part of',
-      trailing: FilledButton.tonalIcon(onPressed: _saving ? null : _addToGroup, icon: const Icon(Icons.group_add_outlined, size: 18), label: const Text('Add to a group')),
+      title: tr('Part of'),
+      trailing: FilledButton.tonalIcon(onPressed: _saving ? null : _addToGroup, icon: const Icon(Icons.group_add_outlined, size: 18), label: Text(tr('Add to a group'))),
       child: Column(
         children: [for (final group in edit.memberOf) _MembershipTile(row: group, onOpen: widget.onOpenArtist, onRemove: _saving ? null : () => _run(() => _repository.removeMember(group.id)))],
       ),
@@ -739,9 +734,9 @@ class _EditorState extends ConsumerState<_Editor> {
 
   Future<void> _addToGroup() async {
     final edit = widget.edit;
-    final picked = await pickArtist(context, ref, title: 'Add ${edit.name} to a group', exclude: {edit.id, ...edit.memberOf.map((m) => m.artistId)});
+    final picked = await pickArtist(context, ref, title: tr('Add {0} to a group', [edit.name]), exclude: {edit.id, ...edit.memberOf.map((m) => m.artistId)});
     if (picked == null) return;
-    await _run(() => _repository.addMember(picked.id, edit.id), done: 'Added to ${picked.name}');
+    await _run(() => _repository.addMember(picked.id, edit.id), done: tr('Added to {0}', [picked.name]));
   }
 
   /// Makes this artist a character, now rather than at Save: the cards that
@@ -754,7 +749,7 @@ class _EditorState extends ConsumerState<_Editor> {
       // The form's own answer follows, so the kind it holds is not mistaken
       // for an unsaved change away from what is stored now.
       if (mounted) setState(() => _kind = ArtistKind.character);
-    }, done: '${edit.name} is now a character');
+    }, done: tr('{0} is now a character', [edit.name]));
   }
 
   // --------------------------------------------------------------- characters
@@ -762,8 +757,8 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget _voices(ArtistEdit edit) {
     return EditSection(
       key: const Key('voices-card'),
-      title: 'Voiced by',
-      trailing: FilledButton.tonalIcon(onPressed: _saving ? null : _addVoice, icon: const Icon(Icons.person_add_outlined, size: 18), label: const Text('Add a voice')),
+      title: tr('Voiced by'),
+      trailing: FilledButton.tonalIcon(onPressed: _saving ? null : _addVoice, icon: const Icon(Icons.person_add_outlined, size: 18), label: Text(tr('Add a voice'))),
       child: Column(
         children: [for (final voice in edit.voices) _VoiceTile(voice: voice, onOpen: widget.onOpenArtist, onRemove: _saving ? null : () => _run(() => _copyrights.removeVoice(edit.id, voice.id)))],
       ),
@@ -777,10 +772,10 @@ class _EditorState extends ConsumerState<_Editor> {
     // another character is not what anybody means.
     final characters = await _copyrights.characterIds();
     if (!mounted) return;
-    final picked = await pickArtist(context, ref, title: 'Who plays ${edit.name}?', exclude: {edit.id, ...characters, ...edit.voices.map((voice) => voice.id)});
+    final picked = await pickArtist(context, ref, title: tr('Who plays {0}?', [edit.name]), exclude: {edit.id, ...characters, ...edit.voices.map((voice) => voice.id)});
     if (picked == null) return;
 
-    await _run(() => _copyrights.addVoice(edit.id, picked.id), done: '${picked.name} added');
+    await _run(() => _copyrights.addVoice(edit.id, picked.id), done: tr('{0} added', [picked.name]));
   }
 
   Widget _franchise(ArtistEdit edit) {
@@ -790,8 +785,8 @@ class _EditorState extends ConsumerState<_Editor> {
 
     return EditSection(
       key: const Key('copyright-card'),
-      title: 'Copyright',
-      trailing: FilledButton.tonalIcon(onPressed: _saving ? null : _pickFranchise, icon: const Icon(Icons.copyright_outlined, size: 18), label: const Text('Change')),
+      title: tr('Copyright'),
+      trailing: FilledButton.tonalIcon(onPressed: _saving ? null : _pickFranchise, icon: const Icon(Icons.copyright_outlined, size: 18), label: Text(tr('Change'))),
       // Only ever built to be shown when there is one: a character with no
       // copyright is a small card, not this.
       child: id == null || name == null
@@ -803,7 +798,7 @@ class _EditorState extends ConsumerState<_Editor> {
               title: Text(name),
               onTap: widget.onOpenCopyright == null ? null : () => widget.onOpenCopyright!(id),
               trailing: IconButton(
-                tooltip: 'Take out of this copyright',
+                tooltip: tr('Take out of this copyright'),
                 onPressed: _saving ? null : () => _run(() => _copyrights.setCharacterCopyright(edit.id, null)),
                 icon: Icon(Icons.close, size: 18, color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -813,9 +808,9 @@ class _EditorState extends ConsumerState<_Editor> {
 
   Future<void> _pickFranchise() async {
     final edit = widget.edit;
-    final picked = await pickCopyright(context, ref, title: 'Copyright for ${edit.name}', exclude: {?edit.copyrightId});
+    final picked = await pickCopyright(context, ref, title: tr('Copyright for {0}', [edit.name]), exclude: {?edit.copyrightId});
     if (picked == null) return;
-    await _run(() => _copyrights.setCharacterCopyright(edit.id, picked.id), done: '${edit.name} is from ${picked.name}');
+    await _run(() => _copyrights.setCharacterCopyright(edit.id, picked.id), done: tr('{0} is from {1}', [edit.name, picked.name]));
   }
 
   // ---------------------------------------------------------------- structure
@@ -859,15 +854,15 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget _splitCard() => CompactCard(
     key: const Key('split-card'),
     icon: Icons.call_split,
-    title: 'Split into several artists',
-    action: OutlinedButton(onPressed: _saving ? null : _split, child: const Text('Split')),
+    title: tr('Split into several artists'),
+    action: OutlinedButton(onPressed: _saving ? null : _split, child: Text(tr('Split'))),
   );
 
   Widget _mergeCard() => CompactCard(
     key: const Key('merge-card'),
     icon: Icons.merge,
-    title: 'Merge another artist into this one',
-    action: OutlinedButton(onPressed: _saving ? null : _merge, child: const Text('Merge')),
+    title: tr('Merge another artist into this one'),
+    action: OutlinedButton(onPressed: _saving ? null : _merge, child: Text(tr('Merge'))),
   );
 
   Future<void> _split() async {
@@ -880,35 +875,32 @@ class _EditorState extends ConsumerState<_Editor> {
     final created = await _repository.splitArtist(widget.edit.id, names);
     if (!mounted) return;
     if (created.isEmpty) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Split into ${names.join(', ')}')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Split into {0}', [names.join(', ')]))));
     // This artist may well be gone now, so there is nothing left to edit.
     widget.onBack();
   }
 
   Future<void> _merge() async {
     final edit = widget.edit;
-    final picked = await pickArtist(context, ref, title: 'Merge into ${edit.name}', exclude: {edit.id});
+    final picked = await pickArtist(context, ref, title: tr('Merge into {0}', [edit.name]), exclude: {edit.id});
     if (picked == null || !mounted) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Merge ${picked.name} into ${edit.name}?'),
+        title: Text(tr('Merge {0} into {1}?', [picked.name, edit.name])),
         content: Text(
-          '${pluralize(picked.trackCount, 'track')} will be re-credited to '
-          '${edit.name}, and its tags and links come across. "${picked.name}" '
-          'is kept as an alias, along with any other names it has, so '
-          'searching them or rescanning still finds them.',
+          tr('{0} will be re-credited to {1}, and its tags and links come across. "{2}" is kept as an alias, along with any other names it has, so searching them or rescanning still finds them.', [pluralize(picked.trackCount, 'track'), edit.name, picked.name]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Merge')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Merge'))),
         ],
       ),
     );
     if (confirmed != true) return;
 
-    await _run(() => _repository.mergeArtists(edit.id, [picked.id]), done: '${picked.name} merged into ${edit.name}');
+    await _run(() => _repository.mergeArtists(edit.id, [picked.id]), done: tr('{0} merged into {1}', [picked.name, edit.name]));
   }
 
   // ------------------------------------------------------------------ helpers
@@ -934,7 +926,7 @@ class _MembershipTile extends StatelessWidget {
       title: Text(row.name),
       subtitle: Text([if (row.role != null) row.role!, pluralize(row.trackCount, 'track')].join(' · ')),
       onTap: onOpen == null ? null : () => onOpen!(row.artistId),
-      trailing: IconButton(tooltip: 'Remove', onPressed: onRemove, icon: const Icon(Icons.close, size: 18)),
+      trailing: IconButton(tooltip: tr('Remove'), onPressed: onRemove, icon: const Icon(Icons.close, size: 18)),
     );
   }
 }
@@ -958,7 +950,7 @@ class _VoiceTile extends StatelessWidget {
       ),
       title: Text(voice.name),
       onTap: onOpen == null ? null : () => onOpen!(voice.id),
-      trailing: IconButton(tooltip: 'Remove', onPressed: onRemove, icon: const Icon(Icons.close, size: 18)),
+      trailing: IconButton(tooltip: tr('Remove'), onPressed: onRemove, icon: const Icon(Icons.close, size: 18)),
     );
   }
 }
@@ -1008,7 +1000,7 @@ class _SplitDialogState extends State<_SplitDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Split ${widget.name}'),
+      title: Text(tr('Split {0}', [widget.name])),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -1016,9 +1008,7 @@ class _SplitDialogState extends State<_SplitDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Every track credited to this name will be credited to each of '
-              'these instead. An existing artist with the same name is reused '
-              'rather than duplicated.',
+              tr('Every track credited to this name will be credited to each of these instead. An existing artist with the same name is reused rather than duplicated.'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
@@ -1031,12 +1021,12 @@ class _SplitDialogState extends State<_SplitDialog> {
                       child: TextField(
                         controller: _controllers[i],
                         autofocus: i == 0,
-                        decoration: InputDecoration(labelText: 'Artist ${i + 1}', isDense: true, border: const OutlineInputBorder()),
+                        decoration: InputDecoration(labelText: tr('Artist {0}', [i + 1]), isDense: true, border: const OutlineInputBorder()),
                       ),
                     ),
                     if (_controllers.length > 2)
                       IconButton(
-                        tooltip: 'Remove',
+                        tooltip: tr('Remove'),
                         onPressed: () => setState(() {
                           _controllers.removeAt(i).dispose();
                         }),
@@ -1045,12 +1035,12 @@ class _SplitDialogState extends State<_SplitDialog> {
                   ],
                 ),
               ),
-            TextButton.icon(onPressed: () => setState(() => _controllers.add(TextEditingController())), icon: const Icon(Icons.add, size: 18), label: const Text('Another artist')),
+            TextButton.icon(onPressed: () => setState(() => _controllers.add(TextEditingController())), icon: const Icon(Icons.add, size: 18), label: Text(tr('Another artist'))),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
         FilledButton(
           onPressed: () {
             final names = [
@@ -1059,7 +1049,7 @@ class _SplitDialogState extends State<_SplitDialog> {
             ];
             Navigator.of(context).pop(names);
           },
-          child: const Text('Split'),
+          child: Text(tr('Split')),
         ),
       ],
     );
@@ -1107,6 +1097,6 @@ class _NotesFieldState extends State<_NotesField> {
 
   @override
   Widget build(BuildContext context) {
-    return EditField(controller: widget.controller, focusNode: _focus, label: 'Notes', hint: 'Markdown is fine.', maxLines: 5);
+    return EditField(controller: widget.controller, focusNode: _focus, label: tr('Notes'), hint: tr('Markdown is fine.'), maxLines: 5);
   }
 }

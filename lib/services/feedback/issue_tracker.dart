@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import '../../l10n/tr.dart';
 
 /// One report on GitHub, as the list of somebody's feedback shows it.
 class TrackedIssue {
@@ -85,7 +86,7 @@ class IssueTracker {
         },
       ).timeout(const Duration(seconds: 12));
     } catch (_) {
-      throw const IssueTrackerException('Could not reach GitHub. Check your connection.');
+      throw IssueTrackerException(tr('Could not reach GitHub. Check your connection.'));
     }
     switch (response.statusCode) {
       case 200:

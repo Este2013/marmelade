@@ -201,7 +201,7 @@ void main() {
   testWidgets('a colour is picked in a dialog, and its chip shows it',
       (tester) async {
     await pump(tester);
-    expect(find.text('Pick a colour'), findsOne);
+    expect(find.text('Custom'), findsOne);
     await tester.tap(find.byKey(const Key('accent-colour')));
     await tester.pumpAndSettle();
     for (final choice in accentChoices) {

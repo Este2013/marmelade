@@ -7,7 +7,7 @@ import '../db/database.dart';
 import '../indexer/search_indexer.dart';
 
 /// What can be captured and restored.
-enum SnapshotKind { artists, albums, playlists, tags, copyrights, parts, versions }
+enum SnapshotKind { artists, albums, playlists, tags, copyrights, parts, versions, tracks }
 
 /// Rows of [table] that belong to the captured entities: those whose
 /// [columns] (any of them) hold one of the ids, and -- for Home tiles -- of
@@ -118,6 +118,23 @@ const _specs = <SnapshotKind, _Spec>{
   ]),
   SnapshotKind.versions: _Spec('version_groups', rows: [
     _Rows('version_group_tracks', ['group_id']),
+  ]),
+  SnapshotKind.tracks: _Spec('tracks', rows: [
+    _Rows('track_aliases', ['track_id']),
+    _Rows('track_credits', ['track_id']),
+    _Rows('track_tags', ['track_id']),
+    _Rows('track_subjects', ['track_id']),
+    _Rows('copyright_part_tracks', ['track_id']),
+    _Rows('version_group_tracks', ['track_id']),
+    _Rows('lyrics', ['track_id']),
+    _Rows('play_history', ['track_id']),
+    _Rows('queue_items', ['track_id']),
+    _Rows('playlist_items', ['track_id']),
+    _Rows('playlist_track_order', ['track_id']),
+    _Rows('pending_credits', ['track_id']),
+    _Rows('home_items', ['ref_id'], homeKind: 'track'),
+  ], refs: [
+    _Ref('media_files', 'track_id'),
   ]),
 };
 
@@ -410,6 +427,7 @@ class SnapshotRepository {
       SnapshotKind.playlists => SearchEntity.playlist,
       SnapshotKind.tags => SearchEntity.tag,
       SnapshotKind.copyrights => SearchEntity.copyright,
+      SnapshotKind.tracks => SearchEntity.track,
       // Not searched for.
       SnapshotKind.parts || SnapshotKind.versions => null,
     };
@@ -452,6 +470,7 @@ class SnapshotRepository {
       case SnapshotKind.playlists:
       case SnapshotKind.parts:
       case SnapshotKind.versions:
+      case SnapshotKind.tracks:
         break;
     }
   }

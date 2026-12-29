@@ -44,7 +44,7 @@ class EmptyAlbumsRepository {
       LEFT JOIN artists ar ON ar.id = al.album_artist_id
       LEFT JOIN images im ON im.id = al.image_id
      WHERE NOT EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id)
-     ORDER BY COALESCE(al.sort_title, al.title) COLLATE NOCASE, al.id
+     ORDER BY name_order(al.sort_title, al.title), al.id
   ''';
 
   /// Every table an answer depends on, so a stream built on any one query here

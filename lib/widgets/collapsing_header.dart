@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/providers.dart';
 import '../data/db/enums.dart' show QueueSource;
 import 'title_with_actions.dart';
+import '../l10n/tr.dart';
 
 /// How far a detail page travels before its title row counts as gone.
 ///
@@ -146,13 +147,13 @@ class CollapsedTransport extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton.filled(
-          tooltip: 'Play',
+          tooltip: tr('Play'),
           onPressed: enabled ? play : null,
           icon: const Icon(Icons.play_arrow),
         ),
         const SizedBox(width: 4),
         IconButton(
-          tooltip: 'Shuffle',
+          tooltip: tr('Shuffle'),
           onPressed: enabled ? () => play(shuffled: true) : null,
           icon: const Icon(Icons.shuffle),
         ),

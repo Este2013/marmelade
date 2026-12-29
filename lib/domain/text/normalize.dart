@@ -162,6 +162,13 @@ String sortKeyFor(String name) {
   return key;
 }
 
+/// What a list by name orders [name] by: its own [sortName] when it has one,
+/// folded either way, since one typed by hand comes with capitals and accents.
+String nameOrder(String? sortName, String? name) {
+  final given = normalizeKey(sortName ?? '');
+  return given.isNotEmpty ? given : sortKeyFor(name ?? '');
+}
+
 /// Whether [text] contains any CJK ideograph, kana or Hangul.
 ///
 /// Used to decide when a romanised alias would be worth prompting for, and

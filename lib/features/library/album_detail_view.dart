@@ -20,6 +20,7 @@ import 'relation_chips.dart';
 import '../../domain/models/versions.dart';
 import '../../widgets/play_versions_button.dart';
 import '../../widgets/detail_header_row.dart';
+import '../../l10n/tr.dart';
 
 /// One album: large artwork, its details, and its tracks.
 class AlbumDetailView extends ConsumerWidget {
@@ -65,14 +66,14 @@ class AlbumDetailView extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => EmptyState(
         icon: Icons.error_outline,
-        title: 'Could not load that album',
+        title: tr('Could not load that album'),
         message: '$error',
       ),
       data: (card) {
         if (card == null) {
-          return const EmptyState(
+          return EmptyState(
             icon: Icons.album_outlined,
-            title: 'Album not found',
+            title: tr('Album not found'),
           );
         }
         return Stack(
@@ -90,7 +91,7 @@ class AlbumDetailView extends ConsumerWidget {
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => EmptyState(
                 icon: Icons.error_outline,
-                title: 'Could not load tracks',
+                title: tr('Could not load tracks'),
                 message: '$error',
               ),
               data: (items) {
@@ -184,7 +185,7 @@ class AlbumDetailChrome extends ConsumerWidget {
     return Row(
       children: [
         IconButton(
-          tooltip: 'Back',
+          tooltip: tr('Back'),
           onPressed: onBack,
           icon: const Icon(Icons.arrow_back),
         ),
@@ -202,7 +203,7 @@ class AlbumDetailChrome extends ConsumerWidget {
               actions: [
                 if (onEdit != null)
                   IconButton(
-                    tooltip: 'Edit this album',
+                    tooltip: tr('Edit this album'),
                     onPressed: onEdit,
                     icon: const Icon(Icons.edit_outlined),
                   ),
@@ -222,7 +223,7 @@ class AlbumDetailChrome extends ConsumerWidget {
         ] else
           const Spacer(),
         IconButton(
-          tooltip: 'Add this album to a playlist',
+          tooltip: tr('Add this album to a playlist'),
           onPressed: album == null
               ? null
               : () => showAddAlbumToPlaylist(
@@ -237,7 +238,7 @@ class AlbumDetailChrome extends ConsumerWidget {
         // compilation is easier to search alphabetically and a soundtrack is
         // sometimes easier by length.
         PopupMenuButton<LibrarySort>(
-          tooltip: 'Sort tracks',
+          tooltip: tr('Sort tracks'),
           initialValue: ref.watch(albumTrackSortProvider),
           onSelected: (value) =>
               ref.read(albumTrackSortProvider.notifier).set(value),
@@ -336,7 +337,7 @@ class _AlbumHeader extends ConsumerWidget {
                     actions: [
                       if (canEdit)
                         IconButton(
-                          tooltip: 'Edit this album',
+                          tooltip: tr('Edit this album'),
                           onPressed: onEdit,
                           icon: const Icon(Icons.edit_outlined),
                           iconSize: 20,
@@ -346,7 +347,7 @@ class _AlbumHeader extends ConsumerWidget {
                       // line below keeps its own add chip once it shows.
                       if (album.id > 0)
                         IconButton(
-                          tooltip: 'Add a tag',
+                          tooltip: tr('Add a tag'),
                           onPressed: () => addTagTo(
                             context,
                             ref,
@@ -408,7 +409,10 @@ class _AlbumHeader extends ConsumerWidget {
                     ),
                   ],
                   const SizedBox(height: 14),
-                  Row(
+                  Wrap(
+                    // Longer words, or versions to choose from, and it is too
+                    // wide for a small phone.
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       PlayVersionsButton(
                         trackIds: trackIds,
@@ -416,7 +420,7 @@ class _AlbumHeader extends ConsumerWidget {
                         source: QueueSource.album,
                         sourceRefId: album.id,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed: trackIds.isEmpty
                             ? null
@@ -430,11 +434,11 @@ class _AlbumHeader extends ConsumerWidget {
                                 await player.playAt(0);
                               },
                         icon: const Icon(Icons.shuffle),
-                        label: const Text('Shuffle'),
+                        label: Text(tr('Shuffle')),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       IconButton(
-                        tooltip: 'Add to queue',
+                        tooltip: tr('Add to queue'),
                         onPressed: trackIds.isEmpty
                             ? null
                             : () => player.addToQueue(
@@ -446,8 +450,8 @@ class _AlbumHeader extends ConsumerWidget {
                       ),
                       IconButton(
                         tooltip: album.isFavorite
-                            ? 'Remove from favourites'
-                            : 'Favourite',
+                            ? tr('Remove from favourites')
+                            : tr('Favourite'),
                         onPressed: () => ref
                             .read(libraryRepositoryProvider)
                             .setFavourite(FavouriteKind.album, album.id, !album.isFavorite),

@@ -17,6 +17,7 @@ import 'bulk_actions.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
+import '../../l10n/tr.dart';
 
 /// Every copyright, and the ones that survive the current filter.
 ///
@@ -25,14 +26,14 @@ import '../../widgets/compact_toolbar.dart';
 /// them rebuild.
 /// What the filter panel offers for copyrights: what is in them so far.
 List<FacetGroup<CopyrightCard>> copyrightFacets(List<CopyrightCard> all) => [
-      FacetGroup(title: 'What is in it', facets: [
-        Facet(key: 'has:characters', label: 'Has characters', icon: Icons.theater_comedy_outlined, test: (c) => c.characterCount > 0),
-        Facet(key: 'has:albums', label: 'Has albums', icon: Icons.album_outlined, test: (c) => c.albumCount > 0),
-        Facet(key: 'has:tracks', label: 'Has songs', icon: Icons.music_note_outlined, test: (c) => c.trackCount > 0),
-        Facet(key: 'is:empty', label: 'Nothing yet', icon: Icons.inbox_outlined, test: (c) => c.characterCount == 0 && c.albumCount == 0 && c.trackCount == 0),
+      FacetGroup(title: tr('What is in it'), facets: [
+        Facet(key: 'has:characters', label: tr('Has characters'), icon: Icons.theater_comedy_outlined, test: (c) => c.characterCount > 0),
+        Facet(key: 'has:albums', label: tr('Has albums'), icon: Icons.album_outlined, test: (c) => c.albumCount > 0),
+        Facet(key: 'has:tracks', label: tr('Has songs'), icon: Icons.music_note_outlined, test: (c) => c.trackCount > 0),
+        Facet(key: 'is:empty', label: tr('Nothing yet'), icon: Icons.inbox_outlined, test: (c) => c.characterCount == 0 && c.albumCount == 0 && c.trackCount == 0),
       ]),
-      FacetGroup(title: 'In your library', facets: [
-        Facet(key: 'no:picture', label: 'No picture', icon: Icons.hide_image_outlined, test: (c) => c.imagePath == null),
+      FacetGroup(title: tr('In your library'), facets: [
+        Facet(key: 'no:picture', label: tr('No picture'), icon: Icons.hide_image_outlined, test: (c) => c.imagePath == null),
       ]),
     ];
 
@@ -86,21 +87,19 @@ class CopyrightsView extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => EmptyState(
         icon: Icons.error_outline,
-        title: 'Could not read the library',
+        title: tr('Could not read the library'),
         message: '$error',
       ),
       data: (items) {
         if (items.isEmpty) {
           return EmptyState(
             icon: Icons.copyright_outlined,
-            title: 'No copyrights yet',
-            message: 'A copyright is a franchise -- an anime, a game, a series. '
-                'It gathers its characters, its albums and its songs in one '
-                'place, so a soundtrack does not have to be tagged song by song.',
+            title: tr('No copyrights yet'),
+            message: tr('A copyright is a franchise -- an anime, a game, a series. It gathers its characters, its albums and its songs in one place, so a soundtrack does not have to be tagged song by song.'),
             action: FilledButton.icon(
               onPressed: () => _create(context, ref),
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('New copyright'),
+              label: Text(tr('New copyright')),
             ),
           );
         }
@@ -155,7 +154,7 @@ class CopyrightsToolbar extends ConsumerWidget {
     }
 
     final sortMenu = PopupMenuButton<LibrarySort>(
-      tooltip: 'Sort',
+      tooltip: tr('Sort'),
       initialValue: sort,
       onSelected: (value) =>
           ref.read(copyrightSortProvider.notifier).set(value),
@@ -173,12 +172,12 @@ class CopyrightsToolbar extends ConsumerWidget {
 
     if (isCompact(context)) {
       return CompactToolbar(
-        label: 'Copyrights',
+        label: tr('Copyrights'),
         count: !narrowed
             ? pluralize(data.all.length, 'copyright')
-            : '${data.shown.length} of ${pluralize(data.all.length, 'copyright')}',
+            : tr('{0} of {1}', [data.shown.length, pluralize(data.all.length, 'copyright')]),
         filter: filter,
-        filterHint: 'Filter copyrights',
+        filterHint: tr('Filter copyrights'),
         onFilterChanged: (value) =>
             ref.read(copyrightFilterProvider.notifier).set(value),
         facets: FacetFilterButton<CopyrightCard>(
@@ -192,7 +191,7 @@ class CopyrightsToolbar extends ConsumerWidget {
         actions: [
           sortMenu,
           IconButton(
-            tooltip: 'New copyright',
+            tooltip: tr('New copyright'),
             onPressed: create,
             icon: const Icon(Icons.add),
           ),
@@ -216,11 +215,11 @@ class CopyrightsToolbar extends ConsumerWidget {
         final noun = pluralize(total, 'copyright');
         final count = !narrowed
             ? (compact ? '$total' : noun)
-            : (compact ? '$shown of $total' : '$shown of $noun');
+            : (compact ? tr('{0} of {1}', [shown, total]) : tr('{0} of {1}', [shown, noun]));
 
         return Row(
           children: [
-            const SectionTitle(icon: Icons.copyright, label: 'Copyrights'),
+            SectionTitle(icon: Icons.copyright, label: tr('Copyrights')),
             const SizedBox(width: 12),
             Text(
               count,
@@ -236,7 +235,7 @@ class CopyrightsToolbar extends ConsumerWidget {
                   child: FilterField(
                     value: filter,
                     width: null,
-                    hint: 'Filter copyrights',
+                    hint: tr('Filter copyrights'),
                     leading: FacetFilterButton<CopyrightCard>(
                       items: data.all,
                       groups: facets,
@@ -254,7 +253,7 @@ class CopyrightsToolbar extends ConsumerWidget {
             const SizedBox(width: 8),
             if (compact)
               IconButton.filled(
-                tooltip: 'New copyright',
+                tooltip: tr('New copyright'),
                 onPressed: create,
                 icon: const Icon(Icons.add),
               )
@@ -262,7 +261,7 @@ class CopyrightsToolbar extends ConsumerWidget {
               FilledButton.icon(
                 onPressed: create,
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('New copyright'),
+                label: Text(tr('New copyright')),
               ),
           ],
         );
@@ -296,7 +295,7 @@ Future<int?> createCopyright(BuildContext context, WidgetRef ref) async {
   final id = await ref.read(copyrightRepositoryProvider).create(name);
   if (id == null && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('That name has nothing in it to go by.')),
+      SnackBar(content: Text(tr('That name has nothing in it to go by.'))),
     );
   }
   return id;
@@ -327,12 +326,12 @@ class _NewCopyrightDialogState extends State<_NewCopyrightDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('New copyright'),
+      title: Text(tr('New copyright')),
       content: TextField(
         controller: _controller,
         autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Name',
+        decoration: InputDecoration(
+          labelText: tr('Name'),
           hintText: 'Puella Magi Madoka Magica',
           border: OutlineInputBorder(),
         ),
@@ -341,11 +340,11 @@ class _NewCopyrightDialogState extends State<_NewCopyrightDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: const Text('Create'),
+          child: Text(tr('Create')),
         ),
       ],
     );
@@ -367,20 +366,18 @@ Future<bool> confirmDeleteCopyright(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('Delete $name?'),
-      content: const Text(
-        'Its characters, albums and songs stay in the library, with everything '
-        'else about them. They only stop belonging to it. Any tile for it on the '
-        'home page goes too. This cannot be undone.',
+      title: Text(tr('Delete {0}?', [name])),
+      content: Text(
+        tr('Its characters, albums and songs stay in the library, with everything else about them. They only stop belonging to it. Any tile for it on the home page goes too. This cannot be undone.'),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Delete'),
+          child: Text(tr('Delete')),
         ),
       ],
     ),
@@ -455,12 +452,12 @@ class _CopyrightTileState extends ConsumerState<_CopyrightTile> {
 
     return [
       MenuAction(
-        label: 'Open',
+        label: tr('Open'),
         icon: Icons.open_in_new,
         onSelected: () => widget.onOpen(copyright.id),
       ),
       MenuAction(
-        label: 'Play all',
+        label: tr('Play all'),
         icon: Icons.play_arrow,
         onSelected: () async {
           final tracks = await bulk.tracksOfCopyright(copyright.id);
@@ -473,13 +470,13 @@ class _CopyrightTileState extends ConsumerState<_CopyrightTile> {
         },
       ),
       MenuAction(
-        label: 'Add to the queue',
+        label: tr('Add to the queue'),
         icon: Icons.playlist_add,
         onSelected: () async =>
             player.addToQueue(await bulk.tracksOfCopyright(copyright.id)),
       ),
       MenuAction(
-        label: 'Add to a playlist',
+        label: tr('Add to a playlist'),
         icon: Icons.library_add_outlined,
         onSelected: () async {
           final tracks = await bulk.tracksOfCopyright(copyright.id);
@@ -489,12 +486,12 @@ class _CopyrightTileState extends ConsumerState<_CopyrightTile> {
       const MenuAction.separator(),
       if (widget.onEdit != null)
         MenuAction(
-          label: 'Edit',
+          label: tr('Edit'),
           icon: Icons.edit_outlined,
           onSelected: () => widget.onEdit!(copyright.id),
         ),
       MenuAction(
-        label: 'Delete',
+        label: tr('Delete'),
         icon: Icons.delete_outline,
         isDestructive: true,
         onSelected: () => confirmDeleteCopyright(

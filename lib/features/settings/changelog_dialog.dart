@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../core/changelog/changelog.dart';
+import '../../l10n/tr.dart';
 
 /// Shows release notes: one version, or the whole history.
 ///
@@ -48,7 +49,7 @@ class _ChangelogDialog extends ConsumerWidget {
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title),
+          Text(tr(title)),
           if (subtitle != null) ...[
             const SizedBox(height: 4),
             Text(
@@ -66,7 +67,7 @@ class _ChangelogDialog extends ConsumerWidget {
           null => const Center(child: CircularProgressIndicator()),
           final list when list.isEmpty => Center(
               child: Text(
-                'No release notes yet.',
+                tr('No release notes yet.'),
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -87,11 +88,11 @@ class _ChangelogDialog extends ConsumerWidget {
               Navigator.of(context).pop();
               showChangelog(context);
             },
-            child: const Text('All versions'),
+            child: Text(tr('All versions')),
           ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Done'),
+          child: Text(tr('Done')),
         ),
       ],
     );
@@ -124,7 +125,7 @@ class _Version extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                notes.date ?? 'not released yet',
+                notes.date ?? tr('not released yet'),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../l10n/tr.dart';
 
 /// The filter box each list carries in its toolbar.
 ///
@@ -82,7 +83,7 @@ class _FilterFieldState extends State<FilterField> {
             suffixIcon: widget.value.isEmpty
                 ? null
                 : IconButton(
-                    tooltip: 'Clear the filter',
+                    tooltip: tr('Clear the filter'),
                     visualDensity: VisualDensity.compact,
                     onPressed: () {
                       _controller.clear();
@@ -136,20 +137,20 @@ class FilteredEmpty extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             query.isEmpty
-                ? 'No $noun matches these filters'
+                ? tr('No {0} matches these filters', [noun])
                 : filtersOn
-                    ? 'No $noun matches "$query" and these filters'
-                    : 'No $noun matches "$query"',
+                    ? tr('No {0} matches "{1}" and these filters', [noun, query])
+                    : tr('No {0} matches "{1}"', [noun, query]),
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
           Text(
-            'The filter narrows this list. Search finds things anywhere.',
+            tr('The filter narrows this list. Search finds things anywhere.'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
-          OutlinedButton(onPressed: onClear, child: const Text('Clear')),
+          OutlinedButton(onPressed: onClear, child: Text(tr('Clear'))),
         ],
       ),
     );

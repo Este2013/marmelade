@@ -14,6 +14,7 @@ import 'home_drag.dart';
 import 'home_section.dart';
 import 'search_overlay.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// The home page: whatever the user decided should be here.
 ///
@@ -60,7 +61,7 @@ class HomeView extends ConsumerWidget {
 
     return sections.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => EmptyState(icon: Icons.error_outline, title: 'The home page could not be read', message: '$error'),
+      error: (error, _) => EmptyState(icon: Icons.error_outline, title: tr('The home page could not be read'), message: '$error'),
       data: (data) => _Page(sections: data, actions: actions, onOpenSettings: onOpenSettings),
     );
   }
@@ -139,9 +140,9 @@ class _PageState extends ConsumerState<_Page> {
     if (sections.isEmpty) {
       return EmptyState(
         icon: Icons.dashboard_customize_outlined,
-        title: 'Nothing here yet',
-        message: 'Add a section and fill it with whatever you reach for most.',
-        action: FilledButton.icon(onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add), label: const Text('New section')),
+        title: tr('Nothing here yet'),
+        message: tr('Add a section and fill it with whatever you reach for most.'),
+        action: FilledButton.icon(onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add), label: Text(tr('New section'))),
       );
     }
 
@@ -217,7 +218,7 @@ class _PageState extends ConsumerState<_Page> {
     final repository = ref.read(homeRepositoryProvider);
     while (true) {
       if (!mounted) return;
-      final chosen = await addHomeItem(context, ref, title: 'Add to "${section.title}"');
+      final chosen = await addHomeItem(context, ref, title: tr('Add to "{0}"', [section.title]));
       if (chosen == null) return;
       await repository.addItem(
         sectionId: section.id,
@@ -253,7 +254,7 @@ class _PageState extends ConsumerState<_Page> {
                     dense: true,
                     title: Text(item.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: item.displaySubtitle == null ? null : Text(item.displaySubtitle!),
-                    trailing: IconButton(tooltip: 'Play ${item.displayTitle}', icon: const Icon(Icons.play_arrow), onPressed: () => widget.actions.play(item)),
+                    trailing: IconButton(tooltip: tr('Play {0}', [item.displayTitle]), icon: const Icon(Icons.play_arrow), onPressed: () => widget.actions.play(item)),
                     onTap: () {
                       Navigator.of(context).pop();
                       widget.actions.open(rowContext, item);
@@ -263,7 +264,7 @@ class _PageState extends ConsumerState<_Page> {
             ],
           ),
         ),
-        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
+        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Close')))],
       ),
     );
   }
@@ -284,16 +285,16 @@ class HomeToolbar extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SectionTitle(icon: Icons.home, label: 'Home'),
+        SectionTitle(icon: Icons.home, label: tr('Home')),
         const Spacer(),
         // The only thing here that is not about one particular section.
         // Everything else a section needs now hangs off its own title bar,
         // which is why this page has no arranging mode any more: there was
         // nothing left for the mode to reveal.
         if (isCompact(context))
-          IconButton(tooltip: 'New section', onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add))
+          IconButton(tooltip: tr('New section'), onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add))
         else
-          OutlinedButton.icon(onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add, size: 18), label: const Text('New section')),
+          OutlinedButton.icon(onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add, size: 18), label: Text(tr('New section'))),
       ],
     );
   }
@@ -315,7 +316,7 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
-        title: const Text('New section'),
+        title: Text(tr('New section')),
         content: SizedBox(
           width: 420,
           child: Column(
@@ -325,16 +326,16 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
               TextField(
                 controller: controller,
                 autofocus: true,
-                decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('Name'), border: OutlineInputBorder()),
                 onSubmitted: (_) => Navigator.of(context).pop(true),
               ),
               const SizedBox(height: 16),
               SegmentedButton<HomeLayout>(
                 showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: HomeLayout.grid, icon: Icon(Icons.grid_view, size: 16), label: Text('Grid')),
-                  ButtonSegment(value: HomeLayout.columns, icon: Icon(Icons.view_column_outlined, size: 16), label: Text('Columns')),
-                  ButtonSegment(value: HomeLayout.list, icon: Icon(Icons.view_list, size: 16), label: Text('List')),
+                segments: [
+                  ButtonSegment(value: HomeLayout.grid, icon: Icon(Icons.grid_view, size: 16), label: Text(tr('Grid'))),
+                  ButtonSegment(value: HomeLayout.columns, icon: Icon(Icons.view_column_outlined, size: 16), label: Text(tr('Columns'))),
+                  ButtonSegment(value: HomeLayout.list, icon: Icon(Icons.view_list, size: 16), label: Text(tr('List'))),
                 ],
                 selected: {layout},
                 onSelectionChanged: (set) => setState(() => layout = set.first),
@@ -345,7 +346,7 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
               // is one entry, and a switch cannot say which of four.
               DropdownMenu<HomeSectionSource>(
                 initialSelection: source,
-                label: const Text('Contents'),
+                label: Text(tr('Contents')),
                 expandedInsets: EdgeInsets.zero,
                 requestFocusOnTap: false,
                 onSelected: (chosen) => setState(() => source = chosen ?? HomeSectionSource.curated),
@@ -355,7 +356,7 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
               ),
               const SizedBox(height: 8),
               Text(
-                source.isCurated ? 'Holds what you put in it.' : 'Keeps itself up to date instead of holding what you put in it.',
+                source.isCurated ? tr('Holds what you put in it.') : tr('Keeps itself up to date instead of holding what you put in it.'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               // How many a computed section shows. Not for a hand-made one,
@@ -366,12 +367,12 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
                 const SizedBox(height: 16),
                 DropdownMenu<int>(
                   initialSelection: limit,
-                  label: const Text('Show up to'),
+                  label: Text(tr('Show up to')),
                   expandedInsets: EdgeInsets.zero,
                   requestFocusOnTap: false,
                   onSelected: (chosen) => setState(() => limit = chosen ?? limit),
                   dropdownMenuEntries: [
-                    for (final count in HomeSectionView.limitChoices) DropdownMenuEntry(value: count, label: '$count items'),
+                    for (final count in HomeSectionView.limitChoices) DropdownMenuEntry(value: count, label: tr('{0} items', [count])),
                   ],
                 ),
               ],
@@ -379,8 +380,8 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Create')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Create'))),
         ],
       ),
     ),
@@ -390,7 +391,7 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
   final repository = ref.read(homeRepositoryProvider);
   final name = controller.text.trim();
   final first = (await repository.watchHome().first).firstOrNull;
-  final id = await repository.addSectionAt(title: name.isEmpty ? 'New section' : name, layout: layout, beforeId: first?.id);
+  final id = await repository.addSectionAt(title: name.isEmpty ? tr('New section') : name, layout: layout, beforeId: first?.id);
   if (!source.isCurated) {
     // addSectionAt has no source of its own: a computed section is rare
     // enough that threading it through would be a parameter nothing else

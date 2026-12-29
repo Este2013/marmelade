@@ -7,6 +7,7 @@ import '../../app/providers.dart' show artworkFileProvider;
 import '../../services/control/control_service.dart';
 import '../../services/control/edits/change_service.dart';
 import '../../services/control/edits/operation.dart' show DriftError;
+import '../../l10n/tr.dart';
 
 /// Undoes change [id], asking first when something was edited since -- the
 /// one case where undoing would throw a later edit away. Says how it went in
@@ -16,30 +17,29 @@ Future<void> undoChange(BuildContext context, WidgetRef ref, int id) async {
   final service = ref.read(changeServiceProvider);
   try {
     await service.undo(id);
-    messenger.showSnackBar(const SnackBar(content: Text('Undone')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Undone'))));
   } on DriftError catch (e) {
     if (!context.mounted) return;
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Changed since'),
-        content: Text('${e.message} Undoing anyway puts it back as it was before the app\'s change, '
-            'and what was done to it since is lost.'),
+        title: Text(tr('Changed since')),
+        content: Text(tr('{0} Undoing anyway puts it back as it was before the app\'s change, and what was done to it since is lost.', [e.message])),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Leave it')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Undo anyway')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Leave it'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Undo anyway'))),
         ],
       ),
     );
     if (go != true) return;
     try {
       await service.undo(id, force: true);
-      messenger.showSnackBar(const SnackBar(content: Text('Undone')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Undone'))));
     } on ChangeProblems catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Could not undo it: $e')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Could not undo it: {0}', [e]))));
     }
   } on ChangeProblems catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Could not undo it: $e')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Could not undo it: {0}', [e]))));
   }
 }
 
@@ -76,10 +76,10 @@ class _ActivitySectionState extends ConsumerState<ActivitySection> {
       key: _key,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Activity', style: theme.textTheme.titleMedium),
+        Text(tr('Activity'), style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          'What apps changed. All of it can be undone.',
+          tr('What apps changed. All of it can be undone.'),
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
@@ -89,16 +89,16 @@ class _ActivitySectionState extends ConsumerState<ActivitySection> {
             children: [
               SwitchListTile(
                 secondary: const Icon(Icons.notifications_outlined),
-                title: const Text('Tell me when an app changes something'),
-                subtitle: const Text('A message with Undo, each time.'),
+                title: Text(tr('Tell me when an app changes something')),
+                subtitle: Text(tr('A message with Undo, each time.')),
                 value: announce,
                 onChanged: (on) => ref.read(announceAppliedChangesProvider.notifier).set(on),
               ),
               if (changes.isEmpty)
-                const ListTile(
+                ListTile(
                   leading: Icon(Icons.history),
-                  title: Text('Nothing yet'),
-                  subtitle: Text('Changes apps make or propose are listed here.'),
+                  title: Text(tr('Nothing yet')),
+                  subtitle: Text(tr('Changes apps make or propose are listed here.')),
                 ),
             ],
           ),
@@ -135,7 +135,7 @@ class _ChangeTile extends ConsumerStatefulWidget {
 class _ChangeTileState extends ConsumerState<_ChangeTile> {
   var _busy = false;
 
-  static final _when = DateFormat('d MMM, HH:mm');
+  static DateFormat get _when => DateFormat('d MMM, HH:mm', appLanguage == AppLanguage.english ? null : appLanguage.code);
 
   Future<void> _run(Future<void> Function() step) async {
     setState(() => _busy = true);
@@ -151,7 +151,7 @@ class _ChangeTileState extends ConsumerState<_ChangeTile> {
           await ref.read(changeServiceProvider).approve(widget.change.id);
         } on ChangeProblems catch (e) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('It cannot be done any more: $e')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('It cannot be done any more: {0}', [e]))));
         }
       });
 
@@ -162,12 +162,12 @@ class _ChangeTileState extends ConsumerState<_ChangeTile> {
   Future<void> _undo() => _run(() => undoChange(context, ref, widget.change.id));
 
   (String, Color) _status(ColorScheme scheme) => switch (widget.change.status) {
-        ChangeStatus.pending => ('Waiting for you', scheme.tertiary),
-        ChangeStatus.applied => ('Done', scheme.primary),
-        ChangeStatus.rejected => ('Rejected', scheme.onSurfaceVariant),
-        ChangeStatus.failed => ('Failed', scheme.error),
-        ChangeStatus.undone => ('Undone', scheme.onSurfaceVariant),
-        ChangeStatus.withdrawn => ('Withdrawn by the app', scheme.onSurfaceVariant),
+        ChangeStatus.pending => (tr('Waiting for you'), scheme.tertiary),
+        ChangeStatus.applied => (tr('Done'), scheme.primary),
+        ChangeStatus.rejected => (tr('Rejected'), scheme.onSurfaceVariant),
+        ChangeStatus.failed => (tr('Failed'), scheme.error),
+        ChangeStatus.undone => (tr('Undone'), scheme.onSurfaceVariant),
+        ChangeStatus.withdrawn => (tr('Withdrawn by the app'), scheme.onSurfaceVariant),
       };
 
   @override
@@ -190,24 +190,24 @@ class _ChangeTileState extends ConsumerState<_ChangeTile> {
         TextButton(
           style: TextButton.styleFrom(visualDensity: compact),
           onPressed: _busy ? null : _reject,
-          child: const Text('Reject'),
+          child: Text(tr('Reject')),
         ),
         if (change.error == null) ...[
           const SizedBox(width: 4),
           FilledButton(
             style: FilledButton.styleFrom(visualDensity: compact),
             onPressed: _busy ? null : _approve,
-            child: const Text('Approve'),
+            child: Text(tr('Approve')),
           ),
         ],
       ] else if (applied)
         Tooltip(
-          message: 'Done. Undo puts it back as it was',
+          message: tr('Done. Undo puts it back as it was'),
           child: OutlinedButton.icon(
             style: OutlinedButton.styleFrom(visualDensity: compact),
             onPressed: _busy ? null : _undo,
             icon: const Icon(Icons.undo, size: 18),
-            label: const Text('Undo'),
+            label: Text(tr('Undo')),
           ),
         )
       else
@@ -269,7 +269,7 @@ class _ChangeTileState extends ConsumerState<_ChangeTile> {
                     Text('•  ', style: muted),
                     Expanded(
                       child: Text(
-                        op.noop ? '${op.description} (already so)' : op.description,
+                        op.noop ? tr('{0} (already so)', [op.description]) : op.description,
                         style: op.noop ? muted : theme.textTheme.bodyMedium,
                       ),
                     ),
@@ -277,10 +277,10 @@ class _ChangeTileState extends ConsumerState<_ChangeTile> {
                   ],
                 ),
               ),
-            if (change.ops.length > 12) Text('…and ${change.ops.length - 12} more', style: muted),
+            if (change.ops.length > 12) Text(tr('…and {0} more', [change.ops.length - 12]), style: muted),
             if (pending && change.tier == PolicyTier.mergeSplitDelete) ...[
               const SizedBox(height: 4),
-              Text('Can be undone afterwards: everything comes back exactly as it was.', style: muted),
+              Text(tr('Can be undone afterwards: everything comes back exactly as it was.'), style: muted),
             ],
             if (change.error != null) ...[
               const SizedBox(height: 4),
@@ -321,7 +321,7 @@ class _PicturePreview extends ConsumerWidget {
                   file,
                   fit: BoxFit.cover,
                   cacheWidth: (_side * MediaQuery.devicePixelRatioOf(context)).round(),
-                  semanticLabel: 'The picture it sets',
+                  semanticLabel: tr('The picture it sets'),
                 ),
         ),
       ),

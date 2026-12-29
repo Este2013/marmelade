@@ -17,6 +17,7 @@ import '../library/scan_dialog.dart' show scanPhaseLabel;
 import '../../widgets/time_text.dart';
 import 'appearance_section.dart';
 import 'connections_section.dart';
+import 'duplicates_dialog.dart';
 import 'feedback_dialog.dart';
 import 'handle_warnings_section.dart';
 import 'log_view.dart';
@@ -26,6 +27,7 @@ import 'updates_tile.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/control_tile.dart';
 import '../../widgets/info_button.dart';
+import '../../l10n/tr.dart';
 
 /// Where the project lives, shown in settings and used by the updater.
 const repositoryUrl = 'https://github.com/Este2013/marmelade';
@@ -50,15 +52,15 @@ typedef _SettingsTabInfo = ({SettingsTab id, IconData icon, String label, List<W
 /// Appearance leads because it is what most people touch first and most
 /// often; the order otherwise follows [SettingsTab]'s own.
 final _tabs = <_SettingsTabInfo>[
-  (id: SettingsTab.appearance, icon: Icons.palette_outlined, label: 'Appearance', sections: const [AppearanceSection()], page: null),
-  (id: SettingsTab.library, icon: Icons.library_music_outlined, label: 'Library', sections: const [_LibraryTab()], page: null),
-  (id: SettingsTab.transfer, icon: Icons.sync_outlined, label: 'Transfer', sections: const [TransferSection()], page: null),
+  (id: SettingsTab.appearance, icon: Icons.palette_outlined, label: tr('Appearance'), sections: const [AppearanceSection()], page: null),
+  (id: SettingsTab.library, icon: Icons.library_music_outlined, label: tr('Library'), sections: const [_LibraryTab()], page: null),
+  (id: SettingsTab.transfer, icon: Icons.sync_outlined, label: tr('Transfer'), sections: const [TransferSection()], page: null),
   // Runs a server for programs on this computer, and sets them up through
   // PowerShell: nothing a phone has a use for.
   if (isDesktop)
-    (id: SettingsTab.connections, icon: Icons.hub_outlined, label: 'Connections', sections: const [], page: const ConnectionsSection()),
-  (id: SettingsTab.feedback, icon: Icons.feedback_outlined, label: 'Feedback', sections: const [_FeedbackSection(), _DiagnosticsSection(), _ToolsSection()], page: null),
-  (id: SettingsTab.about, icon: Icons.info_outline, label: 'About', sections: const [_AboutSection()], page: null),
+    (id: SettingsTab.connections, icon: Icons.hub_outlined, label: tr('Connections'), sections: const [], page: const ConnectionsSection()),
+  (id: SettingsTab.feedback, icon: Icons.feedback_outlined, label: tr('Feedback'), sections: const [_FeedbackSection(), _DiagnosticsSection(), _ToolsSection()], page: null),
+  (id: SettingsTab.about, icon: Icons.info_outline, label: tr('About'), sections: const [_AboutSection()], page: null),
 ];
 
 /// A one-shot request to open settings on a particular tab, next time it is
@@ -203,16 +205,16 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
     final level = LogLevel.of(ref.watch(logLevelProvider));
 
     return _Section(
-      title: 'Diagnostics',
-      subtitle: 'What the app wrote down since it started.',
+      title: tr('Diagnostics'),
+      subtitle: tr('What the app wrote down since it started.'),
       children: [
         ListTile(
           leading: const Icon(Icons.description_outlined),
-          title: Text(file == null ? 'Logging to nowhere' : 'Session log'),
+          title: Text(file == null ? tr('Logging to nowhere') : tr('Session log')),
           subtitle: file == null
-              ? const Text('A log file could not be opened.')
+              ? Text(tr('A log file could not be opened.'))
               : isTouch
-                  ? const Text('Read or share it')
+                  ? Text(tr('Read or share it'))
                   : Text(file.path, maxLines: 2, overflow: TextOverflow.ellipsis),
           onTap: isTouch && file != null ? () => showLogDialog(context) : null,
           trailing: Row(
@@ -220,29 +222,29 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
             children: [
               // The path is of no use where nothing else can open it.
               if (isDesktop) IconButton(
-                tooltip: 'Copy path',
+                tooltip: tr('Copy path'),
                 onPressed: file == null
                     ? null
                     : () async {
                         await Clipboard.setData(ClipboardData(text: file.path));
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Log path copied')));
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Log path copied'))));
                       },
                 icon: const Icon(Icons.copy_all_outlined),
               ),
               // On a phone the log is among the app's private files, which no
               // file manager can open. It can only be handed over.
               if (isDesktop)
-                IconButton(tooltip: 'Show in folder', onPressed: file == null ? null : () => launchUrl(Uri.file(file.parent.path)), icon: const Icon(Icons.folder_open_outlined))
+                IconButton(tooltip: tr('Show in folder'), onPressed: file == null ? null : () => launchUrl(Uri.file(file.parent.path)), icon: const Icon(Icons.folder_open_outlined))
               else
-                IconButton(tooltip: 'Share the log', onPressed: file == null ? null : () => shareFile(file), icon: const Icon(Icons.share_outlined)),
+                IconButton(tooltip: tr('Share the log'), onPressed: file == null ? null : () => shareFile(file), icon: const Icon(Icons.share_outlined)),
             ],
           ),
         ),
         ControlTile(
           leading: const Icon(Icons.tune),
-          title: const Text('Log level'),
-          subtitle: const Text('How much gets written from now on.'),
+          title: Text(tr('Log level')),
+          subtitle: Text(tr('How much gets written from now on.')),
           control: DropdownButton<LogLevel>(
             value: level,
             items: [for (final option in LogLevel.values) DropdownMenuItem(value: option, child: Text(option.label))],
@@ -258,16 +260,16 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
         ),
         if (isDesktop) ListTile(
           leading: const Icon(Icons.terminal),
-          title: const Text('This session\'s log'),
+          title: Text(tr('This session\'s log')),
           subtitle: Text(
             _expanded
-                ? '${pluralize(lines.length, 'line')} · newest last'
-                : 'Read it here',
+                ? tr('{0} · newest last', [pluralize(lines.length, 'line')])
+                : tr('Read it here'),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_expanded) IconButton(tooltip: 'Reload from disk', onPressed: _reload, icon: const Icon(Icons.refresh)),
+              if (_expanded) IconButton(tooltip: tr('Reload from disk'), onPressed: _reload, icon: const Icon(Icons.refresh)),
               Icon(_expanded ? Icons.expand_less : Icons.expand_more),
             ],
           ),
@@ -288,32 +290,40 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
 }
 
 /// Ways to tell the project something.
-class _FeedbackSection extends StatelessWidget {
+class _FeedbackSection extends ConsumerWidget {
   const _FeedbackSection();
 
+  /// The draft that waits, or what the tile is for.
+  static String _draftOr(WidgetRef ref, IssueKind kind, String otherwise) {
+    final draft = ref.watch(reportDraftProvider(kind)).value;
+    if (draft == null || draft.isEmpty || draft.handedOver) return otherwise;
+    final title = draft.title.trim();
+    return title.isEmpty ? tr('You have a draft.') : tr('Draft: {0}', [title]);
+  }
+
   @override
-  Widget build(BuildContext context) => _Section(
-    title: 'Feedback',
-    subtitle: 'You see everything before it goes anywhere.',
+  Widget build(BuildContext context, WidgetRef ref) => _Section(
+    title: tr('Feedback'),
+    subtitle: tr('You see everything before it goes anywhere.'),
     children: [
       ListTile(
         leading: const Icon(Icons.bug_report_outlined),
-        title: const Text('Report a bug'),
-        subtitle: const Text('With the log, so it can be found.'),
+        title: Text(tr('Report a bug')),
+        subtitle: Text(_draftOr(ref, IssueKind.bug, tr('With the log, so it can be found.')), maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => showReportDialog(context, IssueKind.bug),
       ),
       ListTile(
         leading: const Icon(Icons.lightbulb_outline),
-        title: const Text('Request a feature'),
-        subtitle: const Text('What it should do, or do better.'),
+        title: Text(tr('Request a feature')),
+        subtitle: Text(_draftOr(ref, IssueKind.feature, tr('What it should do, or do better.')), maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => showReportDialog(context, IssueKind.feature),
       ),
       ListTile(
         leading: const Icon(Icons.forum_outlined),
-        title: const Text('Follow your feedback'),
-        subtitle: const Text('What became of your reports.'),
+        title: Text(tr('Follow your feedback')),
+        subtitle: Text(tr('What became of your reports.')),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => showFeedbackDialog(context),
       ),
@@ -332,9 +342,9 @@ class _ToolsSection extends StatelessWidget {
   const _ToolsSection();
 
   @override
-  Widget build(BuildContext context) => const _Section(
-    title: 'Tools',
-    subtitle: 'Nothing here runs unless you press it.',
+  Widget build(BuildContext context) => _Section(
+    title: tr('Tools'),
+    subtitle: tr('Nothing here runs unless you press it.'),
     children: [_OptimizeTile()],
   );
 }
@@ -371,16 +381,15 @@ class _OptimizeTileState extends ConsumerState<_OptimizeTile> {
       setState(() {
         _failed = false;
         _outcome = result.wasUpToDate
-            ? 'Nothing to do -- the statistics were already up to date.'
-            : 'Updated the statistics of ${pluralize(result.tables.length, 'table')} '
-                  'in ${result.elapsed.inMilliseconds} ms.';
+            ? tr('Nothing to do -- the statistics were already up to date.')
+            : tr('Updated the statistics of {0} in {1} ms.', [pluralize(result.tables.length, 'table'), result.elapsed.inMilliseconds]);
       });
     } catch (error, stack) {
       AppLog.instance.error('optimise failed', tag: 'database', error: error, stack: stack, fields: describeDatabaseError(error));
       if (!mounted) return;
       setState(() {
         _failed = true;
-        _outcome = 'Could not optimise the database: $error';
+        _outcome = tr('Could not optimise the database: {0}', [error]);
       });
     } finally {
       if (mounted) setState(() => _running = false);
@@ -394,17 +403,15 @@ class _OptimizeTileState extends ConsumerState<_OptimizeTile> {
 
     return ListTile(
       leading: const Icon(Icons.speed_outlined),
-      title: const InfoTitle(
-        'Optimise database',
-        text: 'Lets the library learn its own shape, so that big pages open '
-            'quickly, like an artist with thousands of songs. Worth doing once '
-            'on a large library. Your music, tags and settings stay as they are.',
+      title: InfoTitle(
+        tr('Optimise database'),
+        text: tr('Lets the library learn its own shape, so that big pages open quickly, like an artist with thousands of songs. Worth doing once on a large library. Your music, tags and settings stay as they are.'),
         scene: InfoScene.sorting,
       ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Makes big pages open faster.'),
+          Text(tr('Makes big pages open faster.')),
           if (outcome != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -422,8 +429,8 @@ class _OptimizeTileState extends ConsumerState<_OptimizeTile> {
         ],
       ),
       trailing: _running
-          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: 'Optimising'))
-          : OutlinedButton(onPressed: _run, child: const Text('Run')),
+          ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: tr('Optimising')))
+          : OutlinedButton(onPressed: _run, child: Text(tr('Run'))),
     );
   }
 }
@@ -495,26 +502,38 @@ class _LibrarySection extends ConsumerWidget {
     final jobs = ref.read(indexProgressProvider.notifier);
 
     return _Section(
-      title: 'Music folders',
-      subtitle: 'Where Marmelade looks for songs.',
+      title: tr('Music folders'),
+      subtitle: tr('Where Marmelade looks for songs.'),
       children: [
         ...?folders.value?.map((folder) => _FolderTile(folder: folder)),
-        if (folders.value?.isEmpty ?? true) const ListTile(leading: Icon(Icons.folder_off_outlined), title: Text('No folders yet'), subtitle: Text('Add one to start.')),
+        if (folders.value?.isEmpty ?? true) ListTile(leading: Icon(Icons.folder_off_outlined), title: Text(tr('No folders yet')), subtitle: Text(tr('Add one to start.'))),
         if (progress != null) _ScanProgressTile(progress: progress),
         const Divider(height: 1),
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              FilledButton.icon(onPressed: progress != null ? null : () => pickAndAddMusicFolder(context, ref), icon: const Icon(Icons.create_new_folder_outlined), label: const Text('Add folder')),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: progress != null || (folders.value?.isEmpty ?? true) ? null : () => _refresh(context, jobs),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Refresh library'),
-              ),
-            ],
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              children: [
+                FilledButton.icon(onPressed: progress != null ? null : () => pickAndAddMusicFolder(context, ref), icon: const Icon(Icons.create_new_folder_outlined), label: Text(tr('Add folder'))),
+                OutlinedButton.icon(
+                  onPressed: progress != null || (folders.value?.isEmpty ?? true) ? null : () => _refresh(context, jobs),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(tr('Refresh library')),
+                ),
+              ],
+            ),
           ),
+        ),
+        const Divider(height: 1),
+        ListTile(
+          leading: const Icon(Icons.join_full_outlined),
+          title: Text(tr('Find duplicates')),
+          subtitle: Text(tr('Songs you have more than once.')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => showDuplicatesDialog(context),
         ),
       ],
     );
@@ -541,7 +560,7 @@ class _FolderTile extends ConsumerWidget {
     return ListTile(
       leading: Icon(folder.enabled ? Icons.folder_outlined : Icons.folder_off_outlined, color: folder.enabled ? null : theme.disabledColor),
       title: Text(folder.displayName ?? folder.path, maxLines: isCompact(context) ? 3 : 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text([pluralize(folder.trackedFileCount, 'file'), if (folder.lastScanDurationMs != null) 'scanned in ${folder.lastScanDurationMs} ms', if (!folder.enabled) 'disabled'].join(' · ')),
+      subtitle: Text([pluralize(folder.trackedFileCount, 'file'), if (folder.lastScanDurationMs != null) tr('scanned in {0} ms', [folder.lastScanDurationMs]), if (!folder.enabled) 'disabled'].join(' · ')),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -549,7 +568,7 @@ class _FolderTile extends ConsumerWidget {
             value: folder.enabled,
             onChanged: (value) => (db.update(db.libraryFolders)..where((t) => t.id.equals(folder.id))).write(LibraryFoldersCompanion(enabled: Value(value))),
           ),
-          IconButton(tooltip: 'Remove from library', onPressed: () => _confirmRemove(context, ref, db), icon: const Icon(Icons.delete_outline)),
+          IconButton(tooltip: tr('Remove from library'), onPressed: () => _confirmRemove(context, ref, db), icon: const Icon(Icons.delete_outline)),
         ],
       ),
     );
@@ -560,16 +579,13 @@ class _FolderTile extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove this folder?'),
+        title: Text(tr('Remove this folder?')),
         content: Text(
-          'The files on disk are left alone, but marmelade will forget the '
-          '${pluralize(folder.trackedFileCount, 'track')} it indexed from '
-          '${folder.path}, along with their play counts and ratings.\n\n'
-          'Disabling the folder instead keeps all of that.',
+          tr('The files on disk are left alone, but marmelade will forget the {0} it indexed from {1}, along with their play counts and ratings.\n\nDisabling the folder instead keeps all of that.', [pluralize(folder.trackedFileCount, 'track'), folder.path]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Remove'))),
         ],
       ),
     );
@@ -599,7 +615,7 @@ class _ScanProgressTile extends StatelessWidget {
                 const SizedBox(height: 6),
                 LinearProgressIndicator(value: progress.fraction),
                 const SizedBox(height: 4),
-                Text('${progress.completed} of ${progress.total}'),
+                Text(tr('{0} of {1}', [progress.completed, progress.total])),
               ],
             ),
     );
@@ -616,10 +632,10 @@ class _StatisticsSection extends ConsumerWidget {
     final data = counts.value;
 
     return _Section(
-      title: 'Library',
+      title: tr('Library'),
       children: [
         if (data == null)
-          const ListTile(title: Text('Counting...'))
+          ListTile(title: Text(tr('Counting...')))
         else ...[
           ListTile(
             leading: const Icon(Icons.library_music_outlined),
@@ -629,8 +645,7 @@ class _StatisticsSection extends ConsumerWidget {
               '${pluralize(data.artists, 'artist')}',
             ),
             subtitle: Text(
-              '${pluralize(data.files, 'file')} · '
-              '${formatDurationLong(data.totalDuration)} of music',
+              tr('{0} · {1} of music', [pluralize(data.files, 'file'), formatDurationLong(data.totalDuration)]),
             ),
           ),
           // Missing files used to be listed here. They are a warning, with
@@ -638,8 +653,8 @@ class _StatisticsSection extends ConsumerWidget {
           if (data.pendingCredits > 0)
             ListTile(
               leading: const Icon(Icons.help_outline),
-              title: Text('${pluralize(data.pendingCredits, 'credit')} to review'),
-              subtitle: const Text('Names it would rather ask about.'),
+              title: Text(tr('{0} to review', [pluralize(data.pendingCredits, 'credit')])),
+              subtitle: Text(tr('Names it would rather ask about.')),
             ),
         ],
         const _SearchIndexTile(),
@@ -675,7 +690,7 @@ class _SearchIndexTileState extends ConsumerState<_SearchIndexTile> {
       await ref.read(searchIndexerProvider).rebuildAll();
       ref.invalidate(searchIndexCountsProvider);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Search index rebuilt')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Search index rebuilt'))));
     } catch (error, stack) {
       AppLog.instance.error('search index rebuild failed', tag: 'search', error: error, stack: stack, fields: describeDatabaseError(error));
       if (!mounted) return;
@@ -683,14 +698,10 @@ class _SearchIndexTileState extends ConsumerState<_SearchIndexTile> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(corrupt ? 'The search index could not be repaired' : 'Rebuild failed'),
+          title: Text(corrupt ? tr('The search index could not be repaired') : tr('Rebuild failed')),
           content: Text(
             corrupt
-                ? 'The search index is corrupted on disk, and recreating it '
-                      'from scratch just now did not fix it. Your library '
-                      'itself is untouched -- this is only the search index. '
-                      'Closing and reopening marmelade may help; check the '
-                      'log if it keeps happening.'
+                ? tr('The search index is corrupted on disk, and recreating it from scratch just now did not fix it. Your library itself is untouched -- this is only the search index. Closing and reopening marmelade may help; check the log if it keeps happening.')
                 : '$error',
           ),
           actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
@@ -707,15 +718,15 @@ class _SearchIndexTileState extends ConsumerState<_SearchIndexTile> {
 
     return ListTile(
       leading: const Icon(Icons.manage_search),
-      title: const Text('Search index'),
+      title: Text(tr('Search index')),
       subtitle: Text(switch (counts) {
-        null => 'Counting...',
-        final c when c.trigrams == 0 => 'No search inside words',
+        null => tr('Counting...'),
+        final c when c.trigrams == 0 => tr('No search inside words'),
         final c => pluralize(c.tokens, 'entry', 'entries'),
       }),
       trailing: _rebuilding
           ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-          : IconButton(tooltip: 'Rebuild from the library', onPressed: _rebuild, icon: const Icon(Icons.refresh)),
+          : IconButton(tooltip: tr('Rebuild from the library'), onPressed: _rebuild, icon: const Icon(Icons.refresh)),
     );
   }
 }
@@ -751,9 +762,8 @@ class _ImageCacheTileState extends State<_ImageCacheTile> {
       SnackBar(
         content: Text(
           cleared == 0
-              ? 'Nothing was cached'
-              : 'Cleared ${pluralize(cleared, 'cached image')} -- reopen a '
-                    'page to see it redecode',
+              ? tr('Nothing was cached')
+              : tr('Cleared {0} -- reopen a page to see it redecode', [pluralize(cleared, 'cached image')]),
         ),
       ),
     );
@@ -763,16 +773,15 @@ class _ImageCacheTileState extends State<_ImageCacheTile> {
   Widget build(BuildContext context) {
     return ListTile(
       leading: const Icon(Icons.image_not_supported_outlined),
-      title: const InfoTitle(
-        'Delete image cache',
-        text: 'Has every cover loaded again. It cannot help one whose picture is '
-            'small to begin with.',
+      title: InfoTitle(
+        tr('Delete image cache'),
+        text: tr('Has every cover loaded again. It cannot help one whose picture is small to begin with.'),
         scene: InfoScene.sharpness,
       ),
-      subtitle: const Text('For covers that look blurry.'),
+      subtitle: Text(tr('For covers that look blurry.')),
       trailing: _clearing
           ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-          : IconButton(tooltip: 'Clear', onPressed: _clear, icon: const Icon(Icons.delete_outline)),
+          : IconButton(tooltip: tr('Clear'), onPressed: _clear, icon: const Icon(Icons.delete_outline)),
     );
   }
 }
@@ -784,7 +793,7 @@ class _AboutSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return _Section(
-      title: 'About',
+      title: tr('About'),
       children: [
         ListTile(
           leading: Icon(Icons.emoji_food_beverage_outlined),
@@ -796,14 +805,14 @@ class _AboutSection extends ConsumerWidget {
             applicationVersion: ref.watch(appVersionProvider).value,
             applicationName: 'Marmelade',
             applicationIcon: Padding(padding: EdgeInsets.symmetric(vertical: 8.0), child: Icon(Icons.music_note, size: 40)),
-            children: [Text('A practical (and pretty!) music player to jam to.')],
+            children: [Text(tr('A practical (and pretty!) music player to jam to.'))],
           ),
         ),
         const UpdatesTile(),
         ListTile(
           leading: const Icon(Icons.code),
-          title: const Text('Source code'),
-          subtitle: const Text('Este2013/marmelade on GitHub'),
+          title: Text(tr('Source code')),
+          subtitle: Text(tr('Este2013/marmelade on GitHub')),
           trailing: const Icon(Icons.open_in_new, size: 18),
           onTap: () => launchUrl(Uri.parse(repositoryUrl)),
         ),

@@ -20,6 +20,7 @@ import '../../widgets/quick_scroll.dart';
 import '../../widgets/track_list.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
+import '../../l10n/tr.dart';
 
 /// The tracks a smart-query filter currently matches, or null when the
 /// filter is not written that way. Debounced the same way search is: a fast
@@ -45,18 +46,18 @@ final _smartSongFilterProvider = FutureProvider<Set<int>?>((ref) async {
 /// What the filter panel offers for songs: a few facts about each, and the
 /// decade it came out in.
 List<FacetGroup<TrackRow>> songFacets(List<TrackRow> all) => [
-      FacetGroup(title: 'In your library', facets: [
-        Facet(key: 'is:favourite', label: 'Favourites', icon: Icons.favorite_border, test: (t) => t.isFavorite),
-        Facet(key: 'is:rated', label: 'Rated', icon: Icons.star_outline, test: (t) => (t.rating ?? 0) > 0),
-        Facet(key: 'never:played', label: 'Never played', icon: Icons.play_disabled_outlined, test: (t) => t.playCount == 0),
-        Facet(key: 'no:album', label: 'Not on an album', icon: Icons.music_note_outlined, test: (t) => t.albumId == null),
-        Facet(key: 'is:missing', label: 'File missing', icon: Icons.error_outline, test: (t) => t.isMissing),
+      FacetGroup(title: tr('In your library'), facets: [
+        Facet(key: 'is:favourite', label: tr('Favourites'), icon: Icons.favorite_border, test: (t) => t.isFavorite),
+        Facet(key: 'is:rated', label: tr('Rated'), icon: Icons.star_outline, test: (t) => (t.rating ?? 0) > 0),
+        Facet(key: 'never:played', label: tr('Never played'), icon: Icons.play_disabled_outlined, test: (t) => t.playCount == 0),
+        Facet(key: 'no:album', label: tr('Not on an album'), icon: Icons.music_note_outlined, test: (t) => t.albumId == null),
+        Facet(key: 'is:missing', label: tr('File missing'), icon: Icons.error_outline, test: (t) => t.isMissing),
       ]),
-      FacetGroup(title: 'Quality', facets: [
-        Facet(key: 'is:lossless', label: 'Lossless', icon: Icons.graphic_eq, test: (t) => t.lossless),
-        Facet(key: 'is:lossy', label: 'Lossy', icon: Icons.compress, test: (t) => !t.lossless),
+      FacetGroup(title: tr('Quality'), facets: [
+        Facet(key: 'is:lossless', label: tr('Lossless'), icon: Icons.graphic_eq, test: (t) => t.lossless),
+        Facet(key: 'is:lossy', label: tr('Lossy'), icon: Icons.compress, test: (t) => !t.lossless),
       ]),
-      FacetGroup(title: 'Released', facets: decadeFacets<TrackRow>(all.map((t) => t.releaseYear), (t) => t.releaseYear)),
+      FacetGroup(title: tr('Released'), facets: decadeFacets<TrackRow>(all.map((t) => t.releaseYear), (t) => t.releaseYear)),
     ];
 
 final songFacetsProvider = Provider<List<FacetGroup<TrackRow>>>(
@@ -138,7 +139,7 @@ class SongsView extends ConsumerWidget {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => EmptyState(
               icon: Icons.error_outline,
-              title: 'Could not read the library',
+              title: tr('Could not read the library'),
               message: '$error',
             ),
             data: (items) {
@@ -223,7 +224,7 @@ class SongsToolbar extends ConsumerWidget {
     final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
 
     final sortMenu = PopupMenuButton<LibrarySort>(
-      tooltip: 'Sort',
+      tooltip: tr('Sort'),
       initialValue: sort,
       onSelected: (value) =>
           ref.read(trackSortProvider.notifier).set(value),
@@ -245,12 +246,12 @@ class SongsToolbar extends ConsumerWidget {
 
     if (isCompact(context)) {
       return CompactToolbar(
-        label: 'Songs',
+        label: tr('Songs'),
         count: !narrowed
             ? pluralize(data.all.length, 'song')
-            : '${data.shown.length} of ${pluralize(data.all.length, 'song')}',
+            : tr('{0} of {1}', [data.shown.length, pluralize(data.all.length, 'song')]),
         filter: filter,
-        filterHint: 'Filter songs',
+        filterHint: tr('Filter songs'),
         onFilterChanged: (value) =>
             ref.read(songFilterProvider.notifier).set(value),
         facets: FacetFilterButton<TrackRow>(
@@ -264,7 +265,7 @@ class SongsToolbar extends ConsumerWidget {
         actions: [
           if (data.shown.isNotEmpty)
             IconButton(
-              tooltip: narrowed ? 'Shuffle these' : 'Shuffle all',
+              tooltip: narrowed ? tr('Shuffle these') : tr('Shuffle all'),
               onPressed: () => _shuffleEverything(ref, data.shown),
               icon: const Icon(Icons.shuffle),
             ),
@@ -275,12 +276,12 @@ class SongsToolbar extends ConsumerWidget {
 
     return Row(
       children: [
-        const SectionTitle(icon: Icons.music_note, label: 'Songs'),
+        SectionTitle(icon: Icons.music_note, label: tr('Songs')),
         const SizedBox(width: 12),
         Text(
           !narrowed
               ? pluralize(data.all.length, 'song')
-              : '${data.shown.length} of ${pluralize(data.all.length, 'song')}',
+              : tr('{0} of {1}', [data.shown.length, pluralize(data.all.length, 'song')]),
           style: theme.textTheme.bodyMedium
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -293,7 +294,7 @@ class SongsToolbar extends ConsumerWidget {
               child: FilterField(
                 value: filter,
                 width: null,
-                hint: 'Filter songs',
+                hint: tr('Filter songs'),
                 leading: FacetFilterButton<TrackRow>(
                   items: data.all,
                   groups: facets,
@@ -312,7 +313,7 @@ class SongsToolbar extends ConsumerWidget {
             // Shuffles what is on screen, so a filter narrows this too.
             onPressed: () => _shuffleEverything(ref, data.shown),
             icon: const Icon(Icons.shuffle, size: 18),
-            label: Text(narrowed ? 'Shuffle these' : 'Shuffle all'),
+            label: Text(narrowed ? tr('Shuffle these') : tr('Shuffle all')),
           ),
         const SizedBox(width: 8),
         sortMenu,
@@ -350,22 +351,22 @@ class _SongSelectionBar extends ConsumerWidget {
           .selectAll([for (final track in tracks) track.id]),
       actions: [
         MenuAction(
-          label: 'Play',
+          label: tr('Play'),
           icon: Icons.play_arrow,
           onSelected: () => player.playAll(ids),
         ),
         MenuAction(
-          label: 'Queue',
+          label: tr('Queue'),
           icon: Icons.playlist_add,
           onSelected: () => player.addToQueue(ids),
         ),
         MenuAction(
-          label: 'Playlist',
+          label: tr('Playlist'),
           icon: Icons.library_add_outlined,
           onSelected: () => addTracksToPlaylist(context, ref, ids),
         ),
         MenuAction(
-          label: 'Tag',
+          label: tr('Tag'),
           icon: Icons.label_outline,
           onSelected: () => tagSelection(
             context,

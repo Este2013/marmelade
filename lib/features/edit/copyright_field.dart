@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'edit_widgets.dart';
+import '../../l10n/tr.dart';
 
 /// The "Copyright" block of an album's or a song's editor: which franchise it is
 /// from.
@@ -45,15 +46,15 @@ class CopyrightFieldSection extends StatelessWidget {
     if (name != null) {
       text = name!;
     } else if (followedName != null) {
-      text = '$followedLabel: $followedName';
+      text = '${tr(followedLabel)}: $followedName';
       isMuted = true;
     } else {
-      text = 'Not filed under any copyright';
+      text = tr('Not filed under any copyright');
       isMuted = true;
     }
 
     return EditSection(
-      title: 'Copyright',
+      title: tr('Copyright'),
       subtitle: subtitle,
       child: Row(
         children: [
@@ -68,7 +69,7 @@ class CopyrightFieldSection extends StatelessWidget {
           ),
           if (name != null)
             IconButton(
-              tooltip: 'Clear',
+              tooltip: tr('Clear'),
               onPressed: enabled ? onClear : null,
               icon: const Icon(Icons.close, size: 18),
             ),
@@ -76,7 +77,7 @@ class CopyrightFieldSection extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: enabled ? onChoose : null,
             icon: const Icon(Icons.edit_outlined, size: 18),
-            label: Text(name == null ? 'Choose' : 'Change'),
+            label: Text(name == null ? tr('Choose') : tr('Change')),
           ),
         ],
       ),

@@ -8,6 +8,7 @@ import '../../widgets/selection.dart';
 import 'collection_picture.dart';
 import 'edit_search.dart';
 import 'home_actions.dart';
+import '../../l10n/tr.dart';
 
 /// The right-click menu on one tile or row, wherever it is shown.
 ///
@@ -45,7 +46,7 @@ List<MenuAction> homeItemMenu(
 }) =>
     [
       MenuAction(
-        label: 'Play',
+        label: tr('Play'),
         icon: Icons.play_arrow,
         onSelected: () => actions.play(item),
       ),
@@ -62,13 +63,13 @@ List<MenuAction> homeItemMenu(
       if ((item.isCollection || item.isSearch) && !item.isComputed) ...[
         const MenuAction.separator(),
         MenuAction(
-          label: 'Change picture',
+          label: tr('Change picture'),
           icon: Icons.image_outlined,
           onSelected: () => pickCollectionPicture(context, ref, item),
         ),
         if (item.isSearch && inCollection)
           MenuAction(
-            label: item.queryAsTile ? 'Show as a section' : 'Show as a tile',
+            label: item.queryAsTile ? tr('Show as a section') : tr('Show as a tile'),
             icon: item.queryAsTile
                 ? Icons.view_agenda_outlined
                 : Icons.grid_view_outlined,
@@ -83,7 +84,7 @@ List<MenuAction> homeItemMenu(
             item.children.length == 1 &&
             item.children.single.isSearch)
           MenuAction(
-            label: 'Turn into a search tile',
+            label: tr('Turn into a search tile'),
             icon: Icons.manage_search,
             onSelected: () =>
                 ref.read(homeRepositoryProvider).unwrapSearch(item.id),
@@ -92,7 +93,7 @@ List<MenuAction> homeItemMenu(
       if (!item.isComputed) ...[
         const MenuAction.separator(),
         MenuAction(
-          label: 'Remove from home',
+          label: tr('Remove from home'),
           icon: Icons.close,
           isDestructive: true,
           onSelected: () =>
@@ -105,11 +106,11 @@ List<MenuAction> homeItemMenu(
 /// "Edit track" in every list of songs, "Edit the search" on a search's own
 /// block.
 String _editLabel(HomeItemKind kind) => switch (kind) {
-      HomeItemKind.album => 'Edit album',
-      HomeItemKind.artist => 'Edit artist',
-      HomeItemKind.copyright => 'Edit copyright',
-      HomeItemKind.track => 'Edit track',
-      HomeItemKind.playlist => 'Edit playlist',
-      HomeItemKind.query => 'Edit the search',
-      HomeItemKind.collection => 'Edit',
+      HomeItemKind.album => tr('Edit album'),
+      HomeItemKind.artist => tr('Edit artist'),
+      HomeItemKind.copyright => tr('Edit copyright'),
+      HomeItemKind.track => tr('Edit track'),
+      HomeItemKind.playlist => tr('Edit playlist'),
+      HomeItemKind.query => tr('Edit the search'),
+      HomeItemKind.collection => tr('Edit'),
     };

@@ -9,6 +9,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart';
 import 'bulk_actions.dart';
 import '../../core/os/platform_support.dart';
+import '../../l10n/tr.dart';
 
 /// How big a square is in one of a page's horizontal rows.
 ///
@@ -290,7 +291,7 @@ class _CharacterSquareState extends State<CharacterSquare> {
     });
 
     final open = widget.onOpenVoice;
-    if (voices.isEmpty) return TextSpan(text: 'No voice recorded', style: style);
+    if (voices.isEmpty) return TextSpan(text: tr('No voice recorded'), style: style);
     if (open == null) {
       return TextSpan(text: voices.map((v) => v.name).join(', '), style: style);
     }

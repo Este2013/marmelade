@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -11,18 +12,24 @@ import '../../core/logging/app_log.dart';
 import '../../core/logging/log_excerpt.dart';
 import '../../core/os/platform_support.dart';
 import '../../services/feedback/issue_report.dart';
+import '../../services/feedback/report_draft.dart';
 import 'settings_view.dart' show repositoryUrl;
+import '../../l10n/tr.dart';
 
 /// How long an address may be. Windows opens none past 2083 characters, and
 /// GitHub refuses one well past this after sending somebody through its sign-in.
 int get _maxAddress => Platform.isWindows ? 2000 : 4000;
 
+final reportDraftsProvider =
+    Provider((ref) => ReportDrafts(ref.watch(settingsRepositoryProvider)));
+
+final reportDraftProvider = StreamProvider.autoDispose
+    .family<ReportDraft, IssueKind>((ref, kind) => ref.watch(reportDraftsProvider).watch(kind));
+
 /// Writes to the project: a bug, with what is needed to find it, or an idea.
 Future<void> showReportDialog(BuildContext context, IssueKind kind) =>
     showDialog<void>(
       context: context,
-      // Tapping beside it would throw away what was typed.
-      barrierDismissible: false,
       builder: (context) => ReportDialog(kind: kind),
     );
 
@@ -51,8 +58,62 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
 
   bool get _isBug => widget.kind == IssueKind.bug;
 
+  late final _drafts = ref.read(reportDraftsProvider);
+  Timer? _saving;
+
+  /// The draft was opened on GitHub or shared before.
+  var _handedOver = false;
+
+  bool get _hasText => _title.text.trim().isNotEmpty || _description.text.trim().isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  Future<void> _restore() async {
+    final draft = await _drafts.load(widget.kind);
+    // Somebody may have begun typing before it was read.
+    if (!mounted || draft.isEmpty || _hasText) return;
+    setState(() {
+      _title.text = draft.title;
+      _description.text = draft.description;
+      _handedOver = draft.handedOver;
+    });
+  }
+
+  /// Written down as it is typed: the app may be closed from outside, and a
+  /// phone does not ask before it does that.
+  void _changed() {
+    setState(() => _handedOver = false);
+    _saving?.cancel();
+    _saving = Timer(const Duration(milliseconds: 400), _save);
+  }
+
+  Future<void> _save() {
+    _saving?.cancel();
+    _saving = null;
+    return _drafts.save(
+      widget.kind,
+      ReportDraft(title: _title.text, description: _description.text, handedOver: _handedOver),
+    );
+  }
+
+  Future<void> _discard() async {
+    _saving?.cancel();
+    _saving = null;
+    setState(() {
+      _title.clear();
+      _description.clear();
+      _handedOver = false;
+    });
+    await _drafts.discard(widget.kind);
+  }
+
   @override
   void dispose() {
+    if (_saving != null) unawaited(_save());
     _title.dispose();
     _description.dispose();
     _log.dispose();
@@ -113,31 +174,69 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
       AppLog.instance.warn('could not open the report page', error: error, stack: stack);
     }
     if (!mounted) return;
-    if (opened) navigator.pop();
+    if (opened) {
+      _handedOver = true;
+      await _save();
+      if (!mounted) return;
+      navigator.pop();
+    }
     messenger.showSnackBar(
       SnackBar(
         content: Text(
           !opened
-              ? 'No browser could be opened.'
+              ? tr('No browser could be opened.')
               : form.complete
-                  ? 'Check it on GitHub, then send it there.'
-                  : 'The report was too long to hand over, so it is on the clipboard. Paste it on GitHub.',
+                  ? tr('Check it on GitHub, then send it there.')
+                  : tr('The report was too long to hand over, so it is on the clipboard. Paste it on GitHub.'),
         ),
       ),
     );
   }
 
-  /// For somebody without a GitHub account: to whoever can pass it on.
+  /// To whoever can pass it on.
   Future<void> _passOn() async {
     final messenger = ScaffoldMessenger.of(context);
     final report = await _report();
     final text = '${report.title.trim()}\n\n${report.body}';
     if (Platform.isAndroid) {
       await shareText(text, subject: report.title.trim());
-      return;
+    } else {
+      await Clipboard.setData(ClipboardData(text: text));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Report copied'))));
     }
-    await Clipboard.setData(ClipboardData(text: text));
-    messenger.showSnackBar(const SnackBar(content: Text('Report copied')));
+    if (!mounted) return;
+    setState(() => _handedOver = true);
+    await _save();
+  }
+
+  /// The two ways on for somebody who has no GitHub account.
+  Future<void> _withoutAccount() async {
+    final share = await showDialog<bool>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(tr('No GitHub account?')),
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+            leading: Icon(Platform.isAndroid ? Icons.share_outlined : Icons.copy_all_outlined),
+            title: Text(Platform.isAndroid ? tr('Share the report') : tr('Copy the report')),
+            subtitle: Text(tr('Send it to whoever gave you Marmelade.')),
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+            leading: const Icon(Icons.person_add_alt),
+            title: Text(tr('Create an account')),
+            subtitle: Text(tr('It is free. Your draft waits here.')),
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+        ],
+      ),
+    );
+    if (share == null || !mounted) return;
+    if (share) return _passOn();
+    await _save();
+    await launchUrl(Uri.parse('https://github.com/signup'), mode: LaunchMode.externalApplication);
   }
 
   @override
@@ -147,7 +246,7 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
     final small = theme.textTheme.bodySmall;
 
     return AlertDialog(
-      title: Text(_isBug ? 'Report a bug' : 'Request a feature'),
+      title: Text(_isBug ? tr('Report a bug') : tr('Request a feature')),
       scrollable: true,
       content: SizedBox(
         width: 560,
@@ -156,18 +255,17 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'This fills in a form on GitHub, where anybody can read it. '
-              'Nothing is sent until you submit it there, which takes a GitHub '
-              'account. Without one, ${Platform.isAndroid ? 'share' : 'copy'} '
-              'the report and pass it on.',
+              _handedOver
+                  ? tr('You already passed this one on. Start over for a new one.')
+                  : tr('Opens a form on GitHub, where anybody can read it. You send it there.'),
               style: small,
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _title,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'In a few words'),
-              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(labelText: tr('In a few words')),
+              onChanged: (_) => _changed(),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -175,10 +273,11 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
               textCapitalization: TextCapitalization.sentences,
               minLines: 3,
               maxLines: 8,
+              onChanged: (_) => _changed(),
               decoration: InputDecoration(
                 labelText: _isBug
-                    ? 'What happened, and what you did before'
-                    : 'What you would like, and what for',
+                    ? tr('What happened, and what you did before')
+                    : tr('What you would like, and what for'),
                 alignLabelWithHint: true,
               ),
             ),
@@ -187,7 +286,7 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
               future: _device,
               builder: (context, device) => SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Add the version and the device'),
+                title: Text(tr('Add the version and the device')),
                 subtitle: Text('Marmelade ${version ?? '…'}, ${device.data ?? '…'}'),
                 value: _withDevice,
                 onChanged: (value) => setState(() => _withDevice = value),
@@ -196,11 +295,9 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
             if (_isBug && (_withLog || _log.text.isNotEmpty)) ...[
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Add the log'),
-                subtitle: const Text(
-                  'File paths, song titles and your name are taken out where '
-                  'they are recognised. Read it, and remove what you would '
-                  'rather keep to yourself.',
+                title: Text(tr('Add the log')),
+                subtitle: Text(
+                  tr('Without the names and paths it recognised. Remove what you like.'),
                 ),
                 value: _withLog,
                 onChanged: (value) => setState(() => _withLog = value),
@@ -213,9 +310,9 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
                   autocorrect: false,
                   enableSuggestions: false,
                   style: const TextStyle(fontFamily: 'Consolas', fontSize: 11, height: 1.45),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     border: OutlineInputBorder(),
-                    labelText: 'What goes along',
+                    labelText: tr('What goes along'),
                   ),
                 ),
             ],
@@ -223,17 +320,22 @@ class _ReportDialogState extends ConsumerState<ReportDialog> {
         ),
       ),
       actions: [
+        if (_hasText)
+          TextButton(
+            onPressed: _discard,
+            child: Text(_handedOver ? tr('Start over') : tr('Discard')),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(_hasText ? tr('Keep for later') : tr('Close')),
         ),
         TextButton(
-          onPressed: _title.text.trim().isEmpty ? null : _passOn,
-          child: Text(Platform.isAndroid ? 'Share' : 'Copy'),
+          onPressed: _title.text.trim().isEmpty ? null : _withoutAccount,
+          child: Text(tr('No account?')),
         ),
         FilledButton(
           onPressed: _title.text.trim().isEmpty ? null : _open,
-          child: const Text('Open on GitHub'),
+          child: Text(tr('Open on GitHub')),
         ),
       ],
     );

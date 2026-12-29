@@ -9,6 +9,7 @@ import '../../domain/lyrics/lyrics_document.dart';
 import '../../widgets/empty_state.dart';
 import '../lyrics/lyrics_editor_dialog.dart';
 import '../lyrics/search_the_web_button.dart';
+import '../../l10n/tr.dart';
 
 /// Extensions a dropped or picked file must have to be worth trying as
 /// lyrics.
@@ -75,10 +76,10 @@ class _LyricsPaneState extends ConsumerState<LyricsPane> {
   Widget build(BuildContext context) {
     final track = ref.watch(playerProvider.select((s) => s.current));
     if (track == null) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.lyrics_outlined,
-        title: 'Nothing playing',
-        message: 'Lyrics show up here for whatever is on.',
+        title: tr('Nothing playing'),
+        message: tr('Lyrics show up here for whatever is on.'),
       );
     }
 
@@ -172,7 +173,7 @@ class _Toolbar extends ConsumerWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Edit lyrics',
+            tooltip: tr('Edit lyrics'),
             onPressed: () =>
                 showLyricsEditorDialog(context, trackId: entry.trackId),
             icon: const Icon(Icons.edit_outlined, size: 18),
@@ -201,8 +202,8 @@ class _Toolbar extends ConsumerWidget {
             const SizedBox(width: 8),
             IconButton(
               tooltip: ref.watch(lyricsBilingualProvider)
-                  ? 'Show the translation on its own'
-                  : 'Show the original alongside',
+                  ? tr('Show the translation on its own')
+                  : tr('Show the original alongside'),
               isSelected: ref.watch(lyricsBilingualProvider),
               onPressed: () =>
                   ref.read(lyricsBilingualProvider.notifier).toggle(),
@@ -215,14 +216,14 @@ class _Toolbar extends ConsumerWidget {
             // second and wrong by exactly that second.
             Text(
               entry.offset == Duration.zero
-                  ? 'In time'
+                  ? tr('In time')
                   : '${entry.offset.isNegative ? '' : '+'}'
                       '${(entry.offset.inMilliseconds / 1000).toStringAsFixed(1)}s',
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             IconButton(
-              tooltip: 'The words come earlier',
+              tooltip: tr('The words come earlier'),
               onPressed: () => repository.setOffset(
                 entry.id,
                 entry.offset - const Duration(milliseconds: 200),
@@ -230,7 +231,7 @@ class _Toolbar extends ConsumerWidget {
               icon: const Icon(Icons.remove, size: 18),
             ),
             IconButton(
-              tooltip: 'The words come later',
+              tooltip: tr('The words come later'),
               onPressed: () => repository.setOffset(
                 entry.id,
                 entry.offset + const Duration(milliseconds: 200),
@@ -239,8 +240,7 @@ class _Toolbar extends ConsumerWidget {
             ),
           ] else
             Tooltip(
-              message: 'No timestamps in this document, so it cannot follow '
-                  'the music. Add [mm:ss] lines to sync it.',
+              message: tr('No timestamps in this document, so it cannot follow the music. Add [mm:ss] lines to sync it.'),
               child: Icon(
                 Icons.schedule_outlined,
                 size: 16,
@@ -406,8 +406,8 @@ class _NoLyricsState extends ConsumerState<_NoLyrics> {
 
   Future<void> _pickFile() async {
     final file = await openFile(
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Lyrics', extensions: _lyricsExtensions),
+      acceptedTypeGroups: [
+        XTypeGroup(label: tr('Lyrics'), extensions: _lyricsExtensions),
       ],
     );
     if (file == null || !mounted) return;
@@ -426,7 +426,7 @@ class _NoLyricsState extends ConsumerState<_NoLyrics> {
     if (!mounted) return;
     setState(() {
       _linking = false;
-      if (!ok) _error = 'That file could not be read.';
+      if (!ok) _error = tr('That file could not be read.');
     });
   }
 
@@ -450,7 +450,7 @@ class _NoLyricsState extends ConsumerState<_NoLyrics> {
             .firstOrNull;
         if (path == null) {
           setState(() => _error =
-              'That is not a .lrc, .md or .txt file.');
+              tr('That is not a .lrc, .md or .txt file.'));
           return;
         }
         _linkPath(path);
@@ -468,17 +468,13 @@ class _NoLyricsState extends ConsumerState<_NoLyrics> {
         ),
         child: EmptyState(
           icon: _dragging ? Icons.file_download_outlined : Icons.lyrics_outlined,
-          title: _dragging ? 'Drop it here' : 'No lyrics for this track',
+          title: _dragging ? tr('Drop it here') : tr('No lyrics for this track'),
           message: _dragging
-              ? 'A .lrc, .md or .txt file, linked and kept in sync with '
-                  'wherever it lives.'
+              ? tr('A .lrc, .md or .txt file, linked and kept in sync with wherever it lives.')
               : _error ??
                   (_found == 0
-                      ? 'No .lrc, .md or .txt file named after the audio '
-                          'file sits next to it. Drag one in, link one, or '
-                          'write them in the track editor.'
-                      : 'Write or paste them in the track editor, or link a '
-                          'file and keep editing it wherever you like.'),
+                      ? tr('No .lrc, .md or .txt file named after the audio file sits next to it. Drag one in, link one, or write them in the track editor.')
+                      : tr('Write or paste them in the track editor, or link a file and keep editing it wherever you like.')),
           action: Wrap(
             alignment: WrapAlignment.center,
             spacing: 12,
@@ -487,19 +483,19 @@ class _NoLyricsState extends ConsumerState<_NoLyrics> {
               OutlinedButton.icon(
                 onPressed: _busy ? null : _look,
                 icon: const Icon(Icons.folder_open_outlined, size: 18),
-                label: Text(_looking ? 'Looking...' : 'Look next to the file'),
+                label: Text(_looking ? tr('Looking...') : tr('Look next to the file')),
               ),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _pickFile,
                 icon: const Icon(Icons.attach_file, size: 18),
-                label: Text(_linking ? 'Linking...' : 'Link a file'),
+                label: Text(_linking ? tr('Linking...') : tr('Link a file')),
               ),
               SearchTheWebButton(title: widget.title, artist: widget.artist),
               FilledButton.icon(
                 onPressed: () =>
                     showLyricsEditorDialog(context, trackId: widget.trackId),
                 icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Write them'),
+                label: Text(tr('Write them')),
               ),
             ],
           ),

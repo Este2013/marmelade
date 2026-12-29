@@ -1,5 +1,6 @@
 import '../../domain/list_sections.dart';
 import '../../domain/models/library_views.dart';
+import '../../l10n/tr.dart';
 
 /// The sections of each list under the order it is in, for [QuickScroll].
 /// None for a random order, which has nothing to find a place by.
@@ -22,7 +23,7 @@ List<ListSection> albumSections(List<AlbumCard> albums, LibrarySort sort) {
   if (first < 0) return _albums(albums, sort);
   return [
     ..._albums(albums.sublist(0, first), sort),
-    ListSection(start: first, label: '♪', name: 'Singles'),
+    ListSection(start: first, label: '♪', name: tr('Singles')),
   ];
 }
 

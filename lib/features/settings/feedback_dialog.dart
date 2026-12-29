@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/providers.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../services/feedback/issue_tracker.dart';
+import '../../l10n/tr.dart';
 
 final issueTrackerProvider = Provider<IssueTracker>((ref) {
   final tracker = IssueTracker(repository: 'Este2013/marmelade');
@@ -68,9 +69,9 @@ class _FeedbackDialogState extends ConsumerState<FeedbackDialog> {
     return AlertDialog(
       title: Row(
         children: [
-          const Expanded(child: Text('Your feedback')),
+          Expanded(child: Text(tr('Your feedback'))),
           if (user != null)
-            IconButton(tooltip: 'Look again', onPressed: () => _look(user), icon: const Icon(Icons.refresh)),
+            IconButton(tooltip: tr('Look again'), onPressed: () => _look(user), icon: const Icon(Icons.refresh)),
         ],
       ),
       content: SizedBox(width: 520, height: user == null ? null : 380, child: user == null ? _ask() : _list(user)),
@@ -81,13 +82,13 @@ class _FeedbackDialogState extends ConsumerState<FeedbackDialog> {
               _name.text = user;
               _user = null;
             }),
-            child: const Text('Not you?'),
+            child: Text(tr('Not you?')),
           ),
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Close'))),
         if (user == null)
           FilledButton(
             onPressed: IssueTracker.isUserName(_name.text.trim().replaceFirst('@', '')) ? _submit : null,
-            child: const Text('Show'),
+            child: Text(tr('Show')),
           ),
       ],
     );
@@ -97,14 +98,14 @@ class _FeedbackDialogState extends ConsumerState<FeedbackDialog> {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text('What is your name on GitHub?'),
+      Text(tr('What is your name on GitHub?')),
       const SizedBox(height: 12),
       TextField(
         controller: _name,
         autofocus: true,
         autocorrect: false,
         enableSuggestions: false,
-        decoration: const InputDecoration(labelText: 'GitHub user name', border: OutlineInputBorder()),
+        decoration: InputDecoration(labelText: tr('GitHub user name'), border: OutlineInputBorder()),
         onChanged: (_) => setState(() {}),
         onSubmitted: (_) => _submit(),
       ),
@@ -121,7 +122,7 @@ class _FeedbackDialogState extends ConsumerState<FeedbackDialog> {
       final String? message = issues == null
           ? '${snapshot.error}'
           : issues.isEmpty
-              ? 'Nothing from $user yet.\nA new report can take a minute to show.'
+              ? tr('Nothing from {0} yet.\nA new report can take a minute to show.', [user])
               : null;
       return Column(
         children: [
@@ -137,8 +138,8 @@ class _FeedbackDialogState extends ConsumerState<FeedbackDialog> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.notifications_outlined),
-            title: const Text('Issues you follow'),
-            subtitle: const Text('On GitHub, signed in'),
+            title: Text(tr('Issues you follow')),
+            subtitle: Text(tr('On GitHub, signed in')),
             trailing: const Icon(Icons.open_in_new, size: 18),
             onTap: () => launchUrl(
               Uri.parse('https://github.com/notifications/subscriptions'),
@@ -169,9 +170,9 @@ class _IssueTile extends StatelessWidget {
       title: Text(issue.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [
-          issue.open ? 'Open' : 'Closed',
-          if (issue.comments > 0) '${issue.comments} ${issue.comments == 1 ? 'comment' : 'comments'}',
-          if (!mine) 'by ${issue.author}',
+          issue.open ? tr('Still open') : tr('Closed'),
+          if (issue.comments > 0) tr('{0} {0:comment|comments}', [issue.comments]),
+          if (!mine) tr('by {0}', [issue.author]),
         ].join(' · '),
       ),
       trailing: const Icon(Icons.open_in_new, size: 18),

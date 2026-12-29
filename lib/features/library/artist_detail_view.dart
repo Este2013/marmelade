@@ -22,6 +22,7 @@ import 'relation_chips.dart';
 import 'roles_strip.dart';
 import '../../core/os/platform_support.dart';
 import '../../widgets/detail_header_row.dart';
+import '../../l10n/tr.dart';
 
 /// One artist: their portrait, their releases, and everything they appear on.
 ///
@@ -70,7 +71,7 @@ class ArtistDetailView extends ConsumerWidget {
 
     return tracks.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => EmptyState(icon: Icons.error_outline, title: 'Could not load that artist', message: '$error'),
+      error: (error, _) => EmptyState(icon: Icons.error_outline, title: tr('Could not load that artist'), message: '$error'),
       data: (items) => Stack(
         children: [
           Positioned.fill(child: ArtworkBackdrop(storedPath: artist?.imagePath, blur: 90, overlayOpacity: 0.88)),
@@ -145,7 +146,7 @@ class ArtistDetailChrome extends ConsumerWidget {
 
     return Row(
       children: [
-        IconButton(tooltip: 'Back', onPressed: onBack, icon: const Icon(Icons.arrow_back)),
+        IconButton(tooltip: tr('Back'), onPressed: onBack, icon: const Icon(Icons.arrow_back)),
         if (collapsed) ...[
           Expanded(
             child: CollapsedTitle(
@@ -162,7 +163,7 @@ class ArtistDetailChrome extends ConsumerWidget {
               actions: [
                 if (onEdit != null)
                   IconButton(
-                    tooltip: 'Edit this artist',
+                    tooltip: tr('Edit this artist'),
                     onPressed: onEdit,
                     icon: const Icon(Icons.edit_outlined),
                   ),
@@ -262,7 +263,7 @@ class _ArtistHeader extends ConsumerWidget {
                 borderRadius: 999,
                 owner: PictureOwner.artist,
                 id: artist?.id ?? 0,
-                title: artist?.name ?? 'Artist',
+                title: artist?.name ?? tr('Artist'),
                 fallbackIcon: (artist?.isGroup ?? false)
                     ? Icons.groups_outlined
                     : (artist?.isCharacter ?? false)
@@ -289,11 +290,11 @@ class _ArtistHeader extends ConsumerWidget {
                       child: Text('CHARACTER', style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4, color: theme.colorScheme.primary)),
                     ),
                   TitleWithActions(
-                    title: Text(artist?.name ?? 'Unknown artist', style: detailTitleStyle(context)),
+                    title: Text(artist?.name ?? tr('Unknown artist'), style: detailTitleStyle(context)),
                     actions: [
                       if (canEdit)
                         IconButton(
-                          tooltip: 'Edit this artist',
+                          tooltip: tr('Edit this artist'),
                           onPressed: onEdit,
                           icon: const Icon(Icons.edit_outlined),
                           iconSize: 20,
@@ -302,7 +303,7 @@ class _ArtistHeader extends ConsumerWidget {
                         IconButton(
                           // The links themselves are in the tag line now, so
                           // this button is only ever about changing them.
-                          tooltip: links.isEmpty ? 'Add a link' : 'Edit links',
+                          tooltip: links.isEmpty ? tr('Add a link') : tr('Edit links'),
                           onPressed: () => showDialog<void>(
                             context: context,
                             builder: (context) => ArtistLinksDialog(
@@ -320,14 +321,14 @@ class _ArtistHeader extends ConsumerWidget {
                       // about as tags come and go.
                       if (artist != null)
                         IconButton(
-                          tooltip: 'Add a tag',
+                          tooltip: tr('Add a tag'),
                           onPressed: () => addTagTo(context, ref, TagTarget.artist, artist!.id),
                           icon: const Icon(Icons.new_label_outlined),
                           iconSize: 20,
                         ),
                       if (artist != null)
                         IconButton(
-                          tooltip: artist!.isHidden ? 'Hidden from the artists list. Show it again' : 'Hide from the artists list',
+                          tooltip: artist!.isHidden ? tr('Hidden from the artists list. Show it again') : tr('Hide from the artists list'),
                           isSelected: artist!.isHidden,
                           onPressed: () => setArtistsHidden(context, ref, {artist!.id}, !artist!.isHidden),
                           icon: const Icon(Icons.visibility_outlined),
@@ -362,7 +363,7 @@ class _ArtistHeader extends ConsumerWidget {
                       FilledButton.icon(
                         onPressed: trackIds.isEmpty ? null : () => player.playAll(trackIds, source: QueueSource.artist, sourceRefId: artist?.id),
                         icon: const Icon(Icons.play_arrow),
-                        label: const Text('Play'),
+                        label: Text(tr('Play')),
                       ),
                       OutlinedButton.icon(
                         onPressed: trackIds.isEmpty
@@ -373,7 +374,7 @@ class _ArtistHeader extends ConsumerWidget {
                                 await player.playAt(0);
                               },
                         icon: const Icon(Icons.shuffle),
-                        label: const Text('Shuffle'),
+                        label: Text(tr('Shuffle')),
                       ),
                     ],
                   ),
@@ -382,7 +383,7 @@ class _ArtistHeader extends ConsumerWidget {
           ),
           if (albums.isNotEmpty) ...[
             const SizedBox(height: 28),
-            Text('Releases', style: theme.textTheme.titleMedium),
+            Text(tr('Releases'), style: theme.textTheme.titleMedium),
             const SizedBox(height: 12),
             // A horizontal strip rather than a second grid: the track list is
             // the substance of the page, and releases are a way into it.
@@ -428,10 +429,10 @@ class _ArtistHeader extends ConsumerWidget {
             const SizedBox(height: 24),
             Row(
               children: [
-                Text('All tracks', style: theme.textTheme.titleMedium),
+                Text(tr('All tracks'), style: theme.textTheme.titleMedium),
                 const Spacer(),
                 PopupMenuButton<LibrarySort>(
-                  tooltip: 'Sort tracks',
+                  tooltip: tr('Sort tracks'),
                   initialValue: ref.watch(artistTrackSortProvider),
                   onSelected: (value) => ref.read(artistTrackSortProvider.notifier).set(value),
                   icon: const Icon(Icons.sort),

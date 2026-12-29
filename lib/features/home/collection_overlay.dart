@@ -17,6 +17,7 @@ import 'home_tile.dart';
 import 'item_menu.dart';
 import 'search_results.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Expands a collection tile into a panel showing what is inside it.
 ///
@@ -41,7 +42,7 @@ Future<void> showHomeCollection(
 ) {
   return showHomeOverlay<void>(
     from,
-    label: 'Close ${collection.title}',
+    label: tr('Close {0}', [collection.title]),
     builder: (context) =>
         _CollectionPanel(collection: collection, actions: actions),
   );
@@ -229,7 +230,7 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
       return Padding(
         padding: const EdgeInsets.all(48),
         child: Text(
-          'Nothing in here yet.',
+          tr('Nothing in here yet.'),
           style: theme.textTheme.bodyMedium
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -380,7 +381,7 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
       final chosen = await addHomeItem(
         context,
         ref,
-        title: 'Add to "${widget.collection.title}"',
+        title: tr('Add to "{0}"', [widget.collection.title]),
         inCollection: true,
       );
       if (chosen == null) return;
@@ -479,12 +480,12 @@ class _Header extends StatelessWidget {
           if (isCompact(context)) ...[
             if (onAddItems != null)
               IconButton(
-                tooltip: 'Add items',
+                tooltip: tr('Add items'),
                 onPressed: onAddItems,
                 icon: const Icon(Icons.add),
               ),
             IconButton.filled(
-              tooltip: 'Play all',
+              tooltip: tr('Play all'),
               onPressed: () => actions.play(collection),
               icon: const Icon(Icons.play_arrow),
             ),
@@ -493,19 +494,19 @@ class _Header extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: onAddItems,
                 icon: const Icon(Icons.add),
-                label: const Text('Add items'),
+                label: Text(tr('Add items')),
               ),
               const SizedBox(width: 8),
             ],
             FilledButton.icon(
               onPressed: () => actions.play(collection),
               icon: const Icon(Icons.play_arrow),
-              label: const Text('Play all'),
+              label: Text(tr('Play all')),
             ),
             const SizedBox(width: 8),
           ],
           IconButton(
-            tooltip: 'Close',
+            tooltip: tr('Close'),
             onPressed: () => Navigator.of(context).pop(),
             icon: const Icon(Icons.close),
           ),
@@ -650,23 +651,23 @@ class _SearchBlockState extends ConsumerState<_SearchBlock> {
 
   List<MenuAction> get _menu => [
         MenuAction(
-          label: 'Play what it found',
+          label: tr('Play what it found'),
           icon: Icons.play_arrow,
           onSelected: () => widget.actions.play(widget.search),
         ),
         const MenuAction.separator(),
         MenuAction(
-          label: 'Edit the search',
+          label: tr('Edit the search'),
           icon: Icons.edit_outlined,
           onSelected: widget.onEdit,
         ),
         MenuAction(
-          label: 'Show as a tile',
+          label: tr('Show as a tile'),
           icon: Icons.grid_view_outlined,
           onSelected: widget.onShowAsTile,
         ),
         MenuAction(
-          label: 'Remove the search',
+          label: tr('Remove the search'),
           icon: Icons.close,
           isDestructive: true,
           onSelected: widget.onRemove,
@@ -786,7 +787,7 @@ class _SearchBlockState extends ConsumerState<_SearchBlock> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'Nothing matches it right now.',
+                tr('Nothing matches it right now.'),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),

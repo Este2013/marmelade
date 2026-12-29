@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/language.dart';
 import '../../app/providers.dart';
 import '../../app/screen_size.dart';
 import '../../app/theme/theme_settings.dart';
@@ -8,6 +9,7 @@ import '../../widgets/artwork.dart' show ArtworkFilterQuality;
 import '../../widgets/control_tile.dart';
 import '../../widgets/info_button.dart';
 import '../../core/os/platform_support.dart';
+import '../../l10n/tr.dart';
 
 /// Light or dark, and what colour the app is.
 ///
@@ -23,12 +25,13 @@ class AppearanceSection extends ConsumerWidget {
     final settings = ref.read(themeSettingsProvider.notifier);
 
     return _Section(
-      title: 'Appearance',
+      title: tr('Appearance'),
       children: [
+        const LanguageTile(),
         const ThemeModeTile(),
         ControlTile(
           leading: const Icon(Icons.contrast_outlined),
-          title: const Text('Contrast'),
+          title: Text(tr('Contrast')),
 
           control: SegmentedButton<ContrastLevel>(
             showSelectedIcon: false,
@@ -39,17 +42,17 @@ class AppearanceSection extends ConsumerWidget {
         ),
         ControlTile(
           leading: const Icon(Icons.gradient_outlined),
-          title: const Text('Palette style'),
+          title: Text(tr('Palette style')),
           subtitle: Text(switch (preference.variant) {
-            PaletteVariant.tonalSpot => 'Gentle colours.',
-            PaletteVariant.fidelity => 'As strong as the accent itself.',
-            PaletteVariant.vibrant => 'Maximum saturation!',
-            PaletteVariant.expressive => 'A little off the accent.',
-            PaletteVariant.neutral => 'Barely coloured at all.',
-            PaletteVariant.monochrome => 'Grey. No colour anywhere.',
-            PaletteVariant.rainbow => 'Playful, and never the accent.',
-            PaletteVariant.fruitSalad => 'What even is happening here?',
-            PaletteVariant.swapped => "The accent's opposite.",
+            PaletteVariant.tonalSpot => tr('Gentle colours.'),
+            PaletteVariant.fidelity => tr('As strong as the accent itself.'),
+            PaletteVariant.vibrant => tr('Maximum saturation!'),
+            PaletteVariant.expressive => tr('A little off the accent.'),
+            PaletteVariant.neutral => tr('Barely coloured at all.'),
+            PaletteVariant.monochrome => tr('Grey. No colour anywhere.'),
+            PaletteVariant.rainbow => tr('Playful, and never the accent.'),
+            PaletteVariant.fruitSalad => tr('What even is happening here?'),
+            PaletteVariant.swapped => tr('The accent\'s opposite.'),
           }),
           // Material 3's dropdown, not the older DropdownButton: this one is
           // a menu anchored to a field, sized rather than sized-to-content,
@@ -81,20 +84,18 @@ class AppearanceSection extends ConsumerWidget {
         if (preference.variant.hueShift != 0 || (preference.variant.movesHueItself && preference.accent == AccentSource.adaptive))
           SwitchListTile(
             secondary: const Icon(Icons.blur_on_outlined),
-            title: const InfoTitle(
-              'Turn artwork with the palette',
-              text: 'This palette style moves away from the accent. On, the '
-                  'blurred cover behind a page turns its colours by as much, so '
-                  'that the two still match.',
+            title: InfoTitle(
+              tr('Turn artwork with the palette'),
+              text: tr('This palette style moves away from the accent. On, the blurred cover behind a page turns its colours by as much, so that the two still match.'),
               scene: InfoScene.palette,
             ),
-            subtitle: Text(preference.variant.hueShift != 0 ? 'By ${preference.variant.hueShift.round()} degrees.' : 'So that the two match.'),
+            subtitle: Text(preference.variant.hueShift != 0 ? tr('By {0} degrees.', [preference.variant.hueShift.round()]) : tr('So that the two match.')),
             value: ref.watch(backdropFollowsPaletteProvider),
             onChanged: (value) => ref.read(backdropFollowsPaletteProvider.notifier).set(value),
           ),
         ListTile(
           leading: const Icon(Icons.palette_outlined),
-          title: const Text('Accent colour'),
+          title: Text(tr('Accent colour')),
           subtitle: Text(accentDescription(preference.accent)),
         ),
         const AccentPickerRow(),
@@ -105,6 +106,26 @@ class AppearanceSection extends ConsumerWidget {
   }
 }
 
+/// The language of the app. Each is called what its speakers call it, so that
+/// someone in the wrong one still finds theirs.
+class LanguageTile extends ConsumerWidget {
+  const LanguageTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ControlTile(
+    leading: const Icon(Icons.translate),
+    title: Text(tr('Language')),
+    control: SegmentedButton<AppLanguage>(
+      showSelectedIcon: false,
+      segments: [
+        for (final language in AppLanguage.values) ButtonSegment(value: language, label: Text(language.ownName ?? tr('System'))),
+      ],
+      selected: {ref.watch(languageProvider)},
+      onSelectionChanged: (selection) => ref.read(languageProvider.notifier).set(selection.first),
+    ),
+  );
+}
+
 /// Light, dark, or whatever the system says. Here and on the setup page.
 class ThemeModeTile extends ConsumerWidget {
   const ThemeModeTile({super.key});
@@ -112,7 +133,7 @@ class ThemeModeTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => ControlTile(
     leading: const Icon(Icons.brightness_6_outlined),
-    title: const Text('Theme'),
+    title: Text(tr('Theme')),
     control: SegmentedButton<ThemeMode>(
       showSelectedIcon: false,
       segments: [
@@ -120,7 +141,8 @@ class ThemeModeTile extends ConsumerWidget {
           ButtonSegment(
             value: mode,
             label: Text(themeModeLabel(mode)),
-            icon: Icon(switch (mode) {
+            // The three with icons are wider than a small phone in French.
+            icon: isCompact(context) ? null : Icon(switch (mode) {
               ThemeMode.system => Icons.contrast,
               ThemeMode.light => Icons.light_mode_outlined,
               ThemeMode.dark => Icons.dark_mode_outlined,
@@ -148,9 +170,9 @@ class AccentPickerRow extends StatelessWidget {
 
 /// What a source of the accent colour does, in a line.
 String accentDescription(AccentSource accent) => switch (accent) {
-  AccentSource.system => isDesktop ? 'Match your desktop environment.' : 'Match your wallpaper.',
-  AccentSource.adaptive => 'Match the currently playing song.',
-  AccentSource.custom => 'Pick your own color.',
+  AccentSource.system => isDesktop ? tr('Match your desktop environment.') : tr('Match your wallpaper.'),
+  AccentSource.adaptive => tr('Match the currently playing song.'),
+  AccentSource.custom => tr('Pick your own color.'),
 };
 
 /// The sources of the accent colour, the last of them a colour picked by hand.
@@ -171,7 +193,7 @@ class AccentPicker extends ConsumerWidget {
       runSpacing: 8,
       children: [
         ChoiceChip(
-          label: Text(isDesktop ? AccentSource.system.label : 'System'),
+          label: Text(isDesktop ? AccentSource.system.label : tr('System')),
           selected: preference.accent == AccentSource.system,
           onSelected: (_) => settings.setAccent(AccentSource.system),
         ),
@@ -186,7 +208,7 @@ class AccentPicker extends ConsumerWidget {
           avatar: custom
               ? DecoratedBox(decoration: BoxDecoration(color: color, shape: BoxShape.circle))
               : const Icon(Icons.colorize, size: 18),
-          label: Text(custom ? name ?? 'Your colour' : 'Pick a colour'),
+          label: Text(custom ? name ?? tr('Your colour') : tr('Custom')),
           selected: custom,
           onSelected: (_) async {
             final picked = await showDialog<Color>(
@@ -209,7 +231,7 @@ class _ColourDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Accent colour'),
+    title: Text(tr('Accent colour')),
     content: SizedBox(
       width: 300,
       child: Wrap(
@@ -227,7 +249,7 @@ class _ColourDialog extends StatelessWidget {
         ],
       ),
     ),
-    actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel'))],
+    actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel')))],
   );
 }
 
@@ -252,13 +274,12 @@ class _ArtworkRenderingTile extends ConsumerWidget {
       children: [
         ControlTile(
           leading: const Icon(Icons.deblur_outlined),
-          title: const InfoTitle(
-            'Artwork resampling',
-            text: 'How much work goes into a cover drawn at another size than its '
-                'own. More looks sharper, and costs more computing.',
+          title: InfoTitle(
+            tr('Artwork resampling'),
+            text: tr('How much work goes into a cover drawn at another size than its own. More looks sharper, and costs more computing.'),
             scene: InfoScene.sharpness,
           ),
-          subtitle: const Text('Sharper covers, for more computing.'),
+          subtitle: Text(tr('Sharper covers, for more computing.')),
           control: SegmentedButton<ArtworkFilterQuality>(
             showSelectedIcon: false,
             segments: [for (final quality in ArtworkFilterQuality.values) ButtonSegment(value: quality, label: Text(quality.label))],
@@ -268,15 +289,12 @@ class _ArtworkRenderingTile extends ConsumerWidget {
         ),
         SwitchListTile(
           secondary: const Icon(Icons.hd_outlined),
-          title: const InfoTitle(
-            'Full resolution covers',
-            text: 'Loads every cover at the size it is stored at, not the size it '
-                'is shown at. A page of large covers can then use several '
-                'gigabytes of memory and slow everything down. Leave it off '
-                'unless you are comparing how sharp covers look.',
+          title: InfoTitle(
+            tr('Full resolution covers'),
+            text: tr('Loads every cover at the size it is stored at, not the size it is shown at. A page of large covers can then use several gigabytes of memory and slow everything down. Leave it off unless you are comparing how sharp covers look.'),
             scene: InfoScene.sharpness,
           ),
-          subtitle: const Text('Uses a lot of memory.'),
+          subtitle: Text(tr('Uses a lot of memory.')),
           value: settings.decodeAtFullResolution,
           onChanged: notifier.setFullResolution,
         ),

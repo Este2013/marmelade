@@ -11,6 +11,7 @@ import '../edit/crop_picture.dart';
 import '../edit/picture_section.dart' show imageFilePickerProvider;
 import 'home_artwork.dart';
 import '../../core/os/platform_support.dart';
+import '../../l10n/tr.dart';
 
 /// Chooses what a collection's tile shows -- or a search's, which is a tile
 /// that opens into what it finds and has the same question to answer.
@@ -72,8 +73,8 @@ class _ArtworkDialogState extends ConsumerState<_ArtworkDialog> {
   bool get _isSearch => widget.collection.isSearch;
 
   String get _emptyMessage => _isSearch
-      ? 'Nothing it finds has a picture yet.'
-      : 'Nothing in here has a picture yet.';
+      ? tr('Nothing it finds has a picture yet.')
+      : tr('Nothing in here has a picture yet.');
 
   @override
   void initState() {
@@ -139,7 +140,7 @@ class _ArtworkDialogState extends ConsumerState<_ArtworkDialog> {
         children: [
           Expanded(
             child: Text(
-              'Picture for "${widget.collection.displayTitle}"',
+              tr('Picture for "{0}"', [widget.collection.displayTitle]),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -197,7 +198,7 @@ class _ArtworkDialogState extends ConsumerState<_ArtworkDialog> {
               FilledButton.tonalIcon(
                 onPressed: _useAsWhole,
                 icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Change it'),
+                label: Text(tr('Change it')),
               ),
               // Beside the button that changes the picture, because it is the
               // other thing to do to it: choose a different part of the one that
@@ -205,7 +206,7 @@ class _ArtworkDialogState extends ConsumerState<_ArtworkDialog> {
               if (shown != null) ...[
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
-                  tooltip: 'Crop the picture',
+                  tooltip: tr('Crop the picture'),
                   // As tall as the button beside it, so the two read as a pair
                   // instead of a pill with a larger circle hanging off it.
                   iconSize: 18,
@@ -221,7 +222,7 @@ class _ArtworkDialogState extends ConsumerState<_ArtworkDialog> {
           ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Done'),
+          child: Text(tr('Done')),
         ),
       ],
     );
@@ -233,7 +234,7 @@ class _ArtworkDialogState extends ConsumerState<_ArtworkDialog> {
       context: context,
       builder: (context) => _ChooserDialog(
         emptyMessage: _emptyMessage,
-        title: 'Picture for the ${_ordinal(slot)} quarter',
+        title: tr('Picture for the {0} quarter', [_ordinal(slot)]),
         choices: _choices,
         current: slot < _live.quadrantPaths.length
             ? _live.quadrantPaths[slot]
@@ -261,7 +262,7 @@ class _ArtworkDialogState extends ConsumerState<_ArtworkDialog> {
       context: context,
       builder: (context) => _ChooserDialog(
         emptyMessage: _emptyMessage,
-        title: 'Picture for "${widget.collection.displayTitle}"',
+        title: tr('Picture for "{0}"', [widget.collection.displayTitle]),
         choices: _choices,
         current: _live.imagePath,
         allowAuto: false,
@@ -343,7 +344,7 @@ class _ArtworkDialogState extends ConsumerState<_ArtworkDialog> {
   }
 
   static String _ordinal(int slot) =>
-      const ['first', 'second', 'third', 'fourth'][slot];
+      [tr('first'), tr('second'), tr('third'), tr('fourth')][slot];
 }
 
 /// The quarters, laid out as they will be, each one a button.
@@ -368,11 +369,8 @@ class _QuadrantEditor extends StatelessWidget {
       children: [
         Text(
           collection.isSearch
-              ? '${isTouch ? 'Tap' : 'Click'} a quarter to choose what goes in it. A quarter left '
-                  'alone stays empty: a search has nothing of its own to fill '
-                  'it with.'
-              : '${isTouch ? 'Tap' : 'Click'} a quarter to choose what goes in it. Left alone, each '
-                  'one shows whatever is next in the collection.',
+              ? tr('{0} a quarter to choose what goes in it. A quarter left alone stays empty: a search has nothing of its own to fill it with.', [isTouch ? tr('Tap') : tr('Click')])
+              : tr('{0} a quarter to choose what goes in it. Left alone, each one shows whatever is next in the collection.', [isTouch ? tr('Tap') : tr('Click')]),
           style: theme.textTheme.bodySmall
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -417,7 +415,7 @@ class _Quarter extends StatelessWidget {
     final radius = cover?.round ?? false ? 999.0 : 10.0;
 
     return Tooltip(
-      message: pinned ? 'Chosen by hand' : 'Whatever comes next',
+      message: pinned ? tr('Chosen by hand') : tr('Whatever comes next'),
       child: Material(
         color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(radius),
@@ -469,10 +467,8 @@ class _SingleEditor extends StatelessWidget {
       children: [
         Text(
           collection.isSearch
-              ? 'One picture, filling the tile. Without a choice it shows a '
-                  'plain search mark.'
-              : 'One picture, filling the tile. Without a choice it shows the '
-                  'first one in the collection.',
+              ? tr('One picture, filling the tile. Without a choice it shows a plain search mark.')
+              : tr('One picture, filling the tile. Without a choice it shows the first one in the collection.'),
           style: theme.textTheme.bodySmall
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -538,7 +534,7 @@ class _ChooserDialog extends StatelessWidget {
         child: choices.isEmpty
             ? Center(
                 child: Text(
-                  emptyMessage,
+                  tr(emptyMessage),
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
@@ -593,7 +589,7 @@ class _ChooserDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         if (allowAuto)
           TextButton(
@@ -601,13 +597,13 @@ class _ChooserDialog extends StatelessWidget {
             // and the answer is "stop pinning this one".
             onPressed: () =>
                 Navigator.of(context).pop((path: null, fromFile: false)),
-            child: const Text('Leave it automatic'),
+            child: Text(tr('Leave it automatic')),
           ),
         FilledButton.icon(
           onPressed: () =>
               Navigator.of(context).pop((path: null, fromFile: true)),
           icon: const Icon(Icons.folder_open_outlined, size: 18),
-          label: const Text('Choose a file'),
+          label: Text(tr('Choose a file')),
         ),
       ],
     );

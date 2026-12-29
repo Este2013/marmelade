@@ -24,6 +24,7 @@ import '../core/os/platform_support.dart';
 import '../app/screen_size.dart';
 import 'long_press_menu.dart';
 import '../app/read_once.dart';
+import '../l10n/tr.dart';
 
 /// A list of tracks, used by the songs view, album pages and artist pages.
 ///
@@ -191,7 +192,7 @@ class TrackList extends ConsumerWidget {
             if (label != null) ...[
               if (menuFor != null) const MenuAction.separator(),
               MenuAction(
-                label: 'How "$label" looks when folded',
+                label: tr('How "{0}" looks when folded', [label]),
                 icon: Icons.palette_outlined,
                 onSelected: () => chooseVersionLook(context, ref, label),
               ),
@@ -335,22 +336,22 @@ class TrackList extends ConsumerWidget {
               ),
             final SeasonsLayout seasons => BoardStopHeader(
                 backKey: const Key('board-back'),
-                backTooltip: 'Back to the seasons',
+                backTooltip: tr('Back to the seasons'),
                 contextIcon: Icons.live_tv_outlined,
-                contextLabel: 'Seasons',
+                contextLabel: tr('Seasons'),
                 title: seasons.card(row.id)!.name,
                 caption: seasonCaption(seasons.card(row.id)!),
                 picture: _pictureOf(seasons.card(row.id)!.imagePath, cells),
                 fallbackIcon: Icons.live_tv_outlined,
                 onBack: () => onCloseStop?.call(),
                 onPlay: playIt,
-                playLabel: 'Play',
+                playLabel: tr('Play'),
               ),
             final CastLayout cast => BoardStopHeader(
                 backKey: const Key('board-back'),
-                backTooltip: 'Back to the cast',
+                backTooltip: tr('Back to the cast'),
                 contextIcon: Icons.groups_outlined,
-                contextLabel: 'Cast',
+                contextLabel: tr('Cast'),
                 title: cast.member(row.id)!.person.name,
                 caption: [
                   castVoices(cast.member(row.id)!),
@@ -360,16 +361,16 @@ class TrackList extends ConsumerWidget {
                 fallbackIcon: Icons.person_outline,
                 onBack: () => onCloseStop?.call(),
                 onPlay: playIt,
-                playLabel: 'Play',
+                playLabel: tr('Play'),
                 portrait: true,
               ),
             final MapLayout map => BoardStopHeader(
                 backKey: const Key('board-back'),
-                backTooltip: 'Back to the map',
+                backTooltip: tr('Back to the map'),
                 contextIcon: Icons.map_outlined,
                 contextLabel: switch (map.mapHolding(row.id)) {
-                  final level? when level.partId != null => 'Map · ${level.name}',
-                  _ => 'Map',
+                  final level? when level.partId != null => tr('Map · {0}', [level.name]),
+                  _ => tr('Map'),
                 },
                 title: row.id == MapLayout.restId
                     ? notOnMapTitle
@@ -382,7 +383,7 @@ class TrackList extends ConsumerWidget {
                 fallbackIcon: Icons.map_outlined,
                 onBack: () => onCloseStop?.call(),
                 onPlay: playIt,
-                playLabel: 'Play',
+                playLabel: tr('Play'),
               ),
             _ => const SizedBox.shrink(),
           };
@@ -498,7 +499,7 @@ class TrackList extends ConsumerWidget {
       final alone = end - start == 1;
       if (!alone) {
         rows.add(_HeadingRow(
-          title: tracks[start].albumTitle ?? 'Not part of an album',
+          title: tracks[start].albumTitle ?? tr('Not part of an album'),
           albumId: albumId,
           trackCount: end - start,
           imagePath: tracks[start].imagePath,
@@ -954,7 +955,7 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                           if (track.isMissing) ...[
                             const SizedBox(width: 8),
                             Tooltip(
-                              message: 'The file for this track is missing',
+                              message: tr('The file for this track is missing'),
                               child: Icon(
                                 Icons.link_off,
                                 size: 15,
@@ -1016,7 +1017,7 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                 if (isTouch && menu != null && !widget.compact)
                   Builder(
                     builder: (context) => IconButton(
-                      tooltip: 'More',
+                      tooltip: tr('More'),
                       visualDensity: VisualDensity.compact,
                       onPressed: () {
                         final box = context.findRenderObject()! as RenderBox;
@@ -1089,7 +1090,7 @@ class _CreditLine extends StatelessWidget {
         ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
 
     if (track.credits.isEmpty) {
-      return Text('Unknown artist', style: style);
+      return Text(tr('Unknown artist'), style: style);
     }
 
     final mains = track.mainCredits;
@@ -1111,7 +1112,7 @@ class _CreditLine extends StatelessWidget {
             ),
           ],
           if (featured.isNotEmpty) ...[
-            const Text('  feat. '),
+            Text(tr('  feat. ')),
             for (var i = 0; i < featured.length; i++) ...[
               if (i > 0) const Text(', '),
               _LinkText(
@@ -1203,13 +1204,13 @@ class _RowActions extends ConsumerWidget {
         if (onEdit != null)
           IconButton(
             visualDensity: VisualDensity.compact,
-            tooltip: 'Edit this track',
+            tooltip: tr('Edit this track'),
             onPressed: () => onEdit!(track.id),
             icon: const Icon(Icons.edit_outlined, size: 18),
           ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: track.isFavorite ? 'Remove from favourites' : 'Favourite',
+          tooltip: track.isFavorite ? tr('Remove from favourites') : tr('Favourite'),
           onPressed: () => LibraryRepository(db)
               .setFavourite(FavouriteKind.track, track.id, !track.isFavorite),
           icon: Icon(
@@ -1222,26 +1223,26 @@ class _RowActions extends ConsumerWidget {
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: 'Play next',
+          tooltip: tr('Play next'),
           onPressed: () => player.playNext([track.id]),
           icon: const Icon(Icons.playlist_play, size: 19),
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: 'Add to queue',
+          tooltip: tr('Add to queue'),
           onPressed: () => player.addToQueue([track.id]),
           icon: const Icon(Icons.playlist_add, size: 19),
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: 'Add to a playlist',
+          tooltip: tr('Add to a playlist'),
           onPressed: () => showAddToPlaylist(context, ref, [track.id]),
           icon: const Icon(Icons.library_add_outlined, size: 18),
         ),
         if (onRemove != null)
           IconButton(
             visualDensity: VisualDensity.compact,
-            tooltip: removeTooltip,
+            tooltip: tr(removeTooltip),
             onPressed: () => onRemove!(track.id),
             icon: const Icon(Icons.block_outlined, size: 18),
           ),
@@ -1267,19 +1268,19 @@ Future<void> showAddToPlaylist(
     builder: (context) => SimpleDialog(
       title: Text(
         trackIds.length == 1
-            ? 'Add to a playlist'
-            : 'Add ${pluralize(trackIds.length, 'track')} to a playlist',
+            ? tr('Add to a playlist')
+            : tr('Add {0} to a playlist', [pluralize(trackIds.length, 'track')]),
       ),
       children: [
         SimpleDialogOption(
           onPressed: () => Navigator.of(context).pop(-1),
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: [
                 Icon(Icons.add, size: 18),
                 SizedBox(width: 12),
-                Text('New playlist...'),
+                Text(tr('New playlist...')),
               ],
             ),
           ),
@@ -1318,7 +1319,7 @@ Future<void> showAddToPlaylist(
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text('Added ${pluralize(trackIds.length, 'track')}'),
+      content: Text(tr('Added {0}', [pluralize(trackIds.length, 'track')])),
       duration: const Duration(seconds: 2),
     ),
   );
@@ -1564,7 +1565,7 @@ class _MoreVersions extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Tooltip(
-      message: '${entries.length} more versions',
+      message: tr('{0} more versions', [entries.length]),
       child: Material(
         color: scheme.surfaceContainerHigh.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(8),

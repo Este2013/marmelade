@@ -8,6 +8,7 @@ import '../../domain/models/library_views.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart' show pluralize;
 import 'query_fields.dart';
+import '../../l10n/tr.dart';
 
 /// What the dialog decided to add.
 typedef NewHomeItem = ({
@@ -171,11 +172,11 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
               onAsTileChanged: widget.inCollection ? (chosen) => setState(() => _asTile = chosen) : null,
               onCancel: () => Navigator.of(context).pop(),
               onConfirm: _commit,
-              confirmLabel: 'Add',
+              confirmLabel: tr('Add'),
             )
           : [
-              TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-              if (!_picksFromLibrary) FilledButton(onPressed: _commit, child: const Text('Add')),
+              TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+              if (!_picksFromLibrary) FilledButton(onPressed: _commit, child: Text(tr('Add'))),
             ],
     );
   }
@@ -235,7 +236,7 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
               controller: _search,
               autofocus: true,
               onChanged: _run,
-              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Find a ${_kind.label.toLowerCase()}', border: const OutlineInputBorder(), isDense: true),
+              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Find a {0}', [_kind.label.toLowerCase()]), border: const OutlineInputBorder(), isDense: true),
             ),
             const SizedBox(height: 12),
             Expanded(child: _results(theme)),
@@ -267,10 +268,10 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
       return Center(
         child: Text(
           _search.text.trim().isEmpty
-              ? 'Start typing to find one.'
+              ? tr('Start typing to find one.')
               : _searching
-              ? 'Searching...'
-              : 'Nothing matches that.',
+              ? tr('Searching...')
+              : tr('Nothing matches that.'),
           style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
       );
@@ -352,4 +353,4 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
 }
 
 /// "12 tracks", for the picker's second line.
-String pluralizeTracks(int count) => '$count ${count == 1 ? 'track' : 'tracks'}';
+String pluralizeTracks(int count) => pluralize(count, 'track');

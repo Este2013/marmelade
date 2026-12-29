@@ -16,6 +16,7 @@ import '../../widgets/time_text.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
 import '../../widgets/text_prompt.dart';
+import '../../l10n/tr.dart';
 
 /// The playlists, as a tree.
 ///
@@ -123,21 +124,19 @@ class _PlaylistsViewState extends ConsumerState<PlaylistsView> {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => EmptyState(
               icon: Icons.error_outline,
-              title: 'Could not load the playlists',
+              title: tr('Could not load the playlists'),
               message: '$error',
             ),
             data: (items) {
               if (items.isEmpty) {
                 return EmptyState(
                   icon: Icons.playlist_play_outlined,
-                  title: 'No playlists yet',
-                  message: 'A playlist can hold tracks, and it can hold other '
-                      'playlists -- so a folder and a playlist are the same '
-                      'thing here.',
+                  title: tr('No playlists yet'),
+                  message: tr('A playlist can hold tracks, and it can hold other playlists -- so a folder and a playlist are the same thing here.'),
                   action: FilledButton.icon(
                     onPressed: () => createPlaylist(context, ref),
                     icon: const Icon(Icons.add, size: 18),
-                    label: const Text('New playlist'),
+                    label: Text(tr('New playlist')),
                   ),
                 );
               }
@@ -179,16 +178,16 @@ class PlaylistsToolbar extends ConsumerWidget {
 
     if (isCompact(context)) {
       return CompactToolbar(
-        label: 'Playlists',
+        label: tr('Playlists'),
         count: pluralize(playlists.value?.length ?? 0, 'playlist'),
         actions: [
           IconButton(
-            tooltip: 'New smart playlist',
+            tooltip: tr('New smart playlist'),
             onPressed: () => createSmartPlaylist(context, ref),
             icon: const Icon(Icons.auto_awesome),
           ),
           IconButton(
-            tooltip: 'New playlist',
+            tooltip: tr('New playlist'),
             onPressed: () => createPlaylist(context, ref),
             icon: const Icon(Icons.add),
           ),
@@ -198,7 +197,7 @@ class PlaylistsToolbar extends ConsumerWidget {
 
     return Row(
       children: [
-        const SectionTitle(icon: Icons.playlist_play, label: 'Playlists'),
+        SectionTitle(icon: Icons.playlist_play, label: tr('Playlists')),
         const SizedBox(width: 12),
         Text(
           pluralize(playlists.value?.length ?? 0, 'playlist'),
@@ -209,13 +208,13 @@ class PlaylistsToolbar extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: () => createSmartPlaylist(context, ref),
           icon: const Icon(Icons.auto_awesome, size: 18),
-          label: const Text('New smart playlist'),
+          label: Text(tr('New smart playlist')),
         ),
         const SizedBox(width: 12),
         FilledButton.icon(
           onPressed: () => createPlaylist(context, ref),
           icon: const Icon(Icons.add, size: 18),
-          label: const Text('New playlist'),
+          label: Text(tr('New playlist')),
         ),
       ],
     );
@@ -247,8 +246,8 @@ Future<int?> createSmartPlaylist(
   if (id == null) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('That would nest the playlists too deep.'),
+        SnackBar(
+          content: Text(tr('That would nest the playlists too deep.')),
         ),
       );
     }
@@ -269,9 +268,9 @@ Future<int?> createPlaylist(
 }) async {
   final name = await askForText(
     context,
-    title: parentName == null ? 'New playlist' : 'New playlist in $parentName',
-    label: 'Name',
-    confirm: 'Create',
+    title: parentName == null ? tr('New playlist') : tr('New playlist in {0}', [parentName]),
+    label: tr('Name'),
+    confirm: tr('Create'),
   );
   if (name == null || name.trim().isEmpty) return null;
 
@@ -280,8 +279,8 @@ Future<int?> createPlaylist(
       .create(name, parentId: parentId);
   if (id == null && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('That would nest the playlists too deep.'),
+      SnackBar(
+        content: Text(tr('That would nest the playlists too deep.')),
       ),
     );
   }
@@ -341,7 +340,7 @@ class _PlaylistTile extends ConsumerWidget {
                   child: onToggleCollapsed == null
                       ? null
                       : IconButton(
-                          tooltip: collapsed ? 'Show what it contains' : 'Hide what it contains',
+                          tooltip: collapsed ? tr('Show what it contains') : tr('Hide what it contains'),
                           onPressed: onToggleCollapsed,
                           icon: AnimatedRotation(
                             turns: collapsed ? -0.25 : 0,
@@ -378,12 +377,12 @@ class _PlaylistTile extends ConsumerWidget {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Play',
+                  tooltip: tr('Play'),
                   onPressed: () => _play(ref),
                   icon: const Icon(Icons.play_arrow),
                 ),
                 PopupMenuButton<String>(
-                  tooltip: 'More',
+                  tooltip: tr('More'),
                   icon: const Icon(Icons.more_vert),
                   onSelected: (action) async {
                     switch (action) {
@@ -407,34 +406,34 @@ class _PlaylistTile extends ConsumerWidget {
                     }
                   },
                   itemBuilder: (context) => [
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'child',
-                      child: Text('New playlist inside this one'),
+                      child: Text(tr('New playlist inside this one')),
                     ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'rename',
-                      child: Text('Rename'),
+                      child: Text(tr('Rename')),
                     ),
                     if (playlist.parentId != null)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'top',
-                        child: Text('Move to the top level'),
+                        child: Text(tr('Move to the top level')),
                       ),
                     const PopupMenuDivider(),
                     if (playlist.kind == 'manual')
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'toSmart',
-                        child: Text('Convert to smart playlist'),
+                        child: Text(tr('Convert to smart playlist')),
                       ),
                     if (playlist.isSmart)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'freeze',
-                        child: Text('Convert to manual playlist'),
+                        child: Text(tr('Convert to manual playlist')),
                       ),
                     const PopupMenuDivider(),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'delete',
-                      child: Text('Delete'),
+                      child: Text(tr('Delete')),
                     ),
                   ],
                 ),
@@ -474,7 +473,7 @@ class _PlaylistTile extends ConsumerWidget {
       if (query != null && query.trim().isNotEmpty) {
         return SmartQuery.parse(query).describe();
       }
-      return 'Follows a search, once it has one';
+      return tr('Follows a search, once it has one');
     }
     final parts = <String>[
       if (playlist.trackCount > 0 || playlist.childCount == 0)
@@ -490,9 +489,9 @@ class _PlaylistTile extends ConsumerWidget {
   Future<void> _rename(BuildContext context, WidgetRef ref) async {
     final name = await askForText(
       context,
-      title: 'Rename playlist',
+      title: tr('Rename playlist'),
       initial: playlist.name,
-      confirm: 'Rename',
+      confirm: tr('Rename'),
     );
     if (name == null) return;
     await ref.read(playlistRepositoryProvider).rename(playlist.id, name);
@@ -503,22 +502,21 @@ class _PlaylistTile extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Delete ${playlist.name}?'),
+        title: Text(tr('Delete {0}?', [playlist.name])),
         content: Text(
           nested
               // Worth spelling out: the cascade is not obvious from the tree.
-              ? 'The playlists inside it are deleted too. The tracks '
-                  'themselves are untouched.'
-              : 'The tracks themselves are untouched.',
+              ? tr('The playlists inside it are deleted too. The tracks themselves are untouched.')
+              : tr('The tracks themselves are untouched.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
+            child: Text(tr('Delete')),
           ),
         ],
       ),
@@ -531,20 +529,18 @@ class _PlaylistTile extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Convert ${playlist.name} to a manual playlist?'),
-        content: const Text(
-          'Its query is replaced by the plain list of tracks it currently '
-          'matches. It stops following the library, and the query cannot be '
-          'recovered afterwards.',
+        title: Text(tr('Convert {0} to a manual playlist?', [playlist.name])),
+        content: Text(
+          tr('Its query is replaced by the plain list of tracks it currently matches. It stops following the library, and the query cannot be recovered afterwards.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Convert'),
+            child: Text(tr('Convert')),
           ),
         ],
       ),
@@ -596,7 +592,7 @@ class _SmartPlaylistDialogState extends State<_SmartPlaylistDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('New smart playlist'),
+      title: Text(tr('New smart playlist')),
       content: SizedBox(
         width: 520,
         child: Column(
@@ -606,8 +602,8 @@ class _SmartPlaylistDialogState extends State<_SmartPlaylistDialog> {
             TextField(
               controller: _name,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Name',
+              decoration: InputDecoration(
+                labelText: tr('Name'),
                 border: OutlineInputBorder(),
               ),
             ),
@@ -622,11 +618,11 @@ class _SmartPlaylistDialogState extends State<_SmartPlaylistDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _ready ? _submit : null,
-          child: const Text('Create'),
+          child: Text(tr('Create')),
         ),
       ],
     );

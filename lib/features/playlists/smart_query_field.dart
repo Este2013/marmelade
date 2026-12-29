@@ -6,6 +6,7 @@ import '../../app/providers.dart';
 import '../../domain/search/query_suggestions.dart';
 import '../../domain/search/smart_query.dart';
 import '../../widgets/time_text.dart' show pluralize;
+import '../../l10n/tr.dart';
 
 /// A field for a smart playlist's query, with suggestions and what it means.
 ///
@@ -193,7 +194,7 @@ class _SmartQueryFieldState extends ConsumerState<SmartQueryField> {
     final typed = partial.replaceAll('"', '').toLowerCase();
     final tags = ref.watch(taggedProvider).value ?? const [];
     return [
-      for (final tag in tags.where((t) => t.name.toLowerCase().contains(typed)).take(10)) Suggestion(insert: 'tag=${quoteIfNeeded(tag.name)}', label: tag.name, detail: '${tag.trackCount} tracks'),
+      for (final tag in tags.where((t) => t.name.toLowerCase().contains(typed)).take(10)) Suggestion(insert: 'tag=${quoteIfNeeded(tag.name)}', label: tag.name, detail: tr('{0} tracks', [tag.trackCount])),
     ];
   }
 
@@ -251,7 +252,7 @@ class _SmartQueryFieldState extends ConsumerState<SmartQueryField> {
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 12, bottom: 4),
-          child: Text('Query', style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+          child: Text(tr('Query'), style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
         ),
         CallbackShortcuts(
           bindings: {

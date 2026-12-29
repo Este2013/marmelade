@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../core/logging/app_log.dart';
 import '../../core/net/amazon_music.dart';
 import '../../core/net/web_url.dart';
+import '../../l10n/tr.dart';
 
 /// Finds the picture a page shows for itself.
 ///
@@ -71,17 +72,17 @@ class LinkArtworkService {
   }) async {
     final given = webUrl(pageUrl);
     if (given == null || !given.hasScheme || !given.hasAuthority) {
-      return const LinkArtworkMissing('That link is not a web address.');
+      return LinkArtworkMissing(tr('That link is not a web address.'));
     }
     if (given.scheme != 'http' && given.scheme != 'https') {
-      return LinkArtworkMissing('Only web links can be read (not ${given.scheme}).');
+      return LinkArtworkMissing(tr('Only web links can be read (not {0}).', [given.scheme]));
     }
 
     var page = given;
     try {
       final first = await _look(page);
       if (first == null) {
-        return LinkArtworkMissing('${page.host} did not answer.');
+        return LinkArtworkMissing(tr('{0} did not answer.', [page.host]));
       }
       var found = first;
 
@@ -116,7 +117,7 @@ class LinkArtworkService {
       // Relative is legal in these tags and common in the wild.
       final image = page.resolve(declared);
       if (image.scheme != 'http' && image.scheme != 'https') {
-        return LinkArtworkMissing('${page.host} pointed at something unreadable.');
+        return LinkArtworkMissing(tr('{0} pointed at something unreadable.', [page.host]));
       }
 
       final bytes = await _read(
@@ -125,7 +126,7 @@ class LinkArtworkService {
         headers: const {'User-Agent': _userAgent},
       );
       if (bytes == null || bytes.isEmpty) {
-        return LinkArtworkMissing('The picture ${image.host} offered could not be read.');
+        return LinkArtworkMissing(tr('The picture {0} offered could not be read.', [image.host]));
       }
 
       AppLog.instance.info('fetched a picture from a link', tag: 'artwork', fields: {
@@ -149,7 +150,7 @@ class LinkArtworkService {
         stack: stack,
         fields: {'url': pageUrl},
       );
-      return LinkArtworkMissing('${page.host} could not be reached.');
+      return LinkArtworkMissing(tr('{0} could not be reached.', [page.host]));
     }
   }
 
@@ -199,9 +200,8 @@ class LinkArtworkService {
   /// the person is looking at, and cannot be had from here. What they can do
   /// about it is the useful part.
   static String _noPicture(Uri page) => isAmazonMusic(page)
-      ? "Amazon Music doesn't give this app a page's picture. Save it from "
-          'the page in a browser, then choose Browse for a file.'
-      : '${page.host} does not offer a picture.';
+      ? tr('Amazon Music doesn\'t give this app a page\'s picture. Save it from the page in a browser, then choose Browse for a file.')
+      : tr('{0} does not offer a picture.', [page.host]);
 
   /// Whether a page says it is a record rather than the person who made it.
   ///

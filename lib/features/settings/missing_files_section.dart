@@ -6,6 +6,7 @@ import '../../data/repositories/missing_files_repository.dart';
 import '../../widgets/info_button.dart';
 import '../library/music_access.dart';
 import '../library/add_music_folder.dart' show reportScanOutcome;
+import '../../l10n/tr.dart';
 
 /// What to do about songs whose files are gone.
 ///
@@ -38,17 +39,17 @@ class MissingFilesSection extends ConsumerWidget {
             leading: Icon(Icons.link_off, color: theme.colorScheme.error),
             title: Text(describeMissing(summary)),
             trailing: PopupMenuButton<_MissingAction>(
-              tooltip: 'All ${summary.tracks == 1 ? 'the song' : 'the ${summary.tracks} songs'}',
+              tooltip: summary.tracks == 1 ? tr('The song') : tr('All {0} songs', [summary.tracks]),
               onSelected: (action) => switch (action) {
                 _MissingAction.ignoreAll => _ignoreAll(context, ref),
                 _MissingAction.deleteAll => confirmRemoveMissing(context, ref, summary),
               },
               itemBuilder: (context) => [
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: _MissingAction.ignoreAll,
                   child: ListTile(
                     leading: Icon(Icons.visibility_off_outlined),
-                    title: Text('Ignore all'),
+                    title: Text(tr('Ignore all')),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -57,26 +58,24 @@ class MissingFilesSection extends ConsumerWidget {
                   child: ListTile(
                     leading: Icon(Icons.delete_sweep_outlined,
                         color: theme.colorScheme.error),
-                    title: Text('Delete all',
+                    title: Text(tr('Delete all'),
                         style: TextStyle(color: theme.colorScheme.error)),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
               ],
             ),
-            subtitle: const Text(
-              'They come back when their files do.',
+            subtitle: Text(
+              tr('They come back when their files do.'),
             ),
           ),
           SwitchListTile(
-            title: const InfoTitle(
-              'Hide them',
-              text: 'Leaves songs without a file out of the lists. Nothing is '
-                  'deleted: they return by themselves once their files are back, '
-                  'like when a drive is plugged in again.',
+            title: InfoTitle(
+              tr('Hide them'),
+              text: tr('Leaves songs without a file out of the lists. Nothing is deleted: they return by themselves once their files are back, like when a drive is plugged in again.'),
               scene: InfoScene.driveAway,
             ),
-            subtitle: const Text('Until their files are back.'),
+            subtitle: Text(tr('Until their files are back.')),
             value: ref.watch(hideMissingProvider),
             onChanged: (value) =>
                 ref.read(hideMissingProvider.notifier).set(value),
@@ -93,17 +92,17 @@ class MissingFilesSection extends ConsumerWidget {
                 FilledButton.tonalIcon(
                   onPressed: indexing ? null : () => _lookAgain(context, ref),
                   icon: const Icon(Icons.refresh),
-                  label: Text(indexing ? 'Looking…' : 'Look again'),
+                  label: Text(indexing ? tr('Looking…') : tr('Look again')),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => showMissingTracks(context, ref),
                   icon: const Icon(Icons.list_alt_outlined),
-                  label: const Text('Show what is missing'),
+                  label: Text(tr('Show what is missing')),
                 ),
                 TextButton.icon(
                   onPressed: () => confirmRemoveMissing(context, ref, summary),
                   icon: const Icon(Icons.delete_outline),
-                  label: const Text('Remove them from the library'),
+                  label: Text(tr('Remove them from the library')),
                   style: TextButton.styleFrom(
                     foregroundColor: theme.colorScheme.error,
                   ),
@@ -129,11 +128,10 @@ Future<void> _ignoreAll(BuildContext context, WidgetRef ref) async {
   final ids = await repository.ignoreAll();
   messenger.showSnackBar(SnackBar(
     content: Text(
-      'Ignoring ${ids.length} ${ids.length == 1 ? 'song' : 'songs'} '
-      'missing ${ids.length == 1 ? 'its file' : 'their files'}.',
+      tr('Ignoring {0} {0:song|songs} missing {0:its file|their files}.', [ids.length]),
     ),
     action: SnackBarAction(
-      label: 'Undo',
+      label: tr('Undo'),
       onPressed: () => repository.stopIgnoring(ids),
     ),
   ));
@@ -149,8 +147,8 @@ Future<void> _lookAgain(BuildContext context, WidgetRef ref) async {
   final outcomes = await ref.read(indexProgressProvider.notifier).refreshAll();
   if (outcomes.isEmpty) {
     // Nothing was scanned: no folders to look in, or a scan already running.
-    messenger.showSnackBar(const SnackBar(
-      content: Text('Nothing to look in -- add a music folder first.'),
+    messenger.showSnackBar(SnackBar(
+      content: Text(tr('Nothing to look in -- add a music folder first.')),
     ));
     return;
   }
@@ -162,13 +160,9 @@ Future<void> _lookAgain(BuildContext context, WidgetRef ref) async {
 
 /// One sentence for a count, used by the card.
 String describeMissing(MissingSummary summary) {
-  final songs = summary.tracks == 1
-      ? '1 song is missing its file'
-      : '${summary.tracks} songs are missing their files';
+  final songs = tr('{0} {0:song is|songs are} missing {0:its file|their files}', [summary.tracks]);
   if (summary.albums == 0) return '$songs.';
-  return '$songs, including '
-      '${summary.albums} ${summary.albums == 1 ? 'album' : 'albums'} '
-      'that ${summary.albums == 1 ? 'is' : 'are'} gone entirely.';
+  return tr('{0}, including {1} {1:album that is|albums that are} gone entirely.', [songs, summary.albums]);
 }
 
 /// The list, because a count is not enough to decide by.
@@ -179,12 +173,12 @@ Future<void> showMissingTracks(BuildContext context, WidgetRef ref) async {
   await showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Missing files'),
+      title: Text(tr('Missing files')),
       content: SizedBox(
         width: 560,
         height: 420,
         child: tracks.isEmpty
-            ? const Center(child: Text('Nothing is missing any more.'))
+            ? Center(child: Text(tr('Nothing is missing any more.')))
             : ListView.builder(
                 itemCount: tracks.length,
                 itemBuilder: (context, index) {
@@ -196,7 +190,7 @@ Future<void> showMissingTracks(BuildContext context, WidgetRef ref) async {
                     // share a title, but the folder says which drive it was
                     // on.
                     subtitle: Text(
-                      track.path ?? track.album ?? 'No known location',
+                      track.path ?? track.album ?? tr('No known location'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -207,7 +201,7 @@ Future<void> showMissingTracks(BuildContext context, WidgetRef ref) async {
       actions: [
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          child: Text(tr('Close')),
         ),
       ],
     ),
@@ -223,7 +217,7 @@ Future<void> confirmRemoveMissing(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Remove them?'),
+      title: Text(tr('Remove them?')),
       content: SizedBox(
         width: 460,
         child: Column(
@@ -235,15 +229,12 @@ Future<void> confirmRemoveMissing(
             // Said plainly, because this is the part that cannot be undone
             // and the part people do not think of: the files are gone either
             // way, but the work put into describing them need not be.
-            const Text(
-              'Their tags, ratings, play counts and lyrics go with them, and '
-              'that cannot be undone. If the files are only unplugged, hiding '
-              'them keeps all of it until they are back.',
+            Text(
+              tr('Their tags, ratings, play counts and lyrics go with them, and that cannot be undone. If the files are only unplugged, hiding them keeps all of it until they are back.'),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Artists keep their pictures, links and aliases -- none of that '
-              'came from the files.',
+            Text(
+              tr('Artists keep their pictures, links and aliases -- none of that came from the files.'),
             ),
           ],
         ),
@@ -251,14 +242,14 @@ Future<void> confirmRemoveMissing(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Keep them'),
+          child: Text(tr('Keep them')),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Remove'),
+          child: Text(tr('Remove')),
         ),
       ],
     ),
@@ -269,9 +260,9 @@ Future<void> confirmRemoveMissing(
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(
-      'Removed ${removed.tracks} ${removed.tracks == 1 ? 'song' : 'songs'}'
-      '${removed.albums == 0 ? '' : ' and ${removed.albums} '
-          '${removed.albums == 1 ? 'album' : 'albums'}'}.',
+      removed.albums == 0
+          ? tr('Removed {0}.', [countOf(removed.tracks, 'song')])
+          : tr('Removed {0} and {1}.', [countOf(removed.tracks, 'song'), countOf(removed.albums, 'album')]),
     ),
   ));
 }

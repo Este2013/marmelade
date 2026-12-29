@@ -1,4 +1,5 @@
 import 'smart_query.dart';
+import '../../l10n/tr.dart';
 
 /// The word the caret is in, and where it sits in the text.
 ///
@@ -210,69 +211,69 @@ class Suggestion {
 ///
 /// Described rather than just listed: a query language is only usable if the
 /// thing offering it also says what the options mean.
-const fieldSuggestions = <({QueryField field, String detail})>[
-  (field: QueryField.artist, detail: 'Anyone credited on the track'),
-  (field: QueryField.album, detail: 'The release it is on'),
-  (field: QueryField.title, detail: "The track's own title"),
-  (field: QueryField.tag, detail: 'A tag, including inherited ones'),
+List<({QueryField field, String detail})> get fieldSuggestions => [
+  (field: QueryField.artist, detail: tr('Anyone credited on the track')),
+  (field: QueryField.album, detail: tr('The release it is on')),
+  (field: QueryField.title, detail: tr('The track\'s own title')),
+  (field: QueryField.tag, detail: tr('A tag, including inherited ones')),
   (
     field: QueryField.copyright,
-    detail: 'The franchise it belongs to, by any route',
+    detail: tr('The franchise it belongs to, by any route'),
   ),
-  (field: QueryField.character, detail: 'A fictional character credited on it'),
-  (field: QueryField.voiced, detail: 'Sung as a character they play'),
-  (field: QueryField.releaseYear, detail: 'Year, or a range'),
-  (field: QueryField.rating, detail: 'Stars, 1 to 5'),
-  (field: QueryField.playCount, detail: 'How many times played'),
-  (field: QueryField.added, detail: 'How long ago it was added'),
-  (field: QueryField.played, detail: 'How long ago it was played'),
-  (field: QueryField.flag, detail: 'A flag, like Favourite or Single'),
+  (field: QueryField.character, detail: tr('A fictional character credited on it')),
+  (field: QueryField.voiced, detail: tr('Sung as a character they play')),
+  (field: QueryField.releaseYear, detail: tr('Year, or a range')),
+  (field: QueryField.rating, detail: tr('Stars, 1 to 5')),
+  (field: QueryField.playCount, detail: tr('How many times played')),
+  (field: QueryField.added, detail: tr('How long ago it was added')),
+  (field: QueryField.played, detail: tr('How long ago it was played')),
+  (field: QueryField.flag, detail: tr('A flag, like Favourite or Single')),
 ];
 
 /// The keywords offered alongside fields -- worth discovering the same way a
 /// field is, since neither reads from the library like a value suggestion
 /// does.
-const keywordSuggestions = <({String keyword, String detail, bool continues})>[
+List<({String keyword, String detail, bool continues})> get keywordSuggestions => [
   (
     keyword: 'not:',
-    detail: 'Excludes what follows, the same as a leading -',
+    detail: tr('Excludes what follows, the same as a leading -'),
     continues: true,
   ),
-  (keyword: 'OR', detail: 'Matches this or the next clause', continues: false),
+  (keyword: 'OR', detail: tr('Matches this or the next clause'), continues: false),
 ];
 
 /// The spans offered for an age field.
-const ageSuggestions = <({String value, String label})>[
-  (value: '<7d', label: 'in the last week'),
-  (value: '<30d', label: 'in the last month'),
-  (value: '<3m', label: 'in the last 3 months'),
-  (value: '<1y', label: 'in the last year'),
-  (value: '>1y', label: 'over a year ago'),
+List<({String value, String label})> get ageSuggestions => [
+  (value: '<7d', label: tr('in the last week')),
+  (value: '<30d', label: tr('in the last month')),
+  (value: '<3m', label: tr('in the last 3 months')),
+  (value: '<1y', label: tr('in the last year')),
+  (value: '>1y', label: tr('over a year ago')),
 ];
 
 /// The comparators offered for a number field.
-const comparatorSuggestions = <({String value, String label})>[
-  (value: '>=', label: 'at least'),
-  (value: '<=', label: 'at most'),
-  (value: '>', label: 'more than'),
-  (value: '<', label: 'less than'),
+List<({String value, String label})> get comparatorSuggestions => [
+  (value: '>=', label: tr('at least')),
+  (value: '<=', label: tr('at most')),
+  (value: '>', label: tr('more than')),
+  (value: '<', label: tr('less than')),
 ];
 
 /// The flags offered for `is:`, with a word about each.
-const flagSuggestions = <({QueryFlag flag, String detail})>[
-  (flag: QueryFlag.favourite, detail: 'Favourited'),
-  (flag: QueryFlag.rated, detail: 'Has a rating'),
-  (flag: QueryFlag.verified, detail: 'Verified'),
-  (flag: QueryFlag.variousArtists, detail: 'On a various-artists release'),
-  (flag: QueryFlag.lossless, detail: 'Has a lossless file'),
-  (flag: QueryFlag.missing, detail: 'Missing its file'),
-  (flag: QueryFlag.single, detail: 'A single'),
-  (flag: QueryFlag.ep, detail: 'An EP'),
-  (flag: QueryFlag.live, detail: 'A live release'),
-  (flag: QueryFlag.compilation, detail: 'A compilation'),
-  (flag: QueryFlag.soundtrack, detail: 'A soundtrack'),
-  (flag: QueryFlag.demo, detail: 'A demo'),
-  (flag: QueryFlag.mixtape, detail: 'A mixtape'),
+List<({QueryFlag flag, String detail})> get flagSuggestions => [
+  (flag: QueryFlag.favourite, detail: tr('Favourited')),
+  (flag: QueryFlag.rated, detail: tr('Has a rating')),
+  (flag: QueryFlag.verified, detail: tr('Verified')),
+  (flag: QueryFlag.variousArtists, detail: tr('On a various-artists release')),
+  (flag: QueryFlag.lossless, detail: tr('Has a lossless file')),
+  (flag: QueryFlag.missing, detail: tr('Missing its file')),
+  (flag: QueryFlag.single, detail: tr('A single')),
+  (flag: QueryFlag.ep, detail: tr('An EP')),
+  (flag: QueryFlag.live, detail: tr('A live release')),
+  (flag: QueryFlag.compilation, detail: tr('A compilation')),
+  (flag: QueryFlag.soundtrack, detail: tr('A soundtrack')),
+  (flag: QueryFlag.demo, detail: tr('A demo')),
+  (flag: QueryFlag.mixtape, detail: tr('A mixtape')),
 ];
 
 /// The field and keyword suggestions matching what has been typed.

@@ -30,6 +30,8 @@
 /// [SmartQuery.parse] for how it splits a query into alternatives.
 library;
 
+import '../../l10n/tr.dart';
+
 /// A field a clause can test.
 enum QueryField {
   /// Any artist credited on the track, in any role.
@@ -171,21 +173,21 @@ class NameClause extends QueryClause {
   @override
   String describe() {
     final subject = switch (field) {
-      QueryField.artist => 'by',
-      QueryField.album => 'on',
-      QueryField.tag => 'tagged',
-      QueryField.title => 'called',
-      QueryField.copyright => 'from',
-      QueryField.character => 'of the character',
-      QueryField.voiced => 'voiced by',
-      _ => '${field.keyword} is',
+      QueryField.artist => tr('by'),
+      QueryField.album => tr('on'),
+      QueryField.tag => tr('tagged'),
+      QueryField.title => tr('called'),
+      QueryField.copyright => tr('from'),
+      QueryField.character => tr('of the character'),
+      QueryField.voiced => tr('voiced by'),
+      _ => tr('{0} is', [field.keyword]),
     };
-    final how = switch (mode) {
-      QueryMode.contains => '',
-      QueryMode.exact => 'exactly ',
-      QueryMode.regex => 'matching ',
+    final what = switch (mode) {
+      QueryMode.contains => value,
+      QueryMode.exact => tr('exactly {0}', [value]),
+      QueryMode.regex => tr('matching {0}', [value]),
     };
-    return '${negated ? 'not ' : ''}$subject $how$value';
+    return '${_not(negated)}$subject $what';
   }
 }
 
@@ -208,32 +210,32 @@ class NumberClause extends QueryClause {
 
   @override
   String describe() {
-    final not = negated ? 'not ' : '';
+    final not = _not(negated);
 
     // A year is a point in time and a count is a quantity, so they do not read
     // the same way: "released at least 2020" is what you get from treating a
     // year as a number.
     if (field == QueryField.releaseYear) {
-      if (upper != null) return '${not}released between $value and $upper';
+      if (upper != null) return not + tr('released between {0} and {1}', [value, upper]);
       return not +
           switch (comparator) {
-            QueryComparator.equal => 'released in $value',
-            QueryComparator.atLeast => 'released in $value or later',
-            QueryComparator.atMost => 'released in $value or earlier',
-            QueryComparator.greater => 'released after $value',
-            QueryComparator.less => 'released before $value',
+            QueryComparator.equal => tr('released in {0}', [value]),
+            QueryComparator.atLeast => tr('released in {0} or later', [value]),
+            QueryComparator.atMost => tr('released in {0} or earlier', [value]),
+            QueryComparator.greater => tr('released after {0}', [value]),
+            QueryComparator.less => tr('released before {0}', [value]),
           };
     }
 
-    final name = field == QueryField.rating ? 'rated' : 'played';
-    final times = field == QueryField.playCount ? ' times' : '';
-    if (upper != null) return '$not$name between $value and $upper$times';
+    final name = field == QueryField.rating ? tr('rated') : tr('played');
+    final times = field == QueryField.playCount ? tr(' times') : '';
+    if (upper != null) return '$not$name ${tr('between {0} and {1}', [value, upper])}$times';
     final how = switch (comparator) {
       QueryComparator.equal => '',
-      QueryComparator.atLeast => 'at least ',
-      QueryComparator.atMost => 'at most ',
-      QueryComparator.greater => 'more than ',
-      QueryComparator.less => 'fewer than ',
+      QueryComparator.atLeast => tr('at least '),
+      QueryComparator.atMost => tr('at most '),
+      QueryComparator.greater => tr('more than '),
+      QueryComparator.less => tr('fewer than '),
     };
     return '$not$name $how$value$times';
   }
@@ -275,20 +277,20 @@ class AgeClause extends QueryClause {
 
   @override
   String describe() {
-    final verb = field == QueryField.added ? 'added' : 'played';
+    final verb = field == QueryField.added ? tr('added') : tr('played');
     final noun = switch (unit) {
       'd' => 'day',
       'w' => 'week',
       'm' => 'month',
       _ => 'year',
     };
-    final span = amount == 1 ? noun : '$amount ${noun}s';
-    final not = negated ? 'not ' : '';
+    final span = countOf(amount, noun);
+    final not = _not(negated);
     return switch (comparator) {
       QueryComparator.greater ||
       QueryComparator.atLeast =>
-        '$not$verb over $span ago',
-      _ => '$not$verb in the last $span',
+        '$not$verb ${amount == 1 ? tr('over a $noun ago') : tr('over {0} ago', [span])}',
+      _ => '$not$verb ${amount == 1 ? tr('in the last $noun') : tr('in the last {0}', [span])}',
     };
   }
 }
@@ -301,14 +303,14 @@ class FlagClause extends QueryClause {
 
   @override
   String describe() {
-    final not = negated ? 'not ' : '';
+    final not = _not(negated);
     return switch (flag) {
-      QueryFlag.favourite => '${not}favourited',
-      QueryFlag.rated => negated ? 'unrated' : 'rated',
-      QueryFlag.verified => '${not}verified',
-      QueryFlag.variousArtists => '${not}on a various-artists release',
-      QueryFlag.lossless => '${not}lossless',
-      QueryFlag.missing => negated ? 'not missing' : 'missing its file',
+      QueryFlag.favourite => not + tr('favourited'),
+      QueryFlag.rated => negated ? tr('unrated') : tr('rated'),
+      QueryFlag.verified => not + tr('verified'),
+      QueryFlag.variousArtists => not + tr('on a various-artists release'),
+      QueryFlag.lossless => not + tr('lossless'),
+      QueryFlag.missing => negated ? tr('not missing') : tr('missing its file'),
       QueryFlag.single ||
       QueryFlag.ep ||
       QueryFlag.live ||
@@ -316,7 +318,7 @@ class FlagClause extends QueryClause {
       QueryFlag.soundtrack ||
       QueryFlag.demo ||
       QueryFlag.mixtape =>
-        '${not}on ${_article(flag.keyword)} ${flag.keyword.toLowerCase()}',
+        not + tr('on ${_article(flag.keyword)} ${flag.keyword.toLowerCase()}'),
     };
   }
 
@@ -513,7 +515,7 @@ class QueryGroup {
   String describe() {
     final parts = [
       for (final clause in clauses) clause.describe(),
-      if (terms.isNotEmpty) 'matching ${terms.join(' ')}',
+      if (terms.isNotEmpty) tr('matching {0}', [terms.join(' ')]),
     ];
     if (parts.isEmpty) return '';
     return _joinWithAnd(parts);
@@ -584,13 +586,15 @@ class SmartQuery {
   /// Plain English for the whole query, for the playlist page.
   String describe() {
     final parts = [for (final g in groups) g.describe()].where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return 'Every track';
-    if (parts.length == 1) return 'Tracks ${parts.first}';
-    return 'Tracks ${parts.join(', or ')}';
+    if (parts.isEmpty) return tr('Every track');
+    if (parts.length == 1) return tr('Tracks {0}', [parts.first]);
+    return tr('Tracks {0}', [parts.join(tr(', or '))]);
   }
 }
 
 String _joinWithAnd(List<String> parts) {
   if (parts.length == 1) return parts.first;
-  return '${parts.take(parts.length - 1).join(', ')} and ${parts.last}';
+  return tr('{0} and {1}', [parts.take(parts.length - 1).join(', '), parts.last]);
 }
+
+String _not(bool negated) => negated ? tr('not ') : '';

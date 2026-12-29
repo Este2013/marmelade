@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/models/library_views.dart';
 import '../../widgets/artwork.dart';
+import '../../l10n/tr.dart';
 
 /// "Voiced by: Aoi Yuki", with their portrait, on a character's page.
 ///
@@ -19,7 +20,7 @@ class VoicedByChip extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     return _RelationChip(
-      tooltip: onTap == null ? null : 'Open ${artist.name}',
+      tooltip: onTap == null ? null : tr('Open {0}', [artist.name]),
       onTap: onTap,
       avatar: ClipOval(
         child: Artwork(
@@ -34,7 +35,7 @@ class VoicedByChip extends StatelessWidget {
         TextSpan(
           children: [
             TextSpan(
-              text: 'Voiced by: ',
+              text: tr('Voiced by: '),
               style: TextStyle(color: scheme.onSurfaceVariant),
             ),
             TextSpan(text: artist.name),
@@ -66,7 +67,7 @@ class MemberOfChip extends StatelessWidget {
     final role = group.role?.trim();
 
     return _RelationChip(
-      tooltip: onTap == null ? null : 'Open ${group.name}',
+      tooltip: onTap == null ? null : tr('Open {0}', [group.name]),
       onTap: onTap,
       avatar: ClipOval(
         child: Artwork(
@@ -81,7 +82,7 @@ class MemberOfChip extends StatelessWidget {
         TextSpan(
           children: [
             TextSpan(
-              text: 'Member of: ',
+              text: tr('Member of: '),
               style: TextStyle(color: scheme.onSurfaceVariant),
             ),
             TextSpan(text: group.name),
@@ -125,7 +126,7 @@ class CopyrightChip extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     return _RelationChip(
-      tooltip: onTap == null ? null : 'Open $name',
+      tooltip: onTap == null ? null : tr('Open {0}', [name]),
       onTap: onTap,
       avatar: ClipRRect(
         borderRadius: BorderRadius.circular(5),
@@ -142,7 +143,7 @@ class CopyrightChip extends StatelessWidget {
           children: [
             if (prefix.isNotEmpty)
               TextSpan(
-                text: prefix,
+                text: tr(prefix),
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
             TextSpan(text: name),

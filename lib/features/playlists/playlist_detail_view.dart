@@ -20,6 +20,7 @@ import 'smart_query_field.dart';
 import '../../widgets/detail_header_row.dart';
 import '../../app/screen_size.dart';
 import '../../app/read_once.dart';
+import '../../l10n/tr.dart';
 
 /// One playlist: its rows in order, and everything you can do to them.
 ///
@@ -58,17 +59,17 @@ class PlaylistDetailView extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => EmptyState(
         icon: Icons.error_outline,
-        title: 'Could not load that playlist',
+        title: tr('Could not load that playlist'),
         message: '$error',
       ),
       data: (card) {
         if (card == null) {
           return EmptyState(
             icon: Icons.playlist_remove,
-            title: 'That playlist is gone',
-            message: 'It was deleted, or the playlist holding it was.',
+            title: tr('That playlist is gone'),
+            message: tr('It was deleted, or the playlist holding it was.'),
             action:
-                FilledButton(onPressed: onBack, child: const Text('Back')),
+                FilledButton(onPressed: onBack, child: Text(tr('Back'))),
           );
         }
 
@@ -78,10 +79,10 @@ class PlaylistDetailView extends ConsumerWidget {
             playlist: card,
             tracks: items,
             title: switch (card) {
-              final p when p.isSmart => 'Tracks matching this query',
+              final p when p.isSmart => tr('Tracks matching this query'),
               final p when p.childCount > 0 =>
-                'Every track, including the included playlists',
-              _ => 'Tracks',
+                tr('Every track, including the included playlists'),
+              _ => tr('Tracks'),
             },
             onOpenArtist: onOpenArtist,
             onOpenAlbum: onOpenAlbum,
@@ -94,7 +95,7 @@ class PlaylistDetailView extends ConsumerWidget {
                 : (trackId) => ref
                     .read(playlistRepositoryProvider)
                     .exclude(playlistId, trackId),
-            removeTooltip: 'Keep this track out of this playlist',
+            removeTooltip: tr('Keep this track out of this playlist'),
             header: _Header(
               playlist: card,
               tracks: items,
@@ -136,7 +137,7 @@ class PlaylistDetailChrome extends ConsumerWidget {
     return Row(
       children: [
         IconButton(
-          tooltip: 'Back',
+          tooltip: tr('Back'),
           onPressed: onBack,
           icon: const Icon(Icons.arrow_back),
         ),
@@ -167,7 +168,7 @@ class PlaylistDetailChrome extends ConsumerWidget {
         ] else
           const Spacer(),
         IconButton(
-          tooltip: 'Add songs',
+          tooltip: tr('Add songs'),
           onPressed: playlist == null
               ? null
               : () => showAddTracksToPlaylist(
@@ -179,7 +180,7 @@ class PlaylistDetailChrome extends ConsumerWidget {
           icon: const Icon(Icons.music_note_outlined),
         ),
         IconButton(
-          tooltip: 'Add an album',
+          tooltip: tr('Add an album'),
           onPressed: playlist == null
               ? null
               : () => showAddAlbumToThisPlaylist(
@@ -191,7 +192,7 @@ class PlaylistDetailChrome extends ConsumerWidget {
           icon: const Icon(Icons.album_outlined),
         ),
         IconButton(
-          tooltip: 'Add a playlist inside this one',
+          tooltip: tr('Add a playlist inside this one'),
           onPressed: playlist == null
               ? null
               : () => _includePlaylist(context, ref, playlist),
@@ -222,7 +223,7 @@ class PlaylistDetailChrome extends ConsumerWidget {
     final chosen = await showDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: Text('Include a playlist in ${playlist.name}'),
+        title: Text(tr('Include a playlist in {0}', [playlist.name])),
         children: [
           for (final candidate in candidates)
             SimpleDialogOption(
@@ -245,10 +246,9 @@ class PlaylistDetailChrome extends ConsumerWidget {
         .addChildPlaylist(playlist.id, chosen);
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'That playlist already contains this one, so including it would '
-            'make a loop.',
+            tr('That playlist already contains this one, so including it would make a loop.'),
           ),
         ),
       );
@@ -325,8 +325,7 @@ class _Header extends ConsumerWidget {
                       pluralize(tracks.length, 'track'),
                       if (total > Duration.zero) formatDurationLong(total),
                       if (playlist.childCount > 0)
-                        '${pluralize(playlist.childCount, 'playlist')} '
-                            'included',
+                        tr('{0} included', [pluralize(playlist.childCount, 'playlist')]),
                     ].join(' · '),
                     style: theme.textTheme.bodyMedium
                         ?.copyWith(color: scheme.onSurfaceVariant),
@@ -356,7 +355,7 @@ class _Header extends ConsumerWidget {
                                   sourceRefId: playlist.id,
                                 ),
                         icon: const Icon(Icons.play_arrow, size: 20),
-                        label: const Text('Play'),
+                        label: Text(tr('Play')),
                       ),
                       const SizedBox(width: 12),
                       OutlinedButton.icon(
@@ -371,7 +370,7 @@ class _Header extends ConsumerWidget {
                                 await player.shuffleQueue();
                               },
                         icon: const Icon(Icons.shuffle, size: 18),
-                        label: const Text('Shuffle'),
+                        label: Text(tr('Shuffle')),
                       ),
                     ],
                   ),
@@ -395,14 +394,13 @@ class _Header extends ConsumerWidget {
             Row(
               children: [
                 Text(
-                  'Included playlists',
+                  tr('Included playlists'),
                   style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Each contributes its own tracks, and follows any change '
-                    'to it. Drag to reorder.',
+                    tr('Each contributes its own tracks, and follows any change to it. Drag to reorder.'),
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
@@ -464,7 +462,7 @@ class _EntryRow extends ConsumerWidget {
     final scheme = theme.colorScheme;
 
     final title = entry.isChildPlaylist
-        ? entry.childPlaylistName ?? 'A playlist'
+        ? entry.childPlaylistName ?? tr('A playlist')
         : ref.watch(trackRowProvider(entry.trackId!)).value?.title ?? '...';
 
     return Material(
@@ -480,8 +478,7 @@ class _EntryRow extends ConsumerWidget {
         title: Text(title),
         subtitle: entry.isChildPlaylist
             ? Text(
-                'Included playlist · '
-                '${pluralize(entry.childTrackCount ?? 0, 'track')}',
+                tr('Included playlist · {0}', [pluralize(entry.childTrackCount ?? 0, 'track')]),
               )
             : null,
         onTap: entry.isChildPlaylist
@@ -491,7 +488,7 @@ class _EntryRow extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              tooltip: 'Remove from this playlist',
+              tooltip: tr('Remove from this playlist'),
               onPressed: onRemove,
               icon: const Icon(Icons.close, size: 18),
             ),
@@ -577,19 +574,18 @@ class _QuerySectionState extends ConsumerState<_QuerySection> {
             children: [
               Icon(Icons.auto_awesome, size: 18, color: scheme.primary),
               const SizedBox(width: 10),
-              Text('Follows a search', style: theme.textTheme.titleMedium),
+              Text(tr('Follows a search'), style: theme.textTheme.titleMedium),
               const Spacer(),
               FilledButton.icon(
                 onPressed: _saved ? null : _save,
                 icon: const Icon(Icons.check, size: 18),
-                label: const Text('Save'),
+                label: Text(tr('Save')),
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            'Nothing is stored: the tracks below are this query and the '
-            'library, right now. Add music that matches and it appears here.',
+            tr('Nothing is stored: the tracks below are this query and the library, right now. Add music that matches and it appears here.'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -615,8 +611,8 @@ class _QuerySectionState extends ConsumerState<_QuerySection> {
                   initialValue: smartPlaylistSorts.containsKey(_sort)
                       ? _sort
                       : '',
-                  decoration: const InputDecoration(
-                    labelText: 'Order',
+                  decoration: InputDecoration(
+                    labelText: tr('Order'),
                     isDense: true,
                     border: OutlineInputBorder(),
                   ),
@@ -666,7 +662,7 @@ class _Exclusions extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${pluralize(rows.length, 'track')} kept out',
+          tr('{0} kept out', [pluralize(rows.length, 'track')]),
           style: theme.textTheme.bodySmall
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -683,7 +679,7 @@ class _Exclusions extends ConsumerWidget {
                     .read(playlistRepositoryProvider)
                     .unexclude(playlistId, track.id),
                 deleteIcon: const Icon(Icons.undo, size: 16),
-                deleteButtonTooltipMessage: 'Let it back in',
+                deleteButtonTooltipMessage: tr('Let it back in'),
               ),
           ],
         ),

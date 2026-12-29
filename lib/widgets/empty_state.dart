@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/library/add_music_folder.dart';
+import '../l10n/tr.dart';
 
 /// A centred message for a view with nothing to show.
 ///
@@ -89,23 +90,22 @@ class LibraryEmptyState extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return EmptyState(
       icon: Icons.library_music_outlined,
-      title: 'No music yet',
-      message: 'Point marmelade at a folder and it will index everything '
-          'inside, working out who played what as it goes.',
+      title: tr('No music yet'),
+      message: tr('Point marmelade at a folder and it will index everything inside, working out who played what as it goes.'),
       action: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           FilledButton.icon(
             onPressed: () => pickAndAddMusicFolder(context, ref),
             icon: const Icon(Icons.create_new_folder_outlined),
-            label: const Text('Choose a music folder'),
+            label: Text(tr('Choose a music folder')),
           ),
           if (onOpenSettings != null) ...[
             const SizedBox(height: 8),
             TextButton.icon(
               onPressed: onOpenSettings,
               icon: const Icon(Icons.settings_outlined),
-              label: const Text('Open settings'),
+              label: Text(tr('Open settings')),
             ),
           ],
         ],

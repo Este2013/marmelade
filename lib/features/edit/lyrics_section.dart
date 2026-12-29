@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/repositories/lyrics_repository.dart';
 import '../lyrics/lyrics_editor_dialog.dart';
+import '../../l10n/tr.dart';
 
 /// Where lyrics stand for this track, with a way in to change them.
 ///
@@ -35,7 +36,7 @@ class LyricsSection extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      hasLyrics ? 'Edit lyrics' : 'Start writing lyrics',
+                      hasLyrics ? tr('Edit lyrics') : tr('Start writing lyrics'),
                       style: theme.textTheme.titleMedium,
                     ),
                     if (hasLyrics) ...[
@@ -61,7 +62,6 @@ class LyricsSection extends ConsumerWidget {
   String _summary(TrackLyrics stored) {
     final original = stored.original ?? stored.all.first;
     final parsed = original.document;
-    return '${parsed.sung.length} paragraph${parsed.sung.length == 1 ? '' : 's'}'
-        ' · ${parsed.isSynced ? 'timed' : 'not timed'}';
+    return '${countOf(parsed.sung.length, 'paragraph')} · ${parsed.isSynced ? tr('timed') : tr('not timed')}';
   }
 }

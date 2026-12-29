@@ -64,6 +64,7 @@ class _RestoreSnapshot extends Operation {
       SnapshotKind.copyrights => 'franchises',
       SnapshotKind.parts => 'parts',
       SnapshotKind.versions => 'version groups',
+      SnapshotKind.tracks => 'songs',
     };
     return Prepared(
       description: 'Put back ${counted(snapshot.ids.length, what.substring(0, what.length - 1))} as they were',

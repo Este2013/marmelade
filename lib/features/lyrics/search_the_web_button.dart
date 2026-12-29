@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'lyrics_search_links.dart';
+import '../../l10n/tr.dart';
 
 /// Somewhere to look when a track has no lyrics yet.
 ///
@@ -27,7 +28,7 @@ class SearchTheWebButton extends StatelessWidget {
         onPressed: () =>
             controller.isOpen ? controller.close() : controller.open(),
         icon: const Icon(Icons.travel_explore_outlined, size: 18),
-        label: const Text('Search the web'),
+        label: Text(tr('Search the web')),
       ),
       menuChildren: [
         for (final site in lyricsSites)

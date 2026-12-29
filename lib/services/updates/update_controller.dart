@@ -13,6 +13,7 @@ import 'update_download.dart';
 import 'update_installer.dart';
 import 'update_service.dart';
 import 'windows_update_installer.dart';
+import '../../l10n/tr.dart';
 
 enum UpdatePhase {
   /// Nothing under way.
@@ -186,8 +187,7 @@ class UpdateController extends Notifier<UpdateState> {
         UpdatePhase.ready,
         problem: switch (outcome) {
           InstallOutcome.needsPermission =>
-            'Allow Marmelade to install apps on the page that just opened, '
-                'then come back and press Install.',
+            tr('Allow Marmelade to install apps on the page that just opened, then come back and press Install.'),
           InstallOutcome.handedOver => null,
         },
       );
@@ -203,7 +203,7 @@ class UpdateController extends Notifier<UpdateState> {
       AppLog.instance.error('could not $what', tag: 'updates', error: error, stack: stack);
       state = state._at(
         UpdatePhase.idle,
-        problem: error is UpdateException ? error.message : 'Something went wrong: $error',
+        problem: error is UpdateException ? error.message : tr('Something went wrong: {0}', [error]),
       );
     }
   }

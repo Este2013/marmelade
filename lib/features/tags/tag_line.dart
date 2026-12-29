@@ -5,6 +5,7 @@ import '../../app/providers.dart';
 import '../../data/repositories/tag_repository.dart';
 import '../library/bulk_actions.dart';
 import 'tag_visuals.dart';
+import '../../l10n/tr.dart';
 
 /// Asks for a tag and puts it on something.
 ///
@@ -22,7 +23,7 @@ Future<void> addTagTo(
   return askForTag(
     context,
     ref,
-    title: 'Add a tag',
+    title: tr('Add a tag'),
     target: target,
     ids: {id},
   );
@@ -129,7 +130,7 @@ class _TagLineState extends ConsumerState<TagLine> {
               onPressed: _busy ? null : _add,
               avatar: Icon(Icons.add, size: 16, color: scheme.onSurfaceVariant),
               label: Text(
-                tags.isEmpty ? 'Add a tag' : 'Add',
+                tags.isEmpty ? tr('Add a tag') : tr('Add'),
                 style: theme.textTheme.bodySmall,
               ),
               visualDensity: VisualDensity.compact,
@@ -178,16 +179,16 @@ class _Chip extends StatelessWidget {
 
     return Tooltip(
       message: [
-        if (tag.categoryName != null) tag.categoryName!,
+        if (tag.categoryName != null) seededName(tag.categoryName!),
         if (tag.isInherited)
           switch (tag.origin) {
-            TagOrigin.album => 'From this track\'s album. Remove it there.',
+            TagOrigin.album => tr('From this track\'s album. Remove it there.'),
             TagOrigin.playlist =>
-              'From a playlist this track is in. Remove it there.',
+              tr('From a playlist this track is in. Remove it there.'),
             TagOrigin.own => '',
           }
         else if (onOpen != null)
-          'Click to see everything tagged this',
+          tr('Click to see everything tagged this'),
       ].where((s) => s.isNotEmpty).join(' · '),
       child: onOpen == null
           ? chip

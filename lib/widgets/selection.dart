@@ -6,6 +6,7 @@ import 'time_text.dart';
 import '../app/screen_size.dart';
 import '../core/os/platform_support.dart';
 import 'long_press_menu.dart';
+import '../l10n/tr.dart';
 
 /// Which list a selection belongs to.
 ///
@@ -188,7 +189,7 @@ void openSelectableMenu(
     ...actions,
     const MenuAction.separator(),
     MenuAction(
-      label: 'Select',
+      label: tr('Select'),
       icon: Icons.check_circle_outline,
       onSelected: () => controller.only(id),
     ),
@@ -425,7 +426,7 @@ class SelectionBar extends ConsumerWidget {
           if (compact)
             Expanded(
               child: Text(
-                '${selection.length} selected',
+                tr('{0} selected', [selection.length]),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium
@@ -434,7 +435,7 @@ class SelectionBar extends ConsumerWidget {
             )
           else ...[
             Text(
-              '${pluralize(selection.length, noun)} selected',
+              tr('{0} selected', [pluralize(selection.length, noun)]),
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: scheme.onPrimaryContainer),
             ),
@@ -443,14 +444,14 @@ class SelectionBar extends ConsumerWidget {
           if (onSelectAll != null)
             compact
                 ? IconButton(
-                    tooltip: 'Select all',
+                    tooltip: tr('Select all'),
                     visualDensity: VisualDensity.compact,
                     onPressed: onSelectAll,
                     icon: const Icon(Icons.select_all),
                   )
                 : TextButton(
                     onPressed: onSelectAll,
-                    child: const Text('Select all'),
+                    child: Text(tr('Select all')),
                   ),
           if (!compact) const Spacer(),
           for (final action in actions)
@@ -472,7 +473,7 @@ class SelectionBar extends ConsumerWidget {
               ),
           if (!compact) const SizedBox(width: 8),
           IconButton(
-            tooltip: 'Clear the selection',
+            tooltip: tr('Clear the selection'),
             onPressed: ref.read(selectionProvider(scope).notifier).clear,
             icon: const Icon(Icons.close),
           ),

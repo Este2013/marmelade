@@ -6,6 +6,7 @@
 library;
 
 import '../../data/db/enums.dart';
+import '../../l10n/tr.dart';
 
 /// One picture in a collection's mosaic, and whether it is of a person.
 typedef HomeCover = ({String path, bool round});
@@ -300,7 +301,7 @@ class HomeItemView {
   /// them wrong.
   String? get querySentence {
     if (query == null || query!.trim().isEmpty) return null;
-    var sentence = '${queryType.label} where ${query!.trim()}';
+    var sentence = tr('{0} where {1}', [queryType.label, query!.trim()]);
     // The sort is only worth saying when it is not the default: "as found" is
     // what the rule already decided, so printing it adds a clause that tells
     // the reader nothing. Reversed, though, it is worth saying either way --
@@ -308,20 +309,20 @@ class HomeItemView {
     // list is deliberately back to front rather than simply odd.
     final inverted = queryInverted && querySort.canInvert;
     if (querySort == HomeQuerySort.matched) {
-      if (inverted) sentence = '$sentence, last match first';
+      if (inverted) sentence = tr('{0}, last match first', [sentence]);
     } else {
       final order = querySort.label.toLowerCase();
       sentence = inverted
-          ? '$sentence, by $order, reversed'
-          : '$sentence, by $order';
+          ? tr('{0}, by {1}, reversed', [sentence, order])
+          : tr('{0}, by {1}', [sentence, order]);
     }
     // Only said when it is on *and* the type can obey it: a grouping the
     // answer cannot be gathered by is ignored, and a sentence claiming it
     // was applied would be describing something that is not happening.
     final grouped = HomeQueryGroup.forType(queryType).contains(queryGroup) &&
         queryGroup != HomeQueryGroup.none;
-    if (grouped) sentence = '$sentence, grouped ${queryGroup.phrase}';
-    if (queryExcludeDuplicates) sentence = '$sentence, without duplicates';
+    if (grouped) sentence = tr('{0}, grouped {1}', [sentence, queryGroup.phrase]);
+    if (queryExcludeDuplicates) sentence = tr('{0}, without duplicates', [sentence]);
     return sentence;
   }
 

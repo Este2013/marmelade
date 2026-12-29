@@ -12,6 +12,7 @@ import 'edit_widgets.dart';
 import 'editor_save_state.dart';
 import 'picture_section.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Everything about one album that a person can change.
 class AlbumEditorView extends ConsumerWidget {
@@ -37,16 +38,16 @@ class AlbumEditorView extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => EmptyState(
         icon: Icons.error_outline,
-        title: 'Could not load that album',
+        title: tr('Could not load that album'),
         message: '$error',
       ),
       data: (edit) => edit == null
           ? EmptyState(
               icon: Icons.album_outlined,
-              title: 'That album is gone',
-              message: 'It may have been removed by a rescan.',
+              title: tr('That album is gone'),
+              message: tr('It may have been removed by a rescan.'),
               action:
-                  FilledButton(onPressed: onBack, child: const Text('Back')),
+                  FilledButton(onPressed: onBack, child: Text(tr('Back'))),
             )
           : _Editor(
               key: ValueKey(edit.id),
@@ -88,7 +89,7 @@ class AlbumEditorChrome extends ConsumerWidget {
       builder: (context, _) => Row(
         children: [
           IconButton(
-            tooltip: 'Back',
+            tooltip: tr('Back'),
             onPressed: onBack,
             icon: const Icon(Icons.arrow_back),
           ),
@@ -116,7 +117,7 @@ class AlbumEditorChrome extends ConsumerWidget {
                   ),
                   Text(
                     '${pluralize(edit.trackCount, 'track')}'
-                    '${edit.isVerified ? ' · reviewed' : ''}',
+                    '${edit.isVerified ? tr(' · reviewed') : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall
@@ -132,7 +133,7 @@ class AlbumEditorChrome extends ConsumerWidget {
                 ? null
                 : saveState.onSave,
             icon: const Icon(Icons.check, size: 18),
-            label: const Text('Save'),
+            label: Text(tr('Save')),
           ),
         ],
       ),
@@ -234,7 +235,7 @@ class _EditorState extends ConsumerState<_Editor> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Saved')),
+          SnackBar(content: Text(tr('Saved'))),
         );
       }
     } finally {
@@ -270,28 +271,26 @@ class _EditorState extends ConsumerState<_Editor> {
                 padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 40),
                 children: [
                   EditSection(
-                    title: 'Release',
-                    subtitle: 'Changing the title keeps the old one under '
-                        'Other titles, so a rescan still finds this album by '
-                        'what its files say.',
+                    title: tr('Release'),
+                    subtitle: tr('Changing the title keeps the old one under Other titles, so a rescan still finds this album by what its files say.'),
                     child: Wrap(
                       spacing: 12,
                       runSpacing: 12,
                       children: [
                         EditField(
                           controller: _title,
-                          label: 'Title',
+                          label: tr('Title'),
                           width: 360,
                         ),
                         EditField(
                           controller: _sortTitle,
-                          label: 'Sort title',
+                          label: tr('Sort title'),
                           hint: 'Wall, The',
                           width: 240,
                         ),
                         EditField(
                           controller: _year,
-                          label: 'Year',
+                          label: tr('Year'),
                           width: 120,
                           keyboardType: TextInputType.number,
                         ),
@@ -301,8 +300,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   PictureSection(
                     imagePath: edit.imagePath,
                     fallbackSeed: edit.title,
-                    subtitle: 'The sleeve. Every track on the release falls '
-                        'back to it when it has no picture of its own.',
+                    subtitle: tr('The sleeve. Every track on the release falls back to it when it has no picture of its own.'),
                     onPick: (file) => ref
                         .read(editRepositoryProvider)
                         .setAlbumPicture(edit.id, file),
@@ -318,13 +316,11 @@ class _EditorState extends ConsumerState<_Editor> {
                         .clearAlbumPicture(edit.id),
                   ),
                   AliasSection(
-                    title: 'Other titles',
-                    subtitle: 'Alternative titles that should find this '
-                        'release. A native script title, a romanisation, or '
-                        'just what the files happen to say.',
+                    title: tr('Other titles'),
+                    subtitle: tr('Alternative titles that should find this release. A native script title, a romanisation, or just what the files happen to say.'),
                     aliases: edit.aliases,
-                    emptyMessage: 'No other titles yet.',
-                    addLabel: 'Add a title',
+                    emptyMessage: tr('No other titles yet.'),
+                    addLabel: tr('Add a title'),
                     enabled: !_saving,
                     sourceName: _title.text,
                     onAdd: (alias, kind) => ref
@@ -334,9 +330,8 @@ class _EditorState extends ConsumerState<_Editor> {
                         ref.read(editRepositoryProvider).removeAlbumAlias(id),
                   ),
                   EditSection(
-                    title: 'Album artist',
-                    subtitle: 'Who the release as a whole is by. Individual '
-                        'tracks keep their own credits.',
+                    title: tr('Album artist'),
+                    subtitle: tr('Who the release as a whole is by. Individual tracks keep their own credits.'),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -345,11 +340,11 @@ class _EditorState extends ConsumerState<_Editor> {
                             Expanded(
                               child: _variousArtists
                                   ? Text(
-                                      'Various artists',
+                                      tr('Various artists'),
                                       style: theme.textTheme.bodyLarge,
                                     )
                                   : Text(
-                                      _albumArtistName ?? 'Not set',
+                                      _albumArtistName ?? tr('Not set'),
                                       style: theme.textTheme.bodyLarge
                                           ?.copyWith(
                                         color: _albumArtistName == null
@@ -362,7 +357,7 @@ class _EditorState extends ConsumerState<_Editor> {
                             if (!_variousArtists) ...[
                               if (_albumArtistId != null)
                                 IconButton(
-                                  tooltip: 'Clear',
+                                  tooltip: tr('Clear'),
                                   onPressed: _saving
                                       ? null
                                       : () => setState(() {
@@ -375,7 +370,7 @@ class _EditorState extends ConsumerState<_Editor> {
                               OutlinedButton.icon(
                                 onPressed: _saving ? null : _pickAlbumArtist,
                                 icon: const Icon(Icons.person_search, size: 18),
-                                label: const Text('Choose'),
+                                label: Text(tr('Choose')),
                               ),
                             ],
                           ],
@@ -386,19 +381,16 @@ class _EditorState extends ConsumerState<_Editor> {
                           value: _variousArtists,
                           onChanged: (value) =>
                               setState(() => _variousArtists = value),
-                          title: const Text('Various artists'),
-                          subtitle: const Text(
-                            'A compilation, where no single artist owns the '
-                            'release.',
+                          title: Text(tr('Various artists')),
+                          subtitle: Text(
+                            tr('A compilation, where no single artist owns the release.'),
                           ),
                         ),
                       ],
                     ),
                   ),
                   CopyrightFieldSection(
-                    subtitle: 'The anime, game or series this release is from. '
-                        'Every song on it follows, unless a song says '
-                        'otherwise.',
+                    subtitle: tr('The anime, game or series this release is from. Every song on it follows, unless a song says otherwise.'),
                     name: _copyrightName,
                     enabled: !_saving,
                     onChoose: _pickCopyright,
@@ -420,7 +412,7 @@ class _EditorState extends ConsumerState<_Editor> {
     final picked = await pickCopyright(
       context,
       ref,
-      title: 'Copyright for ${widget.edit.title}',
+      title: tr('Copyright for {0}', [widget.edit.title]),
     );
     if (picked == null) return;
     setState(() {
@@ -433,7 +425,7 @@ class _EditorState extends ConsumerState<_Editor> {
     final picked = await pickArtist(
       context,
       ref,
-      title: 'Album artist for ${widget.edit.title}',
+      title: tr('Album artist for {0}', [widget.edit.title]),
       // Who a release is by is nearly always somebody already credited on
       // it, so the picker opens with those rather than with a blank field.
       suggestions: () => ref

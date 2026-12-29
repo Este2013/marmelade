@@ -10,6 +10,7 @@ import '../../domain/models/library_views.dart';
 import '../../widgets/time_text.dart';
 import 'search_the_web_button.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Opens the lyrics editor for [trackId].
 ///
@@ -225,8 +226,8 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
 
   Future<void> _link() => _run(() async {
         final file = await openFile(
-          acceptedTypeGroups: const [
-            XTypeGroup(label: 'Lyrics', extensions: ['md', 'lrc', 'txt']),
+          acceptedTypeGroups: [
+            XTypeGroup(label: tr('Lyrics'), extensions: ['md', 'lrc', 'txt']),
           ],
         );
         if (file == null) return;
@@ -237,7 +238,7 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
             );
         if (!ok && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('That file could not be read.')),
+            SnackBar(content: Text(tr('That file could not be read.'))),
           );
         }
       });
@@ -251,8 +252,8 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
           SnackBar(
             content: Text(
               linked == 0
-                  ? 'No lyrics file named after the audio file sits next to it.'
-                  : 'Linked $linked file${linked == 1 ? '' : 's'}.',
+                  ? tr('No lyrics file named after the audio file sits next to it.')
+                  : tr('Linked {0} {0:file|files}.', [linked]),
             ),
           ),
         );
@@ -360,19 +361,18 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Discard unsaved changes?'),
-        content: const Text(
-          "What's changed here hasn't been saved, in any language, and closing "
-          'now would lose it.',
+        title: Text(tr('Discard unsaved changes?')),
+        content: Text(
+          tr('What\'s changed here hasn\'t been saved, in any language, and closing now would lose it.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep editing'),
+            child: Text(tr('Keep editing')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Discard'),
+            child: Text(tr('Discard')),
           ),
         ],
       ),
@@ -444,7 +444,7 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                   children: [
                     Expanded(
                       child: Text(
-                        track == null ? 'Lyrics' : 'Lyrics -- ${track.title}',
+                        track == null ? tr('Lyrics') : tr('Lyrics -- {0}', [track.title]),
                         style: theme.textTheme.titleMedium,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -453,13 +453,13 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: Text(
-                          'Unsaved',
+                          tr('Unsaved'),
                           style: theme.textTheme.bodySmall
                               ?.copyWith(color: scheme.tertiary),
                         ),
                       ),
                     IconButton(
-                      tooltip: 'Close',
+                      tooltip: tr('Close'),
                       onPressed: _requestClose,
                       icon: const Icon(Icons.close),
                     ),
@@ -500,7 +500,7 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                     // Its words give way to the languages on a phone.
                     if (phone && translations.isNotEmpty)
                       IconButton(
-                        tooltip: 'Add a translation',
+                        tooltip: tr('Add a translation'),
                         onPressed: _busy ? null : _addTranslation,
                         icon: const Icon(Icons.translate, size: 18),
                       )
@@ -508,15 +508,15 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _addTranslation,
                         icon: const Icon(Icons.translate, size: 18),
-                        label: const Text('Add a translation'),
+                        label: Text(tr('Add a translation')),
                       ),
                     // For anything there is to get rid of: a stored document,
                     // or a translation tab that never got as far as one.
                     if (entry != null || _language != null)
                       IconButton(
                         tooltip: entry != null
-                            ? 'Delete these lyrics'
-                            : 'Discard this translation',
+                            ? tr('Delete these lyrics')
+                            : tr('Discard this translation'),
                         onPressed: _busy ? null : _deleteCurrent,
                         icon: const Icon(Icons.delete_outline),
                       ),
@@ -546,14 +546,11 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                     style: const TextStyle(fontFamily: 'Consolas', fontFamilyFallback: ['monospace'], height: 1.5),
                     decoration: InputDecoration(
                       border: const OutlineInputBorder(),
-                      hintText: '# Verse 1\n[00:12.30]\nThe first line...',
+                      hintText: tr('# Verse 1\n[00:12.30]\nThe first line...'),
                       helperMaxLines: 2,
                       helperText: parsed.isEmpty
-                          ? 'Timestamps are optional. Without them the lyrics '
-                              'still show, they just do not follow the music.'
-                          : '${parsed.sung.length} paragraph'
-                              '${parsed.sung.length == 1 ? '' : 's'}'
-                              '${parsed.isSynced ? ', timed' : ', untimed'}',
+                          ? tr('Timestamps are optional. Without them the lyrics still show, they just do not follow the music.')
+                          : '${countOf(parsed.sung.length, 'paragraph')}, ${parsed.isSynced ? tr('timed') : tr('not timed')}',
                     ),
                   ),
                 ),
@@ -568,18 +565,18 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
                     FilledButton.icon(
                       onPressed: _busy || !dirty ? null : _save,
                       icon: const Icon(Icons.check, size: 18),
-                      label: const Text('Save lyrics'),
+                      label: Text(tr('Save lyrics')),
                     ),
                     if (!typing) ...[
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _link,
                         icon: const Icon(Icons.attach_file, size: 18),
-                        label: const Text('Link a file'),
+                        label: Text(tr('Link a file')),
                       ),
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _lookNextToTheFile,
                         icon: const Icon(Icons.folder_open_outlined, size: 18),
-                        label: const Text('Look next to the file'),
+                        label: Text(tr('Look next to the file')),
                       ),
                     ],
                     // The same menu the lyrics pane offers: this is the other
@@ -634,7 +631,7 @@ class _LanguageTabs extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _LanguageChip(
-          label: 'Original',
+          label: tr('Original'),
           selected: selected == null,
           dirty: isDirty(null),
           onTap: () => onSelected(null),
@@ -670,7 +667,7 @@ class _LanguageTabs extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: translations.length > 1
-                          ? Tooltip(message: 'Drag to reorder', child: chip)
+                          ? Tooltip(message: tr('Drag to reorder'), child: chip)
                           : chip,
                     ),
                   ),
@@ -720,7 +717,7 @@ class _LanguageChip extends StatelessWidget {
               Icons.circle,
               size: 8,
               color: scheme.tertiary,
-              semanticLabel: 'Unsaved changes',
+              semanticLabel: tr('Unsaved changes'),
             ),
           ],
         ],
@@ -780,8 +777,8 @@ class _MiniPlayerState extends ConsumerState<_MiniPlayer> {
       children: [
         IconButton(
           tooltip: isCurrent
-              ? (isPlaying ? 'Pause' : 'Play')
-              : 'Play this track, to time lyrics against it',
+              ? (isPlaying ? tr('Pause') : tr('Play'))
+              : tr('Play this track, to time lyrics against it'),
           onPressed: () {
             final controller = ref.read(playerProvider.notifier);
             if (!isCurrent) {
@@ -825,8 +822,8 @@ class _MiniPlayerState extends ConsumerState<_MiniPlayer> {
           // where somebody timing their second song will look for it.
           icon: Tooltip(
             message: isCurrent
-                ? 'Stamp this line at the current position (Ctrl+Enter)'
-                : 'Play this track to time against it',
+                ? tr('Stamp this line at the current position (Ctrl+Enter)')
+                : tr('Play this track to time against it'),
             child: const Icon(Icons.flag_outlined, size: 16),
           ),
           label: Text(
@@ -863,8 +860,7 @@ class _LinkedBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Linked to $path. Edits there win; saving here takes ownership '
-              'back and unlinks the file.',
+              tr('Linked to {0}. Edits there win; saving here takes ownership back and unlinks the file.', [path]),
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: scheme.onSurfaceVariant),
             ),
@@ -912,7 +908,7 @@ class _LanguageDialogState extends State<_LanguageDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add a translation'),
+      title: Text(tr('Add a translation')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -931,8 +927,8 @@ class _LanguageDialogState extends State<_LanguageDialog> {
           TextField(
             controller: _controller,
             autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Or a language tag',
+            decoration: InputDecoration(
+              labelText: tr('Or a language tag'),
               hintText: 'pt-br',
               border: OutlineInputBorder(),
             ),
@@ -943,11 +939,11 @@ class _LanguageDialogState extends State<_LanguageDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _controller.text.trim().isEmpty ? null : _submit,
-          child: const Text('Add'),
+          child: Text(tr('Add')),
         ),
       ],
     );

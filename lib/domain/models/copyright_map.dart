@@ -1,3 +1,4 @@
+import '../../l10n/tr.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -447,7 +448,7 @@ class MapLevel {
 }
 
 /// What the songs on no place are opened as.
-const notOnMapTitle = 'Not on the map';
+String get notOnMapTitle => tr('Not on the map');
 
 /// A franchise's songs laid out on its maps.
 class MapLayout implements BoardLayout {

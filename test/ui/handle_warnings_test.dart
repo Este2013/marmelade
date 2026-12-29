@@ -132,7 +132,7 @@ void main() {
 
       expect(find.text('Handle warnings'), findsOneWidget);
       expect(find.text('Nothing needs your attention'), findsOneWidget);
-      expect(find.text('2 empty albums are being ignored.'), findsOneWidget);
+      expect(find.text('Ignoring 2 empty albums.'), findsOneWidget);
       expect(find.text('Stop ignoring'), findsOneWidget);
     });
   });
@@ -322,7 +322,7 @@ void main() {
 
       expect(find.text('1 empty album'), findsOneWidget);
       expect(find.text('Ignoring "Antenna".'), findsOneWidget);
-      expect(find.text('1 empty album is being ignored.'), findsOneWidget);
+      expect(find.text('Ignoring 1 empty album.'), findsOneWidget);
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
@@ -447,13 +447,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Ignoring 2 empty albums.'), findsOneWidget);
-      expect(find.text('3 empty albums are being ignored.'), findsOneWidget);
+      expect(find.text('Ignoring 3 empty albums.'), findsOneWidget);
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
 
       expect(find.text('2 empty albums'), findsOneWidget);
-      expect(find.text('1 empty album is being ignored.'), findsOneWidget);
+      expect(find.text('Ignoring 1 empty album.'), findsOneWidget);
       await unmount(tester);
     });
 
@@ -524,8 +524,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('are missing their files'), findsNothing);
-      expect(find.text('2 songs missing their files are being ignored.'),
-          findsOneWidget);
+      expect(find.text('Ignoring 2 songs missing their files.'),
+          findsWidgets);
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();

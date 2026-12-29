@@ -56,10 +56,10 @@ class CopyrightRepository {
   }) {
     if (ids != null && ids.isEmpty) return Stream.value(const []);
     final order = switch (sort) {
-      LibrarySort.nameDescending => 'lower(c.name) DESC',
-      LibrarySort.trackCount => 'track_count DESC, lower(c.name)',
+      LibrarySort.nameDescending => 'name_order(c.name, NULL) DESC',
+      LibrarySort.trackCount => 'track_count DESC, name_order(c.name, NULL)',
       LibrarySort.recentlyAdded => 'c.created_at DESC, c.id DESC',
-      _ => 'lower(c.name)',
+      _ => 'name_order(c.name, NULL)',
     };
 
     return db.customSelect(
@@ -120,7 +120,7 @@ class CopyrightRepository {
       JOIN copyrights c ON c.id = va.copyright_id
       LEFT JOIN images im ON im.id = c.image_id
       WHERE va.album_id = ?1
-      ORDER BY lower(c.name), c.id
+      ORDER BY name_order(c.name, NULL), c.id
       ''',
       variables: [Variable(albumId)],
       readsFrom: {db.albums, db.artists, db.copyrights, db.images},
@@ -166,7 +166,7 @@ class CopyrightRepository {
       LEFT JOIN images im ON im.id = ch.image_id
       LEFT JOIN copyrights c ON c.id = ch.copyright_id
       WHERE $where
-      ORDER BY c.name IS NULL, lower(c.name), lower(ch.name)
+      ORDER BY c.name IS NULL, name_order(c.name, NULL), name_order(ch.name, NULL)
       ''',
       variables: [Variable(variable)],
       readsFrom: {
@@ -237,7 +237,7 @@ class CopyrightRepository {
              EXISTS (SELECT 1 FROM track_credits tc
                        JOIN v_track_copyrights vc ON vc.track_id = tc.track_id
                       WHERE tc.artist_id = a.id AND vc.copyright_id = ?1))
-      ORDER BY lower(COALESCE(a.sort_name, a.name)), lower(a.name)
+      ORDER BY name_order(a.sort_name, a.name), a.name
       ''',
       variables: [Variable(copyrightId)],
       readsFrom: {
@@ -429,7 +429,7 @@ class CopyrightRepository {
       FROM copyrights c
       LEFT JOIN copyright_aliases ca ON ca.copyright_id = c.id
       WHERE ?1 = '' OR c.name_key LIKE ?2 OR ca.alias_key LIKE ?2
-      ORDER BY (c.name_key = ?1) DESC, lower(c.name)
+      ORDER BY (c.name_key = ?1) DESC, name_order(c.name, NULL)
       LIMIT 30
       ''',
       variables: [Variable(key), Variable('%$key%')],
@@ -462,7 +462,7 @@ class CopyrightRepository {
       LEFT JOIN artist_aliases aa ON aa.artist_id = ch.id
       WHERE ch.kind = 'character'
         AND (ch.name_key LIKE ?2 OR aa.alias_key LIKE ?2)
-      ORDER BY (ch.name_key = ?1) DESC, lower(ch.name)
+      ORDER BY (ch.name_key = ?1) DESC, name_order(ch.name, NULL)
       LIMIT $limit
       ''',
       variables: [Variable(key), Variable('%$key%')],
@@ -498,7 +498,7 @@ class CopyrightRepository {
         AND EXISTS (SELECT 1 FROM character_voices cv
                       JOIN artists ch ON ch.id = cv.character_id
                      WHERE cv.actor_id = a.id AND ch.kind = 'character')
-      ORDER BY (a.name_key = ?1) DESC, lower(a.name)
+      ORDER BY (a.name_key = ?1) DESC, name_order(a.name, NULL)
       LIMIT $limit
       ''',
       variables: [Variable(key), Variable('%$key%')],

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:window_manager/window_manager.dart';
 
+import 'app/language.dart';
 import 'app/providers.dart';
 import 'app/shell.dart';
 import 'app/storage_paths.dart';
@@ -22,6 +23,7 @@ import 'core/os/platform_support.dart';
 import 'core/os/sleep_watch.dart';
 import 'data/repositories/settings_repository.dart';
 import 'features/setup/setup_view.dart';
+import 'l10n/tr.dart';
 import 'services/audio/media_session.dart';
 import 'services/control/control_service.dart';
 import 'services/updates/windows_update_installer.dart';
@@ -133,6 +135,8 @@ Future<void> main(List<String> args) async {
       ],
     );
 
+    await container.read(languageProvider.notifier).load();
+
     startMediaSession(container);
 
     // Marks suspends in the log. This app is routinely left running for days,
@@ -165,7 +169,7 @@ Future<void> main(List<String> args) async {
     runApp(
       UncontrolledProviderScope(
         container: container,
-        child: const MarmeladeApp(),
+        child: const SystemLanguageWatch(child: MarmeladeApp()),
       ),
     );
 
@@ -303,6 +307,7 @@ class MarmeladeApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(languageProvider);
     final preference = ref.watch(themeSettingsProvider);
     // Watched only while it is being asked for, so nothing quantises an
     // image for a palette nobody chose.
@@ -328,6 +333,9 @@ class MarmeladeApp extends ConsumerWidget {
           return MaterialApp(
             title: 'marmelade',
             debugShowCheckedModeBanner: false,
+            locale: Locale(appLanguage.code!),
+            supportedLocales: supportedLanguages,
+            localizationsDelegates: languageDelegates,
             builder: fitDialogs,
             themeMode: preference.mode,
             theme: buildTheme(

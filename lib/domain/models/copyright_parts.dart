@@ -1,4 +1,5 @@
 import 'library_views.dart';
+import '../../l10n/tr.dart';
 
 /// How a copyright page lists its songs.
 enum CopyrightTrackView {
@@ -205,7 +206,7 @@ class Chapters {
 }
 
 /// What [ChapterHeading.title] says for the songs in no part.
-const notPlacedTitle = 'Not placed';
+String get notPlacedTitle => tr('Not placed');
 
 /// Lays [tracks] -- a franchise's songs, in the order the leftovers should
 /// keep -- out under [parts].
@@ -307,7 +308,7 @@ Chapters buildChapters({
 }
 
 /// What the Path view lists the songs on no part of the Path under.
-const notOnPathTitle = 'Not on the path';
+String get notOnPathTitle => tr('Not on the path');
 
 /// One stop on a [PathTrail]: a part and the songs in it and under it.
 class PathNode {
@@ -738,7 +739,7 @@ class SeasonsLayout implements BoardLayout {
 }
 
 /// What the Seasons view calls the songs in no part.
-const otherSongsTitle = 'Other songs';
+String get otherSongsTitle => tr('Other songs');
 
 /// Lays [tracks] -- a franchise's songs, in release order -- out as a card
 /// per top-level part of [parts], with every song under it (its sub-parts'

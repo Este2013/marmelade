@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/providers.dart';
 import '../data/db/enums.dart' show QueueSource;
 import '../domain/models/versions.dart';
+import '../l10n/tr.dart';
 
 /// A page's Play button. It plays everything in the page's order; when the
 /// page's songs have versions, a chevron beside it plays just one of them --
@@ -32,7 +33,7 @@ class PlayVersionsButton extends ConsumerWidget {
     final button = FilledButton.icon(
       onPressed: trackIds.isEmpty ? null : () => play(trackIds),
       icon: const Icon(Icons.play_arrow),
-      label: const Text('Play'),
+      label: Text(tr('Play')),
       style: choices.isEmpty
           ? null
           : FilledButton.styleFrom(
@@ -50,7 +51,7 @@ class PlayVersionsButton extends ConsumerWidget {
         const SizedBox(width: 2),
         Builder(
           builder: (context) => Tooltip(
-            message: 'Play one version',
+            message: tr('Play one version'),
             child: FilledButton(
               key: const Key('play-version'),
               onPressed: () async {
@@ -75,8 +76,8 @@ class PlayVersionsButton extends ConsumerWidget {
                             Expanded(
                               child: Text(
                                 choice.label == null
-                                    ? 'The originals'
-                                    : 'Every ${choice.label} version',
+                                    ? tr('The originals')
+                                    : tr('Every {0} version', [choice.label]),
                               ),
                             ),
                             const SizedBox(width: 16),

@@ -13,6 +13,7 @@ import '../db/database.dart';
 import '../indexer/search_indexer.dart';
 import 'transfer_bundle.dart';
 import 'transfer_report.dart';
+import '../../l10n/tr.dart';
 
 /// Merges another machine's bundle into this library.
 ///
@@ -124,8 +125,7 @@ class LibraryImporter {
           stack: stack,
         );
         report.problems.add(
-          'The library was updated, but the search index could not be '
-          'rebuilt. Rebuild it from Settings.',
+          tr('The library was updated, but the search index could not be rebuilt. Rebuild it from Settings.'),
         );
       }
     }

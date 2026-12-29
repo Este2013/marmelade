@@ -6,6 +6,7 @@ import '../../data/db/enums.dart';
 import '../../data/repositories/home_repository.dart';
 import '../../domain/models/home_views.dart';
 import '../../core/os/platform_support.dart';
+import '../../l10n/tr.dart';
 
 /// Something on its way onto, or around, the home page.
 ///
@@ -324,7 +325,7 @@ class _IntoHighlight extends StatelessWidget {
               left: 8,
               top: 8,
               child: Tooltip(
-                message: 'Make a collection of these two',
+                message: tr('Make a collection of these two'),
                 child: Container(
                   padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
@@ -584,7 +585,7 @@ class _NewSectionGapState extends State<NewSectionGap> {
               ),
               const SizedBox(width: 8),
               Text(
-                'New section here',
+                tr('New section here'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: _hovering ? scheme.primary : scheme.onSurfaceVariant,
                 ),

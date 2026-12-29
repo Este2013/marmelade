@@ -422,7 +422,7 @@ class EditRepository {
       FROM artist_memberships m
       JOIN artists a ON a.id = m.$otherColumn
       WHERE m.$selfColumn = ?1
-      ORDER BY m.sort_order, a.name
+      ORDER BY m.sort_order, name_order(a.sort_name, a.name)
       ''',
           variables: [Variable(artistId)],
           readsFrom: {db.artistMemberships, db.artists, db.trackCredits},
@@ -500,7 +500,7 @@ class EditRepository {
       LEFT JOIN artists ar ON ar.id = al.album_artist_id
       LEFT JOIN album_aliases aa ON aa.album_id = al.id
       WHERE al.name_key LIKE ?1 OR aa.alias_key LIKE ?1
-      ORDER BY (al.name_key = ?2) DESC, track_count DESC, al.title
+      ORDER BY (al.name_key = ?2) DESC, track_count DESC, name_order(al.sort_title, al.title)
       LIMIT 30
       ''',
           variables: [Variable('%$key%'), Variable(key)],
@@ -579,7 +579,7 @@ class EditRepository {
       JOIN artists a ON a.id = tc.artist_id
       WHERE t.album_id = ?1
       GROUP BY a.id
-      ORDER BY appearances DESC, ever_main DESC, a.name
+      ORDER BY appearances DESC, ever_main DESC, name_order(a.sort_name, a.name)
       ''',
           variables: [Variable(albumId)],
           readsFrom: {db.trackCredits, db.tracks, db.artists},
@@ -616,7 +616,7 @@ class EditRepository {
       FROM artists a
       LEFT JOIN artist_aliases al ON al.artist_id = a.id
       WHERE a.name_key LIKE ?1 OR al.alias_key LIKE ?1
-      ORDER BY (a.name_key = ?2) DESC, track_count DESC, a.name
+      ORDER BY (a.name_key = ?2) DESC, track_count DESC, name_order(a.sort_name, a.name)
       LIMIT 30
       ''',
           variables: [Variable('%$key%'), Variable(key)],
@@ -2210,6 +2210,135 @@ class EditRepository {
       await searchIndexer.reindexEntity(SearchEntity.track, trackId);
     }
     return true;
+  }
+
+  /// Folds the songs [fromIds] into [intoId], for a song that is in the library
+  /// more than once.
+  ///
+  /// What somebody did with either is kept: playlists, tags, hearts, plays,
+  /// lyrics, notes. What the song is -- its title, its album, its artists -- is
+  /// [intoId]'s, and only what that one lacks is taken from the others.
+  ///
+  /// No file is touched. The others' files become further files of this song,
+  /// with its own still the one that plays, and a later scan finds each file
+  /// where it was left. False when one of them is no longer there.
+  Future<bool> mergeTracks({required int intoId, required Iterable<int> fromIds}) async {
+    final others = {...fromIds}..remove(intoId);
+    if (others.isEmpty) return false;
+
+    var merged = false;
+    await db.transaction(() async {
+      Future<Track?> read(int id) =>
+          (db.select(db.tracks)..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (await read(intoId) == null) return;
+      for (final id in others) {
+        if (await read(id) == null) return;
+      }
+
+      // Decided before another's files join in: they may be larger without
+      // sounding any better, which is what a rip from a video site is.
+      await db.customUpdate(
+        'UPDATE tracks SET preferred_file_id = ('
+        "SELECT id FROM media_files WHERE track_id = ?1 AND status = 'present' "
+        'ORDER BY lossless DESC, COALESCE(bitrate, 0) DESC LIMIT 1) '
+        'WHERE id = ?1 AND preferred_file_id IS NULL',
+        variables: [Variable(intoId)],
+        updates: {db.tracks},
+      );
+      for (final id in others) {
+        await _foldTrack(from: (await read(id))!, into: (await read(intoId))!);
+      }
+      merged = true;
+    });
+    if (!merged) return false;
+
+    for (final id in others) {
+      await searchIndexer.removeEntity(SearchEntity.track, id);
+    }
+    await searchIndexer.reindexEntity(SearchEntity.track, intoId);
+    return true;
+  }
+
+  Future<void> _foldTrack({required Track from, required Track into}) async {
+    final ids = [Variable(into.id), Variable(from.id)];
+    Future<void> run(String sql, TableInfo<Table, dynamic> table) =>
+        db.customUpdate(sql, variables: ids, updates: {table});
+
+    await run('UPDATE media_files SET track_id = ?1 WHERE track_id = ?2', db.mediaFiles);
+    await run('UPDATE play_history SET track_id = ?1 WHERE track_id = ?2', db.playHistory);
+
+    // Where a list already has the song, a second one is the duplicate again.
+    await run(
+      'DELETE FROM playlist_items WHERE track_id = ?2 AND EXISTS ('
+      'SELECT 1 FROM playlist_items kept WHERE kept.track_id = ?1 '
+      'AND kept.playlist_id = playlist_items.playlist_id)',
+      db.playlistItems,
+    );
+    await run('UPDATE playlist_items SET track_id = ?1 WHERE track_id = ?2', db.playlistItems);
+    await run(
+      'DELETE FROM queue_items WHERE track_id = ?2 '
+      'AND EXISTS (SELECT 1 FROM queue_items WHERE track_id = ?1)',
+      db.queueItems,
+    );
+    await run('UPDATE queue_items SET track_id = ?1 WHERE track_id = ?2', db.queueItems);
+
+    // The unique keys do the de-duplicating: what is left behind goes with the
+    // row it belongs to.
+    for (final table in <TableInfo<Table, dynamic>>[
+      db.playlistTrackOrder,
+      db.trackTags,
+      db.trackAliases,
+      db.trackSubjects,
+      db.copyrightPartTracks,
+      db.versionGroupTracks,
+    ]) {
+      await run('UPDATE OR IGNORE ${table.actualTableName} SET track_id = ?1 WHERE track_id = ?2', table);
+    }
+    // By hand here: no language means the original, and to a unique key two
+    // of those are different.
+    await run(
+      'UPDATE lyrics SET track_id = ?1 WHERE track_id = ?2 AND NOT EXISTS ('
+      'SELECT 1 FROM lyrics kept WHERE kept.track_id = ?1 '
+      'AND kept.language IS lyrics.language)',
+      db.lyrics,
+    );
+    await run(
+      'UPDATE track_credits SET track_id = ?1 WHERE track_id = ?2 '
+      'AND NOT EXISTS (SELECT 1 FROM track_credits WHERE track_id = ?1)',
+      db.trackCredits,
+    );
+
+    final notes = [
+      for (final text in [into.notes, from.notes])
+        if (!_blank(text)) text!.trim(),
+    ];
+    DateTime? later(DateTime? a, DateTime? b) =>
+        a == null ? b : (b == null || a.isAfter(b) ? a : b);
+    await (db.update(db.tracks)..where((t) => t.id.equals(into.id))).write(
+      TracksCompanion(
+        isFavorite: Value(into.isFavorite || from.isFavorite),
+        rating: Value(into.rating ?? from.rating),
+        playCount: Value(into.playCount + from.playCount),
+        skipCount: Value(into.skipCount + from.skipCount),
+        lastPlayedAt: Value(later(into.lastPlayedAt, from.lastPlayedAt)),
+        addedAt: Value(into.addedAt.isBefore(from.addedAt) ? into.addedAt : from.addedAt),
+        notes: Value(notes.isEmpty ? null : notes.toSet().join('\n\n')),
+        releaseYear: Value(into.releaseYear ?? from.releaseYear),
+        bpm: Value(into.bpm ?? from.bpm),
+        initialKey: Value(into.initialKey ?? from.initialKey),
+        copyrightId: Value(into.copyrightId ?? from.copyrightId),
+        // A song on an album has the album's picture, and a frame of a video
+        // would hide it.
+        imageId: into.imageId == null && into.albumId == null
+            ? Value(from.imageId)
+            : const Value.absent(),
+        isVerified: const Value(true),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+
+    await _foldHomeTiles(HomeItemKind.track, from: from.id, into: into.id);
+    await (db.delete(db.tracks)..where((t) => t.id.equals(from.id))).go();
   }
 
   /// Makes the home page tiles that stood for [from] stand for [into], which is

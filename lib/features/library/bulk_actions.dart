@@ -12,6 +12,7 @@ import '../../widgets/time_text.dart';
 import '../tags/category_icons.dart';
 import '../../widgets/track_list.dart' show showAddToPlaylist;
 import 'track_versions_dialog.dart';
+import '../../l10n/tr.dart';
 
 /// Things done to several albums, songs or artists at once.
 ///
@@ -178,12 +179,12 @@ class _TagPromptDialogState extends ConsumerState<_TagPromptDialog> {
     final color = selected?.color;
 
     return PopupMenuButton<int>(
-      tooltip: 'Category',
+      tooltip: tr('Category'),
       onSelected: (value) => setState(
         () => _categoryId = value == _noCategory ? null : value,
       ),
       itemBuilder: (context) => [
-        const PopupMenuItem(value: _noCategory, child: Text('None')),
+        PopupMenuItem(value: _noCategory, child: Text(tr('None'))),
         for (final category in categories)
           PopupMenuItem(
             value: category.id,
@@ -196,7 +197,7 @@ class _TagPromptDialogState extends ConsumerState<_TagPromptDialog> {
                   color: category.color == null ? null : Color(category.color!),
                 ),
                 const SizedBox(width: 10),
-                Text(category.name),
+                Text(seededName(category.name)),
               ],
             ),
           ),
@@ -257,14 +258,14 @@ class _TagPromptDialogState extends ConsumerState<_TagPromptDialog> {
               controller: _controller,
               autofocus: true,
               decoration: InputDecoration(
-                labelText: 'Tag',
-                hintText: 'An existing name, or a new one',
+                labelText: tr('Tag'),
+                hintText: tr('An existing name, or a new one'),
                 border: const OutlineInputBorder(),
                 prefixIcon: _categoryPicker(categories),
                 suffixIcon: typed.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: 'Add',
+                        tooltip: tr('Add'),
                         icon: const Icon(Icons.add),
                         onPressed: () => _add(_controller.text),
                       ),
@@ -275,8 +276,7 @@ class _TagPromptDialogState extends ConsumerState<_TagPromptDialog> {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'No tag called "${_controller.text.trim()}" yet — it will '
-                  'be created.',
+                  tr('No tag called "{0}" yet — it will be created.', [_controller.text.trim()]),
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
@@ -284,7 +284,7 @@ class _TagPromptDialogState extends ConsumerState<_TagPromptDialog> {
             if (existing.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
-                'Existing tags',
+                tr('Existing tags'),
                 style: theme.textTheme.labelMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -315,7 +315,7 @@ class _TagPromptDialogState extends ConsumerState<_TagPromptDialog> {
             if (matches.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
-                'Matching tags',
+                tr('Matching tags'),
                 style: theme.textTheme.labelMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -343,7 +343,7 @@ class _TagPromptDialogState extends ConsumerState<_TagPromptDialog> {
       actions: [
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Done'),
+          child: Text(tr('Done')),
         ),
       ],
     );
@@ -363,7 +363,7 @@ Future<void> tagSelection(
   await askForTag(
     context,
     ref,
-    title: 'Tag ${pluralize(ids.length, noun)}',
+    title: tr('Tag {0}', [pluralize(ids.length, noun)]),
     target: target,
     ids: ids,
   );
@@ -411,28 +411,28 @@ List<MenuAction> trackContextMenu(
 
   return [
     MenuAction(
-      label: many ? 'Play these ${selected.length}' : 'Play',
+      label: many ? tr('Play these {0}', [selected.length]) : tr('Play'),
       icon: Icons.play_arrow,
       onSelected: () => player.playAll(selected),
     ),
     MenuAction(
-      label: 'Play next',
+      label: tr('Play next'),
       icon: Icons.playlist_play,
       onSelected: () => player.playNext(selected),
     ),
     MenuAction(
-      label: 'Add to the queue',
+      label: tr('Add to the queue'),
       icon: Icons.playlist_add,
       onSelected: () => player.addToQueue(selected),
     ),
     const MenuAction.separator(),
     MenuAction(
-      label: 'Add to a playlist',
+      label: tr('Add to a playlist'),
       icon: Icons.library_add_outlined,
       onSelected: () => addTracksToPlaylist(context, ref, selected),
     ),
     MenuAction(
-      label: many ? 'Tag these ${selected.length} songs' : 'Add a tag',
+      label: many ? tr('Tag these {0} songs', [selected.length]) : tr('Add a tag'),
       icon: Icons.label_outline,
       onSelected: () => tagSelection(
         context,
@@ -449,31 +449,31 @@ List<MenuAction> trackContextMenu(
       const MenuAction.separator(),
       if (track.albumId != null && onOpenAlbum != null)
         MenuAction(
-          label: 'Go to the album',
+          label: tr('Go to the album'),
           icon: Icons.album_outlined,
           onSelected: () => onOpenAlbum(track.albumId!),
         ),
       if (track.credits.isNotEmpty && onOpenArtist != null)
         MenuAction(
-          label: 'Go to ${track.credits.first.name}',
+          label: tr('Go to {0}', [track.credits.first.name]),
           icon: Icons.person_outline,
           onSelected: () => onOpenArtist(track.credits.first.artistId),
         ),
       if (versions > 1)
         MenuAction(
-          label: versions == 2 ? 'Its other version' : 'Its ${versions - 1} other versions',
+          label: versions == 2 ? tr('Its other version') : tr('Its {0} other versions', [versions - 1]),
           icon: Icons.layers_outlined,
           onSelected: () => showTrackVersions(context, track.id),
         ),
       if (onEditTrack != null)
         MenuAction(
-          label: 'Edit track',
+          label: tr('Edit track'),
           icon: Icons.edit_outlined,
           onSelected: () => onEditTrack(track.id),
         ),
       if (isDesktop)
         MenuAction(
-        label: 'Open in Explorer',
+        label: tr('Open in Explorer'),
         icon: Icons.folder_open_outlined,
         onSelected: () =>
             revealTrackFile(ref, trackId: track.id, title: track.title),

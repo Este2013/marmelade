@@ -6,6 +6,7 @@ import '../../domain/models/home_views.dart';
 import 'home_artwork.dart';
 import '../../core/os/platform_support.dart';
 import '../../widgets/long_press_menu.dart';
+import '../../l10n/tr.dart';
 
 /// One tile in a home grid.
 ///
@@ -75,7 +76,7 @@ class _HomeTileState extends ConsumerState<HomeTile> {
       alwaysIncludeSemantics: true,
       child: _PlayButton(
         onPressed: widget.onPlay,
-        label: 'Play ${item.displayTitle}',
+        label: tr('Play {0}', [item.displayTitle]),
         large: centred,
       ),
     );
@@ -152,8 +153,8 @@ class _HomeTileState extends ConsumerState<HomeTile> {
                       child: _Pip(
                         icon: Icons.unfold_more,
                         tooltip: item.isCollection
-                            ? '${item.children.length} inside'
-                            : item.querySentence ?? 'A search',
+                            ? tr('{0} inside', [item.children.length])
+                            : item.querySentence ?? tr('A search'),
                       ),
                     ),
 
@@ -353,7 +354,7 @@ class _HomeRowState extends State<HomeRow> {
                     duration: const Duration(milliseconds: 140),
                     alwaysIncludeSemantics: true,
                     child: IconButton(
-                      tooltip: 'Play ${item.displayTitle}',
+                      tooltip: tr('Play {0}', [item.displayTitle]),
                       onPressed: widget.onPlay,
                       icon: const Icon(Icons.play_arrow),
                     ),

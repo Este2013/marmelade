@@ -10,6 +10,7 @@ import 'edit_widgets.dart';
 import 'picture_section.dart';
 import '../../core/os/platform_support.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// The picture section for a track: three cards, one per stage of
 /// `v_track_artwork`'s own fallback (see database.dart), with the stage that
@@ -65,7 +66,7 @@ class _TrackArtworkChainSectionState extends ConsumerState<TrackArtworkChainSect
         CroppedPicture(:final png) => await repository.setTrackPictureFromBytes(widget.trackId, png, source: cutSource(file.path)),
       };
       if (ok == false && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That file could not be read as an image.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That file could not be read as an image.'))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -88,16 +89,14 @@ class _TrackArtworkChainSectionState extends ConsumerState<TrackArtworkChainSect
     final stage = chain?.resolvedStage ?? ArtworkStage.none;
 
     return EditSection(
-      title: 'Picture',
+      title: tr('Picture'),
       subtitle: switch (stage) {
         ArtworkStage.track =>
-          'This track has its own picture, which wins over the album and '
-              'the artist.',
-        ArtworkStage.album => "This track has no picture of its own, so the album's is shown.",
+          tr('This track has its own picture, which wins over the album and the artist.'),
+        ArtworkStage.album => tr('This track has no picture of its own, so the album\'s is shown.'),
         ArtworkStage.artist =>
-          "Neither this track nor its album has a picture, so the artist's "
-              'is shown.',
-        ArtworkStage.none => 'Nothing to show yet, at any stage.',
+          tr('Neither this track nor its album has a picture, so the artist\'s is shown.'),
+        ArtworkStage.none => tr('Nothing to show yet, at any stage.'),
       },
       child: Row(
         spacing: 8,
@@ -105,7 +104,7 @@ class _TrackArtworkChainSectionState extends ConsumerState<TrackArtworkChainSect
         children: [
           Expanded(
             child: _StageCard(
-              label: 'Artist',
+              label: tr('Artist'),
               name: chain?.artistName,
               imagePath: chain?.artistImagePath,
               fallbackIcon: Icons.person_outline,
@@ -118,7 +117,7 @@ class _TrackArtworkChainSectionState extends ConsumerState<TrackArtworkChainSect
           const _Arrow(),
           Expanded(
             child: _StageCard(
-              label: 'Album',
+              label: tr('Album'),
               name: chain?.albumTitle,
               imagePath: chain?.albumImagePath,
               fallbackIcon: Icons.album_outlined,
@@ -130,7 +129,7 @@ class _TrackArtworkChainSectionState extends ConsumerState<TrackArtworkChainSect
           const _Arrow(),
           Expanded(
             child: _StageCard(
-              label: 'Track',
+              label: tr('Track'),
               name: widget.trackTitle,
               imagePath: chain?.trackImagePath,
               fallbackIcon: Icons.music_note_outlined,

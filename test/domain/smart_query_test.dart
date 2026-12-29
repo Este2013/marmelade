@@ -173,7 +173,7 @@ void main() {
       );
       expect(
         SmartQuery.parse('played:>1y').clauses.single.describe(),
-        'played over year ago',
+        'played over a year ago',
       );
     });
   });

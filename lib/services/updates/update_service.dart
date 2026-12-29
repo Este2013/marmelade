@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/logging/app_log.dart';
 import '../../domain/version.dart';
+import '../../l10n/tr.dart';
 
 /// What a check for updates found.
 sealed class UpdateStatus {
@@ -149,7 +150,7 @@ class UpdateService {
   Future<UpdateStatus> check({bool includePreReleases = false}) async {
     final current = AppVersion.tryParse(currentVersion);
     if (current == null) {
-      return UpdateCheckFailed('This build has no readable version number.');
+      return UpdateCheckFailed(tr('This build has no readable version number.'));
     }
 
     // Enough to find the newest release even when the last few were drafts or
@@ -167,13 +168,13 @@ class UpdateService {
 
       if (response.statusCode == 404) {
         return UpdateCheckFailed(
-          'No releases have been published yet.',
+          tr('No releases have been published yet.'),
           current: current,
         );
       }
       if (response.statusCode != 200) {
         return UpdateCheckFailed(
-          'GitHub answered ${response.statusCode}.',
+          tr('GitHub answered {0}.', [response.statusCode]),
           current: current,
         );
       }
@@ -181,7 +182,7 @@ class UpdateService {
       final body = jsonDecode(response.body);
       if (body is! List) {
         return UpdateCheckFailed(
-          'GitHub sent something unreadable.',
+          tr('GitHub sent something unreadable.'),
           current: current,
         );
       }
@@ -213,8 +214,8 @@ class UpdateService {
       if (best == null) {
         return UpdateCheckFailed(
           includePreReleases
-              ? 'No releases found.'
-              : 'No stable releases found. Try the beta channel.',
+              ? tr('No releases found.')
+              : tr('No stable releases found. Try the beta channel.'),
           current: current,
         );
       }
@@ -241,7 +242,7 @@ class UpdateService {
         fields: {'error': '$error'},
       );
       return UpdateCheckFailed(
-        'Could not reach GitHub. Check your connection.',
+        tr('Could not reach GitHub. Check your connection.'),
         current: current,
       );
     }

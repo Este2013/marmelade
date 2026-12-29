@@ -51,6 +51,7 @@ import '../widgets/time_text.dart';
 import 'providers.dart';
 import 'screen_size.dart';
 import 'window_chrome.dart';
+import '../l10n/tr.dart';
 
 /// Top-level sections.
 ///
@@ -70,9 +71,10 @@ enum LibrarySection {
   playlists('Playlists', Icons.playlist_play_outlined, Icons.playlist_play),
   settings('Settings', Icons.settings_outlined, Icons.settings);
 
-  const LibrarySection(this.label, this.icon, this.selectedIcon);
+  const LibrarySection(this._label, this.icon, this.selectedIcon);
 
-  final String label;
+  final String _label;
+  String get label => tr(_label);
   final IconData icon;
   final IconData selectedIcon;
 
@@ -596,7 +598,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
         // dismissed -- and while one is up every other message waits behind it.
         persist: false,
         duration: const Duration(seconds: 15),
-        action: SnackBarAction(label: 'Review', onPressed: _openLibraryWarnings),
+        action: SnackBarAction(label: tr('Review'), onPressed: _openLibraryWarnings),
       ),
     );
   }
@@ -609,7 +611,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   void _announceChange(ChangeDto change) {
     final count = change.ops.length;
     final first = change.ops.isEmpty ? '' : change.ops.first.description;
-    final more = count > 1 ? ' and ${count - 1} more' : '';
+    final more = count > 1 ? tr(' and {0} more', [count - 1]) : '';
     switch (change.status) {
       case ChangeStatus.pending when change.error == null:
         ScaffoldMessenger.of(context).showSnackBar(
@@ -679,7 +681,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
         backgroundColor: scheme.errorContainer,
         content: Text(message, style: TextStyle(color: scheme.onErrorContainer)),
         action: SnackBarAction(
-          label: 'Details',
+          label: tr('Details'),
           textColor: scheme.onErrorContainer,
           onPressed: () => _showPlaybackErrorDetails(context, message),
         ),
@@ -699,7 +701,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
 
     final notes = forced ? await ref.read(currentChangesProvider.future) : await ref.read(justUpdatedProvider.future);
     if (notes == null || !mounted) return;
-    await showChangelog(context, versions: [notes], title: 'What is new in ${notes.version}', subtitle: 'You have just updated.');
+    await showChangelog(context, versions: [notes], title: tr('What is new in {0}', [notes.version]), subtitle: tr('You have just updated.'));
   }
 
   /// Says so when the last update was undone, or when there is a new one.
@@ -715,7 +717,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
           AppLog.instance.error('the last update was undone', tag: 'updates', fields: {'reason': failure});
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('The update did not work. $failure'), showCloseIcon: true, persist: true),
+            SnackBar(content: Text(tr('The update did not work. {0}', [failure])), showCloseIcon: true, persist: true),
           );
           return;
         }
@@ -740,11 +742,11 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
       // Later on it would come up in the middle of something.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Marmelade $version is out'),
+          content: Text(tr('Marmelade {0} is out', [version])),
           showCloseIcon: true,
           persist: false,
           duration: const Duration(seconds: 15),
-          action: SnackBarAction(label: 'Update', onPressed: () => showUpdateDialog(context)),
+          action: SnackBarAction(label: tr('Update'), onPressed: () => showUpdateDialog(context)),
         ),
       );
     } catch (error, stack) {
@@ -1105,7 +1107,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
       opacity: opacity,
       child: Row(
         children: [
-          IconButton(tooltip: 'Close now playing', onPressed: () => _toggleShade(open: false), icon: const Icon(Icons.keyboard_arrow_down)),
+          IconButton(tooltip: tr('Close now playing'), onPressed: () => _toggleShade(open: false), icon: const Icon(Icons.keyboard_arrow_down)),
           const SizedBox(width: 4),
           // Flexible, never Expanded: the caption strip's drag area is a
           // layer *behind* this content, so anything claiming the full width
@@ -1115,7 +1117,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
           // A phone shows the title under the artwork instead.
           if (!isCompact(context)) Flexible(
             child: Text(
-              title ?? 'Now playing',
+              title ?? tr('Now playing'),
               // Room for one line only: the strip is a caption, and a long
               // title has the tooltip and the queue to fall back on.
               maxLines: 1,
@@ -1147,7 +1149,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
         child: Row(
           children: [
             IconButton(
-              tooltip: lyricsVisible ? 'Hide the lyrics' : 'Show the lyrics',
+              tooltip: lyricsVisible ? tr('Hide the lyrics') : tr('Show the lyrics'),
               isSelected: lyricsVisible,
               onPressed: () => _showSidePane(lyrics: !lyricsVisible),
               icon: const Icon(Icons.lyrics_outlined),
@@ -1156,7 +1158,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
               // The count lives in the tooltip rather than a badge: a permanent
               // red dot on a control that is not a notification reads as an
               // alert about nothing.
-              tooltip: queueVisible ? 'Hide the queue' : 'Show the queue (${pluralize(queueLength, 'track')})',
+              tooltip: queueVisible ? tr('Hide the queue') : tr('Show the queue ({0})', [pluralize(queueLength, 'track')]),
               isSelected: queueVisible,
               onPressed: () => _showSidePane(queue: !queueVisible),
               icon: const Icon(Icons.queue_music),
@@ -1300,7 +1302,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     LibrarySection.playlists => const PlaylistsToolbar(),
     // A static title, not its own toolbar widget: nothing here reads from a
     // provider, so there is nothing a dedicated widget would buy over this.
-    LibrarySection.settings => const SectionTitle(icon: Icons.settings, label: 'Settings'),
+    LibrarySection.settings => SectionTitle(icon: Icons.settings, label: tr('Settings')),
   };
 }
 
@@ -1318,7 +1320,7 @@ void _showPlaybackErrorDetails(BuildContext context, String message) {
   showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Playback error'),
+      title: Text(tr('Playback error')),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -1334,18 +1336,18 @@ void _showPlaybackErrorDetails(BuildContext context, String message) {
             await Clipboard.setData(ClipboardData(text: fullText));
             if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Copied'),
+              SnackBar(
+                content: Text(tr('Copied')),
                 duration: Duration(seconds: 2),
               ),
             );
           },
           icon: const Icon(Icons.copy_all_outlined, size: 18),
-          label: const Text('Copy'),
+          label: Text(tr('Copy')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          child: Text(tr('Close')),
         ),
       ],
     ),
@@ -1611,7 +1613,7 @@ class _LogoHomeState extends State<_LogoHome> {
       // drop has to land on an actual section so it has somewhere to go.
       onAcceptWithDetails: (_) => setState(() => _dragOver = false),
       builder: (context, candidate, rejected) => Tooltip(
-      message: 'Home',
+      message: tr('Home'),
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovering = true),
         onExit: (_) => setState(() => _hovering = false),

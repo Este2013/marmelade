@@ -14,6 +14,7 @@ import '../../services/control/control_service.dart';
 import 'connections_activity.dart';
 import 'settings_view.dart' show SettingsTabBody;
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Where the MCP adapter is, for the snippets. Overridden in tests.
 final mcpAdapterPathProvider = Provider<String>((ref) => defaultMcpAdapterPath());
@@ -37,9 +38,10 @@ enum ConnectionsTab {
   permissions('Permissions', Icons.shield_outlined),
   activity('Activity', Icons.history);
 
-  const ConnectionsTab(this.label, this.icon);
+  const ConnectionsTab(this._label, this.icon);
 
-  final String label;
+  final String _label;
+  String get label => tr(_label);
   final IconData icon;
 }
 
@@ -121,7 +123,7 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
                     if (tab == ConnectionsTab.activity && waiting > 0) ...[
                       const SizedBox(width: 8),
                       Tooltip(
-                        message: 'Activity: ${waiting == 1 ? 'a change waits' : '$waiting changes wait'} for you',
+                        message: tr('Activity: {0} {0:change waits|changes wait} for you', [waiting]),
                         child: Badge(label: Text('$waiting')),
                       ),
                     ],
@@ -143,22 +145,22 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
                 key: const Key('connections-connect'),
                 [
                   _Section(
-                    title: 'Control API',
+                    title: tr('Control API'),
                     subtitle:
-                        'Lets apps on this PC search your library and control playback.',
+                        tr('Lets apps on this PC search your library and control playback.'),
                     children: [
                       _SwitchTile(state: state),
                       if (state.phase == ControlPhase.listening) _ClientsTile(clients: state.clients),
                     ],
                   ),
                   _Section(
-                    title: 'Access token',
-                    subtitle: 'Apps find it by themselves. You rarely need to copy it.',
+                    title: tr('Access token'),
+                    subtitle: tr('Apps find it by themselves. You rarely need to copy it.'),
                     children: [_TokenTile(state: state), _DiscoveryTile(state: state)],
                   ),
-                  const _Section(
-                    title: 'Connect a client',
-                    subtitle: 'It works while Marmelade is running.',
+                  _Section(
+                    title: tr('Connect a client'),
+                    subtitle: tr('It works while Marmelade is running.'),
                     children: [_ClientChips()],
                   ),
                 ],
@@ -167,15 +169,15 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
                 key: const Key('connections-permissions'),
                 [
                   _Section(
-                    title: 'What apps may do',
-                    subtitle: 'Reading the library is always allowed while the API is on.',
+                    title: tr('What apps may do'),
+                    subtitle: tr('Reading the library is always allowed while the API is on.'),
                     children: [
                       for (final tier in PolicyTier.values) _PolicyTile(tier: tier, state: state),
-                      const ListTile(
+                      ListTile(
                         dense: true,
                         leading: Icon(Icons.info_outline),
-                        title: Text('Ask me keeps a change for you to look at first.'),
-                        subtitle: Text('Either way, it can be undone from Activity.'),
+                        title: Text(tr('Ask me keeps a change for you to look at first.')),
+                        subtitle: Text(tr('Either way, it can be undone from Activity.')),
                       ),
                     ],
                   ),
@@ -198,10 +200,10 @@ class _SwitchTile extends ConsumerWidget {
   final ControlState state;
 
   String get _status => switch (state.phase) {
-    ControlPhase.off => state.enabled ? 'Stopped' : 'Off',
-    ControlPhase.starting => 'Starting…',
-    ControlPhase.listening => 'Listening on 127.0.0.1:${state.port} · API v$apiVersion · ${controlInstance == DiscoveryInfo.debug ? 'debug instance' : 'release instance'}',
-    ControlPhase.failed => 'Could not start: ${state.error ?? 'unknown error'}',
+    ControlPhase.off => state.enabled ? tr('Stopped') : tr('Off'),
+    ControlPhase.starting => tr('Starting…'),
+    ControlPhase.listening => tr('Listening on 127.0.0.1:{0} · API v{1} · {2}', [state.port, apiVersion, controlInstance == DiscoveryInfo.debug ? tr('debug instance') : tr('release instance')]),
+    ControlPhase.failed => tr('Could not start: {0}', [state.error ?? tr('unknown error')]),
   };
 
   @override
@@ -212,7 +214,7 @@ class _SwitchTile extends ConsumerWidget {
       children: [
         SwitchListTile(
           secondary: const Icon(Icons.hub_outlined),
-          title: const Text('Let apps control marmelade'),
+          title: Text(tr('Let apps control marmelade')),
           subtitle: Semantics(
             liveRegion: true,
             child: Text(_status, style: failed ? TextStyle(color: theme.colorScheme.error) : null),
@@ -230,7 +232,7 @@ class _SwitchTile extends ConsumerWidget {
               child: OutlinedButton.icon(
                 onPressed: () => ref.read(controlServiceProvider.notifier).retry(),
                 icon: const Icon(Icons.refresh),
-                label: const Text('Try again'),
+                label: Text(tr('Try again')),
               ),
             ),
           ),
@@ -247,10 +249,10 @@ class _ClientsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (clients.isEmpty) {
-      return const ListTile(
+      return ListTile(
         leading: Icon(Icons.devices_other_outlined),
-        title: Text('No apps connected'),
-        subtitle: Text('Apps used in the last ten minutes show here.'),
+        title: Text(tr('No apps connected')),
+        subtitle: Text(tr('Apps used in the last ten minutes show here.')),
       );
     }
     final time = DateFormat.Hm();
@@ -262,9 +264,9 @@ class _ClientsTile extends StatelessWidget {
             title: Text(client.name),
             subtitle: Text(
               [
-                'since ${time.format(client.since)}',
-                if (client.lastSeen.isAfter(client.since)) 'last request ${time.format(client.lastSeen)}',
-                if (client.listening) 'listening for events',
+                tr('since {0}', [time.format(client.since)]),
+                if (client.lastSeen.isAfter(client.since)) tr('last request {0}', [time.format(client.lastSeen)]),
+                if (client.listening) tr('listening for events'),
               ].join(' · '),
             ),
           ),
@@ -284,47 +286,46 @@ class _TokenTile extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Make a new token?'),
-        content: const Text(
-          'Apps connected now are disconnected. Most pick up the new token by themselves the next time they '
-          'connect; anything you set up by hand with the old one stops working.',
+        title: Text(tr('Make a new token?')),
+        content: Text(
+          tr('Apps connected now are disconnected. Most pick up the new token by themselves the next time they connect; anything you set up by hand with the old one stops working.'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Make a new token')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Make a new token'))),
         ],
       ),
     );
     if (confirmed != true) return;
     await ref.read(controlServiceProvider.notifier).regenerateToken();
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('New token made')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('New token made'))));
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final token = state.token;
-    final shown = token.isEmpty ? 'Made the first time the API is switched on' : '${'•' * 20} ${token.substring(token.length - 4)}';
+    final shown = token.isEmpty ? tr('Made the first time the API is switched on') : '${'•' * 20} ${token.substring(token.length - 4)}';
     return ListTile(
       leading: const Icon(Icons.key_outlined),
-      title: const Text('Token'),
+      title: Text(tr('Token')),
       subtitle: Text(shown, style: token.isEmpty ? null : const TextStyle(fontFamily: 'Consolas', letterSpacing: 1)),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
-            tooltip: 'Copy token',
+            tooltip: tr('Copy token'),
             onPressed: token.isEmpty
                 ? null
                 : () async {
                     await Clipboard.setData(ClipboardData(text: token));
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Token copied')));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Token copied'))));
                   },
             icon: const Icon(Icons.copy_all_outlined),
           ),
           const SizedBox(width: 4),
-          OutlinedButton(onPressed: token.isEmpty ? null : () => _regenerate(context, ref), child: const Text('Regenerate…')),
+          OutlinedButton(onPressed: token.isEmpty ? null : () => _regenerate(context, ref), child: Text(tr('Regenerate…'))),
         ],
       ),
     );
@@ -342,14 +343,14 @@ class _DiscoveryTile extends StatelessWidget {
     final exists = path != null && File(path).existsSync();
     return ListTile(
       leading: const Icon(Icons.description_outlined),
-      title: const Text('Discovery file'),
+      title: Text(tr('Discovery file')),
       subtitle: Text(
-        path == null ? 'Unknown' : '$path${exists ? '' : '\nWritten while the API is on, removed when it stops.'}',
+        path == null ? tr('Unknown') : '$path${exists ? '' : tr('\nWritten while the API is on, removed when it stops.')}',
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
       ),
       trailing: IconButton(
-        tooltip: 'Show in folder',
+        tooltip: tr('Show in folder'),
         onPressed: path == null || !exists ? null : () => launchUrl(Uri.file(File(path).parent.path)),
         icon: const Icon(Icons.folder_open_outlined),
       ),
@@ -391,7 +392,7 @@ class _ClientChips extends ConsumerWidget {
                 ActionChip(
                   avatar: Icon(iconOf(client), size: 18),
                   label: Text(client.label),
-                  tooltip: 'How to connect ${client.label}',
+                  tooltip: tr('How to connect {0}', [client.label]),
                   onPressed: () => showDialog<void>(context: context, builder: (_) => _ConnectDialog(client: client)),
                 ),
             ],
@@ -399,9 +400,8 @@ class _ClientChips extends ConsumerWidget {
           const SizedBox(height: 10),
           Text(
             adapterThere
-                ? 'Close these apps before updating marmelade: while one is running, Windows will not let the adapter be replaced.'
-                : '$mcpAdapterFileName is not next to marmelade.exe in this build. Release downloads include it; '
-                      'from source, build it with: dart compile exe mcp/bin/marmelade_mcp.dart -o "$adapterPath"',
+                ? tr('Close these apps before updating marmelade: while one is running, Windows will not let the adapter be replaced.')
+                : tr('{0} is not next to marmelade.exe in this build. Release downloads include it; from source, build it with: dart compile exe mcp/bin/marmelade_mcp.dart -o "{1}"', [mcpAdapterFileName, adapterPath]),
             style: theme.textTheme.bodySmall?.copyWith(color: adapterThere ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error),
           ),
         ],
@@ -438,7 +438,7 @@ class _ConnectDialogState extends ConsumerState<_ConnectDialog> {
     try {
       outcome = await step(ref.read(clientSetupProvider));
     } catch (e) {
-      outcome = SetupOutcome.problem(SetupProblem.failed, 'That did not work: $e');
+      outcome = SetupOutcome.problem(SetupProblem.failed, tr('That did not work: {0}', [e]));
     }
     if (!mounted) return;
     setState(() {
@@ -458,10 +458,10 @@ class _ConnectDialogState extends ConsumerState<_ConnectDialog> {
   /// Notepad when nothing does (a .toml has no default app on most PCs).
   Future<void> _openConfig() => _do((setup) async {
     final file = await setup.configFileFor(_client);
-    if (file == null) return const SetupOutcome.problem(SetupProblem.notFound, 'Cannot tell where that file goes on this PC.');
+    if (file == null) return SetupOutcome.problem(SetupProblem.notFound, tr('Cannot tell where that file goes on this PC.'));
     final opened = await launchUrl(Uri.file(file.path));
     if (!opened) await Process.start('notepad.exe', [file.path]);
-    return SetupOutcome.done('Opened ${file.path}');
+    return SetupOutcome.done(tr('Opened {0}', [file.path]));
   });
 
   Future<void> _copy(String text) async {
@@ -474,23 +474,23 @@ class _ConnectDialogState extends ConsumerState<_ConnectDialog> {
 
   List<Widget> _actions() => switch (_client) {
     McpClient.claudeDesktop => [
-      FilledButton.icon(onPressed: _busy ? null : _addToClaudeDesktop, icon: const Icon(Icons.add_link), label: const Text('Add to Claude Desktop')),
-      OutlinedButton.icon(onPressed: _busy ? null : _openConfig, icon: const Icon(Icons.open_in_new), label: const Text('Open config file')),
+      FilledButton.icon(onPressed: _busy ? null : _addToClaudeDesktop, icon: const Icon(Icons.add_link), label: Text(tr('Add to Claude Desktop'))),
+      OutlinedButton.icon(onPressed: _busy ? null : _openConfig, icon: const Icon(Icons.open_in_new), label: Text(tr('Open config file'))),
     ],
     McpClient.claudeCode => [
-      FilledButton.icon(onPressed: _busy ? null : _addToClaudeCode, icon: const Icon(Icons.play_arrow), label: const Text('Run')),
+      FilledButton.icon(onPressed: _busy ? null : _addToClaudeCode, icon: const Icon(Icons.play_arrow), label: Text(tr('Run'))),
     ],
     McpClient.codex => [
-      OutlinedButton.icon(onPressed: _busy ? null : _openConfig, icon: const Icon(Icons.open_in_new), label: const Text('Open config.toml')),
+      OutlinedButton.icon(onPressed: _busy ? null : _openConfig, icon: const Icon(Icons.open_in_new), label: Text(tr('Open config.toml'))),
     ],
   };
 
   Widget _result(ThemeData theme) {
     final outcome = _outcome;
     if (_busy) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.only(top: 12),
-        child: Row(children: [SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 8), Text('Working…')]),
+        child: Row(children: [SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 8), Text(tr('Working…'))]),
       );
     }
     if (outcome == null) return const SizedBox.shrink();
@@ -518,12 +518,12 @@ class _ConnectDialogState extends ConsumerState<_ConnectDialog> {
             if (outcome.problem == SetupProblem.alreadyExists)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: OutlinedButton(onPressed: () => _addToClaudeCode(replace: true), child: const Text('Replace it')),
+                child: OutlinedButton(onPressed: () => _addToClaudeCode(replace: true), child: Text(tr('Replace it'))),
               ),
             if (outcome.problem == SetupProblem.clientRunning)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: OutlinedButton(onPressed: _addToClaudeDesktop, child: const Text('I quit it, add now')),
+                child: OutlinedButton(onPressed: _addToClaudeDesktop, child: Text(tr('I quit it, add now'))),
               ),
           ],
         ),
@@ -541,7 +541,7 @@ class _ConnectDialogState extends ConsumerState<_ConnectDialog> {
 
     return AlertDialog(
       icon: Icon(_ClientChips.iconOf(_client)),
-      title: Text('Connect ${_client.label}'),
+      title: Text(tr('Connect {0}', [_client.label])),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
         child: SingleChildScrollView(
@@ -561,7 +561,7 @@ class _ConnectDialogState extends ConsumerState<_ConnectDialog> {
                       child: SelectableText(snippet.text, style: const TextStyle(fontFamily: 'Consolas', fontSize: 13)),
                     ),
                     IconButton(
-                      tooltip: _copied ? 'Copied' : 'Copy',
+                      tooltip: _copied ? tr('Copied') : tr('Copy'),
                       onPressed: () => _copy(snippet.text),
                       icon: Icon(_copied ? Icons.check : Icons.copy_all_outlined),
                     ),
@@ -575,7 +575,7 @@ class _ConnectDialogState extends ConsumerState<_ConnectDialog> {
           ),
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Close')))],
     );
   }
 }
@@ -589,25 +589,25 @@ class _PolicyTile extends ConsumerWidget {
   final ControlState state;
 
   static String _label(PolicyTier tier) => switch (tier) {
-    PolicyTier.playback => 'Playback',
-    PolicyTier.collections => 'Playlists, tags and favourites',
-    PolicyTier.notesNamesLinks => 'Notes, other names, links, lyrics, pictures',
-    PolicyTier.renameKindCredits => 'Rename, kind, credits',
-    PolicyTier.mergeSplitDelete => 'Merge, split, delete',
+    PolicyTier.playback => tr('Playback'),
+    PolicyTier.collections => tr('Playlists, tags and favourites'),
+    PolicyTier.notesNamesLinks => tr('Notes, other names, links, lyrics, pictures'),
+    PolicyTier.renameKindCredits => tr('Rename, kind, credits'),
+    PolicyTier.mergeSplitDelete => tr('Merge, split, delete'),
   };
 
   static String _detail(PolicyTier tier) => switch (tier) {
-    PolicyTier.playback => 'Play, pause, skip, seek, volume and the queue.',
-    PolicyTier.collections => 'Your own collections, not facts about the music.',
-    PolicyTier.notesNamesLinks => 'Additions that change no name the library is organised by.',
-    PolicyTier.renameKindCredits => 'Changes to who is who, and who is credited where.',
-    PolicyTier.mergeSplitDelete => 'Merging duplicates; deleting playlists, tags and franchises. Always asks you first, and can be undone.',
+    PolicyTier.playback => tr('Play, pause, skip, seek, volume and the queue.'),
+    PolicyTier.collections => tr('Your own collections, not facts about the music.'),
+    PolicyTier.notesNamesLinks => tr('Additions that change no name the library is organised by.'),
+    PolicyTier.renameKindCredits => tr('Changes to who is who, and who is credited where.'),
+    PolicyTier.mergeSplitDelete => tr('Merging duplicates; deleting playlists, tags and franchises. Always asks you first, and can be undone.'),
   };
 
   static String _policyLabel(TierPolicy policy) => switch (policy) {
-    TierPolicy.off => 'Off',
-    TierPolicy.ask => 'Ask me',
-    TierPolicy.apply => 'Apply',
+    TierPolicy.off => tr('Off'),
+    TierPolicy.ask => tr('Ask me'),
+    TierPolicy.apply => tr('Apply'),
   };
 
   /// Playback has no Ask: there is nothing to review a play request against.

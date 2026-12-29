@@ -1,6 +1,7 @@
 import 'link_artwork_service.dart';
 import 'picture_fetcher.dart';
 import 'square_picture.dart';
+import '../../l10n/tr.dart';
 
 export 'link_artwork_service.dart' show LinkArtworkSubject;
 export 'picture_fetcher.dart' show PictureFetchError;
@@ -30,7 +31,7 @@ class RemotePictures {
     final found = await _fetcher.fetch(url, subject: subject);
     final square = keepShape ? await keptPicture(found.bytes) : await squarePicture(found.bytes, crop: crop);
     if (square == null) {
-      throw PictureFetchError('What ${found.from.host} sent is not a picture this app can read.');
+      throw PictureFetchError(tr('What {0} sent is not a picture this app can read.', [found.from.host]));
     }
     return (picture: square, from: found.from, page: found.page);
   }

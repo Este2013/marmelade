@@ -70,7 +70,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(asked.single.queryParameters['q'], 'repo:x/y is:issue involves:sam');
     expect(find.text('No sound'), findsOneWidget);
-    expect(find.text('Open · 1 comment'), findsOneWidget);
+    expect(find.text('Still open · 1 comment'), findsOneWidget);
     expect(find.text('Closed · 1 comment · by alex'), findsOneWidget);
     expect(find.text('Elsewhere'), findsNothing);
     expect(find.text('Issues you follow'), findsOneWidget);

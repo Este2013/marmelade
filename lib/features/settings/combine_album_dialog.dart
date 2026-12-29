@@ -7,6 +7,7 @@ import '../../data/repositories/empty_albums_repository.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart' show pluralize;
 import 'handle_warnings_section.dart' show describeCarried;
+import '../../l10n/tr.dart';
 
 /// Asks which album an empty one should be folded into, and does it.
 ///
@@ -156,14 +157,13 @@ class _CombineAlbumDialogState extends ConsumerState<_CombineAlbumDialog> {
       }
       setState(() {
         _working = false;
-        _failure = 'That did not work: one of the two albums is not there any '
-            'more.';
+        _failure = tr('That did not work: one of the two albums is not there any more.');
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _working = false;
-        _failure = 'That did not work: $error';
+        _failure = tr('That did not work: {0}', [error]);
       });
     }
   }
@@ -176,7 +176,7 @@ class _CombineAlbumDialogState extends ConsumerState<_CombineAlbumDialog> {
 
     return AlertDialog(
       title: Text(
-        'Combine "${album.title}" into…',
+        tr('Combine "{0}" into…', [album.title]),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
@@ -188,14 +188,8 @@ class _CombineAlbumDialogState extends ConsumerState<_CombineAlbumDialog> {
           children: [
             Text(
               carried == null
-                  ? 'It has nothing of its own to move, but its title becomes '
-                      'another title of the album you pick, so searching for it '
-                      'still finds that album. This empty album is then removed.'
-                  : 'Everything it carries -- $carried -- moves onto the album '
-                      'you pick, and its title becomes another title of that '
-                      'album, so searching for it still finds it. This empty '
-                      'album is then removed. Nothing the album you pick '
-                      'already has is replaced.',
+                  ? tr('It has nothing of its own to move, but its title becomes another title of the album you pick, so searching for it still finds that album. This empty album is then removed.')
+                  : tr('Everything it carries -- {0} -- moves onto the album you pick, and its title becomes another title of that album, so searching for it still finds it. This empty album is then removed. Nothing the album you pick already has is replaced.', [carried]),
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
@@ -203,9 +197,9 @@ class _CombineAlbumDialogState extends ConsumerState<_CombineAlbumDialog> {
             TextField(
               controller: _search,
               onChanged: _find,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Find another album',
+                hintText: tr('Find another album'),
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
@@ -227,11 +221,11 @@ class _CombineAlbumDialogState extends ConsumerState<_CombineAlbumDialog> {
       actions: [
         TextButton(
           onPressed: _working ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _chosen == null || _working ? null : _combine,
-          child: Text(_working ? 'Combining…' : 'Combine'),
+          child: Text(_working ? tr('Combining…') : tr('Combine')),
         ),
       ],
     );
@@ -242,15 +236,15 @@ class _CombineAlbumDialogState extends ConsumerState<_CombineAlbumDialog> {
     final options = typing ? _typed : (_suggested ?? const <_Option>[]);
     final heading = typing
         ? (_searching
-            ? 'Searching…'
+            ? tr('Searching…')
             : options.isEmpty
-                ? 'No album with songs in it matches that.'
-                : 'Results')
+                ? tr('No album with songs in it matches that.')
+                : tr('Results'))
         : (_suggested == null
-            ? 'Looking for the best match…'
+            ? tr('Looking for the best match…')
             : options.isEmpty
-                ? 'No album looks much like this one. Search for it above.'
-                : 'Best matches by name');
+                ? tr('No album looks much like this one. Search for it above.')
+                : tr('Best matches by name'));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,7 +291,7 @@ class _CombineAlbumDialogState extends ConsumerState<_CombineAlbumDialog> {
                     ? const Icon(Icons.check_circle)
                     : best
                         ? Chip(
-                            label: const Text('Best match'),
+                            label: Text(tr('Best match')),
                             visualDensity: VisualDensity.compact,
                             backgroundColor: theme.colorScheme.tertiaryContainer,
                           )

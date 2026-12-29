@@ -8,6 +8,7 @@ import '../../widgets/spectrum_bars.dart';
 import '../../widgets/time_text.dart';
 import '../../core/os/platform_support.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// The persistent player strip along the bottom of the window.
 ///
@@ -187,7 +188,7 @@ class _MiniTransport extends ConsumerWidget {
           size: 44,
         ),
         IconButton(
-          tooltip: 'Next',
+          tooltip: tr('Next'),
           onPressed: player.canGoNext ? () => controller.next() : null,
           icon: const Icon(Icons.skip_next),
         ),
@@ -322,7 +323,7 @@ class _TransportControls extends ConsumerWidget {
           : MainAxisAlignment.start,
       children: [
         IconButton(
-          tooltip: 'Shuffle the queue once',
+          tooltip: tr('Shuffle the queue once'),
           onPressed: player.hasQueue
               ? () => player.isShuffled
                     ? controller.unshuffleQueue()
@@ -334,7 +335,7 @@ class _TransportControls extends ConsumerWidget {
           ),
         ),
         IconButton(
-          tooltip: 'Previous',
+          tooltip: tr('Previous'),
           iconSize: skipSize,
           onPressed: player.hasTrack ? controller.previous : null,
           icon: const Icon(Icons.skip_previous),
@@ -348,16 +349,16 @@ class _TransportControls extends ConsumerWidget {
         ),
         const SizedBox(width: 4),
         IconButton(
-          tooltip: 'Next',
+          tooltip: tr('Next'),
           iconSize: skipSize,
           onPressed: player.canGoNext ? () => controller.next() : null,
           icon: const Icon(Icons.skip_next),
         ),
         IconButton(
           tooltip: switch (player.repeat) {
-            QueueRepeat.off => 'Repeat off',
-            QueueRepeat.all => 'Repeat queue',
-            QueueRepeat.one => 'Repeat track',
+            QueueRepeat.off => tr('Repeat off'),
+            QueueRepeat.all => tr('Repeat queue'),
+            QueueRepeat.one => tr('Repeat track'),
           },
           onPressed: controller.cycleRepeat,
           icon: Icon(
@@ -414,7 +415,7 @@ class _PlayPauseButtonState extends State<_PlayPauseButton>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Tooltip(
-      message: widget.isPlaying ? 'Pause' : 'Play',
+      message: widget.isPlaying ? tr('Pause') : tr('Play'),
       child: Material(
         color: widget.enabled ? scheme.primary : scheme.surfaceContainerHighest,
         shape: const CircleBorder(),
@@ -471,7 +472,7 @@ class _RightControls extends ConsumerWidget {
           // The count lives in the tooltip rather than a badge. A red dot on a
           // control that is not a notification reads as an alert about
           // nothing, and it sat there permanently.
-          tooltip: 'Play queue (${pluralize(player.queue.length, 'track')})',
+          tooltip: tr('Play queue ({0})', [pluralize(player.queue.length, 'track')]),
           onPressed: onOpenQueue,
           icon: const Icon(Icons.queue_music),
         ),
@@ -480,7 +481,7 @@ class _RightControls extends ConsumerWidget {
           // thing from the other corner. Two controls with one label is
           // ambiguous to read out, and there is a real difference in feel:
           // this one folds the shade back into the bar it came from.
-          tooltip: expanded ? 'Hide now playing' : 'Open now playing',
+          tooltip: expanded ? tr('Hide now playing') : tr('Open now playing'),
           // Enabled whenever there is anything to look at. Requiring a loaded
           // track meant a restored queue could not be opened before pressing
           // play, which is the one moment you most want to look at it.
@@ -549,7 +550,7 @@ class _VolumeControlState extends State<_VolumeControl> {
       child: Row(
         children: [
           IconButton(
-            tooltip: widget.value == 0 ? 'Unmute' : 'Mute',
+            tooltip: widget.value == 0 ? tr('Unmute') : tr('Mute'),
             onPressed: () => widget.onChanged(widget.value == 0 ? 0.7 : 0),
             icon: Icon(switch (widget.value) {
               0 => Icons.volume_off,
@@ -661,7 +662,7 @@ class _SeekBarState extends ConsumerState<_SeekBar> {
       final clamped = at < Duration.zero
           ? Duration.zero
           : (at > duration ? duration : at);
-      return '${formatDuration(clamped)} of ${formatDuration(duration)}';
+      return tr('{0} of {1}', [formatDuration(clamped), formatDuration(duration)]);
     }
 
     final loaded = totalMs != 0;
@@ -670,7 +671,7 @@ class _SeekBarState extends ConsumerState<_SeekBar> {
       container: true,
       slider: true,
       enabled: loaded,
-      label: 'Playback position',
+      label: tr('Playback position'),
       // A node carrying an increase action must carry increasedValue and
       // decreasedValue as well, or the framework asserts. Empty strings all
       // round while nothing is loaded, which is the other half of that rule.

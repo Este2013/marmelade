@@ -146,7 +146,7 @@ class TagRepository {
       LEFT JOIN tag_categories c ON c.id = t.category_id
       LEFT JOIN images im ON im.id = t.image_id
       $filter
-      ORDER BY c.sort_order, c.name, t.sort_order, t.name
+      ORDER BY c.sort_order, name_order(c.name, NULL), t.sort_order, name_order(t.name, NULL)
       ''',
           variables: [if (categoryId != null) Variable(categoryId)],
           readsFrom: {
@@ -187,7 +187,7 @@ class TagRepository {
              c.icon AS icon, c.is_system AS is_system,
              (SELECT COUNT(*) FROM tags t WHERE t.category_id = c.id) AS n
       FROM tag_categories c
-      ORDER BY c.sort_order, c.name
+      ORDER BY c.sort_order, name_order(c.name, NULL)
       ''',
           readsFrom: {db.tagCategories, db.tags},
         )
@@ -231,7 +231,7 @@ class TagRepository {
         JOIN tags t ON t.id = e.tag_id
         LEFT JOIN tag_categories c ON c.id = t.category_id
        WHERE e.track_id = ?1 AND e.source <> 'artist'
-       ORDER BY (e.source <> 'track'), c.sort_order, c.name, t.name
+       ORDER BY (e.source <> 'track'), c.sort_order, name_order(c.name, NULL), name_order(t.name, NULL)
       '''
         : '''
       SELECT t.id AS id, t.name AS name,
@@ -242,7 +242,7 @@ class TagRepository {
         JOIN tags t ON t.id = j.tag_id
         LEFT JOIN tag_categories c ON c.id = t.category_id
        WHERE j.${target.column} = ?1
-       ORDER BY c.sort_order, c.name, t.name
+       ORDER BY c.sort_order, name_order(c.name, NULL), name_order(t.name, NULL)
       ''';
 
     return db
@@ -297,7 +297,7 @@ class TagRepository {
       LEFT JOIN tag_categories c ON c.id = t.category_id
       LEFT JOIN tag_aliases ta ON ta.tag_id = t.id
       WHERE t.name_key LIKE ?1 OR ta.alias_key LIKE ?1
-      ORDER BY (t.name_key = ?2) DESC, track_count DESC, t.name
+      ORDER BY (t.name_key = ?2) DESC, track_count DESC, name_order(t.name, NULL)
       LIMIT 40
       ''',
           variables: [Variable('%$key%'), Variable(key)],

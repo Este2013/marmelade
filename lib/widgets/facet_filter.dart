@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../domain/text/normalize.dart' show normalizeKey;
+import '../l10n/tr.dart';
+
 /// One thing a list can be narrowed to: "Groups", "Favourites", a tag.
 class Facet<T> {
   const Facet({
@@ -79,7 +82,7 @@ List<Facet<T>> decadeFacets<T>(Iterable<int?> years, int? Function(T) yearOf) {
       ),
     Facet<T>(
       key: 'decade:none',
-      label: 'No year',
+      label: tr('No year'),
       test: (item) => decadeOf(yearOf(item)) == null,
     ),
   ];
@@ -96,7 +99,8 @@ List<Facet<T>> tagFacets<T>(
       names.putIfAbsent(tag.toLowerCase(), () => tag);
     }
   }
-  final keys = names.keys.toList()..sort();
+  final keys = names.keys.toList()
+    ..sort((a, b) => normalizeKey(a).compareTo(normalizeKey(b)));
   return [
     for (final key in keys)
       Facet<T>(
@@ -147,8 +151,8 @@ class FacetFilterButton<T> extends StatelessWidget {
       builder: (context, controller, _) => IconButton(
         key: const Key('facet-filter-button'),
         tooltip: live.isEmpty
-            ? 'Filter by type, tag and more'
-            : '${live.length} ${live.length == 1 ? 'filter' : 'filters'} on',
+            ? tr('Filter by type, tag and more')
+            : tr('{0} {0:filter|filters} on', [live.length]),
         isSelected: live.isNotEmpty,
         onPressed: () => controller.isOpen ? controller.close() : controller.open(),
         // Sized to sit inside a filter box, in place of the plain icon there.
@@ -246,10 +250,10 @@ class FacetPanel<T> extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(child: Text('Filter by', style: theme.textTheme.titleSmall)),
+                Expanded(child: Text(tr('Filter by'), style: theme.textTheme.titleSmall)),
                 TextButton(
                   onPressed: live.isEmpty ? null : () => onChanged(const {}),
-                  child: const Text('Clear'),
+                  child: Text(tr('Clear')),
                 ),
               ],
             ),
@@ -257,7 +261,7 @@ class FacetPanel<T> extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'Nothing to filter by yet.',
+                  tr('Nothing to filter by yet.'),
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
               ),

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/search/smart_query.dart';
 import '../db/database.dart';
+import '../../l10n/tr.dart';
 
 /// Turns a smart playlist's query into the tracks it currently means.
 ///
@@ -350,24 +351,24 @@ class SmartPlaylistResolver {
         'added:desc' => 't.added_at DESC',
         'added:asc' => 't.added_at',
         'played:desc' => 't.last_played_at DESC',
-        'plays:desc' => 't.play_count DESC, t.title',
-        'rating:desc' => 't.rating DESC, t.title',
+        'plays:desc' => 't.play_count DESC, name_order(t.sort_title, t.title)',
+        'rating:desc' => 't.rating DESC, name_order(t.sort_title, t.title)',
         'year:desc' => 'COALESCE(t.release_year, alb.release_year) DESC',
         'year:asc' => 'COALESCE(t.release_year, alb.release_year)',
-        'title' => 't.sort_title, t.title',
-        _ => 'alb.sort_title, alb.title, COALESCE(t.disc_no, 1), '
+        'title' => 'name_order(t.sort_title, t.title), t.title',
+        _ => 'name_order(alb.sort_title, alb.title), alb.title, COALESCE(t.disc_no, 1), '
             't.track_no IS NULL, t.track_no, t.title',
       };
 }
 
 /// The sort keys the UI offers, with what to call them.
-const smartPlaylistSorts = <String, String>{
-  '': 'By release',
-  'title': 'By title',
-  'added:desc': 'Newest first',
-  'added:asc': 'Oldest first',
-  'plays:desc': 'Most played',
-  'rating:desc': 'Highest rated',
-  'year:desc': 'Newest release',
-  'random': 'Shuffled',
+Map<String, String> get smartPlaylistSorts => {
+  '': tr('By release'),
+  'title': tr('By title'),
+  'added:desc': tr('Newest first'),
+  'added:asc': tr('Oldest first'),
+  'plays:desc': tr('Most played'),
+  'rating:desc': tr('Highest rated'),
+  'year:desc': tr('Newest release'),
+  'random': tr('Shuffled'),
 };

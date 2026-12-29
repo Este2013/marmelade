@@ -15,6 +15,7 @@ import '../features/edit/picture_section.dart' show imageFilePickerProvider;
 import '../services/art/link_artwork_service.dart';
 import 'artwork.dart';
 import '../core/os/platform_support.dart';
+import '../l10n/tr.dart';
 
 /// What a picture belongs to.
 enum PictureOwner { artist, album, track, playlist, copyright }
@@ -199,7 +200,7 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('That picture could not be set.')),
+          SnackBar(content: Text(tr('That picture could not be set.'))),
         );
       }
     } finally {
@@ -292,8 +293,8 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
       if (!mounted) return;
       if (!ok) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('That file could not be read as an image.'),
+          SnackBar(
+            content: Text(tr('That file could not be read as an image.')),
           ),
         );
       }
@@ -309,7 +310,7 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('That picture could not be set.')),
+          SnackBar(content: Text(tr('That picture could not be set.'))),
         );
       }
     }
@@ -412,7 +413,7 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('That picture could not be set.')),
+          SnackBar(content: Text(tr('That picture could not be set.'))),
         );
       }
     } finally {
@@ -452,8 +453,8 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
       if (!mounted) return;
       if (found == null) {
         tell(widget.owner == PictureOwner.album
-            ? 'None of this album\'s music files has a picture in it.'
-            : 'This song\'s music file has no picture in it.');
+            ? tr('None of this album\'s music files has a picture in it.')
+            : tr('This song\'s music file has no picture in it.'));
         return;
       }
 
@@ -468,7 +469,7 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
         case CroppedPicture(:final png):
           ok = await _storeBytes(repository, png, source: cutSource(source));
       }
-      if (!ok) tell('The picture in ${found.fileName} could not be read as an image.');
+      if (!ok) tell(tr('The picture in {0} could not be read as an image.', [found.fileName]));
     } catch (error, stack) {
       AppLog.instance.error(
         'picture from a music file failed',
@@ -476,7 +477,7 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
         stack: stack,
         fields: _where,
       );
-      tell('That picture could not be set.');
+      tell(tr('That picture could not be set.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -558,7 +559,7 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
                 // without needing a pointer.
                 alwaysIncludeSemantics: true,
                 child: Tooltip(
-                  message: 'Change the picture',
+                  message: tr('Change the picture'),
                   child: Material(
                     color: scheme.primaryContainer,
                     shape: const CircleBorder(),
@@ -661,19 +662,18 @@ class _PreviewOverlay extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove the picture?'),
+        title: Text(tr('Remove the picture?')),
         content: Text(
-          '"$title" stops using this picture. Your music files are not '
-          'touched, and you can choose a picture again at any time.',
+          tr('"{0}" stops using this picture. Your music files are not touched, and you can choose a picture again at any time.', [title]),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remove'),
+            child: Text(tr('Remove')),
           ),
         ],
       ),
@@ -749,7 +749,7 @@ class _PreviewOverlay extends StatelessWidget {
                       if (onReadFromFile != null || onCrop != null || onClear != null)
                         _moreButton(context),
                       IconButton(
-                        tooltip: 'Close',
+                        tooltip: tr('Close'),
                         color: Colors.white70,
                         icon: const Icon(Icons.close),
                         onPressed: () => Navigator.of(context).pop(),
@@ -776,7 +776,7 @@ class _PreviewOverlay extends StatelessWidget {
 
     return PopupMenuButton<VoidCallback>(
       key: const Key('picture-more'),
-      tooltip: 'More',
+      tooltip: tr('More'),
       iconColor: Colors.white70,
       icon: const Icon(Icons.more_horiz),
       onSelected: (action) => action(),
@@ -784,25 +784,25 @@ class _PreviewOverlay extends StatelessWidget {
         if (onReadFromFile != null)
           PopupMenuItem(
             value: () => closeThen(onReadFromFile!),
-            child: const ListTile(
+            child: ListTile(
               leading: Icon(Icons.audio_file_outlined),
-              title: Text('Read from the music file'),
+              title: Text(tr('Read from the music file')),
             ),
           ),
         if (onCrop != null)
           PopupMenuItem(
             value: () => closeThen(onCrop!),
-            child: const ListTile(
+            child: ListTile(
               leading: Icon(Icons.crop),
-              title: Text('Crop the picture'),
+              title: Text(tr('Crop the picture')),
             ),
           ),
         if (onClear != null)
           PopupMenuItem(
             value: () => _confirmRemove(context),
-            child: const ListTile(
+            child: ListTile(
               leading: Icon(Icons.hide_image_outlined),
-              title: Text('Remove it'),
+              title: Text(tr('Remove it')),
             ),
           ),
       ],
@@ -822,13 +822,13 @@ class _PreviewOverlay extends StatelessWidget {
     // there is no room: an icon alone says it with a tooltip.
     return compact
         ? Tooltip(
-            message: 'Change the picture',
+            message: tr('Change the picture'),
             child: FilledButton(onPressed: change, child: icon),
           )
         : FilledButton.icon(
             onPressed: change,
             icon: icon,
-            label: const Text('Change the picture'),
+            label: Text(tr('Change the picture')),
           );
   }
 }
@@ -867,7 +867,7 @@ class _CoverPickerDialog extends StatelessWidget {
         ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
 
     return AlertDialog(
-      title: const Text('Choose a picture'),
+      title: Text(tr('Choose a picture')),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -877,12 +877,10 @@ class _CoverPickerDialog extends StatelessWidget {
             Text(
               switch ((covers.isNotEmpty, links.isNotEmpty)) {
                 (true, true) =>
-                  'From a cover already here, from one of the links, or '
-                      'browse for a file.',
+                  tr('From a cover already here, from one of the links, or browse for a file.'),
                 (false, true) =>
-                  'Try one of this artist\'s own pages, or browse for a file.',
-                _ => 'From a cover already in this playlist, or browse for a '
-                    'file.',
+                  tr('Try one of this artist\'s own pages, or browse for a file.'),
+                _ => tr('From a cover already in this playlist, or browse for a file.'),
               },
               style: muted,
             ),
@@ -907,7 +905,7 @@ class _CoverPickerDialog extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'Fetches whatever picture that page shows for itself.',
+                  tr('Fetches whatever picture that page shows for itself.'),
                   style: muted,
                 ),
               ),
@@ -939,11 +937,11 @@ class _CoverPickerDialog extends StatelessWidget {
         TextButton.icon(
           onPressed: () => Navigator.of(context).pop(const _BrowseChoice()),
           icon: const Icon(Icons.folder_open_outlined, size: 18),
-          label: const Text('Browse for a file...'),
+          label: Text(tr('Browse for a file...')),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
       ],
     );

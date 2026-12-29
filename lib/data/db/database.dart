@@ -7,6 +7,7 @@ import 'package:sqlite3/sqlite3.dart' show AllowedArgumentCount, Database;
 
 import '../../core/logging/app_log.dart';
 import '../../domain/credits/separator.dart';
+import '../../domain/text/normalize.dart' show nameOrder;
 import 'enums.dart';
 import 'tables/catalog.dart';
 import 'tables/home.dart';
@@ -183,7 +184,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   static Future<MarmeladeDatabase> open(String path) async {
     await Directory(p.dirname(path)).create(recursive: true);
     return MarmeladeDatabase(
-      NativeDatabase.createInBackground(File(path), setup: _registerRegexp),
+      NativeDatabase.createInBackground(File(path), setup: _registerFunctions),
     );
   }
 
@@ -191,7 +192,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   static MarmeladeDatabase memory({bool logStatements = false}) =>
       MarmeladeDatabase(NativeDatabase.memory(
         logStatements: logStatements,
-        setup: _registerRegexp,
+        setup: _registerFunctions,
       ));
 
   /// Backs a smart-query `field:r"…"` clause.
@@ -204,7 +205,16 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   /// pattern bad enough for [RegExp] itself to reject should behave like it
   /// matched nothing rather than take the whole query down with it -- the
   /// same "never throws" promise `SmartQuery` itself makes.
-  static void _registerRegexp(Database database) {
+  static void _registerFunctions(Database database) {
+    // `name_order(sort name, name)`: what a list by name is ordered by, with
+    // case, accents and punctuation out of the way. In byte order "Zoo" comes
+    // before "apple", and "Été" after both.
+    database.createFunction(
+      functionName: 'name_order',
+      argumentCount: const AllowedArgumentCount(2),
+      deterministic: true,
+      function: (args) => nameOrder(args[0]?.toString(), args[1]?.toString()),
+    );
     database.createFunction(
       functionName: 'regexp',
       argumentCount: const AllowedArgumentCount(2),

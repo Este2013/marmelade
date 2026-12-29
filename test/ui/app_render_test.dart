@@ -1064,6 +1064,8 @@ void main() {
       isTrue,
       reason: 'log lines carry a date, and the viewer still parses them',
     );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('an empty library shows an empty state, not a blank panel',
@@ -1098,7 +1100,7 @@ void main() {
 
     // The banner belongs on the artists list: that is where an unsplit credit
     // sits among the real artists.
-    expect(find.textContaining('could not be split confidently'), findsOne);
+    expect(find.textContaining('could not be split for sure'), findsOne);
     expect(
       find.descendant(
         of: find.byType(NavigationRail),

@@ -8,6 +8,7 @@ import 'artwork.dart';
 import 'selection.dart' show MenuAction, showItemMenu;
 import 'time_text.dart' show pluralize;
 import 'long_press_menu.dart';
+import '../l10n/tr.dart';
 
 /// A franchise's maps: its places drawn as nodes or outlined regions, the ways
 /// between them, and each place going into the map inside it -- or, when it
@@ -211,7 +212,7 @@ class _MapBar extends StatelessWidget {
     final theme = Theme.of(context);
     final root = roots[selectedRoot];
     final names = [
-      root.partId == null ? 'Map' : root.name,
+      root.partId == null ? tr('Map') : root.name,
       for (final level in trail) level.name,
     ];
     return Padding(
@@ -221,7 +222,7 @@ class _MapBar extends StatelessWidget {
           if (onBack != null)
             IconButton(
               key: const Key('map-back'),
-              tooltip: 'Back to ${names[names.length - 2]}',
+              tooltip: tr('Back to {0}', [names[names.length - 2]]),
               onPressed: onBack,
               icon: const Icon(Icons.arrow_back),
             )
@@ -236,7 +237,7 @@ class _MapBar extends StatelessWidget {
                       for (var i = 0; i < roots.length; i++)
                         ChoiceChip(
                           key: ValueKey('map-tab-$i'),
-                          label: Text(roots[i].partId == null ? 'Map' : roots[i].name),
+                          label: Text(roots[i].partId == null ? tr('Map') : roots[i].name),
                           selected: i == selectedRoot,
                           onSelected: (_) => onRoot(i),
                         ),
@@ -271,7 +272,7 @@ class _MapBar extends StatelessWidget {
               key: const Key('map-songs-here'),
               onPressed: onSongs,
               icon: const Icon(Icons.queue_music, size: 18),
-              label: Text('All ${pluralize(songs, 'song')}'),
+              label: Text(tr('All {0}', [pluralize(songs, 'song')])),
             ),
         ],
       ),
@@ -422,7 +423,7 @@ class _MapCanvas extends StatelessWidget {
       ),
     ];
     final caption = region.entersMap
-        ? 'Map · ${pluralize(region.cells.length, 'song')}'
+        ? tr('Map · {0}', [pluralize(region.cells.length, 'song')])
         : pluralize(region.cells.length, 'song');
     return Positioned(
       left: at.dx - MapMetrics.labelWidth / 2,
@@ -515,7 +516,7 @@ class _RegionViewState extends State<_RegionView> {
             child: Semantics(
               button: !inert,
               label: '${region.name}, ${pluralize(region.cells.length, 'song')}',
-              hint: region.entersMap ? 'Shows the map inside it' : 'Opens its songs',
+              hint: region.entersMap ? tr('Shows the map inside it') : tr('Opens its songs'),
               child: MouseRegion(
                 cursor: inert ? MouseCursor.defer : SystemMouseCursors.click,
                 onEnter: (_) => setState(() => _hover = true),

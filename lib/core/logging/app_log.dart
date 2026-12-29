@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import '../../l10n/tr.dart';
 
 /// Whether asserts are enabled -- true in debug and profile builds, false in
 /// release. The standard Dart idiom for it: an assert's body only runs when
@@ -38,11 +39,11 @@ enum LogLevel {
 
   /// A short label for a settings dropdown.
   String get label => switch (this) {
-        LogLevel.trace => 'Trace (everything, largest files)',
-        LogLevel.debug => 'Debug (recommended)',
-        LogLevel.info => 'Info (quieter)',
-        LogLevel.warn => 'Warnings and errors only',
-        LogLevel.error => 'Errors only',
+        LogLevel.trace => tr('Trace (everything, largest files)'),
+        LogLevel.debug => tr('Debug (recommended)'),
+        LogLevel.info => tr('Info (quieter)'),
+        LogLevel.warn => tr('Warnings and errors only'),
+        LogLevel.error => tr('Errors only'),
       };
 
   /// Reads a stored [name] back, falling back to [fallback] when it does not

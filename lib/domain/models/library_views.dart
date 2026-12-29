@@ -7,6 +7,7 @@
 library;
 
 import '../../data/db/enums.dart';
+import '../../l10n/tr.dart';
 
 /// A card in the albums grid.
 class AlbumCard {
@@ -563,16 +564,16 @@ enum LibrarySort {
   random;
 
   String get label => switch (this) {
-        LibrarySort.nameAscending => 'Name (A–Z)',
-        LibrarySort.trackNumber => 'Track number',
-        LibrarySort.albumThenTrack => 'Album',
-        LibrarySort.nameDescending => 'Name (Z–A)',
-        LibrarySort.recentlyAdded => 'Recently added',
-        LibrarySort.recentlyPlayed => 'Recently played',
-        LibrarySort.mostPlayed => 'Most played',
-        LibrarySort.releaseYear => 'Release year',
-        LibrarySort.trackCount => 'Track count',
-        LibrarySort.duration => 'Duration',
-        LibrarySort.random => 'Random',
+        LibrarySort.nameAscending => tr('Name (A–Z)'),
+        LibrarySort.trackNumber => tr('Track number'),
+        LibrarySort.albumThenTrack => tr('Album'),
+        LibrarySort.nameDescending => tr('Name (Z–A)'),
+        LibrarySort.recentlyAdded => tr('Recently added'),
+        LibrarySort.recentlyPlayed => tr('Recently played'),
+        LibrarySort.mostPlayed => tr('Most played'),
+        LibrarySort.releaseYear => tr('Release year'),
+        LibrarySort.trackCount => tr('Track count'),
+        LibrarySort.duration => tr('Duration'),
+        LibrarySort.random => tr('Random'),
       };
 }

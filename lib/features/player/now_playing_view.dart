@@ -17,6 +17,7 @@ import '../../widgets/time_text.dart';
 import '../library/bulk_actions.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// The now-playing shade: artwork at full size, with the queue beside it.
 ///
@@ -169,10 +170,10 @@ class _NowPlayingPane extends ConsumerWidget {
     if (track == null) {
       return EmptyState(
         icon: hasQueue ? Icons.play_circle_outline : Icons.queue_music_outlined,
-        title: hasQueue ? 'Ready to play' : 'Nothing queued',
+        title: hasQueue ? tr('Ready to play') : tr('Nothing queued'),
         message: hasQueue
-            ? 'The queue is loaded. Press play below, or pick a track from it.'
-            : 'Play an album or a track and it will show up here.',
+            ? tr('The queue is loaded. Press play below, or pick a track from it.')
+            : tr('Play an album or a track and it will show up here.'),
       );
     }
 
@@ -722,7 +723,7 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Play queue', style: theme.textTheme.titleMedium),
+                    Text(tr('Play queue'), style: theme.textTheme.titleMedium),
                     const SizedBox(height: 2),
                     Text(
                       '${pluralize(player.queue.length, 'track')} · '
@@ -735,7 +736,7 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
               ),
               IconButton(
                 tooltip:
-                    player.isShuffled ? 'Restore order' : 'Shuffle the queue',
+                    player.isShuffled ? tr('Restore order') : tr('Shuffle the queue'),
                 onPressed: player.hasQueue
                     ? () => player.isShuffled
                         ? controller.unshuffleQueue()
@@ -747,7 +748,7 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                 ),
               ),
               IconButton(
-                tooltip: 'Clear the queue',
+                tooltip: tr('Clear the queue'),
                 onPressed: player.hasQueue ? controller.clearQueue : null,
                 icon: const Icon(Icons.playlist_remove),
               ),
@@ -757,10 +758,10 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
         Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.4)),
         Expanded(
           child: player.queue.isEmpty
-              ? const EmptyState(
+              ? EmptyState(
                   icon: Icons.queue_music_outlined,
-                  title: 'The queue is empty',
-                  message: 'Tracks you play or add will line up here.',
+                  title: tr('The queue is empty'),
+                  message: tr('Tracks you play or add will line up here.'),
                 )
               : Stack(
                   children: [
@@ -835,12 +836,12 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                       onRemove: () => controller.removeFromQueue(entry.itemId),
                       menu: () => [
                         MenuAction(
-                          label: 'Play',
+                          label: tr('Play'),
                           icon: Icons.play_arrow,
                           onSelected: () => controller.playAt(index),
                         ),
                         MenuAction(
-                          label: 'Remove from the queue',
+                          label: tr('Remove from the queue'),
                           icon: Icons.remove_circle_outline,
                           onSelected: () =>
                               controller.removeFromQueue(entry.itemId),
@@ -851,14 +852,14 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                         // queue has no use for.
                         if (widget.onEditTrack != null)
                           MenuAction(
-                            label: 'Edit track',
+                            label: tr('Edit track'),
                             icon: Icons.edit_outlined,
                             onSelected: () =>
                                 widget.onEditTrack!(entry.trackId),
                           ),
                         if (isDesktop)
                           MenuAction(
-                          label: 'Open in Explorer',
+                          label: tr('Open in Explorer'),
                           icon: Icons.folder_open_outlined,
                           onSelected: () => revealTrackFile(
                             ref,
@@ -888,7 +889,7 @@ class _ScrollToPlaying extends StatelessWidget {
     return FilledButton.tonalIcon(
       onPressed: onPressed,
       icon: Icon(above ? Icons.arrow_upward : Icons.arrow_downward, size: 16),
-      label: const Text('Jump to playing'),
+      label: Text(tr('Jump to playing')),
       style: FilledButton.styleFrom(
         visualDensity: VisualDensity.compact,
         elevation: 3,
@@ -1018,7 +1019,7 @@ class _QueueRowState extends State<_QueueRow> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                        tooltip: 'Remove from queue',
+                        tooltip: tr('Remove from queue'),
                         visualDensity: VisualDensity.compact,
                         iconSize: 18,
                         onPressed: widget.onRemove,
@@ -1027,7 +1028,7 @@ class _QueueRowState extends State<_QueueRow> {
                       ReorderableDragStartListener(
                         index: widget.index,
                         child: Tooltip(
-                          message: 'Drag to reorder',
+                          message: tr('Drag to reorder'),
                           child: MouseRegion(
                             cursor: SystemMouseCursors.grab,
                             child: Padding(

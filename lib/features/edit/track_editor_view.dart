@@ -15,6 +15,7 @@ import 'editor_save_state.dart';
 import 'lyrics_section.dart';
 import 'picture_section.dart' show AliasSection;
 import '../../app/screen_size.dart';
+import '../../l10n/tr.dart';
 
 /// Everything about one track that a person can change, credits included.
 class TrackEditorView extends ConsumerWidget {
@@ -46,16 +47,16 @@ class TrackEditorView extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => EmptyState(
         icon: Icons.error_outline,
-        title: 'Could not load that track',
+        title: tr('Could not load that track'),
         message: '$error',
       ),
       data: (edit) => edit == null
           ? EmptyState(
               icon: Icons.music_off_outlined,
-              title: 'That track is gone',
-              message: 'It may have been removed by a rescan.',
+              title: tr('That track is gone'),
+              message: tr('It may have been removed by a rescan.'),
               action:
-                  FilledButton(onPressed: onBack, child: const Text('Back')),
+                  FilledButton(onPressed: onBack, child: Text(tr('Back'))),
             )
           : _Editor(
               key: ValueKey(edit.id),
@@ -99,7 +100,7 @@ class TrackEditorChrome extends ConsumerWidget {
       builder: (context, _) => Row(
         children: [
           IconButton(
-            tooltip: 'Back',
+            tooltip: tr('Back'),
             onPressed: onBack,
             icon: const Icon(Icons.arrow_back),
           ),
@@ -127,7 +128,7 @@ class TrackEditorChrome extends ConsumerWidget {
                     style: theme.textTheme.titleSmall,
                   ),
                   Text(
-                    edit.isVerified ? 'reviewed' : 'not reviewed yet',
+                    edit.isVerified ? tr('reviewed') : tr('not reviewed yet'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall
@@ -143,7 +144,7 @@ class TrackEditorChrome extends ConsumerWidget {
                 ? null
                 : saveState.onSave,
             icon: const Icon(Icons.check, size: 18),
-            label: const Text('Save'),
+            label: Text(tr('Save')),
           ),
         ],
       ),
@@ -314,7 +315,7 @@ class _EditorState extends ConsumerState<_Editor> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Saved')),
+          SnackBar(content: Text(tr('Saved'))),
         );
       }
     } finally {
@@ -349,36 +350,36 @@ class _EditorState extends ConsumerState<_Editor> {
                 padding: EdgeInsets.fromLTRB(pageMargin(context), 8, pageMargin(context), 40),
                 children: [
                   EditSection(
-                    title: 'Track',
+                    title: tr('Track'),
                     child: Wrap(
                       spacing: 12,
                       runSpacing: 12,
                       children: [
                         EditField(
                           controller: _title,
-                          label: 'Title',
+                          label: tr('Title'),
                           width: 360,
                         ),
                         EditField(
                           controller: _sortTitle,
-                          label: 'Sort title',
+                          label: tr('Sort title'),
                           width: 240,
                         ),
                         EditField(
                           controller: _trackNo,
-                          label: 'Track',
+                          label: tr('Track'),
                           width: 100,
                           keyboardType: TextInputType.number,
                         ),
                         EditField(
                           controller: _discNo,
-                          label: 'Disc',
+                          label: tr('Disc'),
                           width: 100,
                           keyboardType: TextInputType.number,
                         ),
                         EditField(
                           controller: _year,
-                          label: 'Year',
+                          label: tr('Year'),
                           width: 120,
                           keyboardType: TextInputType.number,
                         ),
@@ -387,10 +388,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   ),
                   _albumSection(),
                   CopyrightFieldSection(
-                    subtitle: 'The anime, game or series this song is from, '
-                        'when that is not its album\'s. A character credited '
-                        'on it counts as well, without anything being set '
-                        'here.',
+                    subtitle: tr('The anime, game or series this song is from, when that is not its album\'s. A character credited on it counts as well, without anything being set here.'),
                     name: _copyrightName,
                     // What it follows meanwhile. Only while it has none of its
                     // own, and only the album as the form has it: moving the
@@ -411,13 +409,11 @@ class _EditorState extends ConsumerState<_Editor> {
                     onOpenArtist: widget.onOpenArtist,
                   ),
                   AliasSection(
-                    title: 'Other titles',
-                    subtitle: 'Alternative titles that should find this track: '
-                        'a native script title, a romanisation, or a name it '
-                        'is better known by.',
+                    title: tr('Other titles'),
+                    subtitle: tr('Alternative titles that should find this track: a native script title, a romanisation, or a name it is better known by.'),
                     aliases: edit.aliases,
-                    emptyMessage: 'No other titles yet.',
-                    addLabel: 'Add a title',
+                    emptyMessage: tr('No other titles yet.'),
+                    addLabel: tr('Add a title'),
                     enabled: !_saving,
                     sourceName: _title.text,
                     onAdd: (alias, kind) => ref
@@ -440,18 +436,16 @@ class _EditorState extends ConsumerState<_Editor> {
 
   Widget _creditsSection() {
     return EditSection(
-      title: 'Credits',
-      subtitle: 'Every artist on this track, and what they did. The order is '
-          'the order they are shown in.',
+      title: tr('Credits'),
+      subtitle: tr('Every artist on this track, and what they did. The order is the order they are shown in.'),
       trailing: FilledButton.tonalIcon(
         onPressed: _saving ? null : _addCredit,
         icon: const Icon(Icons.person_add_outlined, size: 18),
-        label: const Text('Add'),
+        label: Text(tr('Add')),
       ),
       child: _credits.isEmpty
           ? Text(
-              'No credits. A track with no artist is findable only by its '
-              'title, which is rarely what you want.',
+              tr('No credits. A track with no artist is findable only by its title, which is rarely what you want.'),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -470,8 +464,7 @@ class _EditorState extends ConsumerState<_Editor> {
                             _credits[i].creditedAs == null ||
                                     _credits[i].creditedAs == _credits[i].name
                                 ? _credits[i].name
-                                : '${_credits[i].name} '
-                                    '(as ${_credits[i].creditedAs})',
+                                : tr('{0} (as {1})', [_credits[i].name, _credits[i].creditedAs]),
                           ),
                         ),
                       ],
@@ -499,7 +492,7 @@ class _EditorState extends ConsumerState<_Editor> {
                                 }),
                       ),
                       remove: IconButton(
-                        tooltip: 'Remove',
+                        tooltip: tr('Remove'),
                         onPressed: _saving
                             ? null
                             : () => setState(() => _credits.removeAt(i)),
@@ -544,18 +537,16 @@ class _EditorState extends ConsumerState<_Editor> {
     final theme = Theme.of(context);
     return EditSection(
       key: const Key('theme-of'),
-      title: 'Theme of',
-      subtitle: 'Who this song is about, when that is not who sings it: a '
-          'character\'s theme, a boss\'s music. It shows on the franchise\'s '
-          'Cast without counting as one of their songs.',
+      title: tr('Theme of'),
+      subtitle: tr('Who this song is about, when that is not who sings it: a character\'s theme, a boss\'s music. It shows on the franchise\'s Cast without counting as one of their songs.'),
       trailing: FilledButton.tonalIcon(
         onPressed: _saving ? null : _addSubject,
         icon: const Icon(Icons.add, size: 18),
-        label: const Text('Add'),
+        label: Text(tr('Add')),
       ),
       child: _subjects.isEmpty
           ? Text(
-              'About no one in particular.',
+              tr('About no one in particular.'),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -581,7 +572,7 @@ class _EditorState extends ConsumerState<_Editor> {
                               for (final s in _subjects)
                                 if (s.id != subject.id) s,
                             ]),
-                    deleteButtonTooltipMessage: 'Remove',
+                    deleteButtonTooltipMessage: tr('Remove'),
                   ),
               ],
             ),
@@ -592,7 +583,7 @@ class _EditorState extends ConsumerState<_Editor> {
     final picked = await pickArtist(
       context,
       ref,
-      title: 'Who is ${widget.edit.title} about?',
+      title: tr('Who is {0} about?', [widget.edit.title]),
       exclude: {for (final subject in _subjects) subject.id},
     );
     if (picked == null) return;
@@ -616,13 +607,13 @@ class _EditorState extends ConsumerState<_Editor> {
                     _albumId = null;
                     _albumTitle = null;
                   }),
-          child: const Text('Remove from album'),
+          child: Text(tr('Remove from album')),
         ),
       const SizedBox(width: 8),
       OutlinedButton.icon(
         onPressed: _saving ? null : _pickAlbum,
         icon: const Icon(Icons.edit_outlined, size: 18),
-        label: Text(_albumId == null ? 'Choose an album' : 'Change'),
+        label: Text(_albumId == null ? tr('Choose an album') : tr('Change')),
       ),
     ];
     final which = Row(
@@ -634,7 +625,7 @@ class _EditorState extends ConsumerState<_Editor> {
         const SizedBox(width: 12),
         Expanded(
           child: Text(
-            _albumTitle ?? 'No album — a loose single',
+            _albumTitle ?? tr('No album — a loose single'),
             style: _albumId == null
                 ? theme.textTheme.bodyMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
@@ -646,9 +637,8 @@ class _EditorState extends ConsumerState<_Editor> {
     );
 
     return EditSection(
-      title: 'Album',
-      subtitle: 'Which release this track belongs to. Moving it here changes '
-          'where it is listed and whose sleeve it borrows.',
+      title: tr('Album'),
+      subtitle: tr('Which release this track belongs to. Moving it here changes where it is listed and whose sleeve it borrows.'),
       child: phone
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -669,7 +659,7 @@ class _EditorState extends ConsumerState<_Editor> {
     final picked = await pickCopyright(
       context,
       ref,
-      title: 'Copyright for ${widget.edit.title}',
+      title: tr('Copyright for {0}', [widget.edit.title]),
     );
     if (picked == null) return;
     setState(() {
@@ -682,7 +672,7 @@ class _EditorState extends ConsumerState<_Editor> {
     final picked = await pickAlbum(
       context,
       ref,
-      title: 'Album for ${widget.edit.title}',
+      title: tr('Album for {0}', [widget.edit.title]),
     );
     if (picked == null) return;
     setState(() {
@@ -695,7 +685,7 @@ class _EditorState extends ConsumerState<_Editor> {
     final picked = await pickArtist(
       context,
       ref,
-      title: 'Add a credit to ${widget.edit.title}',
+      title: tr('Add a credit to {0}', [widget.edit.title]),
       exclude: {for (final credit in _credits) credit.artistId},
     );
     if (picked == null) return;

@@ -167,7 +167,7 @@ void main() {
     expect(counts()[hiddenArtistsFacet], 2);
 
     container.read(facetChoiceProvider(FacetView.artists).notifier).set({hiddenArtistsFacet});
-    expect(shown(), ['A guest', 'Another guest']);
+    expect(shown(), ['Another guest', 'A guest']);
     expect(counts()['kind:person'], 2);
 
     await library.setArtistsHidden([guest], false);

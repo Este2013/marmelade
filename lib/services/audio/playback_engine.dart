@@ -1,3 +1,4 @@
+import '../../l10n/tr.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -140,8 +141,9 @@ class EqualizerSettings {
 
 /// A named equalizer preset.
 class EqualizerPreset {
-  const EqualizerPreset(this.name, this.gainsDb);
-  final String name;
+  const EqualizerPreset(this._name, this.gainsDb);
+  final String _name;
+  String get name => tr(_name);
   final List<double> gainsDb;
 
   EqualizerSettings toSettings({double preampDb = 0}) => EqualizerSettings(

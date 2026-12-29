@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import 'category_icons.dart';
+import '../../l10n/tr.dart';
 
 /// What the category dialog came back with.
 typedef CategoryEdit = ({String name, int? icon, int? color});
@@ -104,9 +105,9 @@ class _CategoryDialogState extends State<_CategoryDialog> {
                     child: TextField(
                       controller: _name,
                       autofocus: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Name',
-                        hintText: 'Mood, Occasion, Era...',
+                      decoration: InputDecoration(
+                        labelText: tr('Name'),
+                        hintText: tr('Mood, Occasion, Era...'),
                         border: OutlineInputBorder(),
                       ),
                       onSubmitted: (_) => _submit(),
@@ -115,7 +116,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
                 ],
               ),
               const SizedBox(height: 20),
-              Text('Icon', style: theme.textTheme.labelLarge),
+              Text(tr('Icon'), style: theme.textTheme.labelLarge),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 6,
@@ -150,7 +151,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
                 ],
               ),
               const SizedBox(height: 20),
-              Text('Colour', style: theme.textTheme.labelLarge),
+              Text(tr('Colour'), style: theme.textTheme.labelLarge),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -158,7 +159,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   ChoiceChip(
-                    label: const Text('Theme'),
+                    label: Text(tr('Theme')),
                     selected: _color == null,
                     onSelected: (_) => setState(() => _color = null),
                   ),
@@ -195,11 +196,11 @@ class _CategoryDialogState extends State<_CategoryDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _name.text.trim().isEmpty ? null : _submit,
-          child: const Text('Done'),
+          child: Text(tr('Done')),
         ),
       ],
     );
@@ -271,7 +272,7 @@ class _TagDialogState extends ConsumerState<_TagDialog> {
     final categories = ref.watch(tagCategoriesProvider).value ?? const [];
 
     return AlertDialog(
-      title: const Text('Edit tag'),
+      title: Text(tr('Edit tag')),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -280,8 +281,8 @@ class _TagDialogState extends ConsumerState<_TagDialog> {
             TextField(
               controller: _name,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Name',
+              decoration: InputDecoration(
+                labelText: tr('Name'),
                 border: OutlineInputBorder(),
               ),
               onSubmitted: (_) => _submit(),
@@ -292,15 +293,15 @@ class _TagDialogState extends ConsumerState<_TagDialog> {
               initialValue: categories.any((c) => c.id == _categoryId)
                   ? _categoryId
                   : null,
-              decoration: const InputDecoration(
-                labelText: 'Category',
+              decoration: InputDecoration(
+                labelText: tr('Category'),
                 border: OutlineInputBorder(),
-                helperText: 'Dragging a tag onto a heading does this too.',
+                helperText: tr('Dragging a tag onto a heading does this too.'),
               ),
               items: [
-                const DropdownMenuItem(
+                DropdownMenuItem(
                   value: null,
-                  child: Text('Uncategorised'),
+                  child: Text(tr('Uncategorised')),
                 ),
                 for (final category in categories)
                   DropdownMenuItem(
@@ -322,11 +323,11 @@ class _TagDialogState extends ConsumerState<_TagDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _name.text.trim().isEmpty ? null : _submit,
-          child: const Text('Save'),
+          child: Text(tr('Save')),
         ),
       ],
     );

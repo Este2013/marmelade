@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../../core/net/amazon_music.dart';
 import '../../core/net/web_url.dart';
 import '../../data/db/enums.dart';
+import '../../l10n/tr.dart';
 
 /// A name worth showing, rather than the enum's own `camelCase`.
 String linkKindLabel(LinkKind kind) => switch (kind) {
-      LinkKind.website => 'Website',
+      LinkKind.website => tr('Website'),
       LinkKind.youtube => 'YouTube',
       LinkKind.twitter => 'X (Twitter)',
       LinkKind.bluesky => 'Bluesky',
@@ -23,7 +24,7 @@ String linkKindLabel(LinkKind kind) => switch (kind) {
       LinkKind.musicbrainz => 'MusicBrainz',
       LinkKind.vgmdb => 'VGMdb',
       LinkKind.wikipedia => 'Wikipedia',
-      LinkKind.other => 'Other',
+      LinkKind.other => tr('Other'),
     };
 
 /// The bundled favicon for a kind, or null where none is stored.

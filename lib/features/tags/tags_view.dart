@@ -14,6 +14,7 @@ import '../../widgets/time_text.dart';
 import '../../app/screen_size.dart';
 import '../../core/os/platform_support.dart';
 import '../../widgets/compact_toolbar.dart';
+import '../../l10n/tr.dart';
 
 /// Every tag in the library, grouped by category.
 ///
@@ -38,17 +39,15 @@ class TagsView extends ConsumerWidget {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => EmptyState(
               icon: Icons.error_outline,
-              title: 'Could not load the tags',
+              title: tr('Could not load the tags'),
               message: '$error',
             ),
             data: (items) {
               if (items.isEmpty) {
-                return const EmptyState(
+                return EmptyState(
                   icon: Icons.label_outline,
-                  title: 'No tags yet',
-                  message: 'Genres and languages appear here once a scan finds '
-                      'them in your files. Anything else is yours to invent, '
-                      'from the editor for a track, album, artist or playlist.',
+                  title: tr('No tags yet'),
+                  message: tr('Genres and languages appear here once a scan finds them in your files. Anything else is yours to invent, from the editor for a track, album, artist or playlist.'),
                 );
               }
               return _Grouped(
@@ -76,11 +75,11 @@ class TagsToolbar extends ConsumerWidget {
 
     if (isCompact(context)) {
       return CompactToolbar(
-        label: 'Tags',
+        label: tr('Tags'),
         count: pluralize(tags.value?.length ?? 0, 'tag'),
         actions: [
           IconButton(
-            tooltip: 'New category',
+            tooltip: tr('New category'),
             onPressed: () => _newCategory(context, ref),
             icon: const Icon(Icons.create_new_folder_outlined),
           ),
@@ -90,7 +89,7 @@ class TagsToolbar extends ConsumerWidget {
 
     return Row(
       children: [
-        const SectionTitle(icon: Icons.label, label: 'Tags'),
+        SectionTitle(icon: Icons.label, label: tr('Tags')),
         const SizedBox(width: 12),
         Text(
           pluralize(tags.value?.length ?? 0, 'tag'),
@@ -101,7 +100,7 @@ class TagsToolbar extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: () => _newCategory(context, ref),
           icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-          label: const Text('New category'),
+          label: Text(tr('New category')),
         ),
       ],
     );
@@ -109,7 +108,7 @@ class TagsToolbar extends ConsumerWidget {
 }
 
 Future<void> _newCategory(BuildContext context, WidgetRef ref) async {
-  final result = await editCategory(context, title: 'New tag category');
+  final result = await editCategory(context, title: tr('New tag category'));
   if (result == null) return;
   final repository = ref.read(tagRepositoryProvider);
   final id = await repository.createCategory(
@@ -169,7 +168,7 @@ class _GroupedState extends ConsumerState<_Grouped> {
       for (final category in categories)
         (
           id: category.id,
-          name: category.name,
+          name: seededName(category.name),
           tags: byCategory[category.id] ?? const <TagCard>[],
         ),
       // Always offered, even when empty: it is the only way to drag a tag out
@@ -177,7 +176,7 @@ class _GroupedState extends ConsumerState<_Grouped> {
       // already there cannot be used to put the first thing there.
       (
         id: null,
-        name: 'Uncategorised',
+        name: tr('Uncategorised'),
         tags: byCategory[null] ?? const <TagCard>[],
       ),
     ];
@@ -246,8 +245,7 @@ class _GroupedState extends ConsumerState<_Grouped> {
                   if (category != null && category.isSystem) ...[
                     const SizedBox(width: 10),
                     Tooltip(
-                      message: 'Written by the library scan. It can be renamed '
-                          'and recoloured, but not deleted.',
+                      message: tr('Written by the library scan. It can be renamed and recoloured, but not deleted.'),
                       child: Icon(
                         Icons.auto_awesome,
                         size: 15,
@@ -258,13 +256,13 @@ class _GroupedState extends ConsumerState<_Grouped> {
                   const Spacer(),
                   if (category != null)
                     PopupMenuButton<String>(
-                      tooltip: 'More',
+                      tooltip: tr('More'),
                       icon: const Icon(Icons.more_horiz, size: 20),
                       onSelected: (action) async {
                         if (action == 'rename') {
                           final result = await editCategory(
                             context,
-                            title: 'Edit category',
+                            title: tr('Edit category'),
                             name: category.name,
                             icon: category.icon,
                             color: category.color,
@@ -286,10 +284,9 @@ class _GroupedState extends ConsumerState<_Grouped> {
                               .deleteCategory(category.id);
                           if (!ok && context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  'The scan writes that category on every run, '
-                                  'so it cannot be deleted.',
+                                  tr('The scan writes that category on every run, so it cannot be deleted.'),
                                 ),
                               ),
                             );
@@ -297,14 +294,14 @@ class _GroupedState extends ConsumerState<_Grouped> {
                         }
                       },
                       itemBuilder: (context) => [
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'rename',
-                          child: Text('Name, icon and colour'),
+                          child: Text(tr('Name, icon and colour')),
                         ),
                         if (!category.isSystem)
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'delete',
-                            child: Text('Delete, keeping its tags'),
+                            child: Text(tr('Delete, keeping its tags')),
                           ),
                       ],
                     ),
@@ -316,7 +313,7 @@ class _GroupedState extends ConsumerState<_Grouped> {
               const SizedBox(height: 12),
               if (section.tags.isEmpty)
                 Text(
-                  'Drag a tag here to take it out of its category.',
+                  tr('Drag a tag here to take it out of its category.'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -398,7 +395,7 @@ class _TagTile extends ConsumerWidget {
                 ),
               ),
               PopupMenuButton<String>(
-                tooltip: 'More',
+                tooltip: tr('More'),
                 icon: const Icon(Icons.more_vert, size: 16),
                 padding: EdgeInsets.zero,
                 // A phone gives every button 48 pixels to be tapped in, which
@@ -425,20 +422,18 @@ class _TagTile extends ConsumerWidget {
                     final confirmed = await showDialog<bool>(
                       context: context,
                       builder: (context) => AlertDialog(
-                        title: Text('Delete ${tag.name}?'),
+                        title: Text(tr('Delete {0}?', [tag.name])),
                         content: Text(
-                          'It comes off everything carrying it -- '
-                          '${pluralize(tag.trackCount, 'track')}. The music '
-                          'itself is untouched.',
+                          tr('It comes off everything carrying it -- {0}. The music itself is untouched.', [pluralize(tag.trackCount, 'track')]),
                         ),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.of(context).pop(false),
-                            child: const Text('Cancel'),
+                            child: Text(tr('Cancel')),
                           ),
                           FilledButton(
                             onPressed: () => Navigator.of(context).pop(true),
-                            child: const Text('Delete'),
+                            child: Text(tr('Delete')),
                           ),
                         ],
                       ),
@@ -447,12 +442,12 @@ class _TagTile extends ConsumerWidget {
                     await repository.deleteTag(tag.id);
                   }
                 },
-                itemBuilder: (context) => const [
+                itemBuilder: (context) => [
                   PopupMenuItem(
                     value: 'rename',
-                    child: Text('Rename or recategorise'),
+                    child: Text(tr('Rename or recategorise')),
                   ),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),
                 ],
               ),
             ],

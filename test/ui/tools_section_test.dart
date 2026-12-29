@@ -20,6 +20,15 @@ class _HeldDatabase extends MarmeladeDatabase {
   Future<OptimizeResult> optimize() => gate.future;
 }
 
+/// Takes the page down before the test ends: letting go of what it follows in
+/// the database takes a moment, which would count as a timer left running.
+void settingsTest(String what, Future<void> Function(WidgetTester tester) body) =>
+    testWidgets(what, (tester) async {
+      await body(tester);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
 /// Settings, Feedback: the log, and below it a place for things to press.
 void main() {
   late MarmeladeDatabase db;
@@ -69,7 +78,7 @@ void main() {
           .get())
       .isNotEmpty;
 
-  testWidgets('has a Tools section under the log', (tester) async {
+  settingsTest('has a Tools section under the log', (tester) async {
     await openDiagnostics(tester);
 
     expect(find.text('Tools'), findsOneWidget);
@@ -81,7 +90,7 @@ void main() {
     );
   });
 
-  testWidgets('says nothing runs unless it is pressed, and nothing has',
+  settingsTest('says nothing runs unless it is pressed, and nothing has',
       (tester) async {
     await addArtists();
     await openDiagnostics(tester);
@@ -94,7 +103,7 @@ void main() {
         reason: 'opening the page must not have gathered anything');
   });
 
-  testWidgets('Run gathers the statistics and says how many tables',
+  settingsTest('Run gathers the statistics and says how many tables',
       (tester) async {
     await addArtists();
     await openDiagnostics(tester);
@@ -107,7 +116,7 @@ void main() {
     expect(await hasStatistics(), isTrue);
   });
 
-  testWidgets('a second press says there was nothing to do', (tester) async {
+  settingsTest('a second press says there was nothing to do', (tester) async {
     await addArtists();
     await openDiagnostics(tester);
     await tester.tap(find.widgetWithText(OutlinedButton, 'Run'));
@@ -124,7 +133,7 @@ void main() {
         reason: 'the last run replaces the one before it');
   });
 
-  testWidgets('shows progress while it runs, and gives the button back after',
+  settingsTest('shows progress while it runs, and gives the button back after',
       (tester) async {
     final held = _HeldDatabase();
     addTearDown(held.close);
@@ -151,7 +160,7 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, 'Run'), findsOneWidget);
   });
 
-  testWidgets('says the count of one table in the singular', (tester) async {
+  settingsTest('says the count of one table in the singular', (tester) async {
     final held = _HeldDatabase();
     addTearDown(held.close);
     await openDiagnostics(tester, database: held);
@@ -167,7 +176,7 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('says so when it fails, and can be pressed again',
+  settingsTest('says so when it fails, and can be pressed again',
       (tester) async {
     final held = _HeldDatabase();
     addTearDown(held.close);
@@ -184,7 +193,7 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, 'Run'), findsOneWidget);
   });
 
-  testWidgets('announces what it did to a screen reader', (tester) async {
+  settingsTest('announces what it did to a screen reader', (tester) async {
     final handle = tester.ensureSemantics();
     await addArtists();
     await openDiagnostics(tester);

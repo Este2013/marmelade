@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/logging/app_log.dart';
 import '../../core/os/platform_support.dart';
 import '../../widgets/time_text.dart';
+import '../../l10n/tr.dart';
 
 /// Matches one of [AppLog]'s own lines: `HH:MM:SS.mmm  LEVEL  [tag] message`.
 /// Whitespace is matched loosely rather than assuming the exact column
@@ -95,7 +96,7 @@ class LogLines extends StatelessWidget {
         border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
       child: lines.isEmpty
-          ? Center(child: Text('Nothing logged yet.', style: theme.textTheme.bodySmall))
+          ? Center(child: Text(tr('Nothing logged yet.'), style: theme.textTheme.bodySmall))
           : SelectionArea(
               child: ListView.builder(
                 reverse: true,
@@ -134,9 +135,9 @@ class _LogDialogState extends State<_LogDialog> {
     return AlertDialog(
       title: Row(
         children: [
-          const Expanded(child: Text('Session log')),
+          Expanded(child: Text(tr('Session log'))),
           IconButton(
-            tooltip: 'Reload',
+            tooltip: tr('Reload'),
             onPressed: () => setState(() => _lines = AppLog.instance.readAllLines()),
             icon: const Icon(Icons.refresh),
           ),
@@ -149,15 +150,15 @@ class _LogDialogState extends State<_LogDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${pluralize(_lines.length, 'line')}, newest last', style: Theme.of(context).textTheme.bodySmall),
+            Text(tr('{0}, newest last', [pluralize(_lines.length, 'line')]), style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
             Expanded(child: LogLines(_lines)),
           ],
         ),
       ),
       actions: [
-        if (isTouch && file != null) TextButton(onPressed: () => shareFile(file), child: const Text('Share')),
-        FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close')),
+        if (isTouch && file != null) TextButton(onPressed: () => shareFile(file), child: Text(tr('Share'))),
+        FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Close'))),
       ],
     );
   }

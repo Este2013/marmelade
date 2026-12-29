@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../../core/logging/app_log.dart';
 import '../../domain/lyrics/lyrics_document.dart';
 import '../db/database.dart';
+import '../../l10n/tr.dart';
 
 /// One lyrics document as stored, with its text already parsed.
 class LyricsEntry {
@@ -41,7 +42,7 @@ class LyricsEntry {
   bool get isLinked => filePath != null;
 
   /// What to call this document in a language picker.
-  String get label => language == null ? 'Original' : language!;
+  String get label => language == null ? tr('Original') : language!;
 }
 
 /// Every lyrics document a track has.

@@ -27,6 +27,7 @@ import '../data/indexer/search_indexer.dart';
 import '../data/repositories/copyright_repository.dart';
 import '../data/repositories/part_repository.dart';
 import '../data/repositories/version_repository.dart';
+import '../data/repositories/duplicates_repository.dart';
 import '../data/repositories/edit_repository.dart';
 import '../data/repositories/empty_albums_repository.dart';
 import '../data/repositories/library_repository.dart';
@@ -1354,6 +1355,14 @@ final partRepositoryProvider = Provider<PartRepository>(
 
 /// Captures and restores the rows around entities, for undoing merges and
 /// deletes made by apps.
+final duplicatesRepositoryProvider = Provider<DuplicatesRepository>(
+  (ref) => DuplicatesRepository(
+    db: ref.watch(databaseProvider),
+    edits: ref.watch(editRepositoryProvider),
+    snapshots: ref.watch(snapshotRepositoryProvider),
+  ),
+);
+
 final snapshotRepositoryProvider = Provider<SnapshotRepository>(
   (ref) => SnapshotRepository(
     db: ref.watch(databaseProvider),
