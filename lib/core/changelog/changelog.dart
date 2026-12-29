@@ -98,6 +98,32 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.5.5',
+    date: '2026-12-29',
+    headline: 'Hidden artists, and a setup page for a fresh start.',
+    changes: [
+      Change.added(
+        "Artists who matter less can be hidden: from their menu in the artists "
+        "list, for several at once from the selection bar, or with the eye on "
+        "their page. A hidden artist is left out of the list and comes last "
+        "in a search. Hidden artists, in the list's filters, shows them, to "
+        "put them back. Songs and credits stay as they are.",
+      ),
+      Change.added(
+        "A setup page on the first start asks for the theme and accent colour, "
+        "where your music is or a library to import, and whether to hear about "
+        "new versions. It shows once for everyone, with the settings you have.",
+      ),
+      Change.changed(
+        "The accent colour follows the song that is playing unless you choose "
+        "otherwise. One you already chose stays.",
+      ),
+      Change.changed(
+        "Tags on the Tags page are about half as tall on a phone.",
+      ),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.5.4',
     date: '2026-12-28',
     headline: 'Marmelade on Android phones, and a Marmelade that updates itself.',

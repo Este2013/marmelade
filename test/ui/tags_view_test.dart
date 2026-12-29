@@ -7,6 +7,9 @@ import 'package:marmelade/data/indexer/search_indexer.dart';
 import 'package:marmelade/data/repositories/tag_repository.dart';
 import 'package:marmelade/domain/models/library_views.dart';
 import 'package:marmelade/features/tags/tags_view.dart';
+import 'package:marmelade/core/os/platform_support.dart' show debugTouch;
+
+import '../support/phone_screen.dart';
 
 /// A tag repository that records what it was asked to do.
 ///
@@ -98,6 +101,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
     }
   }
+
+  testWidgets('a tag is no taller on a phone than it needs to be', (tester) async {
+    double height() => tester
+        .getSize(find.ancestor(of: find.text('Hardcore'), matching: find.byType(InkWell)).first)
+        .height;
+    debugTouch = true;
+    addTearDown(() => debugTouch = null);
+    usePhoneScreen(tester);
+    await pump(tester);
+    expect(height(), 36);
+    // The menu is still there to be tapped.
+    await tester.tap(find.descendant(
+      of: find.ancestor(of: find.text('Hardcore'), matching: find.byType(InkWell)).first,
+      matching: find.byIcon(Icons.more_vert),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Rename or recategorise'), findsOneWidget);
+  });
 
   testWidgets('every category is a heading, and uncategorised always shows',
       (tester) async {

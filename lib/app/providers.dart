@@ -934,7 +934,7 @@ class ThemeSettings extends Notifier<ThemePreference> {
   Future<void> _load() async {
     final mode = await _settings.get(SettingKeys.themeMode, ThemeMode.dark.name);
     final accent =
-        await _settings.get(SettingKeys.accentSource, AccentSource.system.name);
+        await _settings.get(SettingKeys.accentSource, const ThemePreference().accent.name);
     final custom = await _settings.get(
       SettingKeys.customAccent,
       marmeladeSeed.toARGB32(),
@@ -988,6 +988,25 @@ class ThemeSettings extends Notifier<ThemePreference> {
 
 final themeSettingsProvider =
     NotifierProvider<ThemeSettings, ThemePreference>(ThemeSettings.new);
+
+/// Whether the setup page is up instead of the app. Decided at startup, before
+/// the first frame.
+class SetupNeeded extends Notifier<bool> {
+  SetupNeeded([this.initial = false]);
+
+  final bool initial;
+
+  @override
+  bool build() => initial;
+
+  Future<void> finish() async {
+    state = false;
+    await ref.read(settingsRepositoryProvider).set(SettingKeys.setupDone, true);
+  }
+}
+
+final setupNeededProvider =
+    NotifierProvider<SetupNeeded, bool>(SetupNeeded.new);
 
 /// The version this build reports, as package_info sees it.
 ///

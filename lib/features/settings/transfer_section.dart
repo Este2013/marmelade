@@ -116,7 +116,7 @@ class TransferSection extends ConsumerWidget {
               else
                 FilledButton.icon(onPressed: busy ? null : () => _shareNow(context, ref), icon: const Icon(Icons.sync), label: const Text('Share now')),
               OutlinedButton.icon(onPressed: busy ? null : () => _exportOnce(context, ref), icon: const Icon(Icons.drive_file_move_outline), label: const Text('Export to a folder')),
-              OutlinedButton.icon(onPressed: busy ? null : () => _importOnce(context, ref), icon: const Icon(Icons.file_download_outlined), label: const Text('Import from a folder')),
+              OutlinedButton.icon(onPressed: busy ? null : () => importLibrary(context, ref), icon: const Icon(Icons.file_download_outlined), label: const Text('Import from a folder')),
               if (folder.isNotEmpty) TextButton.icon(onPressed: busy ? null : () => _pickFolder(context, ref), icon: const Icon(Icons.edit_outlined), label: const Text('Change folder')),
             ],
           ),
@@ -175,31 +175,6 @@ class TransferSection extends ConsumerWidget {
     }
   }
 
-  /// Reads a bundle, shows what it would change, and only then applies it.
-  Future<void> _importOnce(BuildContext context, WidgetRef ref) async {
-    final path = await getDirectoryPath(confirmButtonText: 'Import from here');
-    if (path == null) return;
-
-    final file = File(p.join(path, transferBundleFileName));
-    if (!await file.exists()) {
-      if (!context.mounted) return;
-      await _showFailure(
-        context,
-        'There is no $transferBundleFileName in that folder. Pick the '
-        'folder a bundle was exported into -- or, in a shared folder, one of '
-        'the folders under "machines".',
-      );
-      return;
-    }
-
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => _ImportDialog(path: path),
-    );
-    ref.invalidate(syncPeersProvider);
-  }
-
   Future<void> _showOutcome(BuildContext context, SyncOutcome outcome) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
@@ -220,15 +195,44 @@ class TransferSection extends ConsumerWidget {
     ),
   );
 
-  Future<void> _showFailure(BuildContext context, Object error) => showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('That did not work'),
-      content: Text('$error'),
-      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
-    ),
-  );
 }
+
+/// Reads a bundle, shows what it would change, and only then applies it.
+///
+/// For the settings and for the setup page, where bringing a library over is
+/// one of the two ways to start.
+Future<void> importLibrary(BuildContext context, WidgetRef ref) async {
+  final path = await getDirectoryPath(confirmButtonText: 'Import from here');
+  if (path == null) return;
+
+  final file = File(p.join(path, transferBundleFileName));
+  if (!await file.exists()) {
+    if (!context.mounted) return;
+    await _showFailure(
+      context,
+      'There is no $transferBundleFileName in that folder. Pick the '
+      'folder a bundle was exported into -- or, in a shared folder, one of '
+      'the folders under "machines".',
+    );
+    return;
+  }
+
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => _ImportDialog(path: path),
+  );
+  if (context.mounted) ref.invalidate(syncPeersProvider);
+}
+
+Future<void> _showFailure(BuildContext context, Object error) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text('That did not work'),
+    content: Text('$error'),
+    actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
+  ),
+);
 
 /// Asks for this computer's name.
 ///

@@ -173,6 +173,7 @@ class ArtistCard {
     this.disambiguation,
     this.roleCount = 0,
     this.groupCount = 0,
+    this.isHidden = false,
   });
 
   final int id;
@@ -220,6 +221,10 @@ class ArtistCard {
   final int groupCount;
 
   final bool isFavorite;
+
+  /// Of lesser importance: not in the artists list unless asked for, and last
+  /// in a search.
+  final bool isHidden;
 
   bool get isGroup => kind == 'group' || kind == 'orchestra';
 

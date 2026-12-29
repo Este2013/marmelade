@@ -79,10 +79,18 @@ void main() {
 
   group('the appearance preference', () {
     test('system means the OS accent, or the brand when there is none', () {
-      const preference = ThemePreference();
+      const preference = ThemePreference(accent: AccentSource.system);
       expect(preference.seed(const Color(0xFF00FF00)), const Color(0xFF00FF00));
       // No accent set, a remote session, an older Windows: null happens.
       expect(preference.seed(null), marmeladeSeed);
+    });
+
+    test('follows what is playing unless somebody chose otherwise', () {
+      const playing = Color(0xFF336699);
+      const preference = ThemePreference();
+      expect(preference.accent, AccentSource.adaptive);
+      expect(preference.seed(const Color(0xFF00FF00), nowPlaying: playing), playing);
+      expect(preference.seed(const Color(0xFF00FF00)), const Color(0xFF00FF00));
     });
 
     test('custom uses the chosen colour', () {

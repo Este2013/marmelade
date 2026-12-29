@@ -53,6 +53,10 @@ class Artists extends Table {
   /// "AC/DC", "Simon & Garfunkel" and "Earth, Wind & Fire" whole.
   BoolColumn get neverSplit => boolean().withDefault(const Constant(false))();
 
+  /// Of lesser importance: left out of the artists list, and last in a search.
+  /// Everything else about them, their page and their credits, is as usual.
+  BoolColumn get isHidden => boolean().withDefault(const Constant(false))();
+
   /// Set once the user has reviewed this artist. Verified rows are never
   /// silently rewritten by a rescan.
   BoolColumn get isVerified => boolean().withDefault(const Constant(false))();

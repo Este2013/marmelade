@@ -39,6 +39,12 @@ class LibraryRepository {
         updates: {_favouriteTable(kind)},
       );
 
+  /// Takes artists out of the artists list, or puts them back. See
+  /// [ArtistCard.isHidden].
+  Future<void> setArtistsHidden(Iterable<int> ids, bool hidden) =>
+      (db.update(db.artists)..where((a) => a.id.isIn(ids)))
+          .write(ArtistsCompanion(isHidden: Value(hidden)));
+
   /// Whether it is a favourite, or null when there is no such thing.
   Future<bool?> isFavourite(FavouriteKind kind, int id) async {
     final row = await db
@@ -501,7 +507,7 @@ class LibraryRepository {
       SELECT
         a.id AS id, a.name AS name, a.kind AS kind,
         a.disambiguation AS disambiguation,
-        a.is_favorite AS is_favorite,
+        a.is_favorite AS is_favorite, a.is_hidden AS is_hidden,
         im.stored_path AS image_path,
         -- The songs on their page: their own and those of the characters they
         -- play, each once.
@@ -559,6 +565,7 @@ class LibraryRepository {
               groupCount: row.read<int>('group_count'),
               roleCount: row.read<int>('role_count'),
               isFavorite: row.read<int>('is_favorite') == 1,
+              isHidden: row.read<int>('is_hidden') == 1,
             ),
         ]);
   }

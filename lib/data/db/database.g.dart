@@ -2115,6 +2115,21 @@ class $ArtistsTable extends Artists with TableInfo<$ArtistsTable, Artist> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _isHiddenMeta = const VerificationMeta(
+    'isHidden',
+  );
+  @override
+  late final GeneratedColumn<bool> isHidden = GeneratedColumn<bool>(
+    'is_hidden',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_hidden" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _isVerifiedMeta = const VerificationMeta(
     'isVerified',
   );
@@ -2181,6 +2196,7 @@ class $ArtistsTable extends Artists with TableInfo<$ArtistsTable, Artist> {
     imageId,
     copyrightId,
     neverSplit,
+    isHidden,
     isVerified,
     isFavorite,
     createdAt,
@@ -2262,6 +2278,12 @@ class $ArtistsTable extends Artists with TableInfo<$ArtistsTable, Artist> {
         neverSplit.isAcceptableOrUnknown(data['never_split']!, _neverSplitMeta),
       );
     }
+    if (data.containsKey('is_hidden')) {
+      context.handle(
+        _isHiddenMeta,
+        isHidden.isAcceptableOrUnknown(data['is_hidden']!, _isHiddenMeta),
+      );
+    }
     if (data.containsKey('is_verified')) {
       context.handle(
         _isVerifiedMeta,
@@ -2341,6 +2363,10 @@ class $ArtistsTable extends Artists with TableInfo<$ArtistsTable, Artist> {
         DriftSqlType.bool,
         data['${effectivePrefix}never_split'],
       )!,
+      isHidden: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_hidden'],
+      )!,
       isVerified: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_verified'],
@@ -2402,6 +2428,10 @@ class Artist extends DataClass implements Insertable<Artist> {
   /// "AC/DC", "Simon & Garfunkel" and "Earth, Wind & Fire" whole.
   final bool neverSplit;
 
+  /// Of lesser importance: left out of the artists list, and last in a search.
+  /// Everything else about them, their page and their credits, is as usual.
+  final bool isHidden;
+
   /// Set once the user has reviewed this artist. Verified rows are never
   /// silently rewritten by a rescan.
   final bool isVerified;
@@ -2419,6 +2449,7 @@ class Artist extends DataClass implements Insertable<Artist> {
     this.imageId,
     this.copyrightId,
     required this.neverSplit,
+    required this.isHidden,
     required this.isVerified,
     required this.isFavorite,
     required this.createdAt,
@@ -2449,6 +2480,7 @@ class Artist extends DataClass implements Insertable<Artist> {
       map['copyright_id'] = Variable<int>(copyrightId);
     }
     map['never_split'] = Variable<bool>(neverSplit);
+    map['is_hidden'] = Variable<bool>(isHidden);
     map['is_verified'] = Variable<bool>(isVerified);
     map['is_favorite'] = Variable<bool>(isFavorite);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -2478,6 +2510,7 @@ class Artist extends DataClass implements Insertable<Artist> {
           ? const Value.absent()
           : Value(copyrightId),
       neverSplit: Value(neverSplit),
+      isHidden: Value(isHidden),
       isVerified: Value(isVerified),
       isFavorite: Value(isFavorite),
       createdAt: Value(createdAt),
@@ -2503,6 +2536,7 @@ class Artist extends DataClass implements Insertable<Artist> {
       imageId: serializer.fromJson<int?>(json['imageId']),
       copyrightId: serializer.fromJson<int?>(json['copyrightId']),
       neverSplit: serializer.fromJson<bool>(json['neverSplit']),
+      isHidden: serializer.fromJson<bool>(json['isHidden']),
       isVerified: serializer.fromJson<bool>(json['isVerified']),
       isFavorite: serializer.fromJson<bool>(json['isFavorite']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -2525,6 +2559,7 @@ class Artist extends DataClass implements Insertable<Artist> {
       'imageId': serializer.toJson<int?>(imageId),
       'copyrightId': serializer.toJson<int?>(copyrightId),
       'neverSplit': serializer.toJson<bool>(neverSplit),
+      'isHidden': serializer.toJson<bool>(isHidden),
       'isVerified': serializer.toJson<bool>(isVerified),
       'isFavorite': serializer.toJson<bool>(isFavorite),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -2543,6 +2578,7 @@ class Artist extends DataClass implements Insertable<Artist> {
     Value<int?> imageId = const Value.absent(),
     Value<int?> copyrightId = const Value.absent(),
     bool? neverSplit,
+    bool? isHidden,
     bool? isVerified,
     bool? isFavorite,
     DateTime? createdAt,
@@ -2560,6 +2596,7 @@ class Artist extends DataClass implements Insertable<Artist> {
     imageId: imageId.present ? imageId.value : this.imageId,
     copyrightId: copyrightId.present ? copyrightId.value : this.copyrightId,
     neverSplit: neverSplit ?? this.neverSplit,
+    isHidden: isHidden ?? this.isHidden,
     isVerified: isVerified ?? this.isVerified,
     isFavorite: isFavorite ?? this.isFavorite,
     createdAt: createdAt ?? this.createdAt,
@@ -2585,6 +2622,7 @@ class Artist extends DataClass implements Insertable<Artist> {
       neverSplit: data.neverSplit.present
           ? data.neverSplit.value
           : this.neverSplit,
+      isHidden: data.isHidden.present ? data.isHidden.value : this.isHidden,
       isVerified: data.isVerified.present
           ? data.isVerified.value
           : this.isVerified,
@@ -2609,6 +2647,7 @@ class Artist extends DataClass implements Insertable<Artist> {
           ..write('imageId: $imageId, ')
           ..write('copyrightId: $copyrightId, ')
           ..write('neverSplit: $neverSplit, ')
+          ..write('isHidden: $isHidden, ')
           ..write('isVerified: $isVerified, ')
           ..write('isFavorite: $isFavorite, ')
           ..write('createdAt: $createdAt, ')
@@ -2629,6 +2668,7 @@ class Artist extends DataClass implements Insertable<Artist> {
     imageId,
     copyrightId,
     neverSplit,
+    isHidden,
     isVerified,
     isFavorite,
     createdAt,
@@ -2648,6 +2688,7 @@ class Artist extends DataClass implements Insertable<Artist> {
           other.imageId == this.imageId &&
           other.copyrightId == this.copyrightId &&
           other.neverSplit == this.neverSplit &&
+          other.isHidden == this.isHidden &&
           other.isVerified == this.isVerified &&
           other.isFavorite == this.isFavorite &&
           other.createdAt == this.createdAt &&
@@ -2665,6 +2706,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
   final Value<int?> imageId;
   final Value<int?> copyrightId;
   final Value<bool> neverSplit;
+  final Value<bool> isHidden;
   final Value<bool> isVerified;
   final Value<bool> isFavorite;
   final Value<DateTime> createdAt;
@@ -2680,6 +2722,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     this.imageId = const Value.absent(),
     this.copyrightId = const Value.absent(),
     this.neverSplit = const Value.absent(),
+    this.isHidden = const Value.absent(),
     this.isVerified = const Value.absent(),
     this.isFavorite = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -2696,6 +2739,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     this.imageId = const Value.absent(),
     this.copyrightId = const Value.absent(),
     this.neverSplit = const Value.absent(),
+    this.isHidden = const Value.absent(),
     this.isVerified = const Value.absent(),
     this.isFavorite = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -2713,6 +2757,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     Expression<int>? imageId,
     Expression<int>? copyrightId,
     Expression<bool>? neverSplit,
+    Expression<bool>? isHidden,
     Expression<bool>? isVerified,
     Expression<bool>? isFavorite,
     Expression<DateTime>? createdAt,
@@ -2729,6 +2774,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
       if (imageId != null) 'image_id': imageId,
       if (copyrightId != null) 'copyright_id': copyrightId,
       if (neverSplit != null) 'never_split': neverSplit,
+      if (isHidden != null) 'is_hidden': isHidden,
       if (isVerified != null) 'is_verified': isVerified,
       if (isFavorite != null) 'is_favorite': isFavorite,
       if (createdAt != null) 'created_at': createdAt,
@@ -2747,6 +2793,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     Value<int?>? imageId,
     Value<int?>? copyrightId,
     Value<bool>? neverSplit,
+    Value<bool>? isHidden,
     Value<bool>? isVerified,
     Value<bool>? isFavorite,
     Value<DateTime>? createdAt,
@@ -2763,6 +2810,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
       imageId: imageId ?? this.imageId,
       copyrightId: copyrightId ?? this.copyrightId,
       neverSplit: neverSplit ?? this.neverSplit,
+      isHidden: isHidden ?? this.isHidden,
       isVerified: isVerified ?? this.isVerified,
       isFavorite: isFavorite ?? this.isFavorite,
       createdAt: createdAt ?? this.createdAt,
@@ -2805,6 +2853,9 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
     if (neverSplit.present) {
       map['never_split'] = Variable<bool>(neverSplit.value);
     }
+    if (isHidden.present) {
+      map['is_hidden'] = Variable<bool>(isHidden.value);
+    }
     if (isVerified.present) {
       map['is_verified'] = Variable<bool>(isVerified.value);
     }
@@ -2833,6 +2884,7 @@ class ArtistsCompanion extends UpdateCompanion<Artist> {
           ..write('imageId: $imageId, ')
           ..write('copyrightId: $copyrightId, ')
           ..write('neverSplit: $neverSplit, ')
+          ..write('isHidden: $isHidden, ')
           ..write('isVerified: $isVerified, ')
           ..write('isFavorite: $isFavorite, ')
           ..write('createdAt: $createdAt, ')
@@ -29771,6 +29823,7 @@ typedef $$ArtistsTableCreateCompanionBuilder = ArtistsCompanion Function({
   Value<int?> imageId,
   Value<int?> copyrightId,
   Value<bool> neverSplit,
+  Value<bool> isHidden,
   Value<bool> isVerified,
   Value<bool> isFavorite,
   Value<DateTime> createdAt,
@@ -29787,6 +29840,7 @@ typedef $$ArtistsTableUpdateCompanionBuilder = ArtistsCompanion Function({
   Value<int?> imageId,
   Value<int?> copyrightId,
   Value<bool> neverSplit,
+  Value<bool> isHidden,
   Value<bool> isVerified,
   Value<bool> isFavorite,
   Value<DateTime> createdAt,
@@ -30095,6 +30149,11 @@ class $$ArtistsTableFilterComposer
 
   ColumnFilters<bool> get neverSplit => $composableBuilder(
     column: $table.neverSplit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isHidden => $composableBuilder(
+    column: $table.isHidden,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -30489,6 +30548,11 @@ class $$ArtistsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isHidden => $composableBuilder(
+    column: $table.isHidden,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isVerified => $composableBuilder(
     column: $table.isVerified,
     builder: (column) => ColumnOrderings(column),
@@ -30594,6 +30658,9 @@ class $$ArtistsTableAnnotationComposer
     column: $table.neverSplit,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get isHidden =>
+      $composableBuilder(column: $table.isHidden, builder: (column) => column);
 
   GeneratedColumn<bool> get isVerified => $composableBuilder(
     column: $table.isVerified,
@@ -30987,6 +31054,7 @@ class $$ArtistsTableTableManager
                 Value<int?> imageId = const Value.absent(),
                 Value<int?> copyrightId = const Value.absent(),
                 Value<bool> neverSplit = const Value.absent(),
+                Value<bool> isHidden = const Value.absent(),
                 Value<bool> isVerified = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -31002,6 +31070,7 @@ class $$ArtistsTableTableManager
                 imageId: imageId,
                 copyrightId: copyrightId,
                 neverSplit: neverSplit,
+                isHidden: isHidden,
                 isVerified: isVerified,
                 isFavorite: isFavorite,
                 createdAt: createdAt,
@@ -31019,6 +31088,7 @@ class $$ArtistsTableTableManager
                 Value<int?> imageId = const Value.absent(),
                 Value<int?> copyrightId = const Value.absent(),
                 Value<bool> neverSplit = const Value.absent(),
+                Value<bool> isHidden = const Value.absent(),
                 Value<bool> isVerified = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -31034,6 +31104,7 @@ class $$ArtistsTableTableManager
                 imageId: imageId,
                 copyrightId: copyrightId,
                 neverSplit: neverSplit,
+                isHidden: isHidden,
                 isVerified: isVerified,
                 isFavorite: isFavorite,
                 createdAt: createdAt,

@@ -35,7 +35,7 @@ import 'transfer_report.dart';
 ///     sides have a different value, this machine wins and the disagreement
 ///     is counted in [TransferReport.conflictsKept] -- so "nothing changed"
 ///     is never silent.
-///   * **Flags are additive.** `isFavorite`, `isVerified` and `neverSplit`
+///   * **Flags are additive.** `isFavorite`, `isHidden`, `isVerified` and `neverSplit`
 ///     are decisions someone made; a yes from either machine is kept, since
 ///     a plain `false` is indistinguishable from "never asked".
 ///   * **Counters take the larger side.** Play and skip counts are counters
@@ -950,8 +950,8 @@ class _ImportRun {
     final rows = await db
         .customSelect(
           'SELECT id, name_key, disambiguation, sort_name, kind, description, '
-          'never_split, is_verified, is_favorite, image_id, copyright_id '
-          'FROM artists',
+          'never_split, is_verified, is_favorite, is_hidden, image_id, '
+          'copyright_id FROM artists',
           readsFrom: {db.artists},
         )
         .get();
@@ -993,6 +993,7 @@ class _ImportRun {
               kind: Value(_enumOf(ArtistKind.values, artist.kind, ArtistKind.unknown)),
               description: Value(artist.description),
               neverSplit: Value(artist.neverSplit),
+              isHidden: Value(artist.isHidden),
               isVerified: Value(artist.isVerified),
               isFavorite: Value(artist.isFavorite),
               imageId: Value(
@@ -1139,6 +1140,7 @@ class _ImportRun {
         return _preferTheirs ? Value(theirs) : const Value<ArtistKind>.absent();
       }(),
       neverSplit: _flag(row.read<int>('never_split') == 1, artist.neverSplit),
+      isHidden: _flag(row.read<int>('is_hidden') == 1, artist.isHidden),
       isVerified: _flag(row.read<int>('is_verified') == 1, artist.isVerified),
       isFavorite: _flag(row.read<int>('is_favorite') == 1, artist.isFavorite),
       imageId: _fill(

@@ -107,6 +107,9 @@ class SettingsRepository {
 
 /// The keys the app stores, in one place so they cannot drift apart.
 abstract final class SettingKeys {
+  /// Whether the setup page has been gone through. It is shown until it has.
+  static const setupDone = 'setup.done';
+
   static const themeMode = 'appearance.themeMode';
   static const accentSource = 'appearance.accentSource';
   static const customAccent = 'appearance.customAccent';

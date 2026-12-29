@@ -211,6 +211,28 @@ void main() {
       }
     });
 
+    test('a hidden artist comes last, and leads only when alone', () async {
+      final hidden = await artist('Aria');
+      final other = await artist('Aria Kanzaki');
+      final song = await track('Aria of the soul');
+      await (db.update(db.artists)..where((a) => a.id.equals(hidden)))
+          .write(const ArtistsCompanion(isHidden: Value(true)));
+      await indexer.rebuildAll();
+
+      // The exact name of the hidden one, which would otherwise come first.
+      final both = await search.search('Aria');
+      expect(both.artists.map((a) => a.id), [other, hidden]);
+      expect(both.best, (entity: SearchEntity.artist, id: other));
+
+      await db.update(db.artists).write(const ArtistsCompanion(isHidden: Value(true)));
+      final results = await search.search('Aria');
+      expect(results.best, (entity: SearchEntity.track, id: song));
+
+      await db.delete(db.tracks).go();
+      await indexer.rebuildAll();
+      expect((await search.search('Aria')).best, (entity: SearchEntity.artist, id: hidden));
+    });
+
     test('words typed apart still match in any order', () async {
       final id = await track('Pale snow');
       await indexer.rebuildAll();

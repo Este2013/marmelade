@@ -57,8 +57,26 @@ final _smartArtistFilterProvider = FutureProvider<Set<int>?>((ref) async {
 /// grid (which needs the filtered list) so the filtering itself happens once
 /// regardless of which of them rebuilds.
 /// What the filter panel offers for artists: their type, how they are
-/// connected to other artists, a few things worth tidying, and their tags.
-List<FacetGroup<ArtistCard>> artistFacets(List<ArtistCard> all) => [
+/// connected to other artists, a few things worth tidying, their tags, and the
+/// ones that are hidden.
+///
+/// The list shows either the hidden artists or the others ([hiddenShown]), so
+/// everything but the "Hidden artists" facet counts only those.
+List<FacetGroup<ArtistCard>> artistFacets(List<ArtistCard> all, {bool hiddenShown = false}) => [
+      for (final group in _artistFacets([for (final a in all) if (a.isHidden == hiddenShown) a]))
+        FacetGroup(title: group.title, facets: [
+          for (final facet in group.facets)
+            Facet(key: facet.key, label: facet.label, icon: facet.icon, test: (a) => a.isHidden == hiddenShown && facet.test(a)),
+        ]),
+      FacetGroup(title: 'Out of the list', facets: [
+        Facet(key: hiddenArtistsFacet, label: 'Hidden artists', icon: Icons.visibility_off_outlined, test: (a) => a.isHidden),
+      ]),
+    ];
+
+/// The facet that shows the hidden artists instead of the others.
+const hiddenArtistsFacet = 'is:hidden';
+
+List<FacetGroup<ArtistCard>> _artistFacets(List<ArtistCard> all) => [
       FacetGroup(title: 'Type', facets: [
         // An artist whose kind was never set counts as a person, the way the
         // editor shows them.
@@ -81,7 +99,14 @@ List<FacetGroup<ArtistCard>> artistFacets(List<ArtistCard> all) => [
     ];
 
 final artistFacetsProvider = Provider<List<FacetGroup<ArtistCard>>>(
-  (ref) => artistFacets(ref.watch(artistsProvider).value ?? const []),
+  (ref) => artistFacets(
+    ref.watch(artistsProvider).value ?? const [],
+    hiddenShown: ref.watch(_hiddenShownProvider),
+  ),
+);
+
+final _hiddenShownProvider = Provider<bool>(
+  (ref) => ref.watch(facetChoiceProvider(FacetView.artists)).contains(hiddenArtistsFacet),
 );
 
 /// [shown], narrowed to what is chosen in the filter panel.
@@ -94,7 +119,11 @@ List<ArtistCard> _faceted(Ref ref, List<ArtistCard> shown) {
 
 final artistsShownProvider =
     Provider<({List<ArtistCard> all, List<ArtistCard> shown})>((ref) {
-  final all = ref.watch(artistsProvider).value ?? const <ArtistCard>[];
+  final hiddenShown = ref.watch(_hiddenShownProvider);
+  final all = [
+    for (final artist in ref.watch(artistsProvider).value ?? const <ArtistCard>[])
+      if (artist.isHidden == hiddenShown) artist,
+  ];
   final filter = ref.watch(artistFilterProvider);
 
   // A query written in field syntax -- `artist:Camellia`, `is:Favourite` --
@@ -119,6 +148,40 @@ final artistsShownProvider =
   ];
   return (all: all, shown: _faceted(ref, shown));
 });
+
+String _hideLabel(bool hidden, int count) => hidden
+    ? 'Show in the artists list'
+    : count > 1
+        ? 'Hide these $count artists'
+        : 'Hide from the artists list';
+
+/// Hides artists from the list or puts them back, and says so with a way back:
+/// they vanish from under the pointer either way.
+Future<void> setArtistsHidden(
+  BuildContext context,
+  WidgetRef ref,
+  Set<int> artistIds,
+  bool hidden,
+) async {
+  // Kept, because the selection the ids came from changes with the list.
+  final ids = {...artistIds};
+  final library = ref.read(libraryRepositoryProvider);
+  final messenger = ScaffoldMessenger.of(context);
+  await library.setArtistsHidden(ids, hidden);
+  final who = ids.length == 1 ? 'Artist' : pluralize(ids.length, 'artist');
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(hidden
+          ? '$who hidden from the list. "Hidden artists" in the filters shows ${ids.length == 1 ? 'it' : 'them'}.'
+          : '$who back in the list.'),
+      persist: false,
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () => library.setArtistsHidden(ids, !hidden),
+      ),
+    ));
+}
 
 /// The artists and groups list.
 ///
@@ -166,6 +229,14 @@ class ArtistsView extends ConsumerWidget {
                 );
               }
               if (shown.isEmpty) {
+                // Every artist hidden, and nothing typed or chosen.
+                if (filter.isEmpty && ref.watch(facetChoiceProvider(FacetView.artists)).isEmpty) {
+                  return const EmptyState(
+                    icon: Icons.visibility_off_outlined,
+                    title: 'Every artist is hidden',
+                    message: 'Choose Hidden artists in the filters to see them.',
+                  );
+                }
                 return FilteredEmpty(
                   query: filter,
                   noun: 'artist',
@@ -204,6 +275,8 @@ class ArtistsToolbar extends ConsumerWidget {
     final facets = ref.watch(artistFacetsProvider);
     final chosen = ref.watch(facetChoiceProvider(FacetView.artists));
     final narrowed = filter.isNotEmpty || liveFacetChoices(facets, chosen).isNotEmpty;
+    // Hidden ones included: the filters count them.
+    final everyone = ref.watch(artistsProvider).value ?? const <ArtistCard>[];
 
     final sortMenu = PopupMenuButton<LibrarySort>(
       tooltip: 'Sort',
@@ -233,7 +306,7 @@ class ArtistsToolbar extends ConsumerWidget {
         onFilterChanged: (value) =>
             ref.read(artistFilterProvider.notifier).set(value),
         facets: FacetFilterButton<ArtistCard>(
-          items: data.all,
+          items: everyone,
           groups: facets,
           chosen: chosen,
           onChanged: (value) => ref
@@ -268,7 +341,7 @@ class ArtistsToolbar extends ConsumerWidget {
                 width: null,
                 hint: 'Filter artists',
                 leading: FacetFilterButton<ArtistCard>(
-                  items: data.all,
+                  items: everyone,
                   groups: facets,
                   chosen: chosen,
                   onChanged: (value) => ref.read(facetChoiceProvider(FacetView.artists).notifier).set(value),
@@ -389,6 +462,11 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
           ids: ids,
           noun: 'artist',
         ),
+      ),
+      MenuAction(
+        label: _hideLabel(widget.artist.isHidden, ids.length),
+        icon: widget.artist.isHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+        onSelected: () => setArtistsHidden(context, ref, ids, !widget.artist.isHidden),
       ),
     ];
   }
@@ -616,6 +694,14 @@ class _ArtistSelectionBar extends ConsumerWidget {
             ids: ids,
             noun: 'artist',
           ),
+        ),
+        MenuAction(
+          label: ref.watch(_hiddenShownProvider) ? 'Show in list' : 'Hide',
+          icon: ref.watch(_hiddenShownProvider) ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          onSelected: () {
+            setArtistsHidden(context, ref, ids, !ref.read(_hiddenShownProvider));
+            ref.read(selectionProvider(SelectionScope.artists).notifier).clear();
+          },
         ),
         // Two or more of the same person under different spellings is the
         // reason this library needs an artist editor at all, and selecting

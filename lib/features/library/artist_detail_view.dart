@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import 'artists_view.dart' show setArtistsHidden;
 import '../../data/db/enums.dart' show QueueSource;
 import '../../data/repositories/edit_repository.dart' show LinkRow;
 import '../../data/repositories/tag_repository.dart' show AttachedTag, TagTarget;
@@ -322,6 +323,15 @@ class _ArtistHeader extends ConsumerWidget {
                           tooltip: 'Add a tag',
                           onPressed: () => addTagTo(context, ref, TagTarget.artist, artist!.id),
                           icon: const Icon(Icons.new_label_outlined),
+                          iconSize: 20,
+                        ),
+                      if (artist != null)
+                        IconButton(
+                          tooltip: artist!.isHidden ? 'Hidden from the artists list. Show it again' : 'Hide from the artists list',
+                          isSelected: artist!.isHidden,
+                          onPressed: () => setArtistsHidden(context, ref, {artist!.id}, !artist!.isHidden),
+                          icon: const Icon(Icons.visibility_outlined),
+                          selectedIcon: const Icon(Icons.visibility_off_outlined),
                           iconSize: 20,
                         ),
                     ],

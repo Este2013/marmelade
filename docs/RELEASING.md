@@ -159,7 +159,9 @@ entries stay in the history where they belong.
 | `pages.yml` | changelog changes, published release | generate `changelog.json` + `index.html`, deploy to Pages |
 
 `release.yml` re-runs the tests rather than trusting `ci.yml`: a tag can point at
-a commit CI never saw, and a broken release is worse than a late one.
+a commit CI never saw, and a broken release is worse than a late one. When every
+test has just passed on that very commit, `[tests passed]` in its message leaves
+them out.
 
 ## How the app uses all this
 

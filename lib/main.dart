@@ -21,6 +21,7 @@ import 'core/os/accessibility_watch.dart';
 import 'core/os/platform_support.dart';
 import 'core/os/sleep_watch.dart';
 import 'data/repositories/settings_repository.dart';
+import 'features/setup/setup_view.dart';
 import 'services/audio/media_session.dart';
 import 'services/control/control_service.dart';
 import 'services/updates/windows_update_installer.dart';
@@ -110,6 +111,14 @@ Future<void> main(List<String> args) async {
     log.minLevel = LogLevel.of(storedLevel);
     log.info('log level applied', fields: {'level': log.minLevel.name});
 
+    // MARMELADE_SETUP=1 shows the setup page again. The other debug affordances
+    // are about the app itself, so they go straight to it.
+    final environment = Platform.environment;
+    final setupNeeded = environment['MARMELADE_SETUP'] == '1' ||
+        (!environment.containsKey('MARMELADE_SHOT') &&
+            !environment.containsKey('MARMELADE_SECTION') &&
+            !await SettingsRepository(services.db).get(SettingKeys.setupDone, false));
+
     // Built here rather than inside runApp, so the shutdown path can reach
     // what lives in it: the control API's server has to stop before the
     // database closes, and only the container knows it.
@@ -120,6 +129,7 @@ Future<void> main(List<String> args) async {
         playbackEngineProvider.overrideWithValue(services.engine),
         playerProvider.overrideWith(services.createPlayer),
         controlDirectoryProvider.overrideWithValue(controlDirectory),
+        setupNeededProvider.overrideWith(() => SetupNeeded(setupNeeded)),
       ],
     );
 
@@ -300,6 +310,8 @@ class MarmeladeApp extends ConsumerWidget {
         ? ref.watch(nowPlayingSeedProvider)
         : null;
 
+    final home = ref.watch(setupNeededProvider) ? const SetupView() : const AppShell();
+
     // The boundary wraps the whole MaterialApp, not just `home`: a dialog or
     // snackbar lives in the Navigator's Overlay, a sibling of the home
     // route's own content rather than a descendant of it, so a boundary
@@ -334,7 +346,7 @@ class MarmeladeApp extends ConsumerWidget {
             ),
             // Diagnostic: MARMELADE_NO_SEMANTICS=1 strips the accessibility
             // tree, to test whether a fault is the accessibility bridge's.
-            home: Platform.environment['MARMELADE_NO_SEMANTICS'] == '1' ? const ExcludeSemantics(child: AppShell()) : const AppShell(),
+            home: Platform.environment['MARMELADE_NO_SEMANTICS'] == '1' ? ExcludeSemantics(child: home) : home,
           );
         },
       ),

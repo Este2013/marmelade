@@ -145,6 +145,36 @@ void main() {
     );
   });
 
+  test('hidden artists are out of the list until their filter is on', () async {
+    final camellia = await artist('Camellia');
+    final guest = await artist('A guest');
+    final other = await artist('Another guest');
+    await track('Ghost', credits: [camellia, guest, other]);
+    final library = container.read(libraryRepositoryProvider);
+    await library.setArtistsHidden([guest, other], true);
+
+    container.listen(artistsShownProvider, (_, _) {});
+    await settle();
+    List<String> shown() => [for (final a in container.read(artistsShownProvider).shown) a.name];
+    Map<String, int> counts() => {
+          for (final group in container.read(artistFacetsProvider))
+            for (final facet in group.facets)
+              facet.key: container.read(artistsProvider).value!.where(facet.test).length,
+        };
+    expect(shown(), ['Camellia']);
+    // What a filter counts is what choosing it would show.
+    expect(counts()['kind:person'], 1);
+    expect(counts()[hiddenArtistsFacet], 2);
+
+    container.read(facetChoiceProvider(FacetView.artists).notifier).set({hiddenArtistsFacet});
+    expect(shown(), ['A guest', 'Another guest']);
+    expect(counts()['kind:person'], 2);
+
+    await library.setArtistsHidden([guest], false);
+    await settle();
+    expect(shown(), ['Another guest']);
+  });
+
   test('an empty filter never goes through the resolver at all', () async {
     final camellia = await artist('Camellia');
     await track('Ghost', credits: [camellia]);

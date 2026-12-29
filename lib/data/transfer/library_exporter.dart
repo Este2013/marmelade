@@ -358,7 +358,7 @@ class LibraryExporter {
         .customSelect(
           'SELECT id, name, name_key, sort_name, kind, disambiguation, '
           'description, image_id, copyright_id, never_split, is_verified, '
-          'is_favorite, updated_at FROM artists ORDER BY id',
+          'is_favorite, is_hidden, updated_at FROM artists ORDER BY id',
           readsFrom: {db.artists},
         )
         .get();
@@ -374,6 +374,7 @@ class LibraryExporter {
           kind: row.read<String>('kind'),
           description: row.readNullable<String>('description'),
           neverSplit: row.read<int>('never_split') == 1,
+          isHidden: row.read<int>('is_hidden') == 1,
           isVerified: row.read<int>('is_verified') == 1,
           isFavorite: row.read<int>('is_favorite') == 1,
           imageId: row.readNullable<int>('image_id'),

@@ -27,6 +27,8 @@ import 'tag_repository.dart';
 ///   1  matched somewhere else -- a credited artist, the album, a category
 ///   0  matched only as a substring (mid-word, or CJK)
 ///
+/// An artist somebody hid comes after all the others, whatever its tier.
+///
 /// Within a kind, a tier is broken by how much music the thing accounts for,
 /// then by name. Across kinds -- which only matters for the one result the view
 /// leads with -- an artist named "Amiga" beats a track called "Amiga".
@@ -271,7 +273,7 @@ class SearchRepository {
 
     final artists = (hydrated[0] as List<ArtistCard>)
         .sortedForSearch(SearchEntity.artist, tier, (a) => a.trackCount,
-            (a) => a.name, (a) => a.id)
+            (a) => a.name, (a) => a.id, last: (a) => a.isHidden)
         .take(perKind)
         .toList();
     final albums = (hydrated[1] as List<AlbumCard>)
@@ -346,6 +348,12 @@ class SearchRepository {
           tracks.first.playCount
         ),
     ]..sort((a, b) {
+        // A hidden artist leads only when there is nothing else to lead with.
+        // It is first among the artists only when all of them are hidden.
+        if (artists.firstOrNull?.isHidden ?? false) {
+          if (a.$1 == SearchEntity.artist) return 1;
+          if (b.$1 == SearchEntity.artist) return -1;
+        }
         final byTier = b.$3.compareTo(a.$3);
         if (byTier != 0) return byTier;
         final byKind = _kindPreference
@@ -770,16 +778,19 @@ class SearchResults {
 
 /// Ranking, shared by every kind so they cannot disagree about it.
 extension _SearchOrder<T> on List<T> {
-  /// Orders hydrated results: tier, then kind, then reach, then name.
+  /// Orders hydrated results: tier, then kind, then reach, then name. What
+  /// [last] picks out comes after all the others, however well it matched.
   List<T> sortedForSearch(
     SearchEntity entity,
     int Function(SearchEntity entity, int id) tier,
     int Function(T) reach,
     String Function(T) name,
-    int Function(T) idOf,
-  ) {
+    int Function(T) idOf, {
+    bool Function(T)? last,
+  }) {
     final sorted = toList();
     sorted.sort((a, b) {
+      if (last != null && last(a) != last(b)) return last(a) ? 1 : -1;
       final byTier = tier(entity, idOf(b)).compareTo(tier(entity, idOf(a)));
       if (byTier != 0) return byTier;
       final byReach = reach(b).compareTo(reach(a));

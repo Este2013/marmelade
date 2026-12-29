@@ -425,6 +425,7 @@ class TransferArtist extends TransferEntity {
     this.neverSplit = false,
     this.isVerified = false,
     this.isFavorite = false,
+    this.isHidden = false,
     this.imageId,
     this.copyrightId,
     this.updatedAt,
@@ -450,6 +451,7 @@ class TransferArtist extends TransferEntity {
   final bool neverSplit;
   final bool isVerified;
   final bool isFavorite;
+  final bool isHidden;
 
   /// Bundle-local image id.
   final int? imageId;
@@ -476,6 +478,7 @@ class TransferArtist extends TransferEntity {
         kind: _str(json['kind'], 'unknown'),
         description: _strOrNull(json['description']),
         neverSplit: _bool(json['neverSplit']),
+        isHidden: _bool(json['isHidden']),
         isVerified: _bool(json['isVerified']),
         isFavorite: _bool(json['isFavorite']),
         imageId: _intOrNull(json['imageId']),
@@ -497,6 +500,7 @@ class TransferArtist extends TransferEntity {
         'kind': kind,
         'description': description,
         if (neverSplit) 'neverSplit': neverSplit,
+        if (isHidden) 'isHidden': isHidden,
         if (isVerified) 'isVerified': isVerified,
         if (isFavorite) 'isFavorite': isFavorite,
         'imageId': imageId,

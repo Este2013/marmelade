@@ -225,7 +225,7 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
   }
 
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 24;
 
   /// Set when the `trigram` FTS5 tokenizer is unavailable in the linked
   /// SQLite build. Search then falls back to token and prefix matching only,
@@ -437,6 +437,10 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
             await _addMissingColumn(m, copyrightParts, copyrightParts.mapShape);
             await m.createTable(partLinks);
             await _createIndexAgain(m, idxPartLinksTo);
+          }
+          // v24: artists can be hidden from the artists list. Nobody is yet.
+          if (from < 24) {
+            await _addMissingColumn(m, artists, artists.isHidden);
           }
         },
         beforeOpen: (details) async {

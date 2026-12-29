@@ -1048,7 +1048,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 23);
+    expect(await versionOf(db), db.schemaVersion);
     expect(await hasTable(db, 'control_changes'), isTrue);
     expect(await hasTable(db, 'idx_control_changes_status'), isTrue);
     expect(await columnsOf(db, 'control_changes'), containsAll([
@@ -1101,7 +1101,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 23);
+    expect(await versionOf(db), db.schemaVersion);
     for (final name in [
       'copyright_parts',
       'copyright_part_tracks',
@@ -1171,7 +1171,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 23);
+    expect(await versionOf(db), db.schemaVersion);
     for (final name in [
       'version_groups',
       'version_group_tracks',
@@ -1229,7 +1229,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 23);
+    expect(await versionOf(db), db.schemaVersion);
     expect(await hasTable(db, 'version_looks'), isTrue);
     expect([for (final g in await db.select(db.versionGroups).get()) g.id], [group]);
     await db.into(db.versionLooks).insert(
@@ -1265,7 +1265,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 23);
+    expect(await versionOf(db), db.schemaVersion);
     final part = await db.select(db.copyrightParts).getSingle();
     expect((part.name, part.mapShape), ('Outskirts', null));
     expect(await db.select(db.partLinks).get(), isEmpty);
@@ -1290,7 +1290,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 23);
+    expect(await versionOf(db), db.schemaVersion);
     expect(await db.select(db.trackSubjects).get(), isEmpty);
     final indexes = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'index' "
@@ -1327,7 +1327,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 23);
+    expect(await versionOf(db), db.schemaVersion);
     final part = await db.select(db.copyrightParts).getSingle();
     expect((part.name, part.height, part.imageId), ('Keep of the Lead Lord', -1.0, null));
   });
@@ -1360,7 +1360,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     addTearDown(db.close);
 
-    expect(await versionOf(db), 23);
+    expect(await versionOf(db), db.schemaVersion);
     final part = await db.select(db.copyrightParts).getSingle();
     expect((part.name, part.height, part.branchOf), ('Forsaken City', null, null));
 
@@ -1376,6 +1376,29 @@ void main() {
     await (db.delete(db.copyrightParts)..where((p) => p.id.equals(part.id))).go();
     final left = await (db.select(db.copyrightParts)..where((p) => p.id.equals(branch))).getSingle();
     expect((left.height, left.branchOf), (2.0, null));
+  });
+
+  test('v24 lets artists be hidden, and hides nobody', () async {
+    final file = sqlite3.sqlite3.openInMemory();
+    addTearDown(file.close);
+    MarmeladeDatabase open() => MarmeladeDatabase(
+          NativeDatabase.opened(file, closeUnderlyingOnClose: false),
+        );
+    var db = open();
+    await db.customSelect('SELECT 1').get();
+    await db.into(db.artists).insert(
+          ArtistsCompanion.insert(name: 'Camellia', nameKey: 'camellia'),
+        );
+    await db.customStatement('ALTER TABLE artists DROP COLUMN is_hidden');
+    await db.customStatement('PRAGMA user_version = 23');
+    await db.close();
+
+    db = open();
+    await db.customSelect('SELECT 1').get();
+    addTearDown(db.close);
+    expect(await versionOf(db), 24);
+    final artist = await db.select(db.artists).getSingle();
+    expect((artist.name, artist.isHidden), ('Camellia', false));
   });
 
   // An app from before a table was added knows nothing of it: it opens the
@@ -1413,7 +1436,7 @@ void main() {
       await db.customSelect('SELECT 1').get();
       addTearDown(db.close);
 
-      expect(await versionOf(db), 23);
+      expect(await versionOf(db), db.schemaVersion);
       final part = await db.select(db.copyrightParts).getSingle();
       expect((part.name, part.height, part.mapShape), ('Forsaken City', null, null));
       expect(await db.select(db.partLinks).get(), isEmpty);

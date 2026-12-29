@@ -19,34 +19,11 @@ class AppearanceSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final preference = ref.watch(themeSettingsProvider);
     final settings = ref.read(themeSettingsProvider.notifier);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
 
     return _Section(
       title: 'Appearance',
       children: [
-        ControlTile(
-          leading: const Icon(Icons.brightness_6_outlined),
-          title: const Text('Theme'),
-
-          control: SegmentedButton<ThemeMode>(
-            showSelectedIcon: false,
-            segments: [
-              for (final mode in ThemeMode.values)
-                ButtonSegment(
-                  value: mode,
-                  label: Text(themeModeLabel(mode)),
-                  icon: Icon(switch (mode) {
-                    ThemeMode.system => Icons.contrast,
-                    ThemeMode.light => Icons.light_mode_outlined,
-                    ThemeMode.dark => Icons.dark_mode_outlined,
-                  }, size: 16),
-                ),
-            ],
-            selected: {preference.mode},
-            onSelectionChanged: (selection) => settings.setMode(selection.first),
-          ),
-        ),
+        const ThemeModeTile(),
         ControlTile(
           leading: const Icon(Icons.contrast_outlined),
           title: const Text('Contrast'),
@@ -115,34 +92,79 @@ class AppearanceSection extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.palette_outlined),
           title: const Text('Accent colour'),
-          subtitle: Text(switch (preference.accent) {
-            AccentSource.system => isDesktop ? 'Match your desktop environment.' : 'Match your wallpaper.',
-            AccentSource.adaptive => 'Match the currently playing song.',
-            AccentSource.custom => 'Pick your own color.',
-          }),
+          subtitle: Text(accentDescription(preference.accent)),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(56, 0, 16, 8),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _SourceChip(label: isDesktop ? AccentSource.system.label : 'System accent', selected: preference.accent == AccentSource.system, onSelected: () => settings.setAccent(AccentSource.system)),
-              _SourceChip(label: AccentSource.adaptive.label, selected: preference.accent == AccentSource.adaptive, onSelected: () => settings.setAccent(AccentSource.adaptive)),
-              Container(width: 1, height: 26, color: scheme.outlineVariant),
-              for (final choice in accentChoices)
-                _Swatch(
-                  name: choice.name,
-                  color: choice.color,
-                  selected: preference.accent == AccentSource.custom && preference.customAccent.toARGB32() == choice.color.toARGB32(),
-                  onTap: () => settings.setCustomAccent(choice.color),
-                ),
-            ],
-          ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(56, 0, 16, 8),
+          child: AccentPicker(),
         ),
         const Divider(height: 1),
         const _ArtworkRenderingTile(),
+      ],
+    );
+  }
+}
+
+/// Light, dark, or whatever the system says. Here and on the setup page.
+class ThemeModeTile extends ConsumerWidget {
+  const ThemeModeTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ControlTile(
+    leading: const Icon(Icons.brightness_6_outlined),
+    title: const Text('Theme'),
+    control: SegmentedButton<ThemeMode>(
+      showSelectedIcon: false,
+      segments: [
+        for (final mode in ThemeMode.values)
+          ButtonSegment(
+            value: mode,
+            label: Text(themeModeLabel(mode)),
+            icon: Icon(switch (mode) {
+              ThemeMode.system => Icons.contrast,
+              ThemeMode.light => Icons.light_mode_outlined,
+              ThemeMode.dark => Icons.dark_mode_outlined,
+            }, size: 16),
+          ),
+      ],
+      selected: {ref.watch(themeSettingsProvider).mode},
+      onSelectionChanged: (selection) => ref.read(themeSettingsProvider.notifier).setMode(selection.first),
+    ),
+  );
+}
+
+/// What a source of the accent colour does, in a line.
+String accentDescription(AccentSource accent) => switch (accent) {
+  AccentSource.system => isDesktop ? 'Match your desktop environment.' : 'Match your wallpaper.',
+  AccentSource.adaptive => 'Match the currently playing song.',
+  AccentSource.custom => 'Pick your own color.',
+};
+
+/// The sources of the accent colour, and the colours to pick from by hand.
+/// Here and on the setup page.
+class AccentPicker extends ConsumerWidget {
+  const AccentPicker({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final preference = ref.watch(themeSettingsProvider);
+    final settings = ref.read(themeSettingsProvider.notifier);
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _SourceChip(label: isDesktop ? AccentSource.system.label : 'System accent', selected: preference.accent == AccentSource.system, onSelected: () => settings.setAccent(AccentSource.system)),
+        _SourceChip(label: AccentSource.adaptive.label, selected: preference.accent == AccentSource.adaptive, onSelected: () => settings.setAccent(AccentSource.adaptive)),
+        Container(width: 1, height: 26, color: Theme.of(context).colorScheme.outlineVariant),
+        for (final choice in accentChoices)
+          _Swatch(
+            name: choice.name,
+            color: choice.color,
+            selected: preference.accent == AccentSource.custom && preference.customAccent.toARGB32() == choice.color.toARGB32(),
+            onTap: () => settings.setCustomAccent(choice.color),
+          ),
       ],
     );
   }

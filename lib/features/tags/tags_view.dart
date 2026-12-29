@@ -12,6 +12,7 @@ import 'tag_visuals.dart';
 import '../../widgets/section_title.dart';
 import '../../widgets/time_text.dart';
 import '../../app/screen_size.dart';
+import '../../core/os/platform_support.dart';
 import '../../widgets/compact_toolbar.dart';
 
 /// Every tag in the library, grouped by category.
@@ -322,8 +323,8 @@ class _GroupedState extends ConsumerState<_Grouped> {
                 )
               else
                 Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
+                  spacing: _tight(context) ? 8 : 10,
+                  runSpacing: _tight(context) ? 8 : 10,
                   children: [
                     for (final tag in section.tags)
                       Draggable<int>(
@@ -350,6 +351,9 @@ class _GroupedState extends ConsumerState<_Grouped> {
     return DragScrollEdges(controller: _scroll, child: list);
   }
 }
+
+/// Whether the tags are packed closer, for a screen that has little room.
+bool _tight(BuildContext context) => isCompact(context) || !isDesktop;
 
 class _TagTile extends ConsumerWidget {
   const _TagTile({required this.tag, required this.onOpen});
@@ -379,7 +383,7 @@ class _TagTile extends ConsumerWidget {
         onTap: onOpen,
         borderRadius: BorderRadius.circular(10),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          padding: _tight(context) ? const EdgeInsets.fromLTRB(10, 2, 0, 2) : const EdgeInsets.fromLTRB(12, 8, 4, 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -397,6 +401,16 @@ class _TagTile extends ConsumerWidget {
                 tooltip: 'More',
                 icon: const Icon(Icons.more_vert, size: 16),
                 padding: EdgeInsets.zero,
+                // A phone gives every button 48 pixels to be tapped in, which
+                // made each tag taller than a line of a list.
+                style: _tight(context)
+                    ? IconButton.styleFrom(
+                        minimumSize: const Size(32, 32),
+                        maximumSize: const Size(32, 32),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      )
+                    : null,
                 onSelected: (action) async {
                   final repository = ref.read(tagRepositoryProvider);
                   if (action == 'rename') {

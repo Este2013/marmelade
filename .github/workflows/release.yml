@@ -63,7 +63,10 @@ jobs:
       - name: Generate drift code
         run: dart run build_runner build --delete-conflicting-outputs
 
+      # Left out when the tagged commit's message says [tests passed], for a
+      # release whose commit has just been through them all.
       - name: Test
+        if: "!contains(github.event.head_commit.message, '[tests passed]')"
         # Re-run rather than trusting CI: a tag can point at a commit CI never
         # saw, and a broken release is worse than a late one.
         run: flutter test

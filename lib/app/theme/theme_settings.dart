@@ -155,7 +155,7 @@ enum PaletteVariant {
 class ThemePreference {
   const ThemePreference({
     this.mode = ThemeMode.dark,
-    this.accent = AccentSource.system,
+    this.accent = AccentSource.adaptive,
     this.customAccent = marmeladeSeed,
     this.contrast = ContrastLevel.normal,
     this.variant = PaletteVariant.tonalSpot,

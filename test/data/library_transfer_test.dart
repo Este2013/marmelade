@@ -93,6 +93,21 @@ void main() {
       expect(t.playCount, 12);
     });
 
+    test('hidden artists are hidden on the other side too', () async {
+      final id = await work.artist('A guest');
+      await work.artist('Camellia');
+      await work.db.customStatement('UPDATE artists SET is_hidden = 1 WHERE id = ?', [id]);
+
+      final bundle = TransferBundle.fromJson(
+        jsonDecode(jsonEncode((await work.export()).toJson())) as Map<String, Object?>,
+      );
+      // Known there already, and not known there.
+      await home.artist('A guest');
+      await home.import(bundle);
+      final there = await home.db.select(home.db.artists).get();
+      expect({for (final a in there) a.name: a.isHidden}, {'A guest': true, 'Camellia': false});
+    });
+
     test('carries the never-split decision on an artist', () async {
       // A question the app asked and a person answered. Losing it means
       // being asked again on the other machine.
