@@ -58,6 +58,11 @@ fingerprint yet: two different songs called `01.mp3` can have the same size. Las
 comes title, artist and a length within two seconds, which catches the same song
 in another format.
 
+Tags and the picture inside a file are not part of the fingerprint. So "Update
+the details on both" gives an album its cover from the device that has one, and
+the file itself stays as it is. An album is found by its name, or else by having
+exactly the same songs, two at least.
+
 ## A song on its way
 
 Songs are put together in the app's own storage, a part at a time. A connection

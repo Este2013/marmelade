@@ -51,6 +51,16 @@ String describeResult(IncomingResult result) => [
       if (result.failed > 0) tr('{0} could not be added.', [countOf(result.failed, 'song')]),
     ].join(' ');
 
+/// What the songs that were on both devices learned.
+String describeUpdate(IncomingResult result) {
+  final what = [
+    if (result.updated > 0) countOf(result.updated, 'song'),
+    if (result.albums > 0) countOf(result.albums, 'album'),
+    if (result.artists > 0) countOf(result.artists, 'artist'),
+  ];
+  return what.isEmpty ? tr('Both devices already know the same.') : tr('Details updated on {0}.', [what.join(', ')]);
+}
+
 class NearbyView extends ConsumerStatefulWidget {
   const NearbyView({super.key});
 
@@ -457,7 +467,7 @@ class _ArrivalCard extends StatelessWidget {
                   : result == null
                       ? tr('That did not work.')
                       : songs.expected == 0
-                          ? tr('Details updated on {0}.', [countOf(result.updated, 'song')])
+                          ? describeUpdate(result)
                           : describeResult(result),
             ),
             trailing: arrival.ended

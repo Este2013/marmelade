@@ -445,13 +445,17 @@ class NearbySession {
       _client.send(_part(here, ours), artwork: _service.artwork, onProgress: onProgress);
 
   /// Has each device learn what the other knows about the songs on both.
-  Future<int> share() async {
+  Future<IncomingResult> share() async {
     final both = shared;
     LibrarySnapshot about(LibrarySnapshot all, Iterable<int> ids) =>
         LibrarySnapshot(bundle: bundleFor(all.bundle, ids.toSet(), personal: device.isMine), files: const {});
     final here = await _client.fetch(await _service.prepare(about(there, both.keys), device));
     final there_ = await _client.send(about(this.here, both.values), artwork: _service.artwork);
-    return here.updated + there_.updated;
+    return IncomingResult(
+      updated: here.updated + there_.updated,
+      albums: here.albums + there_.albums,
+      artists: here.artists + there_.artists,
+    );
   }
 
   LibrarySnapshot _part(LibrarySnapshot all, Set<int> ids) => LibrarySnapshot(

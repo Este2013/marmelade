@@ -1224,6 +1224,7 @@ class _ImportRun {
       byKey.putIfAbsent(key, () => []).add(id);
     }
 
+    final held = matches.isEmpty ? null : await _HeldAlbums.load(db, bundle, matches);
     for (final album in bundle.albums) {
       final artistId =
           album.albumArtistId == null ? null : _artists[album.albumArtistId];
@@ -1233,6 +1234,12 @@ class _ImportRun {
       if (match == null) {
         final candidates = byKey[album.nameKey] ?? const [];
         if (candidates.length == 1) match = candidates.first;
+      }
+      if (match == null && held != null && held.hasAll(album.id)) {
+        // Every song of it is in an album here, under another name. A second
+        // album would stay empty.
+        match = held.sameAs(album.id);
+        if (match == null) continue;
       }
 
       if (match != null) {
@@ -2464,5 +2471,52 @@ class _TrackIndex {
     final key = track.nameKey.isEmpty ? normalizeKey(track.title) : track.nameKey;
     return _byTags['$key|${localAlbumId ?? ''}|${track.trackNo ?? ''}'] ??
         _byTags['$key|${localAlbumId ?? ''}'];
+  }
+}
+
+/// Where the songs of the bundle's albums already are, for the songs that are
+/// known to be the same.
+class _HeldAlbums {
+  _HeldAlbums._(this._matched, this._all, this._albumOf, this._here);
+
+  /// The songs here for each album there, and how many it has there.
+  final Map<int, Set<int>> _matched;
+  final Map<int, int> _all;
+  final Map<int, int> _albumOf;
+  final Map<int, Set<int>> _here;
+
+  static Future<_HeldAlbums> load(MarmeladeDatabase db, TransferBundle bundle, Map<int, int> matches) async {
+    final albumOf = <int, int>{};
+    final here = <int, Set<int>>{};
+    final rows = await db
+        .customSelect('SELECT id, album_id FROM tracks WHERE album_id IS NOT NULL', readsFrom: {db.tracks})
+        .get();
+    for (final row in rows) {
+      final track = row.read<int>('id');
+      final album = row.read<int>('album_id');
+      albumOf[track] = album;
+      here.putIfAbsent(album, () => {}).add(track);
+    }
+    final matched = <int, Set<int>>{};
+    final all = <int, int>{};
+    for (final track in bundle.tracks) {
+      final album = track.albumId;
+      if (album == null) continue;
+      all[album] = (all[album] ?? 0) + 1;
+      if (matches[track.id] case final ours? when albumOf.containsKey(ours)) {
+        matched.putIfAbsent(album, () => {}).add(ours);
+      }
+    }
+    return _HeldAlbums._(matched, all, albumOf, here);
+  }
+
+  bool hasAll(int album) => (_matched[album]?.length ?? 0) > 0 && _matched[album]!.length == _all[album];
+
+  /// The album here with exactly these songs. One song is not enough to tell: a
+  /// single and the album it is from share that much.
+  int? sameAs(int album) {
+    final songs = _matched[album]!;
+    final ours = {for (final song in songs) _albumOf[song]!};
+    return songs.length > 1 && ours.length == 1 && _here[ours.single]!.length == songs.length ? ours.single : null;
   }
 }

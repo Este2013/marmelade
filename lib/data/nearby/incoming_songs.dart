@@ -19,7 +19,7 @@ import 'song_file.dart';
 
 /// What a transfer brought.
 class IncomingResult {
-  const IncomingResult({this.songs = 0, this.updated = 0, this.failed = 0});
+  const IncomingResult({this.songs = 0, this.updated = 0, this.albums = 0, this.artists = 0, this.failed = 0});
 
   /// Files that arrived.
   final int songs;
@@ -27,15 +27,26 @@ class IncomingResult {
   /// Songs that were here already and learned something.
   final int updated;
 
+  /// Albums and artists that did, a cover above all.
+  final int albums;
+  final int artists;
+
   /// Songs that did not make it.
   final int failed;
 
   factory IncomingResult.fromJson(Map<String, Object?> json) {
     int read(String key) => json[key] is int ? json[key] as int : 0;
-    return IncomingResult(songs: read('songs'), updated: read('updated'), failed: read('failed'));
+    return IncomingResult(
+      songs: read('songs'),
+      updated: read('updated'),
+      albums: read('albums'),
+      artists: read('artists'),
+      failed: read('failed'),
+    );
   }
 
-  Map<String, Object?> toJson() => {'songs': songs, 'updated': updated, 'failed': failed};
+  Map<String, Object?> toJson() =>
+      {'songs': songs, 'updated': updated, 'albums': albums, 'artists': artists, 'failed': failed};
 }
 
 /// Songs on their way here from another device.
@@ -80,6 +91,8 @@ class IncomingSongs {
   final _art = <String>{};
   var _songs = 0;
   var _updated = 0;
+  var _albums = 0;
+  var _artists = 0;
   var _committing = Future<void>.value();
 
   int get arrived => _songs + _arrived.length;
@@ -245,7 +258,12 @@ class IncomingSongs {
       files.keys.forEach(_arrived.remove);
       await _recount();
     }
-    if (details.isNotEmpty) _updated += (await _merge(details, const {})).tracksUpdated;
+    if (details.isNotEmpty) {
+      final report = await _merge(details, const {});
+      _updated += report.tracksUpdated;
+      _albums += report.albumsUpdated;
+      _artists += report.artistsUpdated;
+    }
   }
 
   /// The number Settings shows, which otherwise only a scan sets.
@@ -291,6 +309,8 @@ class IncomingSongs {
     return IncomingResult(
       songs: _songs,
       updated: _updated,
+      albums: _albums,
+      artists: _artists,
       failed: expected - _songs,
     );
   }

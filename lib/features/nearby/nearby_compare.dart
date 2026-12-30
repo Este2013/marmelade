@@ -102,12 +102,7 @@ class _NearbyCompareViewState extends State<NearbyCompareView> with SingleTicker
 
   void _send() => _run(() async => describeResult(await _session.send({..._toSend}, onProgress: _onProgress)));
 
-  void _share() => _run(() async {
-        final updated = await _session.share();
-        return updated == 0
-            ? tr('Both devices already know the same.')
-            : tr('Details updated on {0}.', [countOf(updated, 'song')]);
-      });
+  void _share() => _run(() async => describeUpdate(await _session.share()));
 
   @override
   Widget build(BuildContext context) {
