@@ -97,6 +97,7 @@ List<FacetGroup<AlbumCard>> albumFacets(List<AlbumCard> all) => [
         Facet(key: 'is:favourite', label: tr('Favourites'), icon: Icons.favorite_border, test: (a) => a.isFavorite),
         Facet(key: 'is:various', label: tr('Various artists'), icon: Icons.groups_outlined, test: (a) => a.isVariousArtists),
         Facet(key: 'is:missing', label: tr('Files missing'), icon: Icons.error_outline, test: (a) => a.isMissing),
+        Facet(key: 'is:away', label: tr('Not on this device'), icon: Icons.devices_other, test: (a) => a.isAway),
         Facet(key: 'no:picture', label: tr('No cover'), icon: Icons.hide_image_outlined, test: (a) => a.imagePath == null),
       ]),
       FacetGroup(title: tr('Tags'), facets: tagFacets(all, (a) => a.tags)),

@@ -138,6 +138,10 @@ enum FileStatus {
   /// counts and edits survive a disconnected drive.
   missing,
 
+  /// Taken off this device on purpose, with the song still on another one. Not
+  /// missing: nothing is wrong, and it can be fetched again.
+  away,
+
   /// Discovered but not yet parsed.
   pendingScan,
 

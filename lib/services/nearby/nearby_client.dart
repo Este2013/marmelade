@@ -203,6 +203,21 @@ class NearbyClient {
         return LibrarySnapshot.fromJson(json);
       });
 
+  /// Which of these songs, by the other device's ids, it really has a file of
+  /// right now.
+  Future<Set<int>> have(Iterable<int> ids) async {
+    final all = ids.toList();
+    final here = <int>{};
+    for (var i = 0; i < all.length; i += 200) {
+      final asked = all.skip(i).take(200).toList();
+      final answer = await _persist(
+        () => _json('POST', '/have', body: {'ids': asked}, answerWithin: const Duration(minutes: 2)),
+      );
+      here.addAll([...?answer['have'] as List?].whereType<int>().where(asked.contains));
+    }
+    return here;
+  }
+
   /// Brings the songs of [songs] here, then has it add them.
   Future<IncomingResult> fetch(IncomingSongs songs, {void Function(NearbyProgress)? onProgress}) async {
     for (final sha in await songs.missingArt()) {

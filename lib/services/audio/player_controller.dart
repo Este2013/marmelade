@@ -84,8 +84,17 @@ class PlayerSnapshot {
   /// What pressing next would play.
   QueueEntry? get next {
     if (currentIndex < 0 || queue.isEmpty) return null;
-    if (currentIndex + 1 < queue.length) return queue[currentIndex + 1];
-    return repeat == QueueRepeat.all ? queue.first : null;
+    final index = nextIndex;
+    return index == null ? null : queue[index];
+  }
+
+  /// The place of [next]. Songs that are on another device are passed over.
+  int? get nextIndex {
+    final after = queue.indexWhere((e) => !e.isAway, currentIndex + 1);
+    if (after >= 0) return after;
+    if (repeat != QueueRepeat.all) return null;
+    final first = queue.indexWhere((e) => !e.isAway);
+    return first >= 0 ? first : null;
   }
 
   PlayerSnapshot copyWith({
@@ -307,7 +316,10 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     );
     final queue = await queueRepository.load();
     state = state.copyWith(queue: queue, isShuffled: false, clearError: true);
-    await _playAt(startIndex.clamp(0, queue.length - 1));
+    final start = startIndex.clamp(0, queue.length - 1);
+    // An album whose first song is on another device starts at the second.
+    final here = queue.indexWhere((e) => !e.isAway, start);
+    await _playAt(here >= 0 ? here : start);
   }
 
   /// How long a song may take to open before the player says so.
@@ -339,7 +351,9 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       state = state.copyWith(
         currentIndex: index,
         status: PlaybackStatus.error,
-        errorMessage: tr('No playable file for "{0}"', [entry.title]),
+        errorMessage: entry.isAway
+            ? tr('"{0}" is not on this device. Get it back from Nearby devices.', [entry.title])
+            : tr('No playable file for "{0}"', [entry.title]),
       );
       return;
     }
@@ -497,12 +511,8 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       await engine.play();
       return;
     }
-    if (index + 1 < state.queue.length) {
-      await _playAt(index + 1);
-      return;
-    }
-    if (state.repeat == QueueRepeat.all && state.queue.isNotEmpty) {
-      await _playAt(0);
+    if (state.nextIndex case final next?) {
+      await _playAt(next);
       return;
     }
     // End of the queue.
@@ -539,8 +549,11 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       _seek(Duration.zero);
       return;
     }
-    if (state.currentIndex > 0) {
-      await _playAt(state.currentIndex - 1);
+    final before = state.currentIndex > 0
+        ? state.queue.lastIndexWhere((e) => !e.isAway, state.currentIndex - 1)
+        : -1;
+    if (before >= 0) {
+      await _playAt(before);
     } else {
       _seek(Duration.zero);
     }

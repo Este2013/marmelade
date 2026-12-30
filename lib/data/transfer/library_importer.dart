@@ -1476,7 +1476,7 @@ class _ImportRun {
         .customSelect(
           'SELECT id FROM media_files '
           'WHERE (folder_id = ?1 AND relative_path = ?2) '
-          "OR (track_id = ?3 AND status = 'missing') "
+          "OR (track_id = ?3 AND status IN ('missing', 'away')) "
           'ORDER BY folder_id = ?1 AND relative_path = ?2 DESC, quick_key = ?4 DESC, id LIMIT 1',
           variables: [
             Variable(file.folderId),

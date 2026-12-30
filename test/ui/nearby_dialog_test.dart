@@ -7,6 +7,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
+import 'package:marmelade/data/db/enums.dart';
+import 'package:marmelade/core/os/platform_support.dart';
 import 'package:marmelade/data/transfer/transfer_bundle.dart';
 import 'package:marmelade/features/nearby/nearby_dialog.dart';
 import 'package:marmelade/l10n/tr.dart';
@@ -25,7 +27,10 @@ void main() {
   late NearbyMachine pc;
 
   setUpAll(loadPhoneFonts);
-  tearDown(() => appLanguage = AppLanguage.english);
+  tearDown(() {
+    appLanguage = AppLanguage.english;
+    debugTouch = null;
+  });
 
   Future<void> shoot(WidgetTester tester, String name) async {
     if (shots == null) return;
@@ -55,6 +60,8 @@ void main() {
       HttpOverrides.global = null;
       usePhoneScreen(tester, size);
       appLanguage = language;
+      final onPhone = size != const Size(1200, 900);
+      debugTouch = onPhone;
       await tester.runAsync(() async {
         root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
         here = await NearbyMachine.create(root, 'here');
@@ -147,6 +154,36 @@ void main() {
       await tester.tap(find.text(tr('Update the details on both')));
       await until(tester, find.text(tr('Details updated on {0}.', [countOf(1, 'song')])));
       expect(tester.takeException(), isNull);
+
+      if (onPhone) {
+        await tester.tap(find.byIcon(Icons.segment).hitTestable());
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text(tr('Artists')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.widgetWithText(ListTile, 'Camellia'));
+        await tester.pump();
+        await tester.tap(find.descendant(of: find.widgetWithText(ListTile, 'Camellia'), matching: find.byType(Checkbox)));
+        await tester.pump();
+        await shoot(tester, 'nearby-$tag-5-room');
+        await tester.tap(find.text(tr('Take off')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await shoot(tester, 'nearby-$tag-6-ask');
+        await tester.tap(find.text(tr('Take off')).last);
+        await until(tester, find.text(tr('Only there ({0})', [3])));
+        final left = await tester.runAsync(() => here.db.select(here.db.mediaFiles).get());
+        expect(left!.where((f) => f.status == FileStatus.away), hasLength(2));
+        expect(
+          [for (final f in left) File(p.joinAll([here.folder.path, ...f.relativePath.split('/')])).existsSync()],
+          [for (final f in left) f.status == FileStatus.present],
+        );
+        await shoot(tester, 'nearby-$tag-7-after');
+        expect(tester.takeException(), isNull);
+      } else {
+        expect(find.text(tr('Take off')), findsNothing);
+      }
 
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pump();

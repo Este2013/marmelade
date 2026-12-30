@@ -52,6 +52,7 @@ List<FacetGroup<TrackRow>> songFacets(List<TrackRow> all) => [
         Facet(key: 'never:played', label: tr('Never played'), icon: Icons.play_disabled_outlined, test: (t) => t.playCount == 0),
         Facet(key: 'no:album', label: tr('Not on an album'), icon: Icons.music_note_outlined, test: (t) => t.albumId == null),
         Facet(key: 'is:missing', label: tr('File missing'), icon: Icons.error_outline, test: (t) => t.isMissing),
+        Facet(key: 'is:away', label: tr('Not on this device'), icon: Icons.devices_other, test: (t) => t.isAway),
       ]),
       FacetGroup(title: tr('Quality'), facets: [
         Facet(key: 'is:lossless', label: tr('Lossless'), icon: Icons.graphic_eq, test: (t) => t.lossless),

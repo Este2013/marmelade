@@ -14,6 +14,7 @@ import '../../data/nearby/incoming_songs.dart';
 import '../../data/nearby/library_comparison.dart';
 import '../../data/nearby/snapshot_reader.dart';
 import '../../data/nearby/song_file.dart';
+import '../../data/nearby/song_remover.dart';
 import '../../data/repositories/settings_repository.dart';
 import 'device_certificate.dart';
 import 'nearby_client.dart';
@@ -372,6 +373,8 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     return songs;
   }
 
+  SongRemover get remover => SongRemover(db: ref.read(databaseProvider), delete: deleteMusicFiles);
+
   Future<IncomingSongs> prepare(LibrarySnapshot from, PairedDevice device) async => IncomingSongs(
         db: ref.read(databaseProvider),
         importer: ref.read(libraryImporterProvider),
@@ -456,6 +459,32 @@ class NearbySession {
       albums: here.albums + there_.albums,
       artists: here.artists + there_.artists,
     );
+  }
+
+  /// The songs that can be taken off this device, since the other has them no
+  /// worse. By our ids.
+  Set<int> get removable => {
+        for (final MapEntry(key: theirs, value: ours) in shared.entries)
+          if (here.files[ours]! case final file)
+            if (SongRemover.isCoveredBy(
+              there.files[theirs]!,
+              quickKey: file.quickKey,
+              lossless: file.lossless,
+              bitrate: file.bitrate,
+            ))
+              ours,
+      };
+
+  /// Takes songs off this device that the other one has. It is asked again
+  /// first, and what it does not have right now stays.
+  Future<SongsRemoved> remove(Set<int> ours) async {
+    final theirs = {
+      for (final MapEntry(:key, :value) in shared.entries)
+        if (ours.contains(value)) key: value,
+    };
+    final sure = await _client.have(theirs.keys);
+    final gone = await _service.remover.remove({for (final id in sure) theirs[id]!: there.files[id]!});
+    return (songs: gone.songs, kept: ours.length - gone.songs, bytes: gone.bytes);
   }
 
   LibrarySnapshot _part(LibrarySnapshot all, Set<int> ids) => LibrarySnapshot(

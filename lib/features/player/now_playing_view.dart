@@ -1018,7 +1018,7 @@ class _QueueRowState extends State<_QueueRow> {
                               ? FontWeight.w600
                               : FontWeight.w400,
                           color:
-                              entry.isMissing ? scheme.onSurfaceVariant : null,
+                              entry.isMissing || entry.isAway ? scheme.onSurfaceVariant : null,
                         ),
                       ),
                       Text(

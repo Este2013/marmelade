@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
-import 'package:drift/drift.dart' show Variable;
 import 'package:path/path.dart' as p;
 
 import '../../core/logging/app_log.dart';
@@ -16,6 +15,7 @@ import 'bundle_subset.dart';
 import 'library_comparison.dart';
 import 'safe_path.dart';
 import 'song_file.dart';
+import 'song_remover.dart' show countFiles;
 
 /// What a transfer brought.
 class IncomingResult {
@@ -256,7 +256,7 @@ class IncomingSongs {
       _songs += (await _merge(files.keys.toSet(), files)).filesReceived;
       _placed.addAll(files.keys);
       files.keys.forEach(_arrived.remove);
-      await _recount();
+      if (folder case final folder?) await countFiles(db, folder.id);
     }
     if (details.isNotEmpty) {
       final report = await _merge(details, const {});
@@ -264,18 +264,6 @@ class IncomingSongs {
       _albums += report.albumsUpdated;
       _artists += report.artistsUpdated;
     }
-  }
-
-  /// The number Settings shows, which otherwise only a scan sets.
-  Future<void> _recount() async {
-    final folder = this.folder;
-    if (folder == null) return;
-    await db.customUpdate(
-      'UPDATE library_folders SET tracked_file_count = '
-      "(SELECT COUNT(*) FROM media_files WHERE folder_id = ?1 AND status = 'present') WHERE id = ?1",
-      variables: [Variable(folder.id)],
-      updates: {db.libraryFolders},
-    );
   }
 
   Future<TransferReport> _merge(Set<int> tracks, Map<int, ReceivedFile> files) => importer.import(

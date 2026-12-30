@@ -23,6 +23,7 @@ class AlbumCard {
     this.isFavorite = false,
     this.totalDurationMs = 0,
     this.isMissing = false,
+    this.isAway = false,
     this.aliases = const [],
     this.artistAliases = const [],
     this.kind = 'unknown',
@@ -47,6 +48,9 @@ class AlbumCard {
   /// True when every track on it has lost its files -- an album that is
   /// entirely gone, rather than one with a gap in it.
   final bool isMissing;
+
+  /// True when what there is of it was taken off this device, and is on another.
+  final bool isAway;
 
   /// The release's own other titles -- a romanization, a localised name, the
   /// catalogue title -- so the filter box finds it under whichever of them
@@ -97,6 +101,7 @@ class TrackRow {
     this.playCount = 0,
     this.releaseYear,
     this.isMissing = false,
+    this.isAway = false,
     this.lossless = false,
     this.sortKey,
     this.addedAt,
@@ -131,6 +136,9 @@ class TrackRow {
 
   /// True when every file holding this track is currently missing.
   final bool isMissing;
+
+  /// True when it was taken off this device, and is on another.
+  final bool isAway;
 
   final bool lossless;
 

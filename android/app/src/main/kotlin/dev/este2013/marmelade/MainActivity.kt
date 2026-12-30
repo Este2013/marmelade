@@ -1,12 +1,14 @@
 package dev.este2013.marmelade
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -16,6 +18,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var pendingAudioAccess: MethodChannel.Result? = null
     private var pendingFolder: MethodChannel.Result? = null
+    private var pendingDelete: MethodChannel.Result? = null
 
     private val audioPermission: String
         get() =
@@ -71,6 +74,7 @@ class MainActivity : FlutterActivity() {
                         hearNearbyDevices(call.arguments == true)
                         result.success(null)
                     }
+                    "deleteFiles" -> deleteFiles(call.arguments<List<String>>().orEmpty(), result)
                     "pickFolder" -> pickFolder(result)
                     else -> result.notImplemented()
                 }
@@ -99,6 +103,45 @@ class MainActivity : FlutterActivity() {
     private fun hasAudioAccess(): Boolean =
         checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
 
+    // Files another app put there, or a computer over a cable. From Android 11 on
+    // only the person can allow that, in a dialog of the system.
+    private fun deleteFiles(paths: List<String>, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            result.success(false)
+            return
+        }
+        pendingDelete?.success(false)
+        pendingDelete = null
+        try {
+            val audio = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            val uris = paths.chunked(200).flatMap { some ->
+                @Suppress("DEPRECATION")
+                val data = MediaStore.Audio.Media.DATA
+                val marks = some.joinToString(",") { "?" }
+                contentResolver.query(
+                    audio,
+                    arrayOf(MediaStore.Audio.Media._ID),
+                    "$data IN ($marks)",
+                    some.toTypedArray(),
+                    null,
+                )?.use { rows ->
+                    buildList { while (rows.moveToNext()) add(ContentUris.withAppendedId(audio, rows.getLong(0))) }
+                }.orEmpty()
+            }
+            if (uris.isEmpty()) {
+                result.success(false)
+                return
+            }
+            pendingDelete = result
+            val question = MediaStore.createDeleteRequest(contentResolver, uris)
+            @Suppress("DEPRECATION")
+            startIntentSenderForResult(question.intentSender, DELETE_REQUEST, null, 0, 0, 0)
+        } catch (error: Exception) {
+            pendingDelete = null
+            result.error("deleteFiles", error.message, null)
+        }
+    }
+
     private fun pickFolder(result: MethodChannel.Result) {
         pendingFolder?.success(null)
         pendingFolder = result
@@ -113,6 +156,11 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == DELETE_REQUEST) {
+            pendingDelete?.success(resultCode == RESULT_OK)
+            pendingDelete = null
+            return
+        }
         if (requestCode != FOLDER_REQUEST) {
             @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)
@@ -153,6 +201,7 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val AUDIO_ACCESS_REQUEST = 4201
         const val FOLDER_REQUEST = 4202
+        const val DELETE_REQUEST = 4203
 
         var engine: FlutterEngine? = null
         var nearbyLock: WifiManager.MulticastLock? = null

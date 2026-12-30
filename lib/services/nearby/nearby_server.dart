@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import '../../core/logging/app_log.dart';
+import '../../data/fs/file_identity.dart';
 import '../../data/nearby/incoming_songs.dart';
 import '../../data/nearby/song_file.dart';
 import 'device_certificate.dart';
@@ -193,6 +195,8 @@ class NearbyServer {
       case ('GET', ['songs', final id]):
         await _sendSong(request, _shown[device.id]?.files[int.parse(id)]);
         return null;
+      case ('POST', ['have']):
+        return {'have': await _have(await readJson(request), _shown[device.id])};
       case ('GET', ['art', final sha]):
         final file = await host.artwork(sha);
         if (file == null) {
@@ -285,6 +289,33 @@ class NearbyServer {
   }
 
   // ----------------------------------------------------------------- sending
+
+  /// Which of the songs asked about are really here. The other device deletes its
+  /// own on this answer, so the files are looked at and not only the library.
+  static Future<List<int>> _have(Map<String, Object?> asked, LibrarySnapshot? shown) async {
+    final files = {
+      for (final id in [...?asked['ids'] as List?].whereType<int>()) id: ?shown?.files[id],
+    };
+    final wanted = [
+      for (final MapEntry(key: id, value: file) in files.entries)
+        if ((file.localPath, file.quickKey) case (final path?, final key?)) (id, path, file.sizeBytes, key),
+    ];
+    return Isolate.run(() {
+      bool isHere(String path, int bytes, String key) {
+        try {
+          final file = File(path);
+          return file.lengthSync() == bytes && const FileHasher().quickIdentify(file).quickKey == key;
+        } on Exception {
+          return false;
+        }
+      }
+
+      return [
+        for (final (id, path, bytes, key) in wanted)
+          if (isHere(path, bytes, key)) id,
+      ];
+    });
+  }
 
   Future<void> _sendSong(HttpRequest request, SongFile? song) async {
     final response = request.response;

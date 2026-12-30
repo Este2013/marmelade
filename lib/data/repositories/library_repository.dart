@@ -137,6 +137,8 @@ class LibraryRepository {
           AND EXISTS (SELECT 1 FROM media_files mf
                        WHERE mf.track_id = t.id AND mf.status = 'present'))
           AS present_track_count,
+        EXISTS (SELECT 1 FROM tracks t JOIN media_files mf ON mf.track_id = t.id
+                 WHERE t.album_id = al.id AND mf.status = 'away') AS is_away,
         COALESCE((SELECT group_concat(aa.alias, x'1F') FROM album_aliases aa
                    WHERE aa.album_id = al.id), '')
           AS aliases,
@@ -184,7 +186,9 @@ class LibraryRepository {
             isFavorite: row.read<int>('is_favorite') == 1,
             totalDurationMs: row.read<int>('total_ms'),
             isMissing: row.read<int>('track_count') > 0 &&
-                row.read<int>('present_track_count') == 0,
+                row.read<int>('present_track_count') == 0 &&
+                !row.read<bool>('is_away'),
+                isAway: row.read<int>('present_track_count') == 0 && row.read<bool>('is_away'),
             aliases: _split(row.read<String>('aliases')),
             artistAliases: _split(row.read<String>('artist_aliases')),
             kind: row.read<String>('kind'),
@@ -376,7 +380,9 @@ class LibraryRepository {
         (SELECT MAX(mf.lossless) FROM media_files mf WHERE mf.track_id = t.id)
           AS lossless,
         (SELECT COUNT(*) FROM media_files mf
-          WHERE mf.track_id = t.id AND mf.status = 'present') AS present_files
+          WHERE mf.track_id = t.id AND mf.status = 'present') AS present_files,
+        EXISTS (SELECT 1 FROM media_files mf
+                 WHERE mf.track_id = t.id AND mf.status = 'away') AS is_away
       FROM tracks t
       LEFT JOIN albums alb ON alb.id = t.album_id
       LEFT JOIN v_track_artwork vt ON vt.track_id = t.id
@@ -419,7 +425,8 @@ class LibraryRepository {
             isFavorite: row.read<int>('is_favorite') == 1,
             playCount: row.read<int>('play_count'),
             releaseYear: row.read<int?>('release_year'),
-            isMissing: row.read<int>('present_files') == 0,
+            isMissing: row.read<int>('present_files') == 0 && !row.read<bool>('is_away'),
+            isAway: row.read<int>('present_files') == 0 && row.read<bool>('is_away'),
             lossless: (row.read<int?>('lossless') ?? 0) == 1,
             sortKey: row.read<String?>('sort_key'),
             addedAt: row.read<DateTime?>('added_at'),
@@ -651,6 +658,8 @@ class LibraryRepository {
           AND EXISTS (SELECT 1 FROM media_files mf
                        WHERE mf.track_id = t.id AND mf.status = 'present'))
           AS present_track_count,
+        EXISTS (SELECT 1 FROM tracks t JOIN media_files mf ON mf.track_id = t.id
+                 WHERE t.album_id = al.id AND mf.status = 'away') AS is_away,
         COALESCE((SELECT group_concat(aa.alias, x'1F') FROM album_aliases aa
                    WHERE aa.album_id = al.id), '')
           AS aliases,
@@ -694,7 +703,9 @@ class LibraryRepository {
               isFavorite: row.read<int>('is_favorite') == 1,
               totalDurationMs: row.read<int>('total_ms'),
               isMissing: row.read<int>('track_count') > 0 &&
-                  row.read<int>('present_track_count') == 0,
+                  row.read<int>('present_track_count') == 0 &&
+                  !row.read<bool>('is_away'),
+                  isAway: row.read<int>('present_track_count') == 0 && row.read<bool>('is_away'),
               aliases: _split(row.read<String>('aliases')),
               artistAliases: _split(row.read<String>('artist_aliases')),
             ),

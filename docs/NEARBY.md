@@ -20,6 +20,7 @@ and nothing is ever deleted on the other side.
 | `data/nearby/library_comparison.dart` | what each has that the other lacks |
 | `data/nearby/bundle_subset.dart` | the part of a bundle about some songs |
 | `data/nearby/incoming_songs.dart` | songs on their way into the library |
+| `data/nearby/song_remover.dart` | songs taken off a phone |
 | `features/nearby/` | the page |
 
 A device only listens while the page is open. A transfer that is running when
@@ -73,6 +74,28 @@ name is never replaced.
 
 Names from the other device are not trusted: `safe_path.dart` takes out
 everything that could lead outside the music folder.
+
+## Making room
+
+On a phone, "On both" also takes songs off the device, by album, artist or
+franchise. `data/nearby/song_remover.dart` deletes the files and gives their rows
+the status `away`. The songs stay in the library with everything about them,
+marked "Not on this device", and playback passes over them. "Only there" brings
+them back as the songs they were.
+
+`away` is not `missing`. It is no warning, "Delete all" leaves it alone, and a
+scan keeps it unless the file is there again.
+
+Nothing goes that would be lost by it:
+
+- Only songs that a paired device of the same person has, and never when its
+  file is lesser: an MP3 there does not cover a FLAC here.
+- That device is asked again right before, and looks at the files themselves.
+- Nothing is deleted on the other device, and it is not told to.
+
+From Android 11 on, files that something else put on the phone, such as a
+computer over a cable, are only deleted after a question of the system. What is
+refused there stays a song of this device.
 
 ## Franchises
 
