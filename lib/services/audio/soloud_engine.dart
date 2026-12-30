@@ -6,6 +6,7 @@ import 'package:flutter_soloud/flutter_soloud.dart' as sl;
 
 import '../../core/logging/app_log.dart';
 import 'playback_engine.dart';
+import 'system_decoder.dart';
 
 /// [PlaybackEngine] backed by SoLoud.
 ///
@@ -13,7 +14,9 @@ import 'playback_engine.dart';
 /// requirement in one engine: MP3/FLAC/WAV decode, an FFT tap for the
 /// visualiser, a parametric equalizer, playback speed, and output device
 /// switching. See docs/ARCHITECTURE.md.
-class SoLoudEngine implements PlaybackEngine {
+class SoLoudEngine implements PlaybackEngine, PreparesAhead {
+  final _decoder = SystemDecoder();
+
   SoLoudEngine({
     this.defaultLoadMode = AudioLoadMode.memory,
     this.bufferSize = 2048,
@@ -150,15 +153,22 @@ class SoLoudEngine implements PlaybackEngine {
       // over already-read bytes means the native side never opens the path
       // at all, so the length of it stops being its problem.
       _step('engine: reading the file');
-      final bytes = await File(filePath).readAsBytes();
-      _step('engine: handing ${bytes.length} bytes to the decoder');
-      final source = await _soloud.loadMem(
-        filePath,
-        bytes,
-        mode: (mode ?? defaultLoadMode) == AudioLoadMode.memory
-            ? sl.LoadMode.memory
-            : sl.LoadMode.disk,
-      );
+      final readable = SystemDecoder.needs(filePath)
+          ? await _decoder.decoded(filePath)
+          : File(filePath);
+      final loadMode = (mode ?? defaultLoadMode) == AudioLoadMode.memory
+          ? sl.LoadMode.memory
+          : sl.LoadMode.disk;
+      final sl.AudioSource source;
+      if (Platform.isAndroid && readable.path != filePath) {
+        // Forty megabytes, which a phone would rather read as it goes. The
+        // path is the app's own, so nothing above applies to it.
+        source = await _soloud.loadFile(readable.path, mode: loadMode);
+      } else {
+        final bytes = await readable.readAsBytes();
+        _step('engine: handing ${bytes.length} bytes to the decoder');
+        source = await _soloud.loadMem(readable.path, bytes, mode: loadMode);
+      }
       _source = source;
       _step('engine: decoded, measuring length');
       _duration = _soloud.getLength(source);
@@ -185,6 +195,9 @@ class SoLoudEngine implements PlaybackEngine {
       rethrow;
     }
   }
+
+  @override
+  Future<void> prepare(String filePath) => _decoder.prepare(filePath);
 
   @override
   Future<void> play() async {

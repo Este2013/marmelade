@@ -522,6 +522,7 @@ class LibraryIndexer {
       final artStarted = DateTime.now();
       await _importArtwork(folder.path, pending, outcome);
       await _repairLooseTrackArtwork(folderId, outcome);
+      await _repairAlbumArtwork(folderId, outcome);
       log.info('artwork imported', tag: 'indexer', fields: {
         'stored': outcome.imagesStored,
         'ms': DateTime.now().difference(artStarted).inMilliseconds,
@@ -741,18 +742,7 @@ class LibraryIndexer {
       // filesystem work with no natural suspension points.
       await Future<void>.delayed(Duration.zero);
 
-      final candidates = sidecarFinder.forAlbumFolder(Directory(entry.key));
-      // A "[Collection] <Artist>" folder is the artist's, not an album's:
-      // songs sit loose in it beside the artist's portrait, whatever album
-      // their tags name. Only a picture *named* as a cover is one there; the
-      // folder's one unnamed image is far likelier the artist than the album.
-      final artistsFolder =
-          ArtSidecarFinder.artistNameFromFolder(p.basename(entry.key)) != null;
-      final front = candidates
-          .where((c) =>
-              c.role == ImageRole.front ||
-              (c.role == ImageRole.other && !artistsFolder))
-          .firstOrNull;
+      final front = _folderCover(Directory(entry.key));
 
       // An artist portrait may sit in this folder or in a
       // "[Collection] <Artist>" ancestor, which is how the convention shows up
@@ -947,6 +937,91 @@ class LibraryIndexer {
       'found': found,
       'ms': DateTime.now().difference(started).inMilliseconds,
     });
+  }
+
+  /// Fills in the covers of albums that came out of an earlier scan without
+  /// one.
+  ///
+  /// Songs are written first and their artwork after, so a scan that was cut
+  /// short in between -- a phone closes an app it thinks is stuck -- left
+  /// albums that no later scan would look at again, their files being
+  /// unchanged. Once a library is in order this finds only the few albums that
+  /// have no picture anywhere.
+  Future<void> _repairAlbumArtwork(int folderId, IndexOutcome outcome) async {
+    final rows = await db.customSelect(
+      '''
+      SELECT t.album_id AS album_id, mf.id AS file_id,
+        lf.path AS folder_path, mf.relative_path AS relative_path
+      FROM albums al
+      JOIN tracks t ON t.album_id = al.id
+      JOIN media_files mf ON mf.track_id = t.id
+      JOIN library_folders lf ON lf.id = mf.folder_id
+      WHERE al.image_id IS NULL
+        AND mf.status = 'present'
+        AND mf.folder_id = ?1
+      ORDER BY t.album_id, COALESCE(t.disc_no, 1), COALESCE(t.track_no, 0), mf.id
+      ''',
+      variables: [Variable(folderId)],
+      readsFrom: {db.albums, db.tracks, db.mediaFiles, db.libraryFolders},
+    ).get();
+    if (rows.isEmpty) return;
+
+    final byAlbum = <int, List<QueryRow>>{};
+    for (final row in rows) {
+      final files = byAlbum[row.read<int>('album_id')] ??= [];
+      if (files.length < _maxEmbeddedAttemptsPerAlbum) files.add(row);
+    }
+
+    var found = 0;
+    for (final MapEntry(key: albumId, value: files) in byAlbum.entries) {
+      // Lets the window go on painting.
+      await Future<void>.delayed(Duration.zero);
+      for (final row in files) {
+        final file = File(
+          '${row.read<String>('folder_path')}/'
+          '${row.read<String>('relative_path')}',
+        );
+        final front = _folderCover(file.parent);
+        var imageId =
+            front == null ? null : await _storeSidecarCached(front, outcome);
+        if (imageId == null) {
+          final cover = (await _covers([file])).single;
+          if (cover != null) {
+            imageId = await _storeEmbedded(
+              cover,
+              file,
+              outcome,
+              sourceFileId: row.read<int>('file_id'),
+            );
+          }
+        }
+        if (imageId == null) continue;
+        await writer.setAlbumImageIfAbsent(albumId, imageId);
+        found++;
+        break;
+      }
+    }
+
+    AppLog.instance.info('album artwork', tag: 'artwork', fields: {
+      'withoutCover': byAlbum.length,
+      'found': found,
+    });
+  }
+
+  /// The image in [directory] that is the cover of the album in it.
+  ArtCandidate? _folderCover(Directory directory) {
+    // A "[Collection] <Artist>" folder is the artist's, not an album's: songs
+    // sit loose in it beside the artist's portrait, whatever album their tags
+    // name. Only a picture *named* as a cover is one there; the folder's one
+    // unnamed image is far likelier the artist than the album.
+    final artistsFolder =
+        ArtSidecarFinder.artistNameFromFolder(p.basename(directory.path)) != null;
+    return sidecarFinder
+        .forAlbumFolder(directory)
+        .where((c) =>
+            c.role == ImageRole.front ||
+            (c.role == ImageRole.other && !artistsFolder))
+        .firstOrNull;
   }
 
   Future<int?> _importEmbeddedArt(

@@ -12,6 +12,7 @@ import '../features/edit/crop_picture.dart';
 import '../features/edit/link_icon.dart';
 import '../features/edit/link_visuals.dart';
 import '../features/edit/picture_section.dart' show imageFilePickerProvider;
+import '../services/art/embedded_picture.dart';
 import '../services/art/link_artwork_service.dart';
 import 'artwork.dart';
 import '../core/os/platform_support.dart';
@@ -470,6 +471,10 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
           ok = await _storeBytes(repository, png, source: cutSource(source));
       }
       if (!ok) tell(tr('The picture in {0} could not be read as an image.', [found.fileName]));
+    } on MusicFilesUnreadable {
+      tell(widget.owner == PictureOwner.album
+          ? tr('This album\'s music files could not be read.')
+          : tr('This song\'s music file could not be read.'));
     } catch (error, stack) {
       AppLog.instance.error(
         'picture from a music file failed',

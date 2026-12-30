@@ -73,6 +73,12 @@ class SpectrumFrame {
   );
 }
 
+/// An engine that can do some of the work for a song before it is played.
+abstract interface class PreparesAhead {
+  /// Gets [filePath] ready, when that takes any time. Never throws.
+  Future<void> prepare(String filePath);
+}
+
 /// Equalizer configuration, in decibels.
 ///
 /// Stored as dB because that is what a person reading a slider expects, and

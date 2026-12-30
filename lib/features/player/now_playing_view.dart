@@ -13,6 +13,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/expandable_artwork.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/selection.dart';
+import '../../widgets/spectrum_bars.dart';
 import '../../widgets/time_text.dart';
 import '../library/bulk_actions.dart';
 import '../../widgets/long_press_menu.dart';
@@ -161,6 +162,9 @@ class _NowPlayingPane extends ConsumerWidget {
   /// a second monitor runs out of height long before it runs out of width.
   static const _comfortableSide = 460.0;
 
+  /// Of the bars under the title on a phone.
+  static const _spectrumHeight = 72.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final track = ref.watch(playerProvider.select((s) => s.current));
@@ -178,8 +182,39 @@ class _NowPlayingPane extends ConsumerWidget {
     }
 
     if (isCompact(context)) {
+      final playing = ref.watch(playerProvider.select((s) => s.isPlaying));
       return LayoutBuilder(
-        builder: (context, constraints) => _phone(context, track, constraints),
+        builder: (context, constraints) {
+          // Held sideways, the picture needs all of the height.
+          final hasRoom = constraints.maxHeight >= 340;
+          final above = hasRoom
+              ? constraints.copyWith(
+                  minHeight: 0,
+                  maxHeight: constraints.maxHeight - _spectrumHeight,
+                )
+              : constraints;
+          return Column(
+            children: [
+              Expanded(child: _phone(context, track, above)),
+              // Its room is kept while paused, or everything above would jump.
+              if (hasRoom)
+                SizedBox(
+                  height: _spectrumHeight,
+                  width: double.infinity,
+                  child: playing
+                      ? const ExcludeSemantics(
+                          child: IgnorePointer(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 24),
+                              child: SpectrumBars(opacity: 0.45),
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+            ],
+          );
+        },
       );
     }
 

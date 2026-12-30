@@ -351,6 +351,29 @@ void main() {
     });
   });
 
+  test('a song that takes a while to open is named while it does', () async {
+    final one = await playableTrack('One');
+    final two = await playableTrack('Two');
+    final controller = container.read(playerProvider.notifier);
+    await controller.playAll([one, two]);
+    final played = engine.playCalls;
+
+    engine.hangOnNextLoad = true;
+    final opening = controller.playAt(1);
+    await Future<void>.delayed(PlayerController.slowLoad * 1.1);
+    final player = container.read(playerProvider);
+    expect(player.status, PlaybackStatus.loading);
+    expect(player.current?.trackId, two);
+
+    // There is nothing to play or pause yet.
+    await controller.togglePlayPause();
+    expect(engine.playCalls, played);
+
+    engine.releaseHungLoad();
+    await opening;
+    expect(container.read(playerProvider).isPlaying, isTrue);
+  });
+
   group('the end of the queue', () {
     test('finishing the last track leaves the player not playing', () async {
       final controller = container.read(playerProvider.notifier);

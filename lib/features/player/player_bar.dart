@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../services/audio/playback_engine.dart';
 import '../../services/audio/player_controller.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/spectrum_bars.dart';
@@ -183,6 +184,7 @@ class _MiniTransport extends ConsumerWidget {
       children: [
         _PlayPauseButton(
           isPlaying: player.isPlaying,
+          isLoading: player.status == PlaybackStatus.loading,
           enabled: player.hasTrack || player.hasQueue,
           onPressed: controller.togglePlayPause,
           size: 44,
@@ -343,6 +345,7 @@ class _TransportControls extends ConsumerWidget {
         const SizedBox(width: 4),
         _PlayPauseButton(
           isPlaying: player.isPlaying,
+          isLoading: player.status == PlaybackStatus.loading,
           enabled: player.hasTrack || player.hasQueue,
           onPressed: controller.togglePlayPause,
           size: spread ? 64 : 48,
@@ -377,10 +380,14 @@ class _PlayPauseButton extends StatefulWidget {
     required this.isPlaying,
     required this.enabled,
     required this.onPressed,
+    this.isLoading = false,
     this.size = 48,
   });
 
   final bool isPlaying;
+
+  /// The song is still being opened.
+  final bool isLoading;
   final bool enabled;
   final VoidCallback onPressed;
   final double size;
@@ -426,14 +433,22 @@ class _PlayPauseButtonState extends State<_PlayPauseButton>
             width: widget.size,
             height: widget.size,
             child: Center(
-              child: AnimatedIcon(
-                icon: AnimatedIcons.play_pause,
-                progress: _controller,
-                size: widget.size > 48 ? 36 : 28,
-                color: widget.enabled
-                    ? scheme.onPrimary
-                    : scheme.onSurfaceVariant,
-              ),
+              child: widget.isLoading
+                  ? SizedBox.square(
+                      dimension: widget.size > 48 ? 28 : 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3,
+                        color: scheme.onPrimary,
+                      ),
+                    )
+                  : AnimatedIcon(
+                      icon: AnimatedIcons.play_pause,
+                      progress: _controller,
+                      size: widget.size > 48 ? 36 : 28,
+                      color: widget.enabled
+                          ? scheme.onPrimary
+                          : scheme.onSurfaceVariant,
+                    ),
             ),
           ),
         ),

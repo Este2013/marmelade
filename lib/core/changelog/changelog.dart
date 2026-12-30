@@ -98,6 +98,17 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.5.9',
+    date: '2026-12-30',
+    headline: 'm4a files, and a better sonogram',
+    changes: [
+      Change.added('Plays m4a files. Refresh the library to find them.'),
+      Change.added('The sonogram shows on the phone\'s player.'),
+      Change.fixed('Sonogram bars no longer stick to the top or the bottom.'),
+      Change.fixed('Refreshing the library fills in covers it had missed.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.5.8',
     date: '2026-12-29',
     headline: 'Marmelade parle français.',

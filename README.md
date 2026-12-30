@@ -13,7 +13,7 @@ artists, not one** — so searching `Name1` finds every track they touched, whet
 they were credited alone, in a group, behind a separator, or under a Japanese
 name you can't type.
 
-- **Formats**: MP3, FLAC, WAV
+- **Formats**: MP3, FLAC, WAV, M4A (AAC, and Apple Lossless where the system can)
 - **Library**: watched folders, incremental indexing, resilient to files being
   moved, renamed, or retagged behind the app's back
 - **Credits model**: artists and groups (with members), per-track roles

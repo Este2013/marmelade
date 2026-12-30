@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../metadata/mp4_reader.dart';
+
 /// The byte range of an audio file that holds actual audio, excluding tags.
 ///
 /// Knowing this range is what lets a file keep its identity through a
@@ -45,7 +47,7 @@ class AudioPayloadRange {
       '${exact ? "" : ", inexact"})';
 }
 
-/// Locates the audio payload inside MP3, FLAC and WAV containers.
+/// Locates the audio payload inside MP3, FLAC, WAV and MP4 containers.
 ///
 /// Reads only headers - a few kilobytes - never the whole file.
 abstract final class AudioPayloadLocator {
@@ -73,6 +75,15 @@ abstract final class AudioPayloadLocator {
       }
       if (_startsWith(head, 'RIFF') && _matchesAt(head, 8, 'WAVE')) {
         return _locateWav(handle, fileLength);
+      }
+      if (_matchesAt(head, 4, 'ftyp')) {
+        final audio = Mp4Reader.audioRange(handle);
+        if (audio == null) return AudioPayloadRange.wholeFile(fileLength);
+        return AudioPayloadRange(
+          start: audio.start,
+          length: audio.end - audio.start,
+          fileLength: fileLength,
+        );
       }
       // MP3 either opens with an ID3v2 tag or straight into a frame sync.
       return _locateMp3(handle, head, fileLength);
