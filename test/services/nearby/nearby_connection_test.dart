@@ -187,6 +187,8 @@ void main() {
       File(p.join(pc.folder.path, 'Camellia', 'Album', '01.wav')).readAsBytesSync(),
     );
 
+    expect((await phone.db.select(phone.db.libraryFolders).get()).single.trackedFileCount, 2);
+
     final outcome = await phone.scan();
     expect((outcome.filesAdded, outcome.filesUpdated, outcome.filesMissing), (0, 0, 0));
     expect(await phone.db.select(phone.db.tracks).get(), hasLength(2));

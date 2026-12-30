@@ -64,8 +64,8 @@ pictures of them.
   asks `lib/services/audio/media_session.dart`, which also tells it what to show.
 - `PlaybackService` is what lets the music go on with the app out of sight. Ten
   minutes into a pause it stops, and leaves its notification behind.
-- Songs received from a nearby device go to `Music/Marmelade` unless another
-  folder is chosen. Android only lets an app create real audio files there, so a
+- Songs received from a nearby device go to a music folder of the library, or to
+  `Music/Marmelade` when it has none that can be written to. Android only lets an app create real audio files there, so a
   song is put together in the app's own storage and moved over once complete.
 - While the "Nearby devices" page is open the screen stays on, and a multicast
   lock lets the phone hear another one looking for it.
