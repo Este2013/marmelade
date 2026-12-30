@@ -9,6 +9,7 @@ import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/indexer/search_indexer.dart';
 import 'package:marmelade/data/repositories/empty_albums_repository.dart';
 import 'package:marmelade/data/repositories/library_warnings.dart';
+import 'package:marmelade/data/repositories/lost_songs_repository.dart';
 import 'package:marmelade/data/repositories/missing_files_repository.dart';
 import 'package:marmelade/domain/text/normalize.dart';
 import 'package:marmelade/features/settings/handle_warnings_section.dart';
@@ -63,6 +64,7 @@ void main() {
     List<EmptyAlbum> albums = const [],
     int ignored = 0,
     MissingSummary missing = MissingSummary.none,
+    List<LostSong> lost = const [],
   }) async {
     await tester.binding.setSurfaceSize(const Size(1000, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -75,6 +77,8 @@ void main() {
             (ref) => Stream.value(EmptyAlbums(albums: albums, ignored: ignored)),
           ),
           missingSummaryProvider.overrideWith((ref) => Stream.value(missing)),
+          lostSongsProvider.overrideWith((ref) => Stream.value(lost)),
+          isIndexingProvider.overrideWithValue(false),
         ],
         child: const MaterialApp(
           home: Scaffold(
@@ -85,6 +89,23 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('songs that can be linked again come before the missing files', (tester) async {
+    const missing = MissingSummary(tracks: 2, albums: 0, files: 2);
+    await pumpFixed(tester, missing: missing, lost: const [
+      LostSong(id: 1, title: 'One More Time', foundId: 2),
+      LostSong(id: 3, title: 'Voyager', foundId: 4),
+    ]);
+    await tester.pump();
+    expect(find.text('2 songs to link again'), findsOneWidget);
+    expect(find.text('Fix them all'), findsOneWidget);
+    // Removing the missing ones would throw away what this brings back.
+    expect(find.text('Remove them from the library'), findsNothing);
+
+    await tester.tap(find.text('Show the songs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Voyager'), findsOneWidget);
+  });
 
   group('the words', () {
     test('the warning at launch names only what is wrong', () {

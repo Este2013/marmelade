@@ -1,4 +1,5 @@
 import 'empty_albums_repository.dart';
+import 'lost_songs_repository.dart';
 import 'missing_files_repository.dart';
 
 /// Everything about the library that is worth telling somebody about.
@@ -12,6 +13,7 @@ class LibraryWarnings {
     this.emptyAlbums = const [],
     this.ignoredEmptyAlbums = 0,
     this.missing = MissingSummary.none,
+    this.lost = const [],
   });
 
   static const none = LibraryWarnings();
@@ -26,7 +28,10 @@ class LibraryWarnings {
   /// Songs whose files are gone.
   final MissingSummary missing;
 
+  /// Songs without a file whose file is here under a second copy.
+  final List<LostSong> lost;
+
   /// Whether anything needs attention. Ignored albums do not count: ignoring
   /// is how somebody says they have heard.
-  bool get any => emptyAlbums.isNotEmpty || missing.any;
+  bool get any => emptyAlbums.isNotEmpty || missing.any || lost.isNotEmpty;
 }

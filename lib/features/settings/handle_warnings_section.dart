@@ -8,6 +8,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart' show pluralize;
 import '../../widgets/info_button.dart';
 import 'combine_album_dialog.dart';
+import 'lost_songs_card.dart';
 import 'missing_files_section.dart';
 import '../../l10n/tr.dart';
 
@@ -20,7 +21,10 @@ String describeWarnings(LibraryWarnings warnings) {
   final parts = [
     if (warnings.emptyAlbums.isNotEmpty)
       pluralize(warnings.emptyAlbums.length, 'empty album'),
-    if (warnings.missing.any)
+    if (warnings.lost.isNotEmpty)
+      tr('{0} {0:song|songs} to link again', [warnings.lost.length]),
+    // The same songs, most of them: once linked, what is left is missing.
+    if (warnings.missing.any && warnings.lost.isEmpty)
       tr('{0} {0:song|songs} missing {0:its file|their files}', [warnings.missing.tracks]),
   ];
   return tr('Your library has {0}.', [_joinNatural(parts)]);
@@ -103,7 +107,12 @@ class HandleWarningsSection extends ConsumerWidget {
           ),
         if (warnings.emptyAlbums.isNotEmpty)
           _EmptyAlbumsCard(albums: warnings.emptyAlbums),
-        if (warnings.missing.any) const MissingFilesSection(),
+        // Not beside the missing files, where "Delete all" would throw away what
+        // this card brings back. Those show once this is dealt with.
+        if (warnings.lost.isNotEmpty)
+          LostSongsCard(songs: warnings.lost)
+        else if (warnings.missing.any)
+          const MissingFilesSection(),
         if (warnings.ignoredEmptyAlbums > 0)
           _IgnoredNote(
             text: tr('Ignoring {0} {0:empty album|empty albums}.', [warnings.ignoredEmptyAlbums]),

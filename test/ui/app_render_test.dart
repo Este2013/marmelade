@@ -621,6 +621,7 @@ void main() {
         // Same reason, for the empty albums the Library tab lists; and the check
         // made once as the app opens, which is a plain read but is answered here
         // so what a test says is wrong is what it is told.
+        lostSongsProvider.overrideWith((ref) => Stream.value(warnings.lost)),
         emptyAlbumsProvider.overrideWith(
           (ref) => Stream.value(EmptyAlbums(
             albums: warnings.emptyAlbums,

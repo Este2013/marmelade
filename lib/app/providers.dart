@@ -33,6 +33,7 @@ import '../data/repositories/empty_albums_repository.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/repositories/library_warnings.dart';
 import '../data/repositories/missing_files_repository.dart';
+import '../data/repositories/lost_songs_repository.dart';
 import '../data/repositories/lyrics_repository.dart';
 import '../data/repositories/queue_repository.dart';
 import '../data/repositories/playlist_repository.dart';
@@ -1829,6 +1830,22 @@ final hideMissingProvider = NotifierProvider<StoredFlag, bool>(
   () => StoredFlag(SettingKeys.hideMissing),
 );
 
+// ---------------------------------------------------------------- lost songs
+
+final lostSongsRepositoryProvider = Provider<LostSongsRepository>(
+  (ref) => LostSongsRepository(
+    db: ref.watch(databaseProvider),
+    edits: ref.watch(editRepositoryProvider),
+    snapshots: ref.watch(snapshotRepositoryProvider),
+  ),
+);
+
+/// Songs whose file is here under a second copy. Not listening while a scan
+/// runs, for the reason [emptyAlbumsProvider] is not.
+final lostSongsProvider = StreamProvider<List<LostSong>>(
+  (ref) => _unlessIndexing(ref, () => ref.watch(lostSongsRepositoryProvider).watch()),
+);
+
 // ---------------------------------------------------------- library warnings
 
 final emptyAlbumsRepositoryProvider = Provider<EmptyAlbumsRepository>(
@@ -1862,6 +1879,7 @@ final libraryWarningsProvider = Provider<LibraryWarnings>((ref) {
     emptyAlbums: empty.albums,
     ignoredEmptyAlbums: empty.ignored,
     missing: missing,
+    lost: ref.watch(lostSongsProvider).value ?? const [],
   );
 });
 
@@ -1885,6 +1903,7 @@ final startupWarningsProvider = FutureProvider<LibraryWarnings>((ref) async {
       emptyAlbums: empty.albums,
       ignoredEmptyAlbums: empty.ignored,
       missing: missing,
+      lost: await ref.read(lostSongsRepositoryProvider).find(),
     );
   } catch (error, stack) {
     AppLog.instance.error(

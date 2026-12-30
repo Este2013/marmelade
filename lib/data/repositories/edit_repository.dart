@@ -2222,7 +2222,14 @@ class EditRepository {
   /// No file is touched. The others' files become further files of this song,
   /// with its own still the one that plays, and a later scan finds each file
   /// where it was left. False when one of them is no longer there.
-  Future<bool> mergeTracks({required int intoId, required Iterable<int> fromIds}) async {
+  ///
+  /// [verify] keeps a later scan from giving the song its file's title and album
+  /// again, which would undo the choice of one of two.
+  Future<bool> mergeTracks({
+    required int intoId,
+    required Iterable<int> fromIds,
+    bool verify = true,
+  }) async {
     final others = {...fromIds}..remove(intoId);
     if (others.isEmpty) return false;
 
@@ -2246,7 +2253,7 @@ class EditRepository {
         updates: {db.tracks},
       );
       for (final id in others) {
-        await _foldTrack(from: (await read(id))!, into: (await read(intoId))!);
+        await _foldTrack(from: (await read(id))!, into: (await read(intoId))!, verify: verify);
       }
       merged = true;
     });
@@ -2259,7 +2266,11 @@ class EditRepository {
     return true;
   }
 
-  Future<void> _foldTrack({required Track from, required Track into}) async {
+  Future<void> _foldTrack({
+    required Track from,
+    required Track into,
+    required bool verify,
+  }) async {
     final ids = [Variable(into.id), Variable(from.id)];
     Future<void> run(String sql, TableInfo<Table, dynamic> table) =>
         db.customUpdate(sql, variables: ids, updates: {table});
@@ -2332,7 +2343,7 @@ class EditRepository {
         imageId: into.imageId == null && into.albumId == null
             ? Value(from.imageId)
             : const Value.absent(),
-        isVerified: const Value(true),
+        isVerified: Value(verify || into.isVerified || from.isVerified),
         updatedAt: Value(DateTime.now().toUtc()),
       ),
     );

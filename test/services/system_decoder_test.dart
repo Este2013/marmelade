@@ -31,6 +31,22 @@ void main() {
     expect(SystemDecoder.needs('/a/Song.mp3'), isFalse);
   });
 
+  test('playing waits for a song still in the making, and starts again with some to spare', () {
+    bool wait(int position, int? made, {bool waiting = false}) => SystemDecoder.shouldWait(
+          Duration(seconds: position),
+          madeUntil: made == null ? null : Duration(seconds: made),
+          waiting: waiting,
+        );
+    expect(wait(10, 13), isFalse);
+    expect(wait(10, 10), isTrue);
+    // After a jump ahead.
+    expect(wait(100, 13), isTrue);
+    expect(wait(10, 13, waiting: true), isTrue);
+    expect(wait(10, 15, waiting: true), isFalse);
+    // Whole.
+    expect(wait(239, null, waiting: true), isFalse);
+  });
+
   test('a song made ahead is not made again', () async {
     final hold = Completer<void>();
     final system = decoder(wait: hold.future);
