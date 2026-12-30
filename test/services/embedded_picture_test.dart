@@ -104,8 +104,17 @@ void main() {
     final id = await album();
     await song('01.mp3', albumId: id, trackNo: 1, status: FileStatus.missing, pictures: [picture(1, ImageRole.front)]);
 
-    expect(await reader().forAlbum(id), isNull);
+    await expectLater(reader().forAlbum(id), throwsA(isA<MusicFilesUnreadable>()));
     expect(opened, isEmpty);
+  });
+
+  test('files that cannot be read are not files without a picture', () async {
+    final id = await album();
+    await song('01.mp3', albumId: id, trackNo: 1); // unreadable
+    await expectLater(reader().forAlbum(id), throwsA(isA<MusicFilesUnreadable>()));
+
+    await song('02.mp3', albumId: id, trackNo: 2, pictures: const []);
+    expect(await reader().forAlbum(id), isNull);
   });
 
   test('gives up after a few files rather than reading a whole box set', () async {

@@ -272,6 +272,27 @@ void main() {
     expect(await trackImageOf('One'), isNull);
     expect(await artworkOf('One'), isNotNull);
   });
+
+  test('a later scan gives an album the cover an interrupted one did not', () async {
+    // What a phone closing the app halfway leaves: every song in the library,
+    // and no artwork. The files have not changed since.
+    place(p.join('Some Album', 'One.mp3'));
+    place(p.join('Other Album', 'One.mp3'));
+    await scan();
+    await db.customStatement(
+        "UPDATE albums SET image_id = NULL WHERE title = 'Some Album'");
+    final kept = await db
+        .customSelect("SELECT image_id FROM albums WHERE title = 'Other Album'")
+        .getSingle();
+
+    await scan();
+
+    final rows = await db
+        .customSelect('SELECT title, image_id FROM albums ORDER BY title')
+        .get();
+    expect(rows.first.read<int?>('image_id'), kept.read<int?>('image_id'));
+    expect(rows.last.read<int?>('image_id'), isNotNull);
+  });
 }
 
 /// Returns the same metadata for every file, with a picture in it.

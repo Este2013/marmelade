@@ -46,6 +46,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         AppUpdates.register(flutterEngine, applicationContext)
         Sharing.register(flutterEngine, applicationContext)
+        AudioDecoder.register(flutterEngine)
         MediaControls.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "marmelade/storage")
             .setMethodCallHandler { call, result ->

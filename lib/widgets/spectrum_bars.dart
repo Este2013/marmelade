@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
 import '../services/audio/playback_engine.dart';
+import '../services/audio/spectrum_levels.dart';
 
 /// A bar spectrum driven by the engine's FFT tap.
 ///
@@ -23,7 +24,7 @@ class SpectrumBars extends ConsumerStatefulWidget {
     this.mirrored = false,
   });
 
-  /// How many bars to draw. The 256 FFT bins are grouped down to this many.
+  /// How many bars to draw. From the lowest notes to the highest.
   final int barCount;
 
   final double opacity;
@@ -45,33 +46,34 @@ class SpectrumBars extends ConsumerStatefulWidget {
 }
 
 class _SpectrumBarsState extends ConsumerState<SpectrumBars> {
-  /// Smoothed bar heights, 0..1.
-  late List<double> _levels = List.filled(widget.barCount, 0);
+  late var _spectrum = SpectrumLevels(widget.barCount);
 
-  /// Slowly-falling peak markers, which make transients readable.
-  late List<double> _peaks = List.filled(widget.barCount, 0);
+  /// The frame already drawn, since a rebuild can come without a new one.
+  SpectrumFrame? _absorbed;
 
   @override
   void didUpdateWidget(SpectrumBars oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.barCount != oldWidget.barCount) {
-      _levels = List.filled(widget.barCount, 0);
-      _peaks = List.filled(widget.barCount, 0);
+      _spectrum = SpectrumLevels(widget.barCount);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final frame = ref.watch(spectrumProvider).value;
-    if (frame != null) _absorb(frame);
+    if (frame != null && !identical(frame, _absorbed)) {
+      _absorbed = frame;
+      _spectrum.add(frame.waveform);
+    }
 
     final color = widget.color ?? Theme.of(context).colorScheme.primary;
 
     return RepaintBoundary(
       child: CustomPaint(
         painter: _SpectrumPainter(
-          levels: _levels,
-          peaks: _peaks,
+          levels: _spectrum.levels,
+          peaks: _spectrum.peaks,
           color: color.withValues(alpha: widget.opacity),
           peakColor: color.withValues(alpha: widget.opacity * 0.55),
           alignment: widget.alignment,
@@ -82,51 +84,6 @@ class _SpectrumBarsState extends ConsumerState<SpectrumBars> {
         child: const SizedBox.expand(),
       ),
     );
-  }
-
-  /// Folds a new FFT frame into the smoothed levels.
-  void _absorb(SpectrumFrame frame) {
-    final magnitudes = frame.magnitudes;
-    final bins = magnitudes.length;
-    if (bins == 0) return;
-
-    for (var i = 0; i < widget.barCount; i++) {
-      // Bins are grouped logarithmically, because linear grouping puts almost
-      // all of the visible movement in the first few bars and leaves the rest
-      // of the display flat.
-      final start = _binForBar(i, widget.barCount, bins);
-      final end = _binForBar(i + 1, widget.barCount, bins);
-      var peak = 0.0;
-      for (var bin = start; bin < end && bin < bins; bin++) {
-        final value = magnitudes[bin];
-        if (value > peak) peak = value;
-      }
-
-      // A mild curve, then a tilt that lifts the quiet high end so the top
-      // octaves are visible at all.
-      final tilt = 1 + (i / widget.barCount) * 1.4;
-      final level = math.pow(peak.clamp(0.0, 1.0), 0.6).toDouble() * tilt;
-      final target = level.clamp(0.0, 1.0);
-
-      // Rise quickly, fall slowly: the opposite reads as sluggish and mushy.
-      _levels[i] = target > _levels[i]
-          ? _levels[i] + (target - _levels[i]) * 0.55
-          : _levels[i] + (target - _levels[i]) * 0.16;
-
-      _peaks[i] = _levels[i] > _peaks[i]
-          ? _levels[i]
-          : math.max(0, _peaks[i] - 0.012);
-    }
-  }
-
-  /// First FFT bin belonging to bar [index], spaced logarithmically.
-  static int _binForBar(int index, int barCount, int bins) {
-    if (barCount <= 1) return 0;
-    final fraction = index / barCount;
-    // Skip the lowest bin: it carries DC offset rather than audible content.
-    const lowest = 1.0;
-    final value = lowest * math.pow(bins / lowest, fraction);
-    return value.floor().clamp(0, bins);
   }
 }
 

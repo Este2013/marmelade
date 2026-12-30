@@ -296,6 +296,9 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     await _playAt(startIndex.clamp(0, queue.length - 1));
   }
 
+  /// How long a song may take to open before the player says so.
+  static const slowLoad = Duration(milliseconds: 250);
+
   /// Plays the queue entry at [index].
   Future<void> playAt(int index) => _queued(() => _playAt(index));
 
@@ -329,6 +332,19 @@ class PlayerController extends Notifier<PlayerSnapshot> {
 
     await _recordFinishedPlay();
 
+    // The song before is silent by now. A file that takes a while to open says
+    // which one is coming; one that does not would only flicker.
+    final token = _playToken;
+    final slow = Timer(slowLoad, () {
+      if (!ref.mounted || token != _playToken) return;
+      state = state.copyWith(
+        status: PlaybackStatus.loading,
+        currentIndex: index,
+        current: playable,
+        duration: playable.duration,
+        clearError: true,
+      );
+    });
     try {
       AppLog.instance.debug(
         'loading track file',
@@ -342,6 +358,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
         },
       );
       final duration = await engine.load(playable.filePath);
+      slow.cancel();
       // ReplayGain is applied as a separate offset, so the user's volume
       // setting is not rewritten by per-track normalisation.
       engine.setGainOffset(playable.replayGainDb ?? 0);
@@ -358,6 +375,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
         clearError: true,
       );
       await _settings.set(SettingKeys.lastQueueItemId, entry.itemId);
+      unawaited(_prepareAfter(index));
       AppLog.instance.info(
         'playing',
         tag: 'player',
@@ -380,7 +398,20 @@ class PlayerController extends Notifier<PlayerSnapshot> {
         currentIndex: index,
         errorMessage: tr('Could not play "{0}": {1}', [entry.title, e]),
       );
+    } finally {
+      slow.cancel();
     }
+  }
+
+  /// Has the engine get the song after [index] ready, so that there is no wait
+  /// between the two.
+  Future<void> _prepareAfter(int index) async {
+    final engine = this.engine;
+    if (engine is! PreparesAhead) return;
+    final queue = state.queue;
+    if (index + 1 >= queue.length) return;
+    final next = await libraryRepository.playable(queue[index + 1].trackId);
+    if (next != null) await (engine as PreparesAhead).prepare(next.filePath);
   }
 
   /// Plays one track, replacing the queue.
@@ -388,6 +419,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       playAll([trackId], source: source ?? QueueSource.user, sourceRefId: refId);
 
   Future<void> togglePlayPause() async {
+    if (state.status == PlaybackStatus.loading) return;
     if (!state.hasTrack) {
       // Pressing play in the first moments after launch would otherwise be a
       // silent no-op: the queue is still being read out of the database, so
@@ -415,6 +447,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
 
   Future<void> resume() async {
     if (state.isPlaying || !state.hasTrack) return;
+    if (state.status == PlaybackStatus.loading) return;
     await engine.play();
     state = state.copyWith(status: PlaybackStatus.playing);
   }

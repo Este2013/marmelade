@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 import '../db/enums.dart';
 import '../fs/image_probe.dart';
 import '../fs/vorbis_comments.dart';
+import 'id3v1_genres.dart';
+import 'mp4_reader.dart';
 import 'track_metadata.dart';
 
 /// Audio file extensions the library indexes.
@@ -13,14 +15,14 @@ import 'track_metadata.dart';
 /// Kept deliberately narrow. Anything else in a watched folder - artwork,
 /// booklets, stray `.download` files, saved web pages - is ignored rather than
 /// recorded as a broken track.
-const supportedAudioExtensions = <String>{'mp3', 'flac', 'wav'};
+const supportedAudioExtensions = <String>{'mp3', 'flac', 'wav', 'm4a'};
 
 /// Extensions the reader can parse but the app does not currently index.
 ///
-/// Listed so the scanner can report "found 12 m4a files, not indexed" instead
+/// Listed so the scanner can report "found 12 ogg files, not indexed" instead
 /// of silently ignoring them.
 const parseableButUnindexedExtensions = <String>{
-  'm4a', 'mp4', 'aac', 'ogg', 'opus', 'aiff', 'aif', 'ape', 'wv',
+  'mp4', 'aac', 'ogg', 'opus', 'aiff', 'aif', 'ape', 'wv',
 };
 
 /// Reads audio files into a format-independent [TrackFileMetadata].
@@ -47,6 +49,10 @@ class TagReader {
   /// several megabytes and a scan touches thousands of files.
   TrackFileMetadata read(File file, {bool includePictures = false}) {
     final extension = p.extension(file.path).toLowerCase().replaceFirst('.', '');
+
+    if (extension == 'm4a') {
+      return _fromMp4(Mp4Reader.read(file, includePictures: includePictures));
+    }
 
     // Typed as Object? because the package does not export the sealed base
     // type of its metadata models.
@@ -76,7 +82,6 @@ class TagReader {
         ),
       RiffMetadata m => _fromRiff(m, extension),
       ApeMetadata m => _fromApe(m, extension),
-      Mp4Metadata m => _fromMp4(m, extension),
       _ => throw MetadataParserException(
           track: file,
           message: 'unrecognised metadata model ${tag.runtimeType}',
@@ -446,26 +451,85 @@ class TagReader {
 
   // -------------------------------------------------------------------- MP4
 
-  TrackFileMetadata _fromMp4(Mp4Metadata m, String extension) {
+  TrackFileMetadata _fromMp4(Mp4Info m) {
     final credits = <RawCredit>[];
-    _addAll(credits, m.artist, CreditRole.mainArtist);
+
+    void addAll(List<String>? values, CreditRole role) {
+      final cleaned = _cleanList(values ?? const []);
+      for (final value in cleaned) {
+        credits.add(RawCredit(
+          value: value,
+          role: role,
+          isPreSplit: cleaned.length > 1,
+        ));
+      }
+    }
+
+    // As with MP3: a list of the artists one by one settles who they are.
+    final listed = m.custom['ARTISTS'];
+    addAll(
+      listed != null && listed.length > 1 ? listed : m.text['©ART'],
+      CreditRole.mainArtist,
+    );
+    addAll(m.text['©wrt'] ?? m.custom['COMPOSER'], CreditRole.composer);
+    addAll(m.custom['LYRICIST'], CreditRole.lyricist);
+    addAll(m.custom['CONDUCTOR'], CreditRole.conductor);
+    addAll(m.custom['REMIXER'], CreditRole.remixer);
+    addAll(m.custom['ARRANGER'], CreditRole.arranger);
+    addAll(m.custom['PRODUCER'], CreditRole.producer);
+
+    final date = _parseDateParts(m.text['©day']?.first);
+    final duration = m.duration;
+    final genreNumber = m.genreNumber;
 
     return TrackFileMetadata(
-      title: _clean(m.title),
-      albumTitle: _clean(m.album),
+      title: _clean(m.text['©nam']?.first),
+      albumTitle: _clean(m.text['©alb']?.first),
+      albumArtistRaw: _clean(m.text['aART']?.first),
       credits: credits,
-      trackNo: m.trackNumber,
-      trackTotal: m.totalTracks,
-      discNo: m.discNumber,
-      discTotal: m.totalDiscs,
-      year: m.year?.year,
-      genres: _cleanList([m.genre]),
-      lyrics: _clean(m.lyrics),
-      duration: m.duration,
-      bitrate: m.bitrate,
+      trackNo: m.trackNo,
+      trackTotal: m.trackTotal,
+      discNo: m.discNo,
+      discTotal: m.discTotal,
+      year: date?.year,
+      month: date?.month,
+      day: date?.day,
+      genres: _cleanList([
+        ...?m.text['©gen'],
+        if (genreNumber != null &&
+            genreNumber > 0 &&
+            genreNumber <= id3v1Genres.length)
+          id3v1Genres[genreNumber - 1],
+      ]),
+      languages: _cleanList(m.custom['LANGUAGE'] ?? const []),
+      comment: _clean(m.text['©cmt']?.first),
+      bpm: m.tempo == null || m.tempo == 0
+          ? _toDouble(m.custom['BPM']?.first)
+          : m.tempo!.toDouble(),
+      initialKey: _clean(m.custom['INITIALKEY']?.first),
+      lyrics: _clean(m.text['©lyr']?.first),
+      replayGainDb: _parseGain(m.custom['REPLAYGAIN_TRACK_GAIN']?.first),
+      replayGainPeak: _toDouble(m.custom['REPLAYGAIN_TRACK_PEAK']?.first),
+      duration: duration,
+      bitrate: duration == null || duration.inMilliseconds == 0
+          ? null
+          : (m.audioBytes * 8000 / duration.inMilliseconds).round(),
       sampleRate: m.sampleRate,
-      codec: extension,
-      pictures: _pictures(m.picture == null ? const [] : [m.picture!]),
+      channels: m.channels,
+      bitDepth: m.bitDepth,
+      lossless: m.sampleFormat == 'alac',
+      codec: m.sampleFormat == 'alac' ? 'alac' : 'aac',
+      isCompilation: m.isCompilation,
+      pictures: [
+        // The format has no way to say what a picture is of. The first one is
+        // the cover everywhere.
+        for (final (i, bytes) in m.pictures.indexed)
+          EmbeddedPicture(
+            bytes: ImageProbe.trimToImage(bytes) ?? bytes,
+            mimeType: ImageProbe.probeBytes(bytes)?.mimeType ?? '',
+            role: i == 0 ? ImageRole.front : ImageRole.other,
+          ),
+      ],
       tagFormat: 'MP4 atoms',
     );
   }

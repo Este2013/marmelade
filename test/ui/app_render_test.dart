@@ -20,6 +20,8 @@ import 'package:marmelade/data/repositories/library_warnings.dart';
 import 'package:marmelade/data/repositories/missing_files_repository.dart';
 import 'package:marmelade/app/shell.dart';
 import 'package:marmelade/app/window_chrome.dart';
+import 'package:marmelade/features/player/now_playing_view.dart';
+import 'package:marmelade/widgets/spectrum_bars.dart';
 import 'package:marmelade/widgets/expandable_artwork.dart';
 import 'package:marmelade/app/theme/app_theme.dart';
 import 'package:marmelade/data/db/database.dart';
@@ -3676,6 +3678,7 @@ void main() {
         expect(find.byTooltip('Shuffle the queue once'), findsOneWidget);
         // The cover, whatever was open beside it last time.
         expect(find.byKey(const Key('now-playing-details')), findsOneWidget);
+        expect(find.descendant(of: find.byType(NowPlayingView), matching: find.byType(SpectrumBars)), findsOneWidget);
         await capture(tester, '$name-now-playing');
 
         await tester.tap(find.byIcon(Icons.queue_music).first);
@@ -3722,6 +3725,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(860, 360));
       await settle(tester);
       expect(tester.takeException(), isNull);
+      expect(find.descendant(of: find.byType(NowPlayingView), matching: find.byType(SpectrumBars)), findsNothing);
       await capture(tester, 'sideways-now-playing');
     });
 

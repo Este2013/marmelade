@@ -1475,6 +1475,8 @@ const french = <String, String>{
   'That picture could not be set.': 'Cette image n’a pas pu être mise.',
   "None of this album's music files has a picture in it.": 'Aucun fichier de cet album ne contient d’image.',
   "This song's music file has no picture in it.": 'Le fichier de ce morceau ne contient pas d’image.',
+  "This album's music files could not be read.": 'Impossible de lire les fichiers de cet album.',
+  "This song's music file could not be read.": 'Impossible de lire le fichier de ce morceau.',
   'The picture in {0} could not be read as an image.': 'L’image dans {0} n’a pas pu être lue.',
   'Change the picture': 'Changer l’image',
   'Remove the picture?': 'Retirer l’image ?',

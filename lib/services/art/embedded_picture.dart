@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart' show Variable;
 import 'package:path/path.dart' as p;
 
+import '../../core/logging/app_log.dart';
 import '../../data/db/database.dart';
 import '../../data/metadata/tag_reader.dart';
 import '../../data/metadata/track_metadata.dart';
@@ -15,6 +16,12 @@ class FoundPicture {
 
   final Uint8List bytes;
   final String fileName;
+}
+
+/// None of the music files could be opened, so whether there is a picture in
+/// them is not known.
+class MusicFilesUnreadable implements Exception {
+  const MusicFilesUnreadable();
 }
 
 /// Reads the cover stored inside an album's or a song's own music files.
@@ -36,7 +43,8 @@ class EmbeddedPictureReader {
   static const maxFilesTried = 6;
 
   /// The cover inside the first of [albumId]'s files that has one, in running
-  /// order. Null when none of them does, or none can be read.
+  /// order. Null when none of them does. Throws [MusicFilesUnreadable] when none
+  /// can be read.
   Future<FoundPicture?> forAlbum(int albumId) => _firstIn(
         '''
         SELECT lf.path AS folder_path, mf.relative_path AS relative_path
@@ -66,12 +74,16 @@ class EmbeddedPictureReader {
 
   Future<FoundPicture?> _firstIn(String sql, int id) async {
     final rows = await db.customSelect(sql, variables: [Variable(id)]).get();
+    var read = 0;
     for (final row in rows) {
       final path = p.join(row.read<String>('folder_path'), row.read<String>('relative_path'));
       final List<EmbeddedPicture> pictures;
       try {
         pictures = await _read(path);
-      } catch (_) {
+        read++;
+      } catch (error) {
+        AppLog.instance.warn('no picture read from a music file',
+            tag: 'artwork', error: error, fields: {'path': path});
         continue;
       }
       if (pictures.isEmpty) continue;
@@ -83,6 +95,7 @@ class EmbeddedPictureReader {
       );
       return FoundPicture(bytes: picture.bytes, fileName: p.basename(path));
     }
+    if (read == 0) throw const MusicFilesUnreadable();
     return null;
   }
 
