@@ -61,7 +61,13 @@ class _WatchedQueue extends QueueRepository {
 /// The detail that matters: once a voice finishes, its handle is gone, and any
 /// control aimed at it throws. Anything that calls pause on a finished voice is
 /// a bug, and this fake is what makes that bug visible in a test.
-class _EndingEngine implements PlaybackEngine {
+class _EndingEngine implements PlaybackEngine, PreparesAhead {
+  /// What was made ready before it was needed.
+  final prepared = <String>[];
+
+  @override
+  Future<void> prepare(String filePath) async => prepared.add(filePath);
+
   final _completed = StreamController<void>.broadcast();
 
   /// True once the voice has finished and its handle is no longer valid.
@@ -349,6 +355,29 @@ void main() {
       engine.releaseHungLoad();
       await stuck;
     });
+  });
+
+  test('the song made ready is the one that comes next, also after a change', () async {
+    final ids = [for (final title in ['One', 'Two', 'Three']) await playableTrack(title)];
+    final controller = container.read(playerProvider.notifier);
+    Future<String?> last() async {
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      return engine.prepared.lastOrNull?.split(RegExp(r'[\\/]')).last;
+    }
+
+    await controller.playAll(ids);
+    expect(await last(), 'Two.flac');
+
+    final second = container.read(playerProvider).queue[1];
+    await controller.removeFromQueue(second.itemId);
+    expect(await last(), 'Three.flac');
+
+    // The last one is followed by nothing, until the queue goes round.
+    await controller.next();
+    engine.prepared.clear();
+    expect(await last(), isNull);
+    controller.setRepeat(QueueRepeat.all);
+    expect(await last(), 'One.flac');
   });
 
   test('a song that takes a while to open is named while it does', () async {

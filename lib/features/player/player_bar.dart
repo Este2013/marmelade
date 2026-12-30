@@ -5,6 +5,7 @@ import '../../app/providers.dart';
 import '../../services/audio/playback_engine.dart';
 import '../../services/audio/player_controller.dart';
 import '../../widgets/artwork.dart';
+import '../../widgets/halo_button.dart';
 import '../../widgets/spectrum_bars.dart';
 import '../../widgets/time_text.dart';
 import '../../core/os/platform_support.dart';
@@ -314,7 +315,6 @@ class _TransportControls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final player = ref.watch(playerProvider);
     final controller = ref.read(playerProvider.notifier);
-    final scheme = Theme.of(context).colorScheme;
 
     final skipSize = spread ? 36.0 : null;
 
@@ -324,17 +324,15 @@ class _TransportControls extends ConsumerWidget {
           ? MainAxisAlignment.spaceEvenly
           : MainAxisAlignment.start,
       children: [
-        IconButton(
+        HaloButton(
           tooltip: tr('Shuffle the queue once'),
+          active: player.isShuffled,
           onPressed: player.hasQueue
               ? () => player.isShuffled
                     ? controller.unshuffleQueue()
                     : controller.shuffleQueue()
               : null,
-          icon: Icon(
-            Icons.shuffle,
-            color: player.isShuffled ? scheme.primary : null,
-          ),
+          icon: Icons.shuffle,
         ),
         IconButton(
           tooltip: tr('Previous'),
@@ -357,17 +355,15 @@ class _TransportControls extends ConsumerWidget {
           onPressed: player.canGoNext ? () => controller.next() : null,
           icon: const Icon(Icons.skip_next),
         ),
-        IconButton(
+        HaloButton(
+          active: player.repeat != QueueRepeat.off,
           tooltip: switch (player.repeat) {
             QueueRepeat.off => tr('Repeat off'),
             QueueRepeat.all => tr('Repeat queue'),
             QueueRepeat.one => tr('Repeat track'),
           },
           onPressed: controller.cycleRepeat,
-          icon: Icon(
-            player.repeat == QueueRepeat.one ? Icons.repeat_one : Icons.repeat,
-            color: player.repeat == QueueRepeat.off ? null : scheme.primary,
-          ),
+          icon: player.repeat == QueueRepeat.one ? Icons.repeat_one : Icons.repeat,
         ),
       ],
     );

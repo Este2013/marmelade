@@ -10,6 +10,7 @@ import 'lyrics_pane.dart';
 import '../../data/repositories/queue_repository.dart';
 import '../../domain/models/library_views.dart';
 import '../../widgets/artwork.dart';
+import '../../widgets/halo_button.dart';
 import '../../widgets/expandable_artwork.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/selection.dart';
@@ -769,7 +770,8 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                   ],
                 ),
               ),
-              IconButton(
+              HaloButton(
+                active: player.isShuffled,
                 tooltip:
                     player.isShuffled ? tr('Restore order') : tr('Shuffle the queue'),
                 onPressed: player.hasQueue
@@ -777,10 +779,7 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                         ? controller.unshuffleQueue()
                         : controller.shuffleQueue()
                     : null,
-                icon: Icon(
-                  Icons.shuffle,
-                  color: player.isShuffled ? scheme.primary : null,
-                ),
+                icon: Icons.shuffle,
               ),
               IconButton(
                 tooltip: tr('Clear the queue'),

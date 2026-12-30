@@ -1223,6 +1223,7 @@ class LibraryIndexer {
       albumId: albumId,
       trackNo: md.trackNo,
       discNo: md.discNo,
+      durationMs: md.duration?.inMilliseconds,
     );
 
     if (trackId == null) {

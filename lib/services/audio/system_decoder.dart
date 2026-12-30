@@ -14,6 +14,9 @@ import '../../core/logging/app_log.dart';
 ///
 /// The engine knows MP3, FLAC and WAV. AAC, which is what an `.m4a` nearly
 /// always holds, is a decoder Windows and Android both come with.
+///
+/// On Android the file is given while its end is still being written, at its full
+/// length. It is for playing from, not for reading whole.
 class SystemDecoder {
   SystemDecoder({
     Future<void> Function(String from, String to)? decode,
@@ -62,6 +65,27 @@ class SystemDecoder {
       rethrow;
     }
   }
+
+  /// How much of [path] can be played so far, or null once all of it can.
+  Future<Duration?> madeUntil(String path) async {
+    if (!Platform.isAndroid) return null;
+    final file = await _files[path];
+    if (file == null) return null;
+    final ms = await _channel.invokeMethod<int>('progress', {'to': file.path});
+    return ms == null ? null : Duration(milliseconds: ms);
+  }
+
+  /// Whether playing at [position] should wait for more of the song.
+  ///
+  /// Starting again takes more than going on does, so that a slow phone waits
+  /// once rather than every second.
+  static bool shouldWait(
+    Duration position, {
+    required Duration? madeUntil,
+    required bool waiting,
+  }) =>
+      madeUntil != null &&
+      madeUntil - position < Duration(seconds: waiting ? 5 : 1);
 
   /// Makes the WAV file of [path] before it is needed, so that one song goes on
   /// into the next.
@@ -121,6 +145,8 @@ class SystemDecoder {
     }
   }
 
+  /// Android answers after the first seconds of sound; removing the file stops
+  /// the rest.
   static Future<void> _decodeWithSystem(String from, String to) async {
     if (Platform.isAndroid) {
       await _channel.invokeMethod<void>('decode', {'from': from, 'to': to});

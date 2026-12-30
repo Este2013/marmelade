@@ -81,6 +81,13 @@ class PlayerSnapshot {
           ? queue[currentIndex]
           : null;
 
+  /// What pressing next would play.
+  QueueEntry? get next {
+    if (currentIndex < 0 || queue.isEmpty) return null;
+    if (currentIndex + 1 < queue.length) return queue[currentIndex + 1];
+    return repeat == QueueRepeat.all ? queue.first : null;
+  }
+
   PlayerSnapshot copyWith({
     PlaybackStatus? status,
     List<QueueEntry>? queue,
@@ -230,6 +237,13 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       _descriptionSubscription?.cancel();
       _refreshTimer?.cancel();
     });
+    // The song that comes next changes with the queue, shuffle and repeat, and
+    // the one made ready has to be the one that will play.
+    listenSelf((before, now) {
+      if (now.isPlaying && now.next?.trackId != before?.next?.trackId) {
+        unawaited(_prepareNext());
+      }
+    });
     // Restore the persisted queue without starting playback. The future is
     // kept so a play pressed before the restore lands can wait for it rather
     // than quietly doing nothing.
@@ -375,7 +389,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
         clearError: true,
       );
       await _settings.set(SettingKeys.lastQueueItemId, entry.itemId);
-      unawaited(_prepareAfter(index));
+      unawaited(_prepareNext());
       AppLog.instance.info(
         'playing',
         tag: 'player',
@@ -403,15 +417,18 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     }
   }
 
-  /// Has the engine get the song after [index] ready, so that there is no wait
-  /// between the two.
-  Future<void> _prepareAfter(int index) async {
+  /// Has the engine get the next song ready, so that there is no wait between
+  /// the two.
+  Future<void> _prepareNext() async {
     final engine = this.engine;
-    if (engine is! PreparesAhead) return;
-    final queue = state.queue;
-    if (index + 1 >= queue.length) return;
-    final next = await libraryRepository.playable(queue[index + 1].trackId);
-    if (next != null) await (engine as PreparesAhead).prepare(next.filePath);
+    if (engine is! PreparesAhead || !ref.mounted) return;
+    final entry = state.next;
+    // One song on its own, going round: it is already open.
+    if (entry == null || entry.trackId == state.currentEntry?.trackId) return;
+    final next = await libraryRepository.playable(entry.trackId);
+    // Another one may have come up while this was looked for.
+    if (next == null || !ref.mounted || state.next?.trackId != entry.trackId) return;
+    await (engine as PreparesAhead).prepare(next.filePath);
   }
 
   /// Plays one track, replacing the queue.

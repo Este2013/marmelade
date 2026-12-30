@@ -18,15 +18,45 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
   final _decoder = SystemDecoder();
 
   SoLoudEngine({
-    this.defaultLoadMode = AudioLoadMode.memory,
+    AudioLoadMode? defaultLoadMode,
     this.bufferSize = 2048,
-  });
+    this.decodeAfter = const Duration(seconds: 6),
+  }) : defaultLoadMode = defaultLoadMode ??
+            (Platform.isAndroid ? AudioLoadMode.disk : AudioLoadMode.memory);
 
   /// How files are loaded unless a call overrides it.
   ///
-  /// Memory by default: seeking is instant, which matters far more in a music
-  /// player than the RAM cost of one decoded track.
+  /// Memory on a computer: seeking is instant, which matters far more in a
+  /// music player than the RAM cost of one decoded track.
+  ///
+  /// A phone decodes as it plays. Decoding a whole song first took an old one
+  /// seconds of silence before each, where this starts thirty times sooner.
   final AudioLoadMode defaultLoadMode;
+
+  /// How long a streamed MP3 plays before it is decoded whole after all; see
+  /// [_decodeForSeeking].
+  final Duration decodeAfter;
+
+  /// Past this, an MP3 stays a stream: decoded, a mix of an hour is over a
+  /// gigabyte.
+  static const _longestDecoded = Duration(minutes: 12);
+
+  /// The song after this one, opened before it is needed. Only its compressed
+  /// bytes are held, and only one is.
+  ({String path, Future<sl.AudioSource> source})? _ahead;
+
+  /// The whole of the playing MP3, for [seek] to change over to.
+  sl.AudioSource? _whole;
+  Timer? _decodeTimer;
+
+  /// While the playing song is still being decoded by the system: keeps the
+  /// playing behind the decoding.
+  Timer? _keepBehind;
+
+  /// Whether the playing is held up for that. The status stays "playing".
+  bool _waiting = false;
+
+  bool get _streams => defaultLoadMode == AudioLoadMode.disk;
 
   /// Mixer buffer size.
   ///
@@ -113,6 +143,7 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
 
   @override
   Future<void> shutdown() async {
+    _dropAhead();
     await _releaseSource();
     _audioData?.dispose();
     _audioData = null;
@@ -143,47 +174,22 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     _lastKnownPosition = Duration.zero;
 
     try {
-      // Read the bytes ourselves and hand them to loadMem rather than
-      // pointing loadFile at the path: SoLoud's own file open is a native
-      // fopen/CreateFile call, capped at Windows' classic 260-character
-      // MAX_PATH regardless of what the OS or a manifest allows -- confirmed
-      // against this app's own library, where every track whose full path
-      // ran past that failed with SoLoudFileNotFoundException despite the
-      // file plainly existing (dart:io has no such limit on Windows). Handing
-      // over already-read bytes means the native side never opens the path
-      // at all, so the length of it stops being its problem.
-      _step('engine: reading the file');
-      final readable = SystemDecoder.needs(filePath)
-          ? await _decoder.decoded(filePath)
-          : File(filePath);
-      final loadMode = (mode ?? defaultLoadMode) == AudioLoadMode.memory
-          ? sl.LoadMode.memory
-          : sl.LoadMode.disk;
+      final ahead = _ahead;
       final sl.AudioSource source;
-      if (Platform.isAndroid && readable.path != filePath) {
-        // Forty megabytes, which a phone would rather read as it goes. The
-        // path is the app's own, so nothing above applies to it.
-        source = await _soloud.loadFile(readable.path, mode: loadMode);
+      if (mode == null && ahead != null && ahead.path == filePath) {
+        _ahead = null;
+        _step('engine: opened ahead');
+        source = await ahead.source;
       } else {
-        final bytes = await readable.readAsBytes();
-        _step('engine: handing ${bytes.length} bytes to the decoder');
-        source = await _soloud.loadMem(readable.path, bytes, mode: loadMode);
+        _dropAhead();
+        source = await _open(filePath, mode ?? defaultLoadMode);
       }
       _source = source;
       _step('engine: decoded, measuring length');
       _duration = _soloud.getLength(source);
 
-      // Fires once every voice for this source has ended, which is the clean
-      // signal that the track finished rather than was stopped.
-      _completionSubscription = source.allInstancesFinished.listen((_) {
-        // A stop() or a load() also ends the voices, so only report a genuine
-        // completion.
-        if (_status == PlaybackStatus.playing) {
-          _status = PlaybackStatus.completed;
-          _lastKnownPosition = _duration;
-          if (!_completed.isClosed) _completed.add(null);
-        }
-      });
+      _listenForTheEnd(source);
+      if (_streams && SystemDecoder.needs(filePath)) _stayBehind(filePath);
 
       _status = PlaybackStatus.paused;
       _lastError = null;
@@ -196,8 +202,154 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     }
   }
 
+  /// Opens [filePath], decoded whole or to be decoded as it plays.
+  Future<sl.AudioSource> _open(String filePath, AudioLoadMode mode) async {
+    // Read the bytes ourselves and hand them to loadMem rather than
+    // pointing loadFile at the path: SoLoud's own file open is a native
+    // fopen/CreateFile call, capped at Windows' classic 260-character
+    // MAX_PATH regardless of what the OS or a manifest allows -- confirmed
+    // against this app's own library, where every track whose full path
+    // ran past that failed with SoLoudFileNotFoundException despite the
+    // file plainly existing (dart:io has no such limit on Windows). Handing
+    // over already-read bytes means the native side never opens the path
+    // at all, so the length of it stops being its problem.
+    _step('engine: reading the file');
+    final readable = SystemDecoder.needs(filePath)
+        ? await _decoder.decoded(filePath)
+        : File(filePath);
+    final loadMode = mode == AudioLoadMode.memory
+        ? sl.LoadMode.memory
+        : sl.LoadMode.disk;
+    if (Platform.isAndroid && readable.path != filePath) {
+      // Forty megabytes, which a phone would rather read as it goes. The
+      // path is the app's own, so nothing above applies to it.
+      return _soloud.loadFile(readable.path, mode: loadMode);
+    }
+    final bytes = await readable.readAsBytes();
+    _step('engine: handing ${bytes.length} bytes to the decoder');
+    return _soloud.loadMem(readable.path, bytes, mode: loadMode);
+  }
+
+  /// Holds the playing up whenever it gets to where [path] is not decoded yet,
+  /// by going faster than the decoding or by a [seek].
+  void _stayBehind(String path) {
+    _keepBehind = Timer.periodic(const Duration(milliseconds: 250), (timer) async {
+      final Duration? until;
+      try {
+        until = await _decoder.madeUntil(path);
+      } catch (error) {
+        AppLog.instance.debug('could not follow the decoding',
+            tag: 'audio', fields: {'path': path, 'error': '$error'});
+        return;
+      }
+      if (!identical(_keepBehind, timer)) return;
+      if (until == null) {
+        timer.cancel();
+        _keepBehind = null;
+      }
+      final handle = _handle;
+      if (handle == null || !_soloud.getIsValidVoiceHandle(handle)) return;
+      final wait = SystemDecoder.shouldWait(_soloud.getPosition(handle),
+          madeUntil: until, waiting: _waiting);
+      if (wait == _waiting) return;
+      _waiting = wait;
+      _step(wait ? 'engine: waiting for the decoder' : 'engine: going on');
+      if (_status == PlaybackStatus.playing) _soloud.setPause(handle, wait);
+    });
+  }
+
+  /// Fires once every voice for [source] has ended, which is the clean signal
+  /// that the track finished rather than was stopped.
+  void _listenForTheEnd(sl.AudioSource source) {
+    _completionSubscription = source.allInstancesFinished.listen((_) {
+      // A stop() or a load() also ends the voices, so only report a genuine
+      // completion.
+      if (_status == PlaybackStatus.playing) {
+        _status = PlaybackStatus.completed;
+        _lastKnownPosition = _duration;
+        if (!_completed.isClosed) _completed.add(null);
+      }
+    });
+  }
+
   @override
-  Future<void> prepare(String filePath) => _decoder.prepare(filePath);
+  Future<void> prepare(String filePath) async {
+    if (!_streams) return _decoder.prepare(filePath);
+    if (_ahead?.path == filePath) return;
+    _dropAhead();
+    try {
+      final source = _open(filePath, defaultLoadMode);
+      _ahead = (path: filePath, source: source);
+      await source;
+    } catch (error) {
+      // Left to be said when the song is its turn, if it still fails then.
+      if (_ahead?.path == filePath) _ahead = null;
+      AppLog.instance.debug('could not open ahead',
+          tag: 'audio', fields: {'path': filePath, 'error': '$error'});
+    }
+  }
+
+  void _dropAhead() {
+    final ahead = _ahead;
+    _ahead = null;
+    if (ahead == null) return;
+    // It may still be opening.
+    ahead.source.then(_dispose, onError: (Object _) {}).ignore();
+  }
+
+  Future<void> _dispose(sl.AudioSource source) async {
+    if (!_soloud.isInitialized) return;
+    try {
+      await _soloud.disposeSource(source);
+    } catch (_) {
+      // Already disposed.
+    }
+  }
+
+  /// Decodes the playing MP3 whole, in the background, once it has played a
+  /// while.
+  ///
+  /// Every other format finds a place in a stream at once. An MP3 has to be
+  /// read from its start, with the sound and the screen held up meanwhile. So
+  /// it is made ready, and the first [seek] changes over to it.
+  void _decodeForSeeking() {
+    final path = _loadedPath;
+    if (!_streams || path == null || !path.toLowerCase().endsWith('.mp3')) return;
+    if (_whole != null || _decodeTimer != null || _duration > _longestDecoded) return;
+    final playing = _source;
+    _decodeTimer = Timer(decodeAfter, () async {
+      try {
+        final whole = await _open(path, AudioLoadMode.memory);
+        if (identical(_source, playing) && _whole == null) {
+          _whole = whole;
+          _step('engine: ready to seek');
+        } else {
+          await _dispose(whole);
+        }
+      } catch (error) {
+        AppLog.instance.debug('could not decode for seeking',
+            tag: 'audio', fields: {'path': path, 'error': '$error'});
+      }
+    });
+  }
+
+  /// Puts the decoded song in the place of the streamed one, at [target].
+  void _changeOver(sl.AudioSource whole, sl.SoundHandle old, Duration target) {
+    _whole = null;
+    final streamed = _source;
+    final paused = _soloud.getPause(old);
+    final handle = _soloud.play(whole, volume: _effectiveVolume(), paused: true);
+    _soloud.setRelativePlaySpeed(handle, _speed);
+    _soloud.seek(handle, target);
+    // Before the old voice stops, which is not the end of the song.
+    _completionSubscription?.cancel().ignore();
+    _source = whole;
+    _handle = handle;
+    _listenForTheEnd(whole);
+    if (!paused) _soloud.setPause(handle, false);
+    // Stops its voice too.
+    if (streamed != null) unawaited(_dispose(streamed));
+  }
 
   @override
   Future<void> play() async {
@@ -207,7 +359,7 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     // Resume an existing voice rather than starting a second one.
     final handle = _handle;
     if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
-      _soloud.setPause(handle, false);
+      if (!_waiting) _soloud.setPause(handle, false);
       _status = PlaybackStatus.playing;
       return;
     }
@@ -215,6 +367,7 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     _step('engine: starting a voice');
     _handle = _soloud.play(source, volume: _effectiveVolume());
     _status = PlaybackStatus.playing;
+    _decodeForSeeking();
     _soloud.setRelativePlaySpeed(_handle!, _speed);
 
     // A play() after completion should start from the beginning; anything else
@@ -246,6 +399,7 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
   @override
   Future<void> stop() async {
     _lastKnownPosition = Duration.zero;
+    _dropAhead();
     await _releaseSource();
     _status = PlaybackStatus.idle;
     _loadedPath = null;
@@ -261,7 +415,11 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
 
     final handle = _handle;
     if (handle == null || !_soloud.getIsValidVoiceHandle(handle)) return;
-    _soloud.seek(handle, clamped);
+    if (_whole case final whole?) {
+      _changeOver(whole, handle, clamped);
+    } else {
+      _soloud.seek(handle, clamped);
+    }
     // Seeking past the end of a completed track makes it playable again.
     if (_status == PlaybackStatus.completed && clamped < _duration) {
       _status = PlaybackStatus.paused;
@@ -460,6 +618,11 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
   // ----------------------------------------------------------------- private
 
   Future<void> _releaseSource() async {
+    _decodeTimer?.cancel();
+    _decodeTimer = null;
+    _keepBehind?.cancel();
+    _keepBehind = null;
+    _waiting = false;
     await _completionSubscription?.cancel();
     _completionSubscription = null;
 
@@ -473,14 +636,10 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     }
     _handle = null;
 
-    final source = _source;
-    if (source != null && _soloud.isInitialized) {
-      try {
-        await _soloud.disposeSource(source);
-      } catch (_) {
-        // Already disposed.
-      }
-    }
+    final (source, whole) = (_source, _whole);
     _source = null;
+    _whole = null;
+    if (source != null) await _dispose(source);
+    if (whole != null) await _dispose(whole);
   }
 }

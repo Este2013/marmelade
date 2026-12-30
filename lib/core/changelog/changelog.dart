@@ -98,6 +98,17 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.5.10',
+    date: '2026-12-30',
+    headline: 'Lost songs found again, and a quicker start',
+    changes: [
+      Change.added('Settings > Library links songs that lost their file back to it.'),
+      Change.fixed('Adding a music folder again no longer doubles its songs.'),
+      Change.changed('Songs start much sooner on phones.'),
+      Change.changed('Shuffle and repeat are easier to see when they are on.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.5.9',
     date: '2026-12-30',
     headline: 'm4a files, and a better sonogram',

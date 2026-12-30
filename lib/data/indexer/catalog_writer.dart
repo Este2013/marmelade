@@ -356,6 +356,7 @@ class CatalogWriter {
     int? albumId,
     int? trackNo,
     int? discNo,
+    int? durationMs,
   }) async {
     // Identical audio is conclusive.
     if (contentKey != null) {
@@ -386,6 +387,27 @@ class CatalogWriter {
       }
       final existing = await query.getSingleOrNull();
       if (existing != null) return existing.id;
+    }
+
+    // A song that has no file at all is what a music folder leaves behind when
+    // it is taken out of the library. Added again, the song gets its file back
+    // rather than a second copy without its hearts and plays. The same file
+    // always comes out the same length.
+    if (durationMs != null) {
+      final row = await db.customSelect(
+        'SELECT t.id AS id FROM tracks t '
+        'WHERE t.name_key = ?1 AND t.album_id IS ?2 AND t.track_no IS ?3 '
+        'AND ABS(t.duration_ms - ?4) <= 100 '
+        'AND NOT EXISTS (SELECT 1 FROM media_files mf WHERE mf.track_id = t.id) '
+        'ORDER BY t.id LIMIT 1',
+        variables: [
+          Variable(normalizeKey(title)),
+          Variable(albumId),
+          Variable(trackNo),
+          Variable(durationMs),
+        ],
+      ).getSingleOrNull();
+      if (row != null) return row.read<int>('id');
     }
     return null;
   }

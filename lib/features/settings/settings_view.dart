@@ -574,14 +574,14 @@ class _FolderTile extends ConsumerWidget {
     );
   }
 
-  /// Removing a folder discards its tracks, so it asks first.
+  /// Removing a folder leaves its songs without a file, so it asks first.
   Future<void> _confirmRemove(BuildContext context, WidgetRef ref, MarmeladeDatabase db) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr('Remove this folder?')),
         content: Text(
-          tr('The files on disk are left alone, but marmelade will forget the {0} it indexed from {1}, along with their play counts and ratings.\n\nDisabling the folder instead keeps all of that.', [pluralize(folder.trackedFileCount, 'track'), folder.path]),
+          tr('Your music files are left alone. The {0} from {1} cannot play until the folder is added again.\n\nTo look for new files, use "Refresh library" instead.', [pluralize(folder.trackedFileCount, 'track'), folder.path]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
