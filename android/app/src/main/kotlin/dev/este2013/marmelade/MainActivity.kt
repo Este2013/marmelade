@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -72,6 +73,15 @@ class MainActivity : FlutterActivity() {
                     }
                     "hearNearbyDevices" -> {
                         hearNearbyDevices(call.arguments == true)
+                        result.success(null)
+                    }
+                    "announceFile" -> {
+                        MediaScannerConnection.scanFile(
+                            applicationContext,
+                            arrayOf(call.arguments as String),
+                            null,
+                            null,
+                        )
                         result.success(null)
                     }
                     "deleteFiles" -> deleteFiles(call.arguments<List<String>>().orEmpty(), result)

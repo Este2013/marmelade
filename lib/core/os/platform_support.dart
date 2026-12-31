@@ -61,6 +61,14 @@ Future<void> hearNearbyDevices(bool on) async {
   }
 }
 
+/// Has Android list a new music file, so other apps see it without waiting for
+/// the system to look.
+Future<void> announceMusicFile(String path) async {
+  if (Platform.isAndroid) {
+    await _storageChannel.invokeMethod<void>('announceFile', path);
+  }
+}
+
 /// Deletes music files. A file the app did not put there itself takes the
 /// person's yes on Android, which the system asks for. What is still there
 /// afterwards was not allowed.

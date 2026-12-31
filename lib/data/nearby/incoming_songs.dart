@@ -64,6 +64,7 @@ class IncomingSongs {
     required this.isMine,
     required this.folder,
     required this.staging,
+    this.onPlaced,
     required this.pairs,
     this.batch = 50,
   });
@@ -81,6 +82,9 @@ class IncomingSongs {
   /// Where the music goes. May be null when no files are coming.
   final LibraryFolder? folder;
   final Directory staging;
+
+  /// Told the path of each song once it is in the library folder.
+  final void Function(String path)? onPlaced;
 
   /// Their song to ours, see [LibraryComparison.pairs].
   final Map<int, int> pairs;
@@ -233,6 +237,7 @@ class IncomingSongs {
         }
       }
       await part.delete();
+      onPlaced?.call(target.path);
       return ReceivedFile(
         folderId: folder.id,
         relativePath: name,

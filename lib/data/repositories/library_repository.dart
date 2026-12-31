@@ -786,7 +786,7 @@ class LibraryRepository {
                          WHERE vt.artist_id = artists.id)) AS artists,
         (SELECT COUNT(*) FROM tags) AS tags,
         (SELECT COUNT(*) FROM playlists) AS playlists,
-        (SELECT COUNT(*) FROM media_files) AS files,
+        (SELECT COUNT(*) FROM media_files WHERE status <> 'away') AS files,
         (SELECT COUNT(*) FROM media_files WHERE status = 'missing')
           AS missing_files,
         (SELECT COUNT(*) FROM pending_credits WHERE resolved_at IS NULL)

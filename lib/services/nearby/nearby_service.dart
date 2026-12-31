@@ -383,6 +383,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
         folder: state.folder,
         staging: await ref.read(nearbyStagingProvider.future),
         pairs: LibraryComparison.of(await snapshot(), from).pairs,
+        onPlaced: (path) => unawaited(announceMusicFile(path)),
       );
 
   @override

@@ -964,7 +964,12 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                             const SizedBox(width: 8),
                             Tooltip(
                               message: tr('Not on this device'),
-                              child: Icon(Icons.devices_other, size: 15, color: scheme.onSurfaceVariant),
+                              child: Icon(
+                                Icons.devices_other,
+                                size: 15,
+                                color: scheme.onSurfaceVariant,
+                                semanticLabel: tr('Not on this device'),
+                              ),
                             ),
                           ],
                           if (track.isMissing) ...[

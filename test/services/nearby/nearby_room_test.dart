@@ -104,6 +104,7 @@ void main() {
     final scan = await phone.scan();
     expect(scan.filesMissing, 0);
     await isAway();
+    expect((await LibraryRepository(phone.db).counts()).files, 1);
     expect((await phone.db.select(phone.db.libraryFolders).getSingle()).trackedFileCount, 1);
 
     final there = await client.library();
