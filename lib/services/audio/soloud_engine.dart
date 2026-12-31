@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter_soloud/flutter_soloud.dart' as sl;
 
 import '../../core/logging/app_log.dart';
+import 'end_watch.dart';
 import 'playback_engine.dart';
 import 'system_decoder.dart';
 
@@ -52,6 +53,8 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
   /// While the playing song is still being decoded by the system: keeps the
   /// playing behind the decoding.
   Timer? _keepBehind;
+
+  late final _endWatch = EndWatch(remaining: _remaining, onPastEnd: _endSilence);
 
   /// Whether the playing is held up for that. The status stays "playing".
   bool _waiting = false;
@@ -264,12 +267,37 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     _completionSubscription = source.allInstancesFinished.listen((_) {
       // A stop() or a load() also ends the voices, so only report a genuine
       // completion.
-      if (_status == PlaybackStatus.playing) {
-        _status = PlaybackStatus.completed;
-        _lastKnownPosition = _duration;
-        if (!_completed.isClosed) _completed.add(null);
-      }
+      if (_status == PlaybackStatus.playing) _finish();
     });
+  }
+
+  void _finish() {
+    _endWatch.stop();
+    _status = PlaybackStatus.completed;
+    _lastKnownPosition = _duration;
+    if (!_completed.isClosed) _completed.add(null);
+  }
+
+  Duration? _remaining() {
+    final handle = _handle;
+    if (_status != PlaybackStatus.playing || handle == null || _duration == Duration.zero) {
+      return null;
+    }
+    if (!_soloud.getIsValidVoiceHandle(handle)) return Duration.zero;
+    return (_duration - _soloud.getPosition(handle)) * (1 / _speed);
+  }
+
+  /// Ends the song for a voice that did not; see [EndWatch].
+  void _endSilence() {
+    AppLog.instance.info('the file has less sound than it says, ending the song',
+        tag: 'audio', fields: {'path': _loadedPath, 'durationMs': _duration.inMilliseconds});
+    final handle = _handle;
+    _handle = null;
+    // Before the voice stops, which would say the same a second time.
+    _finish();
+    if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
+      _soloud.stop(handle).ignore();
+    }
   }
 
   @override
@@ -347,6 +375,7 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     _handle = handle;
     _listenForTheEnd(whole);
     if (!paused) _soloud.setPause(handle, false);
+    _endWatch.start();
     // Stops its voice too.
     if (streamed != null) unawaited(_dispose(streamed));
   }
@@ -361,6 +390,7 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
       if (!_waiting) _soloud.setPause(handle, false);
       _status = PlaybackStatus.playing;
+      _endWatch.start();
       return;
     }
 
@@ -376,10 +406,12 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
         _lastKnownPosition < _duration) {
       _soloud.seek(_handle!, _lastKnownPosition);
     }
+    _endWatch.start();
   }
 
   @override
   void pause() {
+    _endWatch.stop();
     final handle = _handle;
     // The handle has to be checked for validity, not just for null: when a
     // track finishes, SoLoud frees the voice but this field still points at it.
@@ -419,6 +451,7 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
       _changeOver(whole, handle, clamped);
     } else {
       _soloud.seek(handle, clamped);
+      _endWatch.start();
     }
     // Seeking past the end of a completed track makes it playable again.
     if (_status == PlaybackStatus.completed && clamped < _duration) {
@@ -433,7 +466,8 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
       return _lastKnownPosition;
     }
     if (_status == PlaybackStatus.paused) return _lastKnownPosition;
-    return _soloud.getPosition(handle);
+    final now = _soloud.getPosition(handle);
+    return _duration > Duration.zero && now > _duration ? _duration : now;
   }
 
   @override
@@ -459,6 +493,7 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     final handle = _handle;
     if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
       _soloud.setRelativePlaySpeed(handle, _speed);
+      _endWatch.start();
     }
   }
 
@@ -618,6 +653,7 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
   // ----------------------------------------------------------------- private
 
   Future<void> _releaseSource() async {
+    _endWatch.stop();
     _decodeTimer?.cancel();
     _decodeTimer = null;
     _keepBehind?.cancel();
