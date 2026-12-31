@@ -193,14 +193,14 @@ void main() {
           [2]);
     });
 
-    test('albums narrow by type, and a song with no album is a single',
+    test('albums narrow by type, and one song is a single, album or not',
         () async {
-      AlbumCard album(int id, String kind, {int? year}) => AlbumCard(
+      AlbumCard album(int id, String kind, {int? year, int tracks = 10}) => AlbumCard(
             id: id,
             title: 'Album $id',
             artistName: 'Someone',
             artistId: null,
-            trackCount: 1,
+            trackCount: tracks,
             imagePath: null,
             kind: kind,
             releaseYear: year,
@@ -209,7 +209,8 @@ void main() {
         albumsProvider.overrideWith((ref) => Stream.value([
               album(1, 'album', year: 2019),
               album(2, 'soundtrack', year: 2021),
-              album(-3, 'single'),
+              album(-3, 'single', tracks: 1),
+              album(4, 'unknown', tracks: 1),
             ])),
       ]);
       addTearDown(container.dispose);
@@ -219,7 +220,7 @@ void main() {
       final choice = container.read(facetChoiceProvider(FacetView.albums).notifier);
       choice.set({'kind:soundtrack', 'kind:single'});
       expect([for (final a in container.read(albumsShownProvider).shown) a.id],
-          [2, -3]);
+          [2, -3, 4]);
 
       choice.set({'decade:2010s'});
       expect([for (final a in container.read(albumsShownProvider).shown) a.id],

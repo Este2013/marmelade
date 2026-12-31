@@ -91,7 +91,13 @@ Map<String, String> get _albumKindLabels => {
 List<FacetGroup<AlbumCard>> albumFacets(List<AlbumCard> all) => [
       FacetGroup(title: tr('Type'), facets: [
         for (final entry in _albumKindLabels.entries)
-          Facet(key: 'kind:${entry.key}', label: entry.value, test: (a) => a.kind == entry.key),
+          Facet(
+            key: 'kind:${entry.key}',
+            label: entry.value,
+            // By its songs, as `is:Single` goes: a card for a song with no
+            // album counts one, and so does an album with one song here.
+            test: entry.key == 'single' ? (a) => a.trackCount == 1 : (a) => a.kind == entry.key,
+          ),
       ]),
       FacetGroup(title: tr('Released'), facets: decadeFacets<AlbumCard>(all.map((a) => a.releaseYear), (a) => a.releaseYear)),
       FacetGroup(title: tr('In your library'), facets: [
