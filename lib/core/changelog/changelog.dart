@@ -98,6 +98,18 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.6.0-beta.3',
+    date: '2026-12-31',
+    headline: 'Arrange your home page by touch',
+    changes: [
+      Change.added('Home: rename collections and searches, move tiles by name or in a list with handles, and add songs, albums and more from their own menus.'),
+      Change.added('Settings > Connections can download marmelade_mcp.exe when it is missing or comes from another version.'),
+      Change.changed('Settings are shorter to read, and switching pre-releases on or off looks for a new version right away.'),
+      Change.fixed('Android: a damaged or cut-short MP3 no longer plays on in silence past its end.'),
+      Change.fixed('Android: the black box left over the player after editing lyrics is gone.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.6.0-beta.2',
     date: '2026-12-31',
     headline: 'Favourites on a phone, and credits to review',
