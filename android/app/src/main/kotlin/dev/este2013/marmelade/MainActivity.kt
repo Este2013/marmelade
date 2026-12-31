@@ -9,8 +9,11 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -20,6 +23,7 @@ class MainActivity : FlutterActivity() {
     private var pendingAudioAccess: MethodChannel.Result? = null
     private var pendingFolder: MethodChannel.Result? = null
     private var pendingDelete: MethodChannel.Result? = null
+    private var keyboardShown = false
 
     private val audioPermission: String
         get() =
@@ -45,6 +49,32 @@ class MainActivity : FlutterActivity() {
         engine ?: FlutterEngine(context.applicationContext).also { engine = it }
 
     override fun shouldDestroyEngineWithHost(): Boolean = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        findViewById<View>(android.R.id.content)?.setOnApplyWindowInsetsListener { view, insets ->
+            val shown = insets.isVisible(WindowInsets.Type.ime())
+            if (keyboardShown && !shown) measureAgain()
+            keyboardShown = shown
+            view.onApplyWindowInsets(insets)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        measureAgain()
+    }
+
+    // Flutter keeps the room of the keyboard while that slides away, and can be
+    // left with it once it is gone: an empty box over the bottom half of the
+    // app, until the app is left and opened again. Asking for the measures anew
+    // puts it right. Twice, for a phone that is slow to slide it away.
+    private fun measureAgain() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val view = window.decorView
+        for (delay in longArrayOf(600, 2000)) view.postDelayed({ view.requestApplyInsets() }, delay)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
