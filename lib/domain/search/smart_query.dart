@@ -117,7 +117,8 @@ enum QueryComparator {
 ///
 /// Two kinds under one keyword: a plain switch on the track or its album
 /// (favourited, verified, lossless...), and a release shape read off the
-/// album's own [QueryField] would call `kind` (single, EP, live...). Both
+/// album's own [QueryField] would call `kind` (EP, live...). A single is the
+/// exception among those: a song with no album, or alone on its own. All
 /// read the same way at the call site -- `is:Single` -- because from a
 /// listener's chair "what this is" and "whether it has a checkbox ticked"
 /// are the same kind of question.

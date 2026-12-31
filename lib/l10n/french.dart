@@ -225,7 +225,7 @@ const french = <String, String>{
   'On a various-artists release': 'Sur un album d’artistes divers',
   'Has a lossless file': 'A un fichier sans perte',
   'Missing its file': 'Fichier manquant',
-  'A single': 'Un single',
+  'No album, or alone on its album': 'Sans album, ou seul sur son album',
   'An EP': 'Un EP',
   'A live release': 'Un live',
   'A compilation': 'Une compilation',

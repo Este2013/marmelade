@@ -267,7 +267,7 @@ List<({QueryFlag flag, String detail})> get flagSuggestions => [
   (flag: QueryFlag.variousArtists, detail: tr('On a various-artists release')),
   (flag: QueryFlag.lossless, detail: tr('Has a lossless file')),
   (flag: QueryFlag.missing, detail: tr('Missing its file')),
-  (flag: QueryFlag.single, detail: tr('A single')),
+  (flag: QueryFlag.single, detail: tr('No album, or alone on its album')),
   (flag: QueryFlag.ep, detail: tr('An EP')),
   (flag: QueryFlag.live, detail: tr('A live release')),
   (flag: QueryFlag.compilation, detail: tr('A compilation')),
