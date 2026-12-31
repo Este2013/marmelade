@@ -17,6 +17,7 @@ import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
 import '../../widgets/text_prompt.dart';
 import '../../l10n/tr.dart';
+import '../home/home_places.dart';
 
 /// The playlists, as a tree.
 ///
@@ -395,6 +396,13 @@ class _PlaylistTile extends ConsumerWidget {
                         );
                       case 'rename':
                         await _rename(context, ref);
+                      case 'home':
+                        await addToHome(
+                          context,
+                          ref,
+                          name: playlist.name,
+                          items: [(kind: HomeItemKind.playlist, refId: playlist.id)],
+                        );
                       case 'top':
                         await repository.reparent(playlist.id, null);
                       case 'toSmart':
@@ -413,6 +421,10 @@ class _PlaylistTile extends ConsumerWidget {
                     PopupMenuItem(
                       value: 'rename',
                       child: Text(tr('Rename')),
+                    ),
+                    PopupMenuItem(
+                      value: 'home',
+                      child: Text(tr('Add to Home')),
                     ),
                     if (playlist.parentId != null)
                       PopupMenuItem(

@@ -6,7 +6,9 @@ import '../../data/db/enums.dart';
 import '../../domain/models/home_views.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/section_title.dart';
+import '../../core/os/platform_support.dart';
 import 'add_home_item.dart';
+import 'arrange_home.dart';
 import 'collection_overlay.dart';
 import 'home_actions.dart';
 import 'drag_scroll.dart';
@@ -209,33 +211,8 @@ class _PageState extends ConsumerState<_Page> {
     ref.read(homeRepositoryProvider).moveSection(sections[oldIndex].id, beforeId: newIndex >= rest.length ? null : rest[newIndex].id);
   }
 
-  /// Adds items one after another until the picker is dismissed.
-  ///
-  /// Looping rather than closing after one: somebody opening this has a
-  /// handful of things in mind, and making them reopen the dialog for each is
-  /// the difference between arranging a home page and giving up on it.
-  Future<void> _addItems(HomeSectionView section) async {
-    final repository = ref.read(homeRepositoryProvider);
-    while (true) {
-      if (!mounted) return;
-      final chosen = await addHomeItem(context, ref, title: tr('Add to "{0}"', [section.title]));
-      if (chosen == null) return;
-      await repository.addItem(
-        sectionId: section.id,
-        kind: chosen.kind,
-        refId: chosen.refId,
-        label: chosen.label,
-        query: chosen.query,
-        queryType: chosen.queryType,
-        querySort: chosen.querySort,
-        queryInverted: chosen.queryInverted,
-        queryGroup: chosen.queryGroup,
-        queryExcludeDuplicates: chosen.queryExcludeDuplicates,
-        // Always a tile at the top of a section, which the repository sees to.
-        queryAsTile: chosen.queryAsTile,
-      );
-    }
-  }
+  Future<void> _addItems(HomeSectionView section) =>
+      addHomeItems(context, ref, title: section.title, sectionId: section.id);
 
   /// Shows everything a list had to cut off at ten.
   void _viewAll(HomeSectionView section) {
@@ -291,6 +268,8 @@ class HomeToolbar extends ConsumerWidget {
         // Everything else a section needs now hangs off its own title bar,
         // which is why this page has no arranging mode any more: there was
         // nothing left for the mode to reveal.
+        if (isTouch)
+          IconButton(tooltip: tr('Arrange Home'), onPressed: () => showArrangeHome(context), icon: const Icon(Icons.swap_vert)),
         if (isCompact(context))
           IconButton(tooltip: tr('New section'), onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add))
         else

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/screen_size.dart';
 import '../../data/db/enums.dart';
 import '../playlists/smart_query_field.dart';
 import '../../l10n/tr.dart';
@@ -76,6 +77,83 @@ class QueryFields extends StatelessWidget {
         ? tr(' Reversed: {0}.', [sort.invertedLabel.toLowerCase()])
         : '';
 
+    final find = DropdownMenu<HomeQueryType>(
+      initialSelection: type,
+      label: Text(tr('Find')),
+      expandedInsets: EdgeInsets.zero,
+      requestFocusOnTap: false,
+      leadingIcon: Icon(homeQueryTypeIcon(type)),
+      onSelected: (chosen) {
+        if (chosen == null) return;
+        onTypeChanged(chosen);
+        // What can be done to the answers depends on the type, so
+        // an order or a grouping the new type cannot obey falls
+        // back rather than being silently kept and silently
+        // ignored.
+        if (!HomeQuerySort.forType(chosen).contains(sort)) {
+          onSortChanged(HomeQuerySort.matched);
+        }
+        if (!HomeQueryGroup.forType(chosen).contains(group)) {
+          onGroupChanged?.call(HomeQueryGroup.none);
+        }
+      },
+      dropdownMenuEntries: [
+        for (final one in HomeQueryType.values)
+          DropdownMenuEntry(
+            value: one,
+            label: one.label,
+            leadingIcon: Icon(homeQueryTypeIcon(one)),
+          ),
+      ],
+    );
+    final name = TextField(
+      controller: titleController,
+      decoration: InputDecoration(
+        labelText: tr('Query title'),
+        hintText: tr('Optional'),
+        border: OutlineInputBorder(),
+      ),
+    );
+    final order = DropdownMenu<HomeQuerySort>(
+      // Keyed to the type: the entries change with it, and without
+      // a key the menu keeps showing the label of an option it no
+      // longer has.
+      key: ValueKey('sort-$type'),
+      initialSelection:
+          allowedSorts.contains(sort) ? sort : HomeQuerySort.matched,
+      label: Text(tr('Sorted by')),
+      expandedInsets: EdgeInsets.zero,
+      requestFocusOnTap: false,
+      onSelected: (chosen) =>
+          onSortChanged(chosen ?? HomeQuerySort.matched),
+      dropdownMenuEntries: [
+        for (final one in allowedSorts)
+          DropdownMenuEntry(value: one, label: one.label),
+      ],
+    );
+    final gather = DropdownMenu<HomeQueryGroup>(
+      key: ValueKey('group-$type'),
+      initialSelection: allowedGroups.contains(group)
+          ? group
+          : HomeQueryGroup.none,
+      label: Text(tr('Group by')),
+      expandedInsets: EdgeInsets.zero,
+      requestFocusOnTap: false,
+      onSelected: (chosen) =>
+          onGroupChanged?.call(chosen ?? HomeQueryGroup.none),
+      dropdownMenuEntries: [
+        for (final one in allowedGroups)
+          DropdownMenuEntry(value: one, label: one.label),
+      ],
+    );
+    final invert = _InvertButton(
+      sort: sort,
+      inverted: inverted,
+      onChanged: onInvertedChanged,
+    );
+    // Two to a line leaves a phone's menus too narrow to read what they say.
+    final narrow = isCompact(context);
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,53 +164,19 @@ class QueryFields extends StatelessWidget {
         // search that has nothing to do with the rule below it, so it sits
         // with the question of what is being asked rather than after the
         // machinery.
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: DropdownMenu<HomeQueryType>(
-                initialSelection: type,
-                label: Text(tr('Find')),
-                expandedInsets: EdgeInsets.zero,
-                requestFocusOnTap: false,
-                leadingIcon: Icon(homeQueryTypeIcon(type)),
-                onSelected: (chosen) {
-                  if (chosen == null) return;
-                  onTypeChanged(chosen);
-                  // What can be done to the answers depends on the type, so
-                  // an order or a grouping the new type cannot obey falls
-                  // back rather than being silently kept and silently
-                  // ignored.
-                  if (!HomeQuerySort.forType(chosen).contains(sort)) {
-                    onSortChanged(HomeQuerySort.matched);
-                  }
-                  if (!HomeQueryGroup.forType(chosen).contains(group)) {
-                    onGroupChanged?.call(HomeQueryGroup.none);
-                  }
-                },
-                dropdownMenuEntries: [
-                  for (final one in HomeQueryType.values)
-                    DropdownMenuEntry(
-                      value: one,
-                      label: one.label,
-                      leadingIcon: Icon(homeQueryTypeIcon(one)),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: titleController,
-                decoration: InputDecoration(
-                  labelText: tr('Query title'),
-                  hintText: tr('Optional'),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ),
-          ],
-        ),
+        if (narrow) ...[
+          find,
+          const SizedBox(height: 12),
+          name,
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: find),
+              const SizedBox(width: 12),
+              Expanded(child: name),
+            ],
+          ),
         const SizedBox(height: 12),
         SmartQueryField(
           controller: controller,
@@ -147,51 +191,19 @@ class QueryFields extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: DropdownMenu<HomeQuerySort>(
-                // Keyed to the type: the entries change with it, and without
-                // a key the menu keeps showing the label of an option it no
-                // longer has.
-                key: ValueKey('sort-$type'),
-                initialSelection:
-                    allowedSorts.contains(sort) ? sort : HomeQuerySort.matched,
-                label: Text(tr('Sorted by')),
-                expandedInsets: EdgeInsets.zero,
-                requestFocusOnTap: false,
-                onSelected: (chosen) =>
-                    onSortChanged(chosen ?? HomeQuerySort.matched),
-                dropdownMenuEntries: [
-                  for (final one in allowedSorts)
-                    DropdownMenuEntry(value: one, label: one.label),
-                ],
-              ),
-            ),
+            Expanded(child: order),
             const SizedBox(width: 8),
-            _InvertButton(
-              sort: sort,
-              inverted: inverted,
-              onChanged: onInvertedChanged,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: DropdownMenu<HomeQueryGroup>(
-                key: ValueKey('group-$type'),
-                initialSelection: allowedGroups.contains(group)
-                    ? group
-                    : HomeQueryGroup.none,
-                label: Text(tr('Group by')),
-                expandedInsets: EdgeInsets.zero,
-                requestFocusOnTap: false,
-                onSelected: (chosen) =>
-                    onGroupChanged?.call(chosen ?? HomeQueryGroup.none),
-                dropdownMenuEntries: [
-                  for (final one in allowedGroups)
-                    DropdownMenuEntry(value: one, label: one.label),
-                ],
-              ),
-            ),
+            invert,
+            if (!narrow) ...[
+              const SizedBox(width: 12),
+              Expanded(child: gather),
+            ],
           ],
         ),
+        if (narrow) ...[
+          const SizedBox(height: 12),
+          gather,
+        ],
         const SizedBox(height: 12),
         Text(
           tr('{0}{1} Without a title it shows the rule itself.', [_explain(type), reversed]),

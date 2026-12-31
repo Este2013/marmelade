@@ -11,6 +11,7 @@ import '../../core/os/platform_support.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../widgets/text_prompt.dart';
 import '../../l10n/tr.dart';
+import 'arrange_home.dart';
 
 /// A section's title bar, and everywhere its settings live.
 ///
@@ -199,57 +200,70 @@ class _SectionHeaderState extends ConsumerState<SectionHeader> {
     ];
   }
 
-  /// What both menus offer under their first part: naming, the icon, adding
-  /// and removing.
-  List<MenuAction> _settings(BuildContext context) {
-    final section = widget.section;
-    return [
-      MenuAction(label: tr('Rename'), icon: Icons.edit_outlined, onSelected: () => _rename(context)),
-      MenuAction(label: section.icon == null ? tr('Give it an icon') : tr('Change its icon'), icon: Icons.emoji_symbols_outlined, onSelected: () => _pickIcon(context)),
-      if (section.source.isCurated) MenuAction(label: tr('Add items'), icon: Icons.add, onSelected: widget.onAddItems),
-      const MenuAction.separator(),
-      MenuAction(label: tr('Remove section'), icon: Icons.delete_outline, isDestructive: true, onSelected: () => _confirmRemove(context)),
-    ];
-  }
-
-  Future<void> _rename(BuildContext context) async {
-    final name = await askForText(context, title: tr('Rename section'), label: tr('Name'), initial: widget.section.title, confirm: tr('Rename'));
-    if (name == null || name.trim().isEmpty) return;
-    await _repository.renameSection(widget.section.id, name.trim());
-  }
-
-  Future<void> _pickIcon(BuildContext context) async {
-    final chosen = await showDialog<int?>(
-      context: context,
-      builder: (context) => _IconPicker(current: widget.section.icon),
-    );
-    // A dismissed dialog and "no icon" are different answers, and only the
-    // second should write. The sentinel is the code point of the clear
-    // option, which no real icon uses.
-    if (chosen == null) return;
-    await _repository.setSectionIcon(widget.section.id, chosen == _IconPicker.none ? null : chosen);
-  }
-
-  Future<void> _confirmRemove(BuildContext context) async {
-    final section = widget.section;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('Remove "{0}"?', [section.title])),
-        content: Text(
-          section.source.isCurated
-              ? tr('The items in it are only removed from the home page. Nothing is deleted from your library.')
-              : tr('It can be added again from "New section".'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Keep'))),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Remove'))),
+  List<MenuAction> _settings(BuildContext context) => [
+        ...sectionSettings(context, ref, widget.section, onAddItems: widget.onAddItems),
+        // Where sections are put in order by touch: holding this bar opens its
+        // menu there, so it cannot pick the section up as well.
+        if (isTouch) ...[
+          const MenuAction.separator(),
+          MenuAction(label: tr('Arrange Home'), icon: Icons.swap_vert, onSelected: () => showArrangeHome(context)),
         ],
+      ];
+}
+
+/// What a section's menus offer: naming, the icon, adding and removing.
+///
+/// Shared by its title bar and the list the page is arranged in.
+List<MenuAction> sectionSettings(BuildContext context, WidgetRef ref, HomeSectionView section, {required VoidCallback onAddItems}) {
+  return [
+    MenuAction(label: tr('Rename'), icon: Icons.edit_outlined, onSelected: () => _renameSection(context, ref, section)),
+    MenuAction(label: section.icon == null ? tr('Give it an icon') : tr('Change its icon'), icon: Icons.emoji_symbols_outlined, onSelected: () => _pickIcon(context, ref, section)),
+    if (section.source.isCurated) MenuAction(label: tr('Add items'), icon: Icons.add, onSelected: onAddItems),
+    const MenuAction.separator(),
+    MenuAction(label: tr('Remove section'), icon: Icons.delete_outline, isDestructive: true, onSelected: () => _confirmRemove(context, ref, section)),
+  ];
+}
+
+Future<void> _renameSection(BuildContext context, WidgetRef ref, HomeSectionView section) async {
+  // Read first: the bar that asked may be gone by the time there is an answer.
+  final repository = ref.read(homeRepositoryProvider);
+  final name = await askForText(context, title: tr('Rename section'), label: tr('Name'), initial: section.title, confirm: tr('Rename'));
+  if (name == null || name.trim().isEmpty) return;
+  await repository.renameSection(section.id, name.trim());
+}
+
+Future<void> _pickIcon(BuildContext context, WidgetRef ref, HomeSectionView section) async {
+  final repository = ref.read(homeRepositoryProvider);
+  final chosen = await showDialog<int?>(
+    context: context,
+    builder: (context) => _IconPicker(current: section.icon),
+  );
+  // A dismissed dialog and "no icon" are different answers, and only the
+  // second should write. The sentinel is the code point of the clear
+  // option, which no real icon uses.
+  if (chosen == null) return;
+  await repository.setSectionIcon(section.id, chosen == _IconPicker.none ? null : chosen);
+}
+
+Future<void> _confirmRemove(BuildContext context, WidgetRef ref, HomeSectionView section) async {
+  final repository = ref.read(homeRepositoryProvider);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(tr('Remove "{0}"?', [section.title])),
+      content: Text(
+        section.source.isCurated
+            ? tr('The items in it are only removed from the home page. Nothing is deleted from your library.')
+            : tr('It can be added again from "New section".'),
       ),
-    );
-    if (confirmed != true) return;
-    await _repository.removeSection(section.id);
-  }
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Keep'))),
+        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Remove'))),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  await repository.removeSection(section.id);
 }
 
 /// The three layouts side by side at the top of the edit menu, the one in use

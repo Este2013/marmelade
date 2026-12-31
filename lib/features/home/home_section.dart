@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/os/platform_support.dart';
 import '../../data/db/enums.dart';
 import '../../domain/models/home_views.dart';
 import '../../widgets/selection.dart';
@@ -55,6 +56,9 @@ class HomeSectionBlock extends ConsumerWidget {
         children: [
           ReorderableDelayedDragStartListener(
             index: dragIndex,
+            // A held finger opens the header's menu, which leads to the list
+            // sections are moved in.
+            enabled: !isTouch,
             child: SectionHeader(
               section: section,
               onViewAll: () => onViewAll(section),
@@ -114,6 +118,8 @@ class _EmptySection extends StatelessWidget {
   /// one is waiting for somebody, a computed one is waiting for something to
   /// happen, and the second needs to say what.
   String get _message => switch (section.source) {
+        HomeSectionSource.curated when isTouch =>
+          tr('Empty. Use the + beside the title to put something here.'),
         HomeSectionSource.curated =>
           tr('Empty. Use the + beside the title, or drag something here from anywhere in the library.'),
         HomeSectionSource.recentlyPlayed =>

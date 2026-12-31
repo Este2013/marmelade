@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/os/platform_support.dart';
 import '../../domain/models/home_views.dart';
 import 'home_artwork.dart';
 import '../../l10n/tr.dart';
@@ -50,7 +51,36 @@ class _EditablePictureState extends State<EditablePicture> {
             // Genuinely absent when there is nothing to press, rather than
             // parked invisible: a control that is never usable is not worth a
             // semantics node.
-            if (onPressed != null)
+            if (onPressed != null && isTouch)
+              // Nothing hovers under a finger, so the way in is always shown,
+              // small enough to leave the picture to be seen.
+              Tooltip(
+                message: tr('Change picture'),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: onPressed,
+                    child: Align(
+                      alignment: AlignmentDirectional.bottomEnd,
+                      child: Container(
+                        margin: const EdgeInsets.all(3),
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: scheme.surface.withValues(alpha: 0.82),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.image_outlined,
+                          size: 14,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else if (onPressed != null)
               // Opacity rather than presence, and never `onPressed: null`:
               // adding and removing a button rewrites its semantics node
               // instead of updating it, which is what floods the Windows

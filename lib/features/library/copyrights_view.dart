@@ -18,6 +18,7 @@ import '../../widgets/long_press_menu.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
 import '../../l10n/tr.dart';
+import '../home/home_places.dart';
 
 /// Every copyright, and the ones that survive the current filter.
 ///
@@ -482,6 +483,12 @@ class _CopyrightTileState extends ConsumerState<_CopyrightTile> {
           final tracks = await bulk.tracksOfCopyright(copyright.id);
           if (mounted) await addTracksToPlaylist(context, ref, tracks);
         },
+      ),
+      addToHomeAction(
+        context,
+        ref,
+        name: copyright.name,
+        items: [(kind: HomeItemKind.copyright, refId: copyright.id)],
       ),
       const MenuAction.separator(),
       if (widget.onEdit != null)

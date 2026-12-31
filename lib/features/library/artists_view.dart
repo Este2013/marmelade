@@ -23,6 +23,7 @@ import '../../widgets/long_press_menu.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
 import '../../l10n/tr.dart';
+import '../home/home_places.dart';
 
 /// The artists a smart-query filter currently matches, or null when the
 /// filter is not written that way.
@@ -464,6 +465,12 @@ class _ArtistTileState extends ConsumerState<_ArtistTile> {
           final tracks = await bulk.tracksOfArtists(ids);
           if (mounted) await addTracksToPlaylist(context, ref, tracks);
         },
+      ),
+      addToHomeAction(
+        context,
+        ref,
+        name: many ? tr('Artists') : widget.artist.name,
+        items: [for (final id in ids) (kind: HomeItemKind.artist, refId: id)],
       ),
       MenuAction(
         label: many ? tr('Tag these {0} artists', [ids.length]) : tr('Add a tag'),

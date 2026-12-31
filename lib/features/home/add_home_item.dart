@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../app/read_once.dart';
 import '../../data/db/database.dart' show SearchEntity;
 import '../../data/db/enums.dart';
+import '../../domain/models/home_views.dart';
 import '../../domain/models/library_views.dart';
+import '../../app/screen_size.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart' show pluralize;
 import 'query_fields.dart';
@@ -24,37 +27,107 @@ typedef NewHomeItem = ({
   bool queryAsTile,
 });
 
-/// Asks what to put on the home page.
+/// Puts things in a section, or in the collection [parentId] in it, one after
+/// another until the person is done.
 ///
 /// One dialog for all seven kinds rather than seven entry points, because the
 /// question somebody actually has is "I want this thing here", and which of
 /// the seven it happens to be is an answer, not a prior decision. The kind
 /// chooser is right at the top and the rest of the dialog follows it.
 ///
-/// Returns null when dismissed.
+/// It comes back after each thing added: somebody opening this has a handful
+/// of things in mind, and making them reopen it for each is the difference
+/// between arranging a home page and giving up on it. On a phone it fills the
+/// screen and stays: a tap puts something on the page and another takes it off
+/// again, and there is a list to tap in before a word has been typed.
 ///
-/// [inCollection] is whether what is added goes into a collection, which is the
-/// only place a search has a choice to make about how it shows: a collection
-/// lists one in place unless it is asked to be a tile, whereas at the top of a
-/// section it is a tile and the choice is not offered.
-Future<NewHomeItem?> addHomeItem(
+/// [parentId] is also what gives a search a choice to make about how it shows:
+/// a collection lists one in place unless it is asked to be a tile, whereas at
+/// the top of a section it is a tile and the choice is not offered.
+Future<void> addHomeItems(
   BuildContext context,
   WidgetRef ref, {
   required String title,
-  bool inCollection = false,
-}) {
-  return showDialog<NewHomeItem>(
-    context: context,
-    builder: (context) => _AddHomeItemDialog(title: title, ref: ref, inCollection: inCollection),
-  );
+  required int sectionId,
+  int? parentId,
+}) async {
+  final repository = ref.read(homeRepositoryProvider);
+  Future<int> add(NewHomeItem chosen) => repository.addItem(
+        sectionId: sectionId,
+        parentId: parentId,
+        kind: chosen.kind,
+        refId: chosen.refId,
+        label: chosen.label,
+        query: chosen.query,
+        queryType: chosen.queryType,
+        querySort: chosen.querySort,
+        queryInverted: chosen.queryInverted,
+        queryGroup: chosen.queryGroup,
+        queryExcludeDuplicates: chosen.queryExcludeDuplicates,
+        queryAsTile: chosen.queryAsTile,
+      );
+
+  if (isCompact(context)) {
+    final page = ref.read(homeProvider).value ?? const [];
+    final there = parentId == null
+        ? page.where((section) => section.id == sectionId).firstOrNull?.items
+        : page.itemById(parentId)?.children;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Dialog.fullscreen(
+        child: _AddHomeItemDialog(
+          title: tr('Add to "{0}"', [title]),
+          ref: ref,
+          inCollection: parentId != null,
+          onAdd: add,
+          onRemove: repository.removeItem,
+          there: {
+            for (final item in there ?? const <HomeItemView>[])
+              if (item.refId case final id?) (item.kind, id): item.id,
+          },
+        ),
+      ),
+    );
+    return;
+  }
+
+  while (true) {
+    if (!context.mounted) return;
+    final chosen = await showDialog<NewHomeItem>(
+      context: context,
+      builder: (context) => _AddHomeItemDialog(
+        title: tr('Add to "{0}"', [title]),
+        ref: ref,
+        inCollection: parentId != null,
+      ),
+    );
+    if (chosen == null) return;
+    await add(chosen);
+  }
 }
 
 class _AddHomeItemDialog extends StatefulWidget {
-  const _AddHomeItemDialog({required this.title, required this.ref, required this.inCollection});
+  const _AddHomeItemDialog({
+    required this.title,
+    required this.ref,
+    required this.inCollection,
+    this.onAdd,
+    this.onRemove,
+    this.there = const {},
+  });
 
   final String title;
   final WidgetRef ref;
   final bool inCollection;
+
+  /// Adds something without closing, and answers its row. Given on a phone,
+  /// where this is a page of its own; without it the dialog answers with what
+  /// was chosen.
+  final Future<int> Function(NewHomeItem chosen)? onAdd;
+  final Future<void> Function(int itemId)? onRemove;
+
+  /// The rows of what is in the place already, by what they point at.
+  final Map<(HomeItemKind, int), int> there;
 
   @override
   State<_AddHomeItemDialog> createState() => _AddHomeItemDialogState();
@@ -73,6 +146,19 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
   var _excludeDuplicates = false;
   var _asTile = false;
   var _searching = false;
+
+  late final _there = {...widget.there};
+
+  /// Being added or removed right now, so a second tap waits for the first.
+  final _busy = <(HomeItemKind, int)>{};
+
+  bool get _isPage => widget.onAdd != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isPage) _run('');
+  }
 
   List<AlbumCard> _albums = const [];
   List<ArtistCard> _artists = const [];
@@ -94,8 +180,11 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
   Future<void> _run(String text) async {
     if (!_picksFromLibrary) return;
     setState(() => _searching = true);
+    if (_isPage && text.trim().isEmpty) return _listAll();
+    final kind = _kind;
     final results = await widget.ref.read(searchRepositoryProvider).search(text, perKind: 24, kinds: {_entityFor(_kind)});
-    if (!mounted) return;
+    // An answer to a question since asked differently.
+    if (!mounted || kind != _kind || text != _search.text) return;
     setState(() {
       _albums = results.albums;
       _artists = results.artists;
@@ -104,6 +193,57 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
       _tracks = results.tracks;
       _searching = false;
     });
+  }
+
+  /// Everything of the kind, in the order its own tab shows it.
+  Future<void> _listAll() async {
+    final kind = _kind;
+    final ref = widget.ref;
+    final albums = kind == HomeItemKind.album ? await readOnce(ref, albumsProvider) : null;
+    final artists = kind == HomeItemKind.artist ? await readOnce(ref, artistsProvider) : null;
+    final copyrights = kind == HomeItemKind.copyright ? await readOnce(ref, copyrightsProvider) : null;
+    final playlists = kind == HomeItemKind.playlist ? await readOnce(ref, playlistsProvider) : null;
+    final tracks = kind == HomeItemKind.track ? await readOnce(ref, allTracksProvider) : null;
+    if (!mounted || kind != _kind || _search.text.trim().isNotEmpty) return;
+    setState(() {
+      // A single is a song dressed as an album there, with no album to add.
+      _albums = [for (final a in albums ?? const <AlbumCard>[]) if (a.id > 0) a];
+      _artists = artists ?? const [];
+      _copyrights = copyrights ?? const [];
+      _playlists = playlists ?? const [];
+      _tracks = tracks ?? const [];
+      _searching = false;
+    });
+  }
+
+  /// Hands over what was chosen: to the dialog's caller, or straight to the
+  /// page it goes on.
+  Future<void> _choose(NewHomeItem chosen) async {
+    final add = widget.onAdd;
+    final navigator = Navigator.of(context);
+    if (add == null) return navigator.pop(chosen);
+
+    final refId = chosen.refId;
+    if (refId == null) {
+      // A new collection or search is written once and then looked at.
+      navigator.pop();
+      await add(chosen);
+      return;
+    }
+    final key = (chosen.kind, refId);
+    if (!_busy.add(key)) return;
+    try {
+      final there = _there[key];
+      if (there == null) {
+        _there[key] = await add(chosen);
+      } else {
+        await widget.onRemove!(there);
+        _there.remove(key);
+      }
+    } finally {
+      _busy.remove(key);
+      if (mounted) setState(() {});
+    }
   }
 
   static SearchEntity _entityFor(HomeItemKind kind) => switch (kind) {
@@ -118,6 +258,85 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    final chips = [
+      for (final kind in HomeItemKind.values)
+        ChoiceChip(
+          label: Text(kind.label),
+          // Seven kinds no longer fit on one line, and a chip's default 48px
+          // touch target makes each extra line cost the form below a good deal
+          // of room -- at the smallest window, enough to push a search's last
+          // field off the bottom. With a mouse the chip's own 32px will do; on
+          // a phone they are one line to be pushed along, at full height.
+          materialTapTargetSize: _isPage ? null : MaterialTapTargetSize.shrinkWrap,
+          selected: _kind == kind,
+          onSelected: (_) {
+            setState(() {
+              _kind = kind;
+              _albums = const [];
+              _artists = const [];
+              _copyrights = const [];
+              _playlists = const [];
+              _tracks = const [];
+            });
+            if (_isPage || _search.text.isNotEmpty) _run(_search.text);
+          },
+        ),
+    ];
+    // A search has a decision to make about the page it lands on, and that
+    // decision sits at the left of the footer with the buttons at the right.
+    // Every other kind is just Cancel, or Cancel and Add for a collection,
+    // which is where the end-aligned default is right.
+    final actions = _kind == HomeItemKind.query
+        ? queryDialogActions(
+            excludeDuplicates: _excludeDuplicates,
+            onExcludeDuplicatesChanged: (chosen) => setState(() => _excludeDuplicates = chosen),
+            // Only where there is a choice -- see [addHomeItems].
+            asTile: widget.inCollection ? _asTile : null,
+            onAsTileChanged: widget.inCollection ? (chosen) => setState(() => _asTile = chosen) : null,
+            onCancel: () => Navigator.of(context).pop(),
+            onConfirm: _commit,
+            confirmLabel: tr('Add'),
+          )
+        : [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+            if (!_picksFromLibrary) FilledButton(onPressed: _commit, child: Text(tr('Add'))),
+          ];
+
+    if (_isPage) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: IconButton(tooltip: tr('Close'), onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close)),
+          title: Text(widget.title),
+          actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Done')))],
+        ),
+        body: SafeArea(
+          top: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(spacing: 8, children: chips),
+              ),
+              const SizedBox(height: 8),
+              Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _body(theme))),
+              if (!_picksFromLibrary)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: OverflowBar(
+                    alignment: _kind == HomeItemKind.query ? queryDialogActionsAlignment : MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: 8,
+                    children: actions,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return AlertDialog(
       title: Text(widget.title),
       content: SizedBox(
@@ -125,79 +344,32 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
         height: 480,
         child: Column(
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final kind in HomeItemKind.values)
-                  ChoiceChip(
-                    label: Text(kind.label),
-                    // Seven kinds no longer fit on one line, and a chip's default
-                    // 48px touch target makes each extra line cost the form below
-                    // a good deal of room -- at the smallest window, enough to
-                    // push a search's last field off the bottom. This is a
-                    // desktop dialog, so the chip's own 32px is the target.
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    selected: _kind == kind,
-                    onSelected: (_) {
-                      setState(() {
-                        _kind = kind;
-                        _albums = const [];
-                        _artists = const [];
-                        _copyrights = const [];
-                        _playlists = const [];
-                        _tracks = const [];
-                      });
-                      if (_search.text.isNotEmpty) _run(_search.text);
-                    },
-                  ),
-              ],
-            ),
+            Wrap(spacing: 8, runSpacing: 8, children: chips),
             const SizedBox(height: 16),
             Expanded(child: _body(theme)),
           ],
         ),
       ),
-      // A search has a decision to make about the page it lands on, and that
-      // decision sits at the left of the footer with the buttons at the right.
-      // Every other kind is just Cancel, or Cancel and Add for a collection,
-      // which is where the end-aligned default is right.
       actionsAlignment: _kind == HomeItemKind.query ? queryDialogActionsAlignment : null,
-      actions: _kind == HomeItemKind.query
-          ? queryDialogActions(
-              excludeDuplicates: _excludeDuplicates,
-              onExcludeDuplicatesChanged: (chosen) => setState(() => _excludeDuplicates = chosen),
-              // Only where there is a choice -- see [addHomeItem].
-              asTile: widget.inCollection ? _asTile : null,
-              onAsTileChanged: widget.inCollection ? (chosen) => setState(() => _asTile = chosen) : null,
-              onCancel: () => Navigator.of(context).pop(),
-              onConfirm: _commit,
-              confirmLabel: tr('Add'),
-            )
-          : [
-              TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
-              if (!_picksFromLibrary) FilledButton(onPressed: _commit, child: Text(tr('Add'))),
-            ],
+      actions: actions,
     );
   }
 
   Widget _body(ThemeData theme) {
     switch (_kind) {
       case HomeItemKind.collection:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        return ListView(
+          padding: const EdgeInsets.only(top: 8),
           children: [
             TextField(
               controller: _name,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'Name', hintText: 'Late night, Soundtracks, Stuff I keep forgetting', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Name'), hintText: tr('Late night, Soundtracks, Stuff I keep forgetting'), border: const OutlineInputBorder()),
               onSubmitted: (_) => _commit(),
             ),
             const SizedBox(height: 12),
             Text(
-              'A collection is an empty tile you drop other things into. Open '
-              'it after adding it and use "Add items" inside -- a search '
-              'can go in there too, alongside hand-picked things.',
+              tr('A tile that holds others. Open it once it is there to add things to it, searches included.'),
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ],
@@ -208,6 +380,7 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
         // system font, one more line of kinds above it -- scrolls rather than
         // being cut off at the bottom with its last field out of reach.
         return SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -234,7 +407,9 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
           children: [
             TextField(
               controller: _search,
-              autofocus: true,
+              // A phone has a list to choose from already, which a keyboard
+              // would cover half of.
+              autofocus: !_isPage,
               onChanged: _run,
               decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Find a {0}', [_kind.label.toLowerCase()]), border: const OutlineInputBorder(), isDense: true),
             ),
@@ -267,7 +442,11 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
     if (rows.isEmpty) {
       return Center(
         child: Text(
-          _search.text.trim().isEmpty
+          _isPage && _searching
+              ? tr('Searching...')
+              : _isPage && _search.text.trim().isEmpty
+              ? tr('There are none yet.')
+              : _search.text.trim().isEmpty
               ? tr('Start typing to find one.')
               : _searching
               ? tr('Searching...')
@@ -282,11 +461,19 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
       itemBuilder: (context, index) {
         final row = rows[index];
         return ListTile(
-          dense: true,
-          leading: Artwork(storedPath: row.image, size: 36, borderRadius: _kind.isRound ? 999 : 6, fallbackSeed: row.title),
+          dense: !_isPage,
+          contentPadding: _isPage ? EdgeInsets.zero : null,
+          selected: _there.containsKey((_kind, row.id)),
+          trailing: !_isPage
+              ? null
+              : Icon(
+                  _there.containsKey((_kind, row.id)) ? Icons.check_circle : Icons.add_circle_outline,
+                  semanticLabel: _there.containsKey((_kind, row.id)) ? tr('Added') : tr('Add'),
+                ),
+          leading: Artwork(storedPath: row.image, size: _isPage ? 44 : 36, borderRadius: _kind.isRound ? 999 : 6, fallbackSeed: row.title),
           title: Text(row.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: row.subtitle == null ? null : Text(row.subtitle!),
-          onTap: () => Navigator.of(context).pop(
+          subtitle: row.subtitle == null ? null : Text(row.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis),
+          onTap: () => _choose(
             (
               kind: _kind,
               refId: row.id,
@@ -312,7 +499,7 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
     switch (_kind) {
       case HomeItemKind.collection:
         if (name.isEmpty) return;
-        Navigator.of(context).pop(
+        _choose(
           (
             kind: _kind,
             refId: null,
@@ -329,7 +516,7 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
       case HomeItemKind.query:
         final query = _query.text.trim();
         if (query.isEmpty) return;
-        Navigator.of(context).pop(
+        _choose(
           (
             kind: _kind,
             refId: null,

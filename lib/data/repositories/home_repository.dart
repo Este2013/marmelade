@@ -753,39 +753,41 @@ class HomeRepository {
       return;
     }
 
-    await (db.update(db.homeItems)..where((i) => i.id.equals(itemId)))
-        .write(HomeItemsCompanion(
-      parentId: Value(newParentId),
-      sectionId: Value(sectionId),
-    ));
-    final shown = newParentId == null ? true : asTile;
-    if (shown != null) {
-      await (db.update(db.homeItems)
-            ..where(
-              (i) =>
-                  i.id.equals(itemId) & i.kind.equalsValue(HomeItemKind.query),
-            ))
-          .write(HomeItemsCompanion(queryAsTile: Value(shown)));
-    }
-    // `section_id` is carried on every item, nested ones included, so a whole
-    // section reads in one query. That means a cross-section move has to
-    // rewrite the dragged item's descendants as well -- leaving them behind
-    // would file them under a section they are no longer in, where nothing
-    // would ever read them again.
-    await _restampSection(itemId, sectionId);
-
-    final rows = await db.customSelect(
-      'SELECT id FROM home_items WHERE section_id = ?1 AND parent_id IS ?2 '
-      'ORDER BY position, id',
-      variables: [Variable(sectionId), Variable(newParentId)],
-      readsFrom: {db.homeItems},
-    ).get();
-
-    final order = [for (final row in rows) row.read<int>('id')]..remove(itemId);
-    final at = beforeId == null ? order.length : order.indexOf(beforeId);
-    order.insert(at < 0 ? order.length : at, itemId);
-
+    // All at once, or the page is drawn half-way: in its new place, and not yet
+    // in order there.
     await db.transaction(() async {
+      await (db.update(db.homeItems)..where((i) => i.id.equals(itemId)))
+          .write(HomeItemsCompanion(
+        parentId: Value(newParentId),
+        sectionId: Value(sectionId),
+      ));
+      final shown = newParentId == null ? true : asTile;
+      if (shown != null) {
+        await (db.update(db.homeItems)
+              ..where(
+                (i) =>
+                    i.id.equals(itemId) & i.kind.equalsValue(HomeItemKind.query),
+              ))
+            .write(HomeItemsCompanion(queryAsTile: Value(shown)));
+      }
+      // `section_id` is carried on every item, nested ones included, so a whole
+      // section reads in one query. That means a cross-section move has to
+      // rewrite the dragged item's descendants as well -- leaving them behind
+      // would file them under a section they are no longer in, where nothing
+      // would ever read them again.
+      await _restampSection(itemId, sectionId);
+
+      final rows = await db.customSelect(
+        'SELECT id FROM home_items WHERE section_id = ?1 AND parent_id IS ?2 '
+        'ORDER BY position, id',
+        variables: [Variable(sectionId), Variable(newParentId)],
+        readsFrom: {db.homeItems},
+      ).get();
+
+      final order = [for (final row in rows) row.read<int>('id')]..remove(itemId);
+      final at = beforeId == null ? order.length : order.indexOf(beforeId);
+      order.insert(at < 0 ? order.length : at, itemId);
+
       for (var i = 0; i < order.length; i++) {
         await (db.update(db.homeItems)..where((it) => it.id.equals(order[i])))
             .write(HomeItemsCompanion(position: Value((i + 1) * _positionGap)));
