@@ -98,6 +98,15 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.6.0-beta.2',
+    date: '2026-12-31',
+    headline: 'Favourites on a phone, and credits to review',
+    changes: [
+      Change.added('On a phone, tap a cover twice to favourite a song, or hold the song for its menu.'),
+      Change.added('Credits to review open straight from Settings > Library, and each one lists its songs, ready to play.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.6.0-beta.1',
     date: '2026-12-31',
     headline: 'Your phone and your PC, in sync',
