@@ -1,13 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
-import 'package:marmelade/data/db/enums.dart';
+import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/core/os/platform_support.dart';
 import 'package:marmelade/data/transfer/transfer_bundle.dart';
 import 'package:marmelade/features/nearby/nearby_dialog.dart';
@@ -51,6 +53,45 @@ void main() {
     expect(finder, findsWidgets);
   }
 
+  Future<void> show(WidgetTester tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        databaseProvider.overrideWithValue(here.db),
+        artStoreProvider.overrideWithValue(here.art),
+        machineIdentityProvider.overrideWith((_) async => const TransferOrigin(machineId: 'here', machineName: 'Pixel 7')),
+        nearbyStagingProvider.overrideWith((_) async => Directory(p.join(root.path, 'staging'))),
+      ],
+      child: RepaintBoundary(
+        key: const Key('shot'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(fontFamily: 'Roboto', colorSchemeSeed: Colors.deepOrange),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(onPressed: () => showNearbyDialog(context), child: const Text('open')),
+            ),
+          ),
+        ),
+      ),
+    ));
+  }
+
+  Future<void> leave(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    // Parts of it wait for the clock of the test, parts for the real one.
+    final closed = [pc.close(), here.close()].map((step) => step.then((_) => true));
+    var isClosed = false;
+    unawaited(Future.wait(closed).then((_) => isClosed = true));
+    for (var i = 0; i < 100 && !isClosed; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(isClosed, isTrue);
+    root.deleteSync(recursive: true);
+    await tester.pump(const Duration(seconds: 10));
+  }
+
   for (final (size, language) in const [
     (Size(1200, 900), AppLanguage.english),
     (phoneSize, AppLanguage.english),
@@ -79,26 +120,7 @@ void main() {
         await here.describe(await here.addSong('mine.wav', seed: 9), title: 'Mine', artist: 'Me', album: 'Demo');
       });
 
-      await tester.pumpWidget(ProviderScope(
-        overrides: [
-          databaseProvider.overrideWithValue(here.db),
-          artStoreProvider.overrideWithValue(here.art),
-          machineIdentityProvider.overrideWith((_) async => const TransferOrigin(machineId: 'here', machineName: 'Pixel 7')),
-          nearbyStagingProvider.overrideWith((_) async => Directory(p.join(root.path, 'staging'))),
-        ],
-        child: RepaintBoundary(
-          key: const Key('shot'),
-          child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: ThemeData(fontFamily: 'Roboto', colorSchemeSeed: Colors.deepOrange),
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => TextButton(onPressed: () => showNearbyDialog(context), child: const Text('open')),
-              ),
-            ),
-          ),
-        ),
-      ));
+      await show(tester);
       await tester.tap(find.text('open'));
       await until(tester, find.text(tr('Received songs go to')));
       final tag = '${language.name}-${size.width.round()}';
@@ -189,19 +211,88 @@ void main() {
       await tester.pump();
       expect(find.text('Esteban-PC'), findsOne, reason: 'the paired device stays in the list');
 
-      await tester.pumpWidget(const SizedBox());
+      await leave(tester);
+    });
+  }
+
+  for (final (size, language) in const [
+    (Size(1200, 900), AppLanguage.english),
+    (smallPhoneSize, AppLanguage.french),
+  ]) {
+    testWidgets("takes what is picked from somebody else's library at $size in ${language.name}", (tester) async {
+      HttpOverrides.global = null;
+      usePhoneScreen(tester, size);
+      appLanguage = language;
+      debugTouch = size == smallPhoneSize;
+      await tester.runAsync(() async {
+        root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
+        here = await NearbyMachine.create(root, 'here');
+        pc = await NearbyMachine.create(root, 'Leo');
+        await pc.server.start(port: 0);
+        final mine = await here.describe(await here.addSong('a.wav', seed: 1), title: 'A', artist: 'Camellia', album: 'GHOST');
+        final theirs = await pc.describe(await pc.addSong('b.wav', seed: 2), title: 'B', artist: 'Camellia', album: 'GHOST');
+        await here.db.update(here.db.albums).write(const AlbumsCompanion(releaseYear: Value(2019), isFavorite: Value(true)));
+        await pc.db.update(pc.db.albums).write(const AlbumsCompanion(releaseYear: Value(2020)));
+        await (pc.db.update(pc.db.artists)..where((a) => a.id.equals(theirs.artist))).write(
+          const ArtistsCompanion(kind: Value(ArtistKind.person), description: Value('A producer of very fast music from Japan.')),
+        );
+        await pc.db.into(pc.db.artistLinks).insert(ArtistLinksCompanion.insert(artistId: theirs.artist, url: 'https://example.com'));
+        for (final (machine, artist, png) in [
+          (pc, theirs.artist, 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
+          (here, mine.artist, 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),
+        ]) {
+          final stored = (await machine.art.putBytes(base64Decode(png)))!;
+          final image = await machine.db.into(machine.db.images).insert(ImagesCompanion.insert(
+                sha256: stored.sha256,
+                kind: ImageKind.userProvided,
+                mimeType: 'image/png',
+                byteSize: stored.byteSize,
+                storedPath: stored.storedPath,
+              ));
+          await (machine.db.update(machine.db.artists)..where((a) => a.id.equals(artist)))
+              .write(ArtistsCompanion(imageId: Value(image)));
+        }
+      });
+      await show(tester);
+      await tester.tap(find.text('open'));
+      await until(tester, find.text(tr('Received songs go to')));
+      await tester.tap(find.text(tr('Enter an address')));
+      await until(tester, find.byType(TextField));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(find.byType(TextField), '127.0.0.1:${pc.server.port}');
+      await tester.tap(find.text(tr('Connect')));
+      await until(tester, find.text(tr('Yes, pair')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(tr("Someone else's")));
+      await tester.tap(find.text(tr("Someone else's")));
       await tester.pump();
-      // Parts of it wait for the clock of the test, parts for the real one.
-      final closed = [pc.close(), here.close()].map((step) => step.then((_) => true));
-      var isClosed = false;
-      unawaited(Future.wait(closed).then((_) => isClosed = true));
-      for (var i = 0; i < 100 && !isClosed; i++) {
+      await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.tap(find.text(tr('Yes, pair')));
+      await tester.pump();
+      pc.requests.single.accept(isMine: false);
+      await until(tester, find.text(tr('In common ({0})', [2])));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text(tr('In common ({0})', [2])));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(countOf(1, 'artist')), findsOne, reason: 'the year of the album would replace one');
+      await tester.tap(find.widgetWithText(ListTile, 'Camellia').first);
+      await until(tester, find.text(tr('Theirs')));
+      for (var i = 0; i < 10; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump(const Duration(milliseconds: 50));
       }
-      expect(isClosed, isTrue);
-      root.deleteSync(recursive: true);
-      await tester.pump(const Duration(seconds: 10));
+      await shoot(tester, 'nearby-${language.name}-${size.width.round()}-8-common');
+      await tester.tap(find.text(tr('Take')));
+      await until(tester, find.text(tr('Different: {0}', [tr('Picture')])));
+      final (artist, album) = (await tester.runAsync(
+        () async => (await here.db.select(here.db.artists).getSingle(), await here.db.select(here.db.albums).getSingle()),
+      ))!;
+      expect((artist.kind, artist.description), (ArtistKind.person, 'A producer of very fast music from Japan.'));
+      expect((album.releaseYear, album.isFavorite), (2019, true));
+      await shoot(tester, 'nearby-${language.name}-${size.width.round()}-9-taken');
+      expect(tester.takeException(), isNull);
+      await leave(tester);
     });
   }
 }

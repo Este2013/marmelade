@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data' show Uint8List;
 
 import '../../data/nearby/incoming_songs.dart';
 import '../../data/nearby/song_file.dart';
@@ -216,6 +217,13 @@ class NearbyClient {
       here.addAll([...?answer['have'] as List?].whereType<int>().where(asked.contains));
     }
     return here;
+  }
+
+  /// A picture of the other device, or null when it is gone.
+  Future<Uint8List?> picture(String sha) async {
+    final response = await _send('GET', '/art/$sha');
+    final bytes = await readBytes(response.timeout(NearbyProtocol.silence), most: 64 * 1024 * 1024);
+    return bytes.isEmpty || response.statusCode != HttpStatus.ok ? null : Uint8List.fromList(bytes);
   }
 
   /// Brings the songs of [songs] here, then has it add them.

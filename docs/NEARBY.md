@@ -20,6 +20,7 @@ and nothing is ever deleted on the other side.
 | `data/nearby/library_comparison.dart` | what each has that the other lacks |
 | `data/nearby/bundle_subset.dart` | the part of a bundle about some songs |
 | `data/nearby/incoming_songs.dart` | songs on their way into the library |
+| `data/nearby/shared_catalog.dart` | artists and albums two people both have |
 | `data/nearby/song_remover.dart` | songs taken off a phone |
 | `features/nearby/` | the page |
 
@@ -96,6 +97,23 @@ Nothing goes that would be lost by it:
 From Android 11 on, files that something else put on the phone, such as a
 computer over a cable, are only deleted after a question of the system. What is
 refused there stays a song of this device.
+
+## Someone else's device
+
+Songs are exchanged as between devices of the same person, without anything
+personal. In place of "On both" there is "In common": the artists and albums both
+have, whether or not they share a song, where the other library says more or
+something else. That is the picture or cover, year, kind, description, other
+names and links.
+
+What is empty here is ticked from the start, what would replace something is
+not. Each part can be picked by itself. Only the device it is picked on changes,
+and only in what was picked: hearts, ratings, history, tags, playlists and what
+is hidden stay as they are.
+
+Artists are matched by name, then by another name of either side. Albums are
+matched by name and artist. When two here have the same name, neither is shown,
+since it is not known which one is meant.
 
 ## Franchises
 

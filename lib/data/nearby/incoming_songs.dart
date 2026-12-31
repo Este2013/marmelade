@@ -14,6 +14,7 @@ import '../transfer/transfer_report.dart';
 import 'bundle_subset.dart';
 import 'library_comparison.dart';
 import 'safe_path.dart';
+import 'shared_catalog.dart' show SharedCatalog;
 import 'song_file.dart';
 import 'song_remover.dart' show countFiles;
 
@@ -66,6 +67,7 @@ class IncomingSongs {
     required this.staging,
     this.onPlaced,
     required this.pairs,
+    this.takesOver = false,
     this.batch = 50,
   });
 
@@ -88,6 +90,10 @@ class IncomingSongs {
 
   /// Their song to ours, see [LibraryComparison.pairs].
   final Map<int, int> pairs;
+
+  /// Whether [from] holds no songs but picked facts about artists and albums,
+  /// which replace what is here. See [SharedCatalog.taking].
+  final bool takesOver;
   final int batch;
 
   final _arrived = <int, ReceivedFile>{};
@@ -291,6 +297,21 @@ class IncomingSongs {
   /// Adds what has not been added yet, with the details of the songs both
   /// devices have when [details] is on.
   Future<IncomingResult> finish({bool details = true}) async {
+    if (takesOver) {
+      final report = await importer.import(
+        _withArt(from.bundle),
+        bundleDirectory: staging,
+        options: const TransferImportOptions(
+          conflicts: TransferConflictPolicy.preferTheirs,
+          importPlaylists: false,
+          importHome: false,
+          importPlayCounts: false,
+          importAudio: false,
+        ),
+      );
+      if (await _artDir.exists()) await _artDir.delete(recursive: true);
+      return IncomingResult(albums: report.albumsUpdated, artists: report.artistsUpdated);
+    }
     await _commit(
       details: {
         if (details)

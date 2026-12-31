@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/logging/app_log.dart';
 import '../../core/os/platform_support.dart';
+import '../../data/nearby/shared_catalog.dart';
 import '../../data/nearby/song_file.dart';
 import '../../data/transfer/transfer_bundle.dart';
 import '../../domain/text/normalize.dart';
@@ -10,6 +11,7 @@ import '../../services/nearby/nearby_client.dart';
 import '../../services/nearby/nearby_protocol.dart';
 import '../../services/nearby/nearby_service.dart';
 import '../../widgets/info_button.dart';
+import 'nearby_common.dart';
 import 'nearby_dialog.dart';
 
 /// What this device and another one each have that the other lacks, and the
@@ -65,7 +67,7 @@ class _NearbyCompareViewState extends State<NearbyCompareView> with SingleTicker
   void initState() {
     super.initState();
     _look();
-    _tabs = TabController(length: _canShare ? 3 : 2, vsync: this);
+    _tabs = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -149,6 +151,9 @@ class _NearbyCompareViewState extends State<NearbyCompareView> with SingleTicker
     });
   }
 
+  void _take(Map<SharedEntry, Set<SharedField>> picked) =>
+      _run(() async => describeUpdate(await _session.take(picked)));
+
   void _group(_GroupBy by) => setState(() => _by = by);
 
   void _share() => _run(() async => describeUpdate(await _session.share()));
@@ -180,7 +185,11 @@ class _NearbyCompareViewState extends State<NearbyCompareView> with SingleTicker
           tabs: [
             Tab(text: tr('Only there ({0})', [comparison.onlyThere.length])),
             Tab(text: tr('Only here ({0})', [comparison.onlyHere.length])),
-            if (_canShare) Tab(text: tr('On both ({0})', [_session.shared.length])),
+            Tab(
+              text: _canShare
+                  ? tr('On both ({0})', [_session.shared.length])
+                  : tr('In common ({0})', [_session.inCommon.length]),
+            ),
           ],
         ),
         if (_outcome case final outcome?)
@@ -252,7 +261,9 @@ class _NearbyCompareViewState extends State<NearbyCompareView> with SingleTicker
                       icon: Icons.phonelink_erase,
                       onChange: () => setState(() {}),
                       onAction: _remove,
-                    ),
+                    )
+                else
+                  NearbyCommonView(key: const ValueKey('common'), session: _session, onTake: _take),
               ],
             ),
           ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -12,6 +13,7 @@ import '../../data/db/database.dart';
 import '../../data/nearby/bundle_subset.dart';
 import '../../data/nearby/incoming_songs.dart';
 import '../../data/nearby/library_comparison.dart';
+import '../../data/nearby/shared_catalog.dart';
 import '../../data/nearby/snapshot_reader.dart';
 import '../../data/nearby/song_file.dart';
 import '../../data/nearby/song_remover.dart';
@@ -375,7 +377,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
 
   SongRemover get remover => SongRemover(db: ref.read(databaseProvider), delete: deleteMusicFiles);
 
-  Future<IncomingSongs> prepare(LibrarySnapshot from, PairedDevice device) async => IncomingSongs(
+  Future<IncomingSongs> prepare(LibrarySnapshot from, PairedDevice device, {bool takesOver = false}) async => IncomingSongs(
         db: ref.read(databaseProvider),
         importer: ref.read(libraryImporterProvider),
         from: from,
@@ -383,6 +385,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
         folder: state.folder,
         staging: await ref.read(nearbyStagingProvider.future),
         pairs: LibraryComparison.of(await snapshot(), from).pairs,
+        takesOver: takesOver,
         onPlaced: (path) => unawaited(announceMusicFile(path)),
       );
 
@@ -432,6 +435,7 @@ class NearbySession {
     there = await _client.library();
     here = await _service.snapshot();
     comparison = LibraryComparison.of(here, there);
+    inCommon = device.isMine ? const [] : SharedCatalog.of(here.bundle, there.bundle);
   }
 
   /// Songs whose file is on both devices, as their id and ours.
@@ -461,6 +465,21 @@ class NearbySession {
       artists: here.artists + there_.artists,
     );
   }
+
+  /// The artists and albums both have, where the other device says more or
+  /// something else.
+  late List<SharedEntry> inCommon;
+
+  /// Takes what was picked of [inCommon]. The other device is not changed.
+  Future<IncomingResult> take(Map<SharedEntry, Set<SharedField>> picked) async {
+    final from = LibrarySnapshot(bundle: SharedCatalog.taking(here.bundle, there.bundle, picked), files: const {});
+    await _client.fetch(await _service.prepare(from, device, takesOver: true));
+    int count(bool albums) => picked.entries.where((e) => e.key.isAlbum == albums && e.value.isNotEmpty).length;
+    return IncomingResult(albums: count(true), artists: count(false));
+  }
+
+  Future<Uint8List?> theirPicture(String sha) => _client.picture(sha);
+  Future<File?> ourPicture(String sha) => _service.artwork(sha);
 
   /// The songs that can be taken off this device, since the other has them no
   /// worse. By our ids.
