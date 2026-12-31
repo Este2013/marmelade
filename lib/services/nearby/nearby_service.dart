@@ -19,6 +19,7 @@ import '../../data/nearby/snapshot_reader.dart';
 import '../../data/nearby/song_file.dart';
 import '../../data/nearby/song_remover.dart';
 import '../../data/repositories/settings_repository.dart';
+import '../../data/transfer/transfer_bundle.dart' show TransferBundle;
 import 'device_certificate.dart';
 import 'nearby_client.dart';
 import 'nearby_device.dart';
@@ -45,6 +46,7 @@ class NearbyState {
     this.paired = const [],
     this.addresses = const [],
     this.folder,
+    this.subfolders = true,
     this.request,
     this.arrival,
     this.wifi,
@@ -64,6 +66,9 @@ class NearbyState {
   /// Where received songs go. Null when there is nowhere yet.
   final LibraryFolder? folder;
 
+  /// Whether they get a subfolder there for each device they come from.
+  final bool subfolders;
+
   /// Somebody asking to be paired.
   final PairingRequest? request;
   final NearbyArrival? arrival;
@@ -82,6 +87,7 @@ class NearbyState {
     List<PairedDevice>? paired,
     List<String>? addresses,
     LibraryFolder? Function()? folder,
+    bool? subfolders,
     PairingRequest? Function()? request,
     NearbyArrival? Function()? arrival,
     OwnWifi? Function()? wifi,
@@ -95,6 +101,7 @@ class NearbyState {
         paired: paired ?? this.paired,
         addresses: addresses ?? this.addresses,
         folder: folder == null ? this.folder : folder(),
+        subfolders: subfolders ?? this.subfolders,
         request: request == null ? this.request : request(),
         arrival: arrival == null ? this.arrival : arrival(),
         wifi: wifi == null ? this.wifi : wifi(),
@@ -144,8 +151,9 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     final paired = PairedDevice.decodeAll(await _settings.get(SettingKeys.nearbyDevices, ''));
     final name = await _nameOf(identity.machineName);
     final folder = await _pickFolder();
+    final subfolders = await _settings.get(SettingKeys.nearbySubfolder, true);
     if (!_isOpen || !ref.mounted) return;
-    state = state.copyWith(name: name, paired: paired, folder: () => folder);
+    state = state.copyWith(name: name, paired: paired, folder: () => folder, subfolders: subfolders);
 
     final server = _server ??= NearbyServer(host: this, certificate: certificate);
     await server.start();
@@ -341,6 +349,11 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     await refreshFolder();
   }
 
+  Future<void> useSubfolders(bool on) async {
+    state = state.copyWith(subfolders: on);
+    await _settings.set(SettingKeys.nearbySubfolder, on);
+  }
+
   /// Looks again after a folder was added.
   Future<void> refreshFolder() async {
     final folder = await _pickFolder();
@@ -453,6 +466,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
         name: state.name,
         platform: Platform.operatingSystem,
         fingerprint: _certificate?.fingerprint ?? '',
+        settles: true,
       );
 
   @override
@@ -484,9 +498,9 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   }
 
   @override
-  Future<IncomingSongs> receive(LibrarySnapshot from, PairedDevice device) async {
+  Future<IncomingSongs> receive(LibrarySnapshot from, PairedDevice device, {Settles settles = Settles.nothing}) async {
     if (from.files.isNotEmpty && state.folder == null) throw const NearbyException(NearbyProblem.noFolder);
-    final songs = await prepare(from, device);
+    final songs = await prepare(from, device, settles: settles);
     state = state.copyWith(arrival: () => NearbyArrival(device: device, songs: songs));
     _arrivalTick?.cancel();
     _arrivalTick = Timer.periodic(const Duration(milliseconds: 500), (_) {
@@ -499,7 +513,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
 
   SongRemover get remover => SongRemover(db: ref.read(databaseProvider), delete: deleteMusicFiles);
 
-  Future<IncomingSongs> prepare(LibrarySnapshot from, PairedDevice device, {bool takesOver = false}) async => IncomingSongs(
+  Future<IncomingSongs> prepare(LibrarySnapshot from, PairedDevice device, {Settles settles = Settles.nothing}) async => IncomingSongs(
         db: ref.read(databaseProvider),
         importer: ref.read(libraryImporterProvider),
         from: from,
@@ -507,7 +521,8 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
         folder: state.folder,
         staging: await ref.read(nearbyStagingProvider.future),
         pairs: LibraryComparison.of(await snapshot(), from).pairs,
-        takesOver: takesOver,
+        settles: settles,
+        subfolder: state.subfolders ? 'transfer_from_${device.name}' : null,
         onPlaced: (path) => unawaited(announceMusicFile(path)),
       );
 
@@ -561,6 +576,7 @@ class NearbySession {
     here = await _service.snapshot();
     comparison = LibraryComparison.of(here, there);
     inCommon = device.isMine ? const [] : SharedCatalog.of(here.bundle, there.bundle);
+    conflicts = device.isMine ? SharedCatalog.conflicts(here.bundle, there.bundle, shared) : const [];
   }
 
   /// Songs whose file is on both devices, as their id and ours.
@@ -595,10 +611,54 @@ class NearbySession {
   /// something else.
   late List<SharedEntry> inCommon;
 
+  /// The songs, albums and artists on both that somebody's two devices say
+  /// something different about.
+  late List<SharedEntry> conflicts;
+
+  /// Whether the other device can be told what is right. An older version of the
+  /// app only ever keeps its own.
+  bool get canSettleThere => device.isMine && _way.intro.settles;
+
+  /// Settles what was picked of [conflicts]: [theirs] is right for those that
+  /// change here, [ours] for those that change there.
+  Future<IncomingResult> settle({
+    required Map<SharedEntry, Set<SharedField>> theirs,
+    required Map<SharedEntry, Set<SharedField>> ours,
+  }) async {
+    // Read before the first change, so both halves are about the same thing.
+    final hereWas = here.bundle;
+    final thereWas = there.bundle;
+    LibrarySnapshot only(TransferBundle bundle) => LibrarySnapshot(bundle: bundle, files: const {});
+    for (final (settles, pick) in [
+      (Settles.catalog, SharedCatalog.taking),
+      (Settles.songs, SharedCatalog.takingSongs),
+    ]) {
+      final isSongs = settles == Settles.songs;
+      final forHere = {for (final e in theirs.entries) if ((e.key.kind == SharedKind.song) == isSongs) e.key: e.value};
+      final forThere = {
+        for (final e in ours.entries)
+          if ((e.key.kind == SharedKind.song) == isSongs) e.key.swapped: e.value,
+      };
+      if (forHere.isNotEmpty) {
+        await _client.fetch(await _service.prepare(only(pick(hereWas, thereWas, forHere)), device, settles: settles));
+      }
+      if (forThere.isNotEmpty) {
+        await _client.send(only(pick(thereWas, hereWas, forThere)), artwork: _service.artwork, settles: settles);
+      }
+    }
+    final all = {...theirs.keys, ...ours.keys};
+    int count(SharedKind kind) => all.where((e) => e.kind == kind).length;
+    return IncomingResult(
+      updated: count(SharedKind.song),
+      albums: count(SharedKind.album),
+      artists: count(SharedKind.artist),
+    );
+  }
+
   /// Takes what was picked of [inCommon]. The other device is not changed.
   Future<IncomingResult> take(Map<SharedEntry, Set<SharedField>> picked) async {
     final from = LibrarySnapshot(bundle: SharedCatalog.taking(here.bundle, there.bundle, picked), files: const {});
-    await _client.fetch(await _service.prepare(from, device, takesOver: true));
+    await _client.fetch(await _service.prepare(from, device, settles: Settles.catalog));
     int count(bool albums) => picked.entries.where((e) => e.key.isAlbum == albums && e.value.isNotEmpty).length;
     return IncomingResult(albums: count(true), artists: count(false));
   }

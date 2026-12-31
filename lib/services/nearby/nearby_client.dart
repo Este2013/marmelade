@@ -290,9 +290,11 @@ class NearbyClient {
   Future<IncomingResult> send(
     LibrarySnapshot from, {
     required Future<File?> Function(String sha) artwork,
+    Settles settles = Settles.nothing,
     void Function(NearbyProgress)? onProgress,
   }) async {
-    final start = await _persist(() => _json('POST', '/incoming', body: from.toJson(), answerWithin: const Duration(minutes: 2)));
+    final body = {...from.toJson(), if (settles != Settles.nothing) 'settles': settles.name};
+    final start = await _persist(() => _json('POST', '/incoming', body: body, answerWithin: const Duration(minutes: 2)));
     final job = start['job'];
     if (job is! String) throw const NearbyException(NearbyProblem.other);
 

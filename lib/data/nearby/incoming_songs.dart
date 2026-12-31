@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:path/path.dart' as p;
 
 import '../../core/logging/app_log.dart';
@@ -17,6 +18,19 @@ import 'safe_path.dart';
 import 'shared_catalog.dart' show SharedCatalog;
 import 'song_file.dart';
 import 'song_remover.dart' show countFiles;
+
+/// What a transfer may replace, beside bringing songs.
+enum Settles {
+  /// Nothing: blanks are filled, and what is here stays.
+  nothing,
+
+  /// Picked facts about artists and albums. See [SharedCatalog.taking].
+  catalog,
+
+  /// Picked facts about songs, which carry the ids they have on the device that
+  /// receives them. See [SharedCatalog.takingSongs].
+  songs,
+}
 
 /// What a transfer brought.
 class IncomingResult {
@@ -67,7 +81,8 @@ class IncomingSongs {
     required this.staging,
     this.onPlaced,
     required this.pairs,
-    this.takesOver = false,
+    this.settles = Settles.nothing,
+    this.subfolder,
     this.batch = 50,
   });
 
@@ -91,9 +106,12 @@ class IncomingSongs {
   /// Their song to ours, see [LibraryComparison.pairs].
   final Map<int, int> pairs;
 
-  /// Whether [from] holds no songs but picked facts about artists and albums,
-  /// which replace what is here. See [SharedCatalog.taking].
-  final bool takesOver;
+  /// Whether [from] holds no songs but picked facts, which replace what is here.
+  final Settles settles;
+
+  /// Where in [folder] new songs go. A song that was here before goes back to
+  /// where it was.
+  final String? subfolder;
   final int batch;
 
   final _arrived = <int, ReceivedFile>{};
@@ -186,7 +204,7 @@ class IncomingSongs {
     }
     if (length < file.sizeBytes) throw const HttpException('the song stopped early');
 
-    final placed = await _place(part, file);
+    final placed = await _place(trackId, part, file);
     if (placed == null) {
       _failed.add(trackId);
       return false;
@@ -197,13 +215,15 @@ class IncomingSongs {
   }
 
   /// Checks a finished file and puts it in the library folder.
-  Future<ReceivedFile?> _place(File part, SongFile file) async {
+  Future<ReceivedFile?> _place(int trackId, File part, SongFile file) async {
     void refuse(String why) =>
         AppLog.instance.warn('a received song was not kept', tag: 'nearby', fields: {'file': file.fileName, 'why': why});
 
     final folder = this.folder;
-    final relative = safeRelativePath(file.relativePath);
-    if (folder == null || relative == null) return null;
+    final there = safeRelativePath(file.relativePath);
+    if (folder == null || there == null) return null;
+    final relative = await _formerPlace(trackId, folder, there) ??
+        (subfolder == null ? there : '${safeRelativePath(subfolder!.replaceAll(RegExp(r'[/\\]'), '_')) ?? '_'}/$there');
     final extension = p.posix.extension(relative).replaceFirst('.', '').toLowerCase();
     if (!supportedAudioExtensions.contains(extension)) {
       refuse('this version does not play $extension');
@@ -255,6 +275,26 @@ class IncomingSongs {
     return null;
   }
 
+  /// Where the file of this song was, when it was taken off this device or lost.
+  /// Not for one in another format than [path].
+  Future<String?> _formerPlace(int trackId, LibraryFolder folder, String path) async {
+    final ours = pairs[trackId];
+    if (ours == null) return null;
+    final gone = await (db.select(db.mediaFiles)
+          ..where((f) =>
+              f.trackId.equals(ours) &
+              f.folderId.equals(folder.id) &
+              f.status.isInValues(const [FileStatus.away, FileStatus.missing])))
+        .get();
+    final ending = p.posix.extension(path).toLowerCase();
+    return gone
+        .map((f) => f.relativePath.replaceAll('\\', '/'))
+        .where((path) => p.posix.extension(path).toLowerCase() == ending)
+        .map(safeRelativePath)
+        .nonNulls
+        .firstOrNull;
+  }
+
   // ----------------------------------------------------------------- library
 
   /// One at a time, however the files come in.
@@ -297,12 +337,15 @@ class IncomingSongs {
   /// Adds what has not been added yet, with the details of the songs both
   /// devices have when [details] is on.
   Future<IncomingResult> finish({bool details = true}) async {
-    if (takesOver) {
+    if (settles != Settles.nothing) {
       final report = await importer.import(
         _withArt(from.bundle),
         bundleDirectory: staging,
-        options: const TransferImportOptions(
-          conflicts: TransferConflictPolicy.preferTheirs,
+        matches: settles == Settles.songs ? {for (final track in from.bundle.tracks) track.id: track.id} : const {},
+        options: TransferImportOptions(
+          conflicts:
+              settles == Settles.catalog ? TransferConflictPolicy.preferTheirs : TransferConflictPolicy.keepMine,
+          settlesSongs: settles == Settles.songs,
           importPlaylists: false,
           importHome: false,
           importPlayCounts: false,
@@ -310,7 +353,11 @@ class IncomingSongs {
         ),
       );
       if (await _artDir.exists()) await _artDir.delete(recursive: true);
-      return IncomingResult(albums: report.albumsUpdated, artists: report.artistsUpdated);
+      return IncomingResult(
+        updated: report.tracksUpdated,
+        albums: report.albumsUpdated,
+        artists: report.artistsUpdated,
+      );
     }
     await _commit(
       details: {

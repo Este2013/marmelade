@@ -1,0 +1,629 @@
+import 'package:flutter/material.dart';
+
+import '../../data/nearby/shared_catalog.dart';
+import '../../data/nearby/song_file.dart';
+import '../../data/transfer/transfer_bundle.dart';
+import '../../domain/text/normalize.dart';
+import '../../l10n/tr.dart';
+import '../../services/nearby/nearby_service.dart';
+import '../../widgets/info_button.dart';
+import 'nearby_common.dart';
+import 'nearby_compare.dart' show aboutSharing;
+import 'nearby_dialog.dart';
+import 'nearby_running.dart';
+import 'nearby_settle.dart';
+import 'song_groups.dart';
+
+/// Both libraries next to each other, where there is room for it: this device on
+/// the left, the other one on the right, and between them the arrows that say
+/// what goes where. Nothing moves until "Sync".
+class NearbySideBySideView extends StatefulWidget {
+  const NearbySideBySideView({super.key, required this.session, required this.onBack});
+
+  final NearbySession session;
+
+  /// Leaves this device, with what went wrong if something did.
+  final void Function([String? note]) onBack;
+
+  @override
+  State<NearbySideBySideView> createState() => _NearbySideBySideViewState();
+}
+
+/// A song on one side or on both.
+class _Line {
+  const _Line({this.here, this.there, this.differs = false});
+
+  final TransferTrack? here;
+  final TransferTrack? there;
+
+  /// Whether the two say something different about it.
+  final bool differs;
+
+  TransferTrack get any => (here ?? there)!;
+}
+
+class _Block {
+  _Block(this.key, this.title, this.artist);
+
+  final String key;
+  final String title;
+  final String artist;
+  final lines = <_Line>[];
+}
+
+enum _Show { all, onlyHere, onlyThere, both }
+
+class _NearbySideBySideViewState extends State<NearbySideBySideView>
+    with SingleTickerProviderStateMixin, NearbyRunner {
+  late final _tabs = TabController(length: 2, vsync: this)..addListener(() => setState(() {}));
+  final _search = TextEditingController();
+  final _settleSearch = TextEditingController();
+  final _open = <String>{};
+  var _by = GroupBy.album;
+  var _show = _Show.all;
+
+  /// Our songs that go there, and theirs that come here.
+  final _toSend = <int>{};
+  final _wanted = <int>{};
+  final _choices = SettleChoices();
+
+  late List<_Block> _blocks;
+  late List<_Block> _shown;
+  late List<(_Block, _Line?)> _rows;
+  late Map<int, String> _artistHere;
+  late Map<int, String> _artistThere;
+  late int _bothCount;
+
+  @override
+  NearbySession get session => widget.session;
+
+  @override
+  void leave(String note) => widget.onBack(note);
+
+  @override
+  void initState() {
+    super.initState();
+    _group();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _search.dispose();
+    _settleSearch.dispose();
+    super.dispose();
+  }
+
+  @override
+  void compared() {
+    final there = {for (final t in session.comparison.onlyThere) t.id};
+    final here = {for (final t in session.comparison.onlyHere) t.id};
+    _wanted.removeWhere((id) => !there.contains(id));
+    _toSend.removeWhere((id) => !here.contains(id));
+    _choices.keepOnly(session.conflicts);
+    _group();
+  }
+
+  // --------------------------------------------------------------- the lists
+
+  void _group() {
+    final ours = SongLabels(session.here.bundle);
+    final theirs = SongLabels(session.there.bundle);
+    final hereById = {for (final t in session.here.bundle.tracks) t.id: t};
+    final thereById = {for (final t in session.there.bundle.tracks) t.id: t};
+    final differing = {for (final e in session.conflicts) if (e.kind == SharedKind.song) e.ours};
+    _artistHere = {for (final t in session.here.bundle.tracks) t.id: ours.artistOf(t)};
+    _artistThere = {for (final t in session.there.bundle.tracks) t.id: theirs.artistOf(t)};
+
+    final blocks = <String, _Block>{};
+    // By name, since the two number their albums differently.
+    String nameOf(({String key, String title, String artist}) place) =>
+        '${normalizeKey(place.artist)}|${normalizeKey(place.title)}';
+    _Block block(String key, ({String key, String title, String artist}) place) =>
+        blocks.putIfAbsent(key, () => _Block(key, place.title, place.artist));
+
+    // An album can have another name there. The songs on both tell which it is.
+    final same = <String, String>{};
+    final seen = <int>{};
+    for (final MapEntry(key: their, value: our) in session.shared.entries) {
+      final (here, there) = (hereById[our], thereById[their]);
+      if (here == null || there == null || !seen.add(our)) continue;
+      final place = ours.placeOf(here, _by);
+      same.putIfAbsent(theirs.placeOf(there, _by).key, () => nameOf(place));
+      block(nameOf(place), place).lines.add(_Line(here: here, there: there, differs: differing.contains(our)));
+    }
+    _bothCount = seen.length;
+    for (final song in session.comparison.onlyHere) {
+      final place = ours.placeOf(song, _by);
+      block(nameOf(place), place).lines.add(_Line(here: song));
+    }
+    for (final song in session.comparison.onlyThere) {
+      final place = theirs.placeOf(song, _by);
+      block(same[place.key] ?? nameOf(place), place).lines.add(_Line(there: song));
+    }
+    _blocks = blocks.values.toList()..sort((a, b) => comparePlaces((a.title, a.artist), (b.title, b.artist)));
+    for (final block in _blocks) {
+      block.lines.sort((a, b) => compareSongs(a.any, b.any));
+    }
+    _filter();
+  }
+
+  void _filter() {
+    final words = normalizeKey(_search.text);
+    bool found(String text) => normalizeKey(text).contains(words);
+    bool wanted(_Line line) => switch (_show) {
+          _Show.all => true,
+          _Show.onlyHere => line.there == null,
+          _Show.onlyThere => line.here == null,
+          _Show.both => line.here != null && line.there != null,
+        };
+    _shown = [
+      for (final block in _blocks)
+        if ([
+          for (final line in block.lines)
+            if (wanted(line) &&
+                (words.isEmpty ||
+                    found(block.title) ||
+                    found(block.artist) ||
+                    found(line.any.title) ||
+                    found(_artistOf(line))))
+              line,
+        ]
+            case final lines when lines.isNotEmpty)
+          _Block(block.key, block.title, block.artist)..lines.addAll(lines),
+    ];
+    _layOut();
+  }
+
+  void _layOut() => _rows = [
+        for (final block in _shown) ...[
+          (block, null),
+          if (_open.contains(block.key))
+            for (final line in block.lines) (block, line),
+        ],
+      ];
+
+  String _artistOf(_Line line) =>
+      (line.here == null ? _artistThere[line.there!.id] : _artistHere[line.here!.id]) ?? '';
+
+  // ----------------------------------------------------------------- picking
+
+  static Iterable<int> _onlyHere(Iterable<_Line> lines) =>
+      lines.where((l) => l.there == null).map((l) => l.here!.id);
+  static Iterable<int> _onlyThere(Iterable<_Line> lines) =>
+      lines.where((l) => l.here == null).map((l) => l.there!.id);
+
+  void _toggle(Set<int> picked, Iterable<int> ids) => setState(
+        () => ids.every(picked.contains) ? picked.removeAll(ids.toList()) : picked.addAll(ids.toList()),
+      );
+
+  Future<void> _sync() => run(() async {
+        final said = <String>[];
+        // The words first: they are quick, and a transfer can be stopped.
+        if (_choices.count > 0) {
+          final (theirs, ours) = _choices.split(session.conflicts);
+          said.add(describeUpdate(await session.settle(theirs: theirs, ours: ours)));
+        }
+        String failed(int count) => count == 0 ? '' : ' ${tr('{0} could not be added.', [countOf(count, 'song')])}';
+        if (_wanted.isNotEmpty) {
+          final got = await session.get({..._wanted}, onProgress: onProgress);
+          said.add('${tr('{0} copied here.', [countOf(got.songs, 'song')])}${failed(got.failed)}');
+        }
+        if (_toSend.isNotEmpty) {
+          final sent = await session.send({..._toSend}, onProgress: onProgress);
+          said.add('${tr('{0} sent to {1}.', [countOf(sent.songs, 'song'), session.device.name])}${failed(sent.failed)}');
+        }
+        return said.join(' ');
+      });
+
+  // ------------------------------------------------------------------ screen
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isMine = session.device.isMine;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 12, 16, 0),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: tr('Back'),
+                onPressed: isBusy ? null : () => widget.onBack(),
+                icon: const Icon(Icons.arrow_back),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(session.device.name, style: theme.textTheme.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+              if (session.isSlow)
+                Text(tr('Over Bluetooth. Most of a minute for each song.'), style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+        TabBar(
+          controller: _tabs,
+          tabs: [
+            Tab(text: tr('Songs')),
+            Tab(
+              text: isMine
+                  ? tr('Differences ({0})', [session.conflicts.length])
+                  : tr('In common ({0})', [session.inCommon.length]),
+            ),
+          ],
+        ),
+        if (outcome case final outcome?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: NearbyNote(outcome, onDismiss: dismissOutcome),
+          ),
+        Expanded(
+          // What is open and picked stays when the lines around it come and go.
+          key: const ValueKey('lists'),
+          child: AbsorbPointer(
+            absorbing: isBusy,
+            child: TabBarView(
+              controller: _tabs,
+              children: [
+                _songs(theme),
+                if (isMine)
+                  NearbySettleView(
+                    session: session,
+                    choices: _choices,
+                    search: _settleSearch,
+                    onChange: () => setState(() {}),
+                    header: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: session.shared.isEmpty
+                              ? null
+                              : () => run(() async => describeUpdate(await session.share())),
+                          icon: const Icon(Icons.sync),
+                          label: Text(tr('Update the details on both')),
+                        ),
+                        InfoButton(title: tr('Update the details on both'), text: aboutSharing),
+                      ],
+                    ),
+                  )
+                else
+                  NearbyCommonView(
+                    session: session,
+                    onTake: (picked) => run(() async => describeUpdate(await session.take(picked))),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (isBusy)
+          NearbyProgressBar(progress: progress, onStop: progress == null ? null : session.cancel)
+        // What is in common has a button of its own.
+        else if (isMine || _tabs.index == 0)
+          _bar(theme),
+      ],
+    );
+  }
+
+  Widget _bar(ThemeData theme) {
+    Widget part(IconData icon, String text) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [Icon(icon, size: 18), const SizedBox(width: 6), Text(text)],
+        );
+    String amount(Set<int> ids, LibrarySnapshot from) =>
+        '${countOf(ids.length, 'song')} · ${sizeText(ids.fold(0, (sum, id) => sum + (from.files[id]?.sizeBytes ?? 0)))}';
+    final isEmpty = _wanted.isEmpty && _toSend.isEmpty && _choices.count == 0;
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant))),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: isEmpty
+                  ? Text(tr('Nothing picked yet. The arrows say what goes where.'))
+                  : Wrap(
+                      spacing: 24,
+                      runSpacing: 4,
+                      children: [
+                        if (_wanted.isNotEmpty) part(Icons.arrow_back, amount(_wanted, session.there)),
+                        if (_toSend.isNotEmpty) part(Icons.arrow_forward, amount(_toSend, session.here)),
+                        if (_choices.count > 0) part(Icons.rule, countOf(_choices.count, 'difference')),
+                      ],
+                    ),
+            ),
+            FilledButton.icon(
+              onPressed: isEmpty ? null : _sync,
+              icon: const Icon(Icons.sync),
+              label: Text(tr('Sync')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _songs(ThemeData theme) {
+    final comparison = session.comparison;
+    final all = [for (final block in _shown) ...block.lines];
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: TextField(
+                      controller: _search,
+                      onChanged: (_) => setState(_filter),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                        prefixIcon: const Icon(Icons.search),
+                        hintText: tr('Artist, album or song'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              for (final (show, label) in [
+                (_Show.all, tr('All')),
+                (_Show.onlyHere, tr('Only here ({0})', [comparison.onlyHere.length])),
+                (_Show.onlyThere, tr('Only there ({0})', [comparison.onlyThere.length])),
+                (_Show.both, tr('On both ({0})', [_bothCount])),
+              ])
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: ChoiceChip(
+                    label: Text(label),
+                    selected: _show == show,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() {
+                      _show = show;
+                      _filter();
+                    }),
+                  ),
+                ),
+              GroupByButton(
+                by: _by,
+                onPick: (by) => setState(() {
+                  _by = by;
+                  _open.clear();
+                  _group();
+                }),
+              ),
+            ],
+          ),
+        ),
+        ColoredBox(
+          color: theme.colorScheme.surfaceContainerHighest,
+          child: _SideRow(
+            height: 56,
+            left: _deviceHead(theme, tr('This device'), session.here, Icons.computer_outlined),
+            middle: _arrows(all, isHead: true),
+            right: _deviceHead(
+              theme,
+              session.device.name,
+              session.there,
+              const {'android', 'ios'}.contains(session.device.platform) ? Icons.smartphone_outlined : Icons.computer_outlined,
+            ),
+          ),
+        ),
+        Expanded(
+          child: _rows.isEmpty
+              ? Center(child: Text(tr('Nothing to show here.')))
+              : ListView.builder(
+                  key: const PageStorageKey('songs'),
+                  itemCount: _rows.length,
+                  itemBuilder: (context, index) {
+                    final (block, line) = _rows[index];
+                    return line == null ? _blockRow(theme, block) : _lineRow(theme, line);
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _deviceHead(ThemeData theme, String name, LibrarySnapshot library, IconData icon) => Row(
+        children: [
+          Icon(icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: theme.textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  '${countOf(library.files.length, 'song')} · ${sizeText(library.files.values.fold(0, (sum, f) => sum + f.sizeBytes))}',
+                  style: theme.textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  /// The arrows of some songs: to the left for those only there, to the right
+  /// for those only here.
+  Widget _arrows(List<_Line> lines, {bool isHead = false}) {
+    Widget arrow(IconData icon, String tooltip, Set<int> picked, List<int> ids) {
+      if (ids.isEmpty) return const SizedBox(width: 36);
+      final count = ids.where(picked.contains).length;
+      final button = count == ids.length
+          ? IconButton.filled
+          : count > 0
+              ? IconButton.filledTonal
+              : IconButton.new;
+      return SizedBox.square(
+        dimension: 36,
+        child: button(
+          tooltip: isHead ? tr('{0}, everything shown', [tooltip]) : tooltip,
+          iconSize: 20,
+          padding: EdgeInsets.zero,
+          onPressed: () => _toggle(picked, ids),
+          icon: Icon(icon),
+        ),
+      );
+    }
+
+    final here = _onlyHere(lines).toList();
+    final there = _onlyThere(lines).toList();
+    if (here.isEmpty && there.isEmpty) return _onBoth(lines);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        arrow(Icons.arrow_back, tr('Copy here'), _wanted, there),
+        const SizedBox(width: 8),
+        arrow(Icons.arrow_forward, tr('Send to {0}', [session.device.name]), _toSend, here),
+      ],
+    );
+  }
+
+  Widget _onBoth(List<_Line> lines) {
+    final colors = Theme.of(context).colorScheme;
+    final differing = [for (final line in lines) if (line.differs) line];
+    if (differing.isEmpty || lines.length > 1) {
+      return Center(
+        child: lines.isEmpty
+            ? null
+            : differing.isEmpty
+                ? Icon(Icons.check, size: 18, color: colors.outline, semanticLabel: tr('On both'))
+                : Icon(Icons.difference_outlined, size: 18, color: colors.tertiary, semanticLabel: tr('Details differ')),
+      );
+    }
+    return Center(
+      child: SizedBox.square(
+        dimension: 40,
+        child: IconButton(
+          tooltip: tr('The details differ. Tap to compare.'),
+          iconSize: 20,
+          visualDensity: VisualDensity.compact,
+          color: colors.tertiary,
+          onPressed: () {
+            _settleSearch.text = differing.single.here!.title;
+            _tabs.animateTo(1);
+          },
+          icon: const Icon(Icons.difference_outlined),
+        ),
+      ),
+    );
+  }
+
+  Widget _blockRow(ThemeData theme, _Block block) {
+    final isOpen = _open.contains(block.key);
+    Widget side(int count) => count == 0
+        ? const SizedBox()
+        : Row(
+            children: [
+              Icon(isOpen ? Icons.expand_less : Icons.expand_more, size: 20, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(block.title, style: theme.textTheme.bodyLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      [if (block.artist.isNotEmpty) block.artist, countOf(count, 'song')].join(' · '),
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+    return InkWell(
+      key: ValueKey('block ${block.key}'),
+      onTap: () => setState(() {
+        isOpen ? _open.remove(block.key) : _open.add(block.key);
+        _layOut();
+      }),
+      child: _SideRow(
+        height: 56,
+        left: side(block.lines.where((l) => l.here != null).length),
+        middle: _arrows(block.lines),
+        right: side(block.lines.where((l) => l.there != null).length),
+      ),
+    );
+  }
+
+  Widget _lineRow(ThemeData theme, _Line line) {
+    Widget side(TransferTrack? song, LibrarySnapshot library, Map<int, String> artists) {
+      if (song == null) return const SizedBox();
+      final file = library.files[song.id];
+      final artist = artists[song.id] ?? '';
+      final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+      return Row(
+        children: [
+          const SizedBox(width: 32),
+          Expanded(
+            child: Text.rich(
+              TextSpan(text: song.title, children: [
+                if (artist.isNotEmpty) TextSpan(text: '  $artist', style: quiet),
+              ]),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (file != null) ...[
+            const SizedBox(width: 8),
+            Text('${file.fileName.split('.').last.toUpperCase()} · ${sizeText(file.sizeBytes)}', style: quiet),
+          ],
+        ],
+      );
+    }
+
+    final only = line.there == null
+        ? () => _toggle(_toSend, [line.here!.id])
+        : line.here == null
+            ? () => _toggle(_wanted, [line.there!.id])
+            : null;
+    return InkWell(
+      key: ValueKey('song ${line.here?.id} ${line.there?.id}'),
+      onTap: only,
+      child: _SideRow(
+        height: 44,
+        left: side(line.here, session.here, _artistHere),
+        middle: _arrows([line]),
+        right: side(line.there, session.there, _artistThere),
+      ),
+    );
+  }
+}
+
+/// Something on the left, something on the right, and what is between them.
+class _SideRow extends StatelessWidget {
+  const _SideRow({required this.height, required this.left, required this.middle, required this.right});
+
+  final double height;
+  final Widget left;
+  final Widget middle;
+  final Widget right;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        // More where the text is set larger.
+        height: MediaQuery.textScalerOf(context).scale(height).clamp(height, double.infinity),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5))),
+        ),
+        child: Row(
+          children: [
+            Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: left)),
+            SizedBox(width: 96, child: middle),
+            Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: right)),
+          ],
+        ),
+      );
+}

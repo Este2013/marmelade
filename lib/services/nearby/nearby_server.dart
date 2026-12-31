@@ -26,7 +26,7 @@ abstract interface class NearbyHost {
 
   /// Gets ready for songs from [device]. Throws a [NearbyException] when they
   /// cannot be taken in now.
-  Future<IncomingSongs> receive(LibrarySnapshot from, PairedDevice device);
+  Future<IncomingSongs> receive(LibrarySnapshot from, PairedDevice device, {Settles settles});
 
   /// Called when nothing more comes of what [receive] returned.
   void received(IncomingSongs songs, PairedDevice device, IncomingResult? result);
@@ -334,13 +334,18 @@ class NearbyServer {
   // --------------------------------------------------------------- receiving
 
   Future<Map<String, Object?>> _incomingStart(HttpRequest request, PairedDevice device) async {
-    final from = LibrarySnapshot.fromJson(await readJson(_unzipped(request), most: 256 * 1024 * 1024));
+    final body = await readJson(_unzipped(request), most: 256 * 1024 * 1024);
+    final from = LibrarySnapshot.fromJson(body);
+    final settles = Settles.values.where((s) => s.name == (body['settles'] ?? Settles.nothing.name)).firstOrNull;
+    if (settles == null) throw const FormatException('something newer');
+    // Nobody else decides what is right here.
+    if (settles != Settles.nothing && !device.isMine) throw const FormatException('not theirs to say');
     if (_incoming case final running?) {
       // The same device starting over has lost its place, not its turn.
       if (running.device.id != device.id) throw const NearbyException(NearbyProblem.busy);
       await running.end(details: false);
     }
-    final songs = await host.receive(from, device);
+    final songs = await host.receive(from, device, settles: settles);
     late final _Incoming incoming;
     incoming = _Incoming(Pairing.newNonce(), device, songs, abandonAfter, (result) {
       host.received(songs, device, result);

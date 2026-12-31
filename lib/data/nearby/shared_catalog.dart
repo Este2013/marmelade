@@ -1,8 +1,12 @@
 import '../../domain/text/normalize.dart';
 import '../transfer/transfer_bundle.dart';
+import 'bundle_subset.dart';
+import 'incoming_songs.dart' show Settles;
 
-/// Something another library knows about an artist or an album.
-enum SharedField { picture, year, kind, description, names, links }
+/// Something another library knows about a song, an artist or an album.
+enum SharedField { picture, title, artists, album, number, year, kind, description, names, links, lyrics, notes }
+
+enum SharedKind { song, album, artist }
 
 /// One thing the other library says that this one does not.
 class SharedDifference {
@@ -21,10 +25,10 @@ class SharedDifference {
   bool get replaces => ours != null;
 }
 
-/// An artist or an album that is in both libraries, and what differs.
+/// A song, an artist or an album that is in both libraries, and what differs.
 class SharedEntry {
   const SharedEntry({
-    required this.isAlbum,
+    required this.kind,
     required this.ours,
     required this.theirs,
     required this.name,
@@ -32,7 +36,8 @@ class SharedEntry {
     required this.differences,
   });
 
-  final bool isAlbum;
+  final SharedKind kind;
+  bool get isAlbum => kind == SharedKind.album;
   final int ours;
   final int theirs;
 
@@ -41,7 +46,12 @@ class SharedEntry {
   final String by;
   final List<SharedDifference> differences;
 
-  String get key => '${isAlbum ? 'album' : 'artist'} $ours';
+  String get key => '${kind.name} $ours';
+
+  /// The same, as the other device sees it. Without [differences], which are
+  /// about this one.
+  SharedEntry get swapped =>
+      SharedEntry(kind: kind, ours: theirs, theirs: ours, name: name, by: by, differences: const []);
 }
 
 /// The artists and albums two people both have, for one of them to take what
@@ -55,6 +65,144 @@ abstract final class SharedCatalog {
         ..._albums(here, there),
       ]..sort((a, b) => normalizeKey(a.name).compareTo(normalizeKey(b.name)));
 
+  /// What two devices of the same person say differently about the songs, albums
+  /// and artists on both. Only where each says something: a blank is no opinion,
+  /// and is filled without asking. [pairs] is their song to ours.
+  static List<SharedEntry> conflicts(TransferBundle here, TransferBundle there, Map<int, int> pairs) {
+    SharedEntry? opposed(SharedEntry entry) {
+      final both = [for (final d in entry.differences) if (d.replaces) d];
+      return both.isEmpty
+          ? null
+          : SharedEntry(
+              kind: entry.kind,
+              ours: entry.ours,
+              theirs: entry.theirs,
+              name: entry.name,
+              by: entry.by,
+              differences: both,
+            );
+    }
+
+    return [
+      for (final entry in [..._songs(here, there, pairs), ...of(here, there)]) ?opposed(entry),
+    ];
+  }
+
+  static List<SharedEntry> _songs(TransferBundle here, TransferBundle there, Map<int, int> pairs) {
+    final pictures = _Pictures(here, there);
+    final ours = {for (final t in here.tracks) t.id: t};
+    final ourArtists = {for (final a in here.artists) a.id: a.name};
+    final theirArtists = {for (final a in there.artists) a.id: a.name};
+    final ourAlbums = {for (final a in here.albums) a.id: a.title};
+    final theirAlbums = {for (final a in there.albums) a.id: a.title};
+    // An artist can go by another name there, and is still the same one.
+    final artistOf = {for (final (ours, theirs) in _artistPairs(here, there)) theirs.id: ours.id};
+
+    SharedDifference? artists(TransferTrack mine, TransferTrack other) {
+      final a = {for (final c in mine.credits) c.artistId};
+      final b = {for (final c in other.credits) artistOf[c.artistId] ?? -c.artistId};
+      if (b.isEmpty || (a.length == b.length && a.containsAll(b))) return null;
+      String names(TransferTrack track, Map<int, String> of) =>
+          {for (final c in track.credits) ?of[c.artistId]}.join(', ');
+      return _text(SharedField.artists, names(mine, ourArtists), names(other, theirArtists));
+    }
+
+    SharedDifference? album(String? mine, String? other) =>
+        normalizeKey(mine ?? '') == normalizeKey(other ?? '') ? null : _text(SharedField.album, mine, other);
+
+    SharedDifference? lyrics(TransferTrack mine, TransferTrack other) {
+      final known = {for (final l in mine.lyrics) l.language ?? '': l.content.trim()};
+      for (final l in other.lyrics) {
+        final text = known[l.language ?? ''];
+        if (text == null) continue;
+        if (_text(SharedField.lyrics, text, l.content) case final difference? when difference.replaces) return difference;
+      }
+      return null;
+    }
+
+    String? number(TransferTrack track) => switch ((track.discNo, track.trackNo)) {
+          (_, null) => null,
+          (null || 1, final n?) => '$n',
+          (final disc?, final n?) => '$disc-$n',
+        };
+
+    final seen = <int>{};
+    final entries = <SharedEntry>[];
+    for (final other in there.tracks) {
+      final mine = ours[pairs[other.id]];
+      if (mine == null || !seen.add(mine.id)) continue;
+      final differences = [
+        ?_text(SharedField.title, mine.title, other.title),
+        ?artists(mine, other),
+        ?album(ourAlbums[mine.albumId], theirAlbums[other.albumId]),
+        ?_text(SharedField.number, number(mine), number(other)),
+        ?_text(SharedField.year, mine.releaseYear?.toString(), other.releaseYear?.toString()),
+        ?pictures.difference(mine.imageId, other.imageId),
+        ?lyrics(mine, other),
+        ?_text(SharedField.notes, mine.notes, other.notes),
+      ];
+      if (differences.isEmpty) continue;
+      entries.add(SharedEntry(
+        kind: SharedKind.song,
+        ours: mine.id,
+        theirs: other.id,
+        name: mine.title,
+        by: {for (final c in mine.credits) if (c.role == 'mainArtist') ?ourArtists[c.artistId]}.join(', '),
+        differences: differences,
+      ));
+    }
+    return entries..sort((a, b) => normalizeKey(a.name).compareTo(normalizeKey(b.name)));
+  }
+
+  /// A bundle with only what was picked of the songs, to be taken over what the
+  /// device that [here] is of says. Its songs have the ids they have on that
+  /// device, see [Settles.songs].
+  static TransferBundle takingSongs(
+    TransferBundle here,
+    TransferBundle there,
+    Map<SharedEntry, Set<SharedField>> picked,
+  ) {
+    final ours = {for (final t in here.tracks) t.id: t};
+    final theirs = {for (final t in there.tracks) t.id: t};
+    final tracks = <TransferTrack>[];
+    for (final MapEntry(key: entry, value: take) in picked.entries) {
+      final mine = ours[entry.ours];
+      final other = theirs[entry.theirs];
+      if (entry.kind != SharedKind.song || take.isEmpty || mine == null || other == null) continue;
+      T? taken<T>(SharedField field, T? value) => take.contains(field) ? value : null;
+      final title = taken(SharedField.title, other.title) ?? mine.title;
+      tracks.add(TransferTrack(
+        id: mine.id,
+        title: title,
+        nameKey: normalizeKey(title),
+        albumId: taken(SharedField.album, other.albumId),
+        trackNo: taken(SharedField.number, other.trackNo),
+        // One without a disc is on the first, which has to be said to change it.
+        discNo: taken(SharedField.number, other.discNo ?? (other.trackNo == null ? null : 1)),
+        releaseYear: taken(SharedField.year, other.releaseYear),
+        notes: taken(SharedField.notes, other.notes),
+        imageId: taken(SharedField.picture, other.imageId),
+        credits: taken(SharedField.artists, other.credits) ?? const [],
+        lyrics: taken(SharedField.lyrics, other.lyrics) ?? const [],
+      ));
+    }
+    // With the artists and albums these are by and on, which may be new here.
+    return bundleFor(
+      TransferBundle(
+        origin: there.origin,
+        exportedAt: there.exportedAt,
+        tracks: tracks,
+        artists: there.artists,
+        albums: there.albums,
+        tagCategories: there.tagCategories,
+        tags: there.tags,
+        copyrights: there.copyrights,
+        images: there.images,
+      ),
+      {for (final t in tracks) t.id},
+    );
+  }
+
   static Iterable<SharedEntry> _artists(TransferBundle here, TransferBundle there) sync* {
     final pictures = _Pictures(here, there);
     for (final (ours, theirs) in _artistPairs(here, there)) {
@@ -67,7 +215,7 @@ abstract final class SharedCatalog {
       ];
       if (differences.isEmpty) continue;
       yield SharedEntry(
-        isAlbum: false,
+        kind: SharedKind.artist,
         ours: ours.id,
         theirs: theirs.id,
         name: ours.name,
@@ -101,7 +249,7 @@ abstract final class SharedCatalog {
       ];
       if (differences.isEmpty) continue;
       yield SharedEntry(
-        isAlbum: true,
+        kind: SharedKind.album,
         ours: album.id,
         theirs: other.id,
         name: album.title,
@@ -229,7 +377,7 @@ abstract final class SharedCatalog {
 
     final albums = <TransferAlbum>[];
     for (final MapEntry(key: entry, value: take) in picked.entries) {
-      if (take.isEmpty) continue;
+      if (take.isEmpty || entry.kind == SharedKind.song) continue;
       if (!entry.isAlbum) {
         artists[entry.ours] = artist(entry.ours, theirArtists[entry.theirs], take);
         continue;
