@@ -198,6 +198,8 @@ class _NearbyCompareViewState extends State<NearbyCompareView> with SingleTicker
             child: NearbyNote(outcome, onDismiss: () => setState(() => _outcome = null)),
           ),
         Expanded(
+          // What is open and picked stays when the lines around it come and go.
+          key: const ValueKey('lists'),
           child: AbsorbPointer(
             absorbing: _isBusy,
             child: TabBarView(

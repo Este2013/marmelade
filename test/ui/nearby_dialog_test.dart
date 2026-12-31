@@ -283,8 +283,19 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await shoot(tester, 'nearby-${language.name}-${size.width.round()}-8-common');
+      final link = find.byKey(const ValueKey('artist 1 links'), skipOffstage: false);
+      await tester.scrollUntilVisible(link, 100, scrollable: find.byType(Scrollable).hitTestable().last);
+      await tester.ensureVisible(link);
+      await tester.pump();
+      await tester.tap(link);
+      await tester.pump();
+      final artistRow = find.byKey(const ValueKey('artist 1'));
+      await tester.scrollUntilVisible(artistRow, -100, scrollable: find.byType(Scrollable).hitTestable().last);
       await tester.tap(find.text(tr('Take')));
-      await until(tester, find.text(tr('Different: {0}', [tr('Picture')])));
+      final left = '${tr('New: {0}', [countOf(1, 'link')])} · ${tr('Different: {0}', [tr('Picture')])}';
+      await until(tester, find.text(left, skipOffstage: false));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.widget<CheckboxListTile>(link).value, isFalse, reason: 'it was turned down, and its artist is still open');
       final (artist, album) = (await tester.runAsync(
         () async => (await here.db.select(here.db.artists).getSingle(), await here.db.select(here.db.albums).getSingle()),
       ))!;
