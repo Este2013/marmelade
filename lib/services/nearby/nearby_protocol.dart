@@ -16,6 +16,10 @@ abstract final class NearbyProtocol {
 
   /// How long nothing at all may arrive before a connection counts as lost.
   static const silence = Duration(seconds: 20);
+
+  /// The same over Bluetooth. What is sent there can wait in line for a while
+  /// before it leaves, and reaching a device takes seconds.
+  static const slowSilence = Duration(minutes: 2);
 }
 
 /// Why something could not be done, for the screen to say in words.

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data' show Uint8List;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -22,6 +23,7 @@ import 'device_certificate.dart';
 import 'nearby_client.dart';
 import 'nearby_device.dart';
 import 'nearby_discovery.dart';
+import 'nearby_links.dart';
 import 'nearby_protocol.dart';
 import 'nearby_server.dart';
 
@@ -45,6 +47,9 @@ class NearbyState {
     this.folder,
     this.request,
     this.arrival,
+    this.wifi,
+    this.bluetooth,
+    this.peers = const [],
   });
 
   /// Whether other devices can find this one.
@@ -63,6 +68,13 @@ class NearbyState {
   final PairingRequest? request;
   final NearbyArrival? arrival;
 
+  /// The network this device made for another one, while there is one.
+  final OwnWifi? wifi;
+
+  /// Null until somebody wanted to use it.
+  final BluetoothStatus? bluetooth;
+  final List<BluetoothPeer> peers;
+
   NearbyState copyWith({
     bool? isReady,
     String? name,
@@ -72,6 +84,9 @@ class NearbyState {
     LibraryFolder? Function()? folder,
     PairingRequest? Function()? request,
     NearbyArrival? Function()? arrival,
+    OwnWifi? Function()? wifi,
+    BluetoothStatus? Function()? bluetooth,
+    List<BluetoothPeer>? peers,
   }) =>
       NearbyState(
         isReady: isReady ?? this.isReady,
@@ -82,6 +97,9 @@ class NearbyState {
         folder: folder == null ? this.folder : folder(),
         request: request == null ? this.request : request(),
         arrival: arrival == null ? this.arrival : arrival(),
+        wifi: wifi == null ? this.wifi : wifi(),
+        bluetooth: bluetooth == null ? this.bluetooth : bluetooth(),
+        peers: peers ?? this.peers,
       );
 }
 
@@ -100,12 +118,16 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   NearbyServer? _server;
   NearbyDiscovery? _discovery;
   Timer? _arrivalTick;
+  Timer? _addressTick;
   var _isOpen = false;
+
+  late NearbyLinks _links;
 
   SettingsRepository get _settings => ref.read(settingsRepositoryProvider);
 
   @override
   NearbyState build() {
+    _links = ref.watch(nearbyLinksProvider);
     ref.onDispose(() => unawaited(_stop()));
     return const NearbyState();
   }
@@ -128,7 +150,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     final server = _server ??= NearbyServer(host: this, certificate: certificate);
     await server.start();
     if (!_isOpen) return _stop();
-    final addresses = await NearbyDiscovery.addresses();
+    final addresses = await _addresses(server);
     if (!_isOpen || !ref.mounted) return;
     await _alert(true);
     _discovery = NearbyDiscovery(
@@ -139,13 +161,86 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
       },
     );
     unawaited(_discovery!.start());
-    state = state.copyWith(
-      isReady: true,
-      addresses: [
-        for (final address in addresses)
+    state = state.copyWith(isReady: true, addresses: addresses);
+    // A network can be joined while the page is open.
+    _addressTick = Timer.periodic(const Duration(seconds: 3), (_) => unawaited(_lookAtAddresses()));
+    await _listenQuietly();
+  }
+
+  static Future<List<String>> _addresses(NearbyServer server) async => [
+        for (final address in await NearbyDiscovery.addresses())
           server.port == NearbyProtocol.port ? address.address : '${address.address}:${server.port}',
-      ],
-    );
+      ];
+
+  Future<void> _lookAtAddresses() async {
+    final server = _server;
+    if (server == null || !server.isRunning) return;
+    final now = await _addresses(server);
+    if (ref.mounted && _server == server && !listEquals(now, state.addresses)) state = state.copyWith(addresses: now);
+  }
+
+  // ----------------------------------------------------- without a shared Wi-Fi
+
+  bool get canMakeWifi => _links.canMakeWifi;
+  bool get hasBluetooth => _links.hasBluetooth;
+
+  /// Makes a Wi-Fi network for another device to join. Throws an
+  /// [OwnWifiException]. It ends with the page.
+  Future<void> startWifi() async {
+    final made = await _links.startWifi(onStopped: () {
+      if (ref.mounted) state = state.copyWith(wifi: () => null);
+    });
+    if (_server == null || !ref.mounted) return _links.stopWifi();
+    state = state.copyWith(wifi: () => made);
+  }
+
+  Future<void> stopWifi() async {
+    await _links.stopWifi();
+    if (ref.mounted) state = state.copyWith(wifi: () => null);
+  }
+
+  /// Reachable over Bluetooth from the start, where that takes no asking.
+  Future<void> _listenQuietly() async {
+    if (!_links.hasBluetooth) return;
+    try {
+      if (await _links.bluetoothStatus() == BluetoothStatus.ready) await _listen();
+    } catch (error, stack) {
+      // Wi-Fi is what counts.
+      AppLog.instance.warn('not reachable over Bluetooth', tag: 'nearby', error: error, stack: stack);
+    }
+  }
+
+  Future<void> _listen() async {
+    final server = _server;
+    if (server == null || !server.isRunning) return;
+    await _links.listenBluetooth(server.port);
+    if (_server == null) await _links.stopBluetooth();
+  }
+
+  /// Looks which devices can be reached over Bluetooth, and can be reached itself.
+  Future<void> lookOverBluetooth() async {
+    final status = await _links.bluetoothStatus(ask: true);
+    final peers = status == BluetoothStatus.ready ? await _links.bluetoothDevices() : const <BluetoothPeer>[];
+    if (ref.mounted) {
+      state = state.copyWith(
+        bluetooth: () => status,
+        peers: [...peers]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
+      );
+    }
+    if (status == BluetoothStatus.ready) await _listenQuietly();
+  }
+
+  Future<void> openBluetoothSettings() => _links.openBluetoothSettings();
+
+  /// Finds out whether Marmelade answers on that device.
+  Future<FoundDevice> callOverBluetooth(BluetoothPeer peer) async {
+    final int port;
+    try {
+      port = await _links.connectBluetooth(peer.address);
+    } on Exception catch (error) {
+      throw NearbyException(NearbyProblem.unreachable, '$error');
+    }
+    return _whoIsAt('127.0.0.1', port, isSlow: true);
   }
 
   /// The page was closed. Songs that are arriving still do.
@@ -161,6 +256,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
 
   Future<void> _stop() async {
     _arrivalTick?.cancel();
+    _addressTick?.cancel();
     _discovery?.stop();
     _discovery = null;
     final server = _server;
@@ -168,9 +264,22 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     if (server == null) return;
     await _alert(false);
     await server.stop();
+    // Unless the page was opened again meanwhile, which uses them.
+    if (_server == null) {
+      if (_links.canMakeWifi) await _links.stopWifi();
+      if (_links.hasBluetooth) await _links.stopBluetooth();
+    }
     // The page may be open again by now.
     if (ref.mounted && _server == null) {
-      state = state.copyWith(isReady: false, found: const [], arrival: () => null, request: () => null);
+      state = state.copyWith(
+        isReady: false,
+        found: const [],
+        arrival: () => null,
+        request: () => null,
+        wifi: () => null,
+        bluetooth: () => null,
+        peers: const [],
+      );
     }
   }
 
@@ -267,10 +376,13 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   Future<FoundDevice> lookAt(String typed) async {
     final uri = Uri.tryParse('nearby://${typed.trim()}');
     if (uri == null || uri.host.isEmpty) throw const NearbyException(NearbyProblem.unreachable);
-    final port = uri.hasPort ? uri.port : NearbyProtocol.port;
-    final client = NearbyClient.stranger(host: uri.host, port: port, me: intro);
+    return _whoIsAt(uri.host, uri.hasPort ? uri.port : NearbyProtocol.port);
+  }
+
+  Future<FoundDevice> _whoIsAt(String host, int port, {bool isSlow = false}) async {
+    final client = NearbyClient.stranger(host: host, port: port, me: intro, isSlow: isSlow);
     try {
-      return FoundDevice(await client.hello(), uri.host, port, DateTime.now());
+      return FoundDevice(await client.hello(), host, port, DateTime.now(), isSlow: isSlow);
     } finally {
       client.close();
     }
@@ -280,9 +392,12 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     FoundDevice device,
     Future<({bool isMine})?> Function(DeviceIntro them, String code) onCode,
   ) async {
-    final client = NearbyClient.stranger(host: device.host, port: device.port, me: intro);
+    final client =
+        NearbyClient.stranger(host: device.host, port: device.port, me: intro, isSlow: device.isSlow);
     try {
-      final paired = await client.pair(onCode);
+      var paired = await client.pair(onCode);
+      // That address leads there only for now.
+      if (device.isSlow) paired = paired.at(null);
       await remember(paired);
       return paired;
     } finally {
@@ -290,9 +405,13 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     }
   }
 
-  /// Reads both libraries and compares them.
-  Future<NearbySession> connect(PairedDevice device) async {
-    final found = foundAs(device);
+  /// Reads both libraries and compares them. Goes [through] a way somebody picked,
+  /// or else over the network.
+  Future<NearbySession> connect(PairedDevice device, {FoundDevice? through}) async {
+    if (through != null && through.isSlow) {
+      return _begin(NearbySession._(this, device.at(device.address, name: through.intro.name), through));
+    }
+    final found = through ?? foundAs(device);
     final (host, port) = switch ((found, device.address?.split(':'))) {
       (final found?, _) => (found.host, found.port),
       (_, [final host, final port]) => (host, int.tryParse(port) ?? NearbyProtocol.port),
@@ -307,14 +426,17 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
       probe.close();
     }
     final known = device.at('$host:$port', name: there.name);
-    final session = NearbySession._(this, known, host, port);
+    return _begin(NearbySession._(this, known, FoundDevice(there, host, port, DateTime.now())));
+  }
+
+  Future<NearbySession> _begin(NearbySession session) async {
     try {
       await session.compare();
     } catch (_) {
       session.close();
       rethrow;
     }
-    await remember(known);
+    await remember(session.device);
     return session;
   }
 
@@ -415,21 +537,24 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
 
 /// A connection to a paired device, from the side that opened it.
 class NearbySession {
-  NearbySession._(this._service, this.device, this._host, this._port) {
+  NearbySession._(this._service, this.device, this._way) {
     _client = _connect();
   }
 
   final NearbyService _service;
   final PairedDevice device;
-  final String _host;
-  final int _port;
+  final FoundDevice _way;
+
+  /// Whether it goes over Bluetooth, where a song takes most of a minute.
+  bool get isSlow => _way.isSlow;
   late NearbyClient _client;
 
   late LibrarySnapshot here;
   late LibrarySnapshot there;
   late LibraryComparison comparison;
 
-  NearbyClient _connect() => NearbyClient.paired(device, host: _host, port: _port, me: _service.intro);
+  NearbyClient _connect() =>
+      NearbyClient.paired(device, host: _way.host, port: _way.port, me: _service.intro, isSlow: _way.isSlow);
 
   Future<void> compare() async {
     there = await _client.library();
