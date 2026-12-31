@@ -535,12 +535,28 @@ void main() {
       expect(await resolver.resolve('is:VariousArtists'), [yes]);
     });
 
-    test('album kind, e.g. single', () async {
-      final single = await album('A Single', kind: AlbumKind.single);
-      final yes = await track('Song', albumId: single);
+    test('album kind, e.g. live', () async {
+      final live = await album('A Concert', kind: AlbumKind.live);
+      final yes = await track('Song', albumId: live);
       final lp = await album('An LP');
       await track('Other', albumId: lp);
-      expect(await resolver.resolve('is:Single'), [yes]);
+      expect(await resolver.resolve('is:Live'), [yes]);
+    });
+
+    test('single is a song with no album, or alone on its album', () async {
+      final loose = await track('Loose');
+      final alone = await track('Alone', albumId: await album('One Song'));
+      final lp = await album('An LP');
+      final first = await track('First', albumId: lp);
+      final second = await track('Second', albumId: lp);
+
+      for (final query in ['is:Single', 'is:single']) {
+        expect((await resolver.resolve(query)).toSet(), {loose, alone});
+      }
+      expect(
+        (await resolver.resolve('not:is:Single')).toSet(),
+        {first, second},
+      );
     });
 
     test('lossless looks at any of a track\'s files', () async {

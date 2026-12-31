@@ -200,7 +200,15 @@ class SmartPlaylistResolver {
                   "WHERE mf.track_id = t.id AND mf.status IN ('present', 'away'))",
               const [],
             ),
-          QueryFlag.single => ("alb.kind = 'single'", const []),
+          // Read off the library rather than off `alb.kind`, which nothing ever
+          // sets to 'single': a song with no album, or the only one the library
+          // has from its album. "Only" is what is here, not what the album's
+          // tags say it should hold.
+          QueryFlag.single => (
+              '(t.album_id IS NULL OR NOT EXISTS (SELECT 1 FROM tracks other '
+                  'WHERE other.album_id = t.album_id AND other.id <> t.id))',
+              const [],
+            ),
           QueryFlag.ep => ("alb.kind = 'ep'", const []),
           QueryFlag.live => ("alb.kind = 'live'", const []),
           QueryFlag.compilation => ("alb.kind = 'compilation'", const []),
