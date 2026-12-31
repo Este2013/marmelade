@@ -98,6 +98,17 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.6.0-beta.4',
+    date: '2026-12-31',
+    headline: 'Sync without a shared Wi-Fi, and a Windows installer',
+    changes: [
+      Change.added('Nearby devices can connect directly: an Android phone makes its own Wi-Fi network, and the other device joins with a QR code or password.'),
+      Change.added('Nearby devices also work over Bluetooth, between devices paired in their Bluetooth settings. It is slow, most of a minute for a song.'),
+      Change.added('Windows: an installer, with a Start menu entry and an uninstaller. It finds the copy you unpacked before and offers to remove it, and your library carries over.'),
+      Change.fixed('Windows: Marmelade now starts on computers without the Visual C++ runtime.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.6.0-beta.3',
     date: '2026-12-31',
     headline: 'Arrange your home page by touch',
