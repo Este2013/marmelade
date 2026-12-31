@@ -807,8 +807,9 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
   void _openCreditReview() {
     // Lives inside the Artists stack: it is about who the artists are, and it
     // keeps the rail to five destinations rather than adding one for something
-    // that is empty most of the time.
-    if (_section != LibrarySection.artists) {
+    // that is empty most of the time. Settings offers it too, and opens it in
+    // its own stack, so that going back leads back there.
+    if (_section != LibrarySection.artists && _section != LibrarySection.settings) {
       _select(LibrarySection.artists);
     }
     _push(CreditReviewView(onBack: _pop));
@@ -1280,7 +1281,7 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
     LibrarySection.copyrights => CopyrightsView(onOpenCopyright: _openCopyright, onEditCopyright: _editCopyright),
     LibrarySection.tags => TagsView(onOpenTag: _openTag),
     LibrarySection.playlists => PlaylistsView(onOpenPlaylist: _openPlaylist),
-    LibrarySection.settings => const SettingsView(),
+    LibrarySection.settings => SettingsView(onOpenReview: _openCreditReview),
   };
 
   /// What the caption strip shows for a section's root page, before anything

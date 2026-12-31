@@ -83,7 +83,11 @@ int _indexOf(SettingsTab? tab) => tab == null ? 0 : _tabs.indexWhere((t) => t.id
 /// appearance, transfer, library stats, diagnostics and the changelog end to
 /// end, which made "where was that setting" its own small chore.
 class SettingsView extends ConsumerStatefulWidget {
-  const SettingsView({super.key});
+  const SettingsView({super.key, this.onOpenReview});
+
+  /// Opens the credits waiting for a decision. Null where there is no page to
+  /// open them on.
+  final VoidCallback? onOpenReview;
 
   @override
   ConsumerState<SettingsView> createState() => _SettingsViewState();
@@ -630,6 +634,12 @@ class _StatisticsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final counts = ref.watch(libraryCountsProvider);
     final data = counts.value;
+    // The badge's count rather than the one in [data], which counts a credit
+    // once per song and does not follow decisions as they are made.
+    final pendingCredits = ref.watch(pendingCreditCountProvider).value ?? 0;
+    // The tabs are built once and shared, so what the page was given is read
+    // from the page.
+    final onOpenReview = context.findAncestorWidgetOfExactType<SettingsView>()?.onOpenReview;
 
     return _Section(
       title: tr('Library'),
@@ -650,11 +660,13 @@ class _StatisticsSection extends ConsumerWidget {
           ),
           // Missing files used to be listed here. They are a warning, with
           // things to do about them, so they live under Handle warnings.
-          if (data.pendingCredits > 0)
+          if (pendingCredits > 0)
             ListTile(
               leading: const Icon(Icons.help_outline),
-              title: Text(tr('{0} to review', [pluralize(data.pendingCredits, 'credit')])),
-              subtitle: Text(tr('Names it would rather ask about.')),
+              title: Text(tr('{0} to review', [pluralize(pendingCredits, 'credit')])),
+              subtitle: Text(isTouch ? tr('Tap to resolve') : tr('Click to resolve')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: onOpenReview,
             ),
         ],
         const _SearchIndexTile(),

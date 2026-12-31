@@ -962,7 +962,7 @@ void main() {
   testWidgets(
       'settings is organised into tabs, so the folder controls and the '
       'repo link are each a click away', (tester) async {
-    await open(tester);
+    await open(tester, app: buildApp(pending: _pending));
     await tester.tap(settingsRailItem());
     await settle(tester);
     expect(tester.takeException(), isNull);
@@ -1135,6 +1135,32 @@ void main() {
     expect(find.text('Split'), findsOne);
     expect(tester.takeException(), isNull);
     await capture(tester, 'review');
+  });
+
+  testWidgets('settings opens the review page, and back leads to settings',
+      (tester) async {
+    await open(tester, app: buildApp(pending: _pending));
+    await tester.tap(settingsRailItem());
+    await settle(tester);
+    await tester.tap(find.text('Library'));
+    await settle(tester);
+    await tester.dragUntilVisible(
+      find.text('Click to resolve'),
+      find.text('Add folder'),
+      const Offset(0, -200),
+    );
+    await settle(tester);
+    expect(find.text('2 credits to review'), findsOneWidget);
+
+    await tester.tap(find.text('Click to resolve'));
+    await settle(tester);
+    expect(find.text('Credits to review'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await settle(tester);
+    expect(find.text('Credits to review'), findsNothing);
+    expect(find.text('Click to resolve'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('now playing is not a rail destination', (tester) async {

@@ -219,12 +219,14 @@ page" is not a feature that needs building — it falls out of the schema.
 Whatever the rules do, some credits come down to knowledge the library does not
 contain. Those are parked in `pending_credits` rather than guessed at, and the
 Artists list offers them for review -- badged on the rail and bannered above the
-list, because that list is where an unsplit credit does its damage.
+list, because that list is where an unsplit credit does its damage. Settings >
+Library leads to the same page.
 
 The queue is grouped by the credit *string*, not by track. The same field
 usually appears on every track of a release, and answering the same question
 twenty times is not review, it is data entry. Each card shows the resolver's own
-reasoning, how many tracks it affects, and three choices:
+reasoning, how many tracks it affects (press that to list and play them), and
+three choices:
 
 | Choice | What it does |
 |---|---|

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../app/screen_size.dart';
 import '../../data/repositories/review_repository.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/time_text.dart';
 import '../../l10n/tr.dart';
+import 'credit_songs_dialog.dart';
 
 /// The credits the resolver refused to guess at, and the decision for each.
 ///
@@ -38,7 +40,14 @@ class CreditReviewView extends ConsumerWidget {
                 icon: const Icon(Icons.arrow_back),
               ),
               const SizedBox(width: 8),
-              Text(tr('Credits to review'), style: theme.textTheme.headlineSmall),
+              Flexible(
+                child: Text(
+                  tr('Credits to review'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.headlineSmall,
+                ),
+              ),
               const SizedBox(width: 12),
               Text(
                 pluralize(pending.value?.length ?? 0, 'credit'),
@@ -72,7 +81,7 @@ class CreditReviewView extends ConsumerWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 900),
                   child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+                    padding: EdgeInsets.fromLTRB(pageMargin(context), 0, pageMargin(context), 32),
                     itemCount: groups.length,
                     itemBuilder: (context, index) => _ReviewCard(
                       // Keyed on the credit string so the editable fields
@@ -169,7 +178,9 @@ class _ReviewCardState extends ConsumerState<_ReviewCard> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Chip(
+                ActionChip(
+                  tooltip: tr('Show these songs'),
+                  onPressed: () => showCreditSongs(context, group),
                   visualDensity: VisualDensity.compact,
                   avatar: const Icon(Icons.music_note_outlined, size: 16),
                   label: Text(pluralize(group.trackCount, 'track')),
@@ -228,38 +239,51 @@ class _ReviewCardState extends ConsumerState<_ReviewCard> {
               ),
               const SizedBox(height: 18),
             ],
-            Row(
-              children: [
-                if (group.hasSplit)
-                  FilledButton.icon(
+            // Skipping sits apart, at the far end, and all of it wraps on a
+            // phone, where the three do not fit side by side.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 4,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      if (group.hasSplit)
+                        FilledButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => _run(() => repository.applySplit(
+                                    group,
+                                    [
+                                      for (var i = 0; i < _controllers.length; i++)
+                                        group.parts[i]
+                                            .withName(_controllers[i].text),
+                                    ],
+                                  )),
+                          icon: const Icon(Icons.call_split, size: 18),
+                          label: Text(tr('Split')),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _run(() => repository.keepWhole(group)),
+                        icon: const Icon(Icons.person_outline, size: 18),
+                        label: Text(tr('Keep as one artist')),
+                      ),
+                    ],
+                  ),
+                  TextButton(
                     onPressed: _busy
                         ? null
-                        : () => _run(() => repository.applySplit(
-                              group,
-                              [
-                                for (var i = 0; i < _controllers.length; i++)
-                                  group.parts[i]
-                                      .withName(_controllers[i].text),
-                              ],
-                            )),
-                    icon: const Icon(Icons.call_split, size: 18),
-                    label: Text(tr('Split')),
+                        : () => _run(() => repository.dismiss(group)),
+                    child: Text(tr('Skip')),
                   ),
-                if (group.hasSplit) const SizedBox(width: 12),
-                OutlinedButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => _run(() => repository.keepWhole(group)),
-                  icon: const Icon(Icons.person_outline, size: 18),
-                  label: Text(tr('Keep as one artist')),
-                ),
-                const Spacer(),
-                TextButton(
-                  onPressed:
-                      _busy ? null : () => _run(() => repository.dismiss(group)),
-                  child: Text(tr('Skip')),
-                ),
-              ],
+                ],
+              ),
             ),
             if (!group.hasSplit) ...[
               const SizedBox(height: 8),
