@@ -98,6 +98,16 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.6.0-beta.1',
+    date: '2026-12-31',
+    headline: 'Your phone and your PC, in sync',
+    changes: [
+      Change.added('Settings > Transfer > Nearby devices copies songs between two devices on the same Wi-Fi, with everything about them.'),
+      Change.added('Take songs your PC also has off your phone to make room, and fetch them again when you want.'),
+      Change.added("Share music with someone else's device, and pick what to take from what they know about artists and albums you both have."),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.5.10',
     date: '2026-12-30',
     headline: 'Lost songs found again, and a quicker start',
