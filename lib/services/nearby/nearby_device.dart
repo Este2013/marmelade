@@ -31,7 +31,7 @@ class PairedDevice {
   /// Where it was last reached, as `host:port`.
   final String? address;
 
-  PairedDevice at(String address, {String? name}) => PairedDevice(
+  PairedDevice at(String? address, {String? name}) => PairedDevice(
         id: id,
         name: name ?? this.name,
         platform: platform,

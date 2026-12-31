@@ -13,6 +13,9 @@ and nothing is ever deleted on the other side.
 | File | What it does |
 |---|---|
 | `services/nearby/nearby_discovery.dart` | finds devices that have the page open |
+| `services/nearby/nearby_links.dart` | ways there without a shared Wi-Fi |
+| `android/.../NearbyLinks.kt` | those ways on Android |
+| `windows/runner/bluetooth_link.cpp` | Bluetooth on Windows |
 | `services/nearby/pairing.dart` | the six digits |
 | `services/nearby/nearby_server.dart` | answers the other device |
 | `services/nearby/nearby_client.dart` | asks the other device |
@@ -36,6 +39,36 @@ but do see the answer to their own, so one side hearing the other is enough.
 Some networks block this, guest Wi-Fi above all, and so can a firewall. Hence
 "Enter an address". Either device can start and copy both ways, so where a PC's
 firewall refuses the phone, starting from the PC works.
+
+## Without a shared Wi-Fi
+
+**A network of the phone's own.** "Connect directly" has Android make a network
+just for this (`startLocalOnlyHotspot`), with a name and password it picks. A
+phone joins by pointing its camera at the QR code, a computer by picking the
+network and typing the password. From there on it is the same as on any Wi-Fi.
+The network has no internet and ends with the page. Android 13 and later ask to
+allow nearby devices for it, earlier versions to allow the location, which has to
+be on.
+
+The phone that joins would go on using mobile data, since the network has no
+internet. While the page is open, `followWifi` ties the app to the Wi-Fi.
+
+**Bluetooth.** For any two devices that were paired in their Bluetooth settings.
+The app finds no new ones itself, so it does not need the permission to scan. It
+uses a serial connection (RFCOMM) under a service id of its own, at roughly
+0.2 MB a second, most of a minute for a song.
+
+Only the way there differs. The native code opens a port on the device itself,
+and passes on everything between that port and Bluetooth. The client connects to
+it as to any address, and over there it comes out at the server. So the
+certificate, the pairing code and taking up a cut transfer are the same, and the
+native code only sees encrypted bytes. There is room for one such connection
+between two devices, which is why the client then uses a single one and waits
+longer (`isSlow`). The port is made anew each time and never stored as an
+address.
+
+A device can be called over Bluetooth while its page is open. On Android 12 and
+later that is so once the person tapped "Use Bluetooth" there and allowed it.
 
 ## Pairing and encryption
 
@@ -124,4 +157,6 @@ Chapters, maps and versions stay behind.
 
 `test/support/nearby_machine.dart` is a whole device with a library of its own.
 The tests in `test/services/nearby/` and `test/ui/nearby_dialog_test.dart` have
-two of them talk over the real network stack of the computer.
+two of them talk over the real network stack of the computer. Bluetooth is played
+by `test/support/fake_links.dart`, one slow connection at a time; the native code
+itself can only be tried on real devices.

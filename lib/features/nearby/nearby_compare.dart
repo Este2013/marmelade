@@ -180,6 +180,14 @@ class _NearbyCompareViewState extends State<NearbyCompareView> with SingleTicker
             ],
           ),
         ),
+        if (_session.isSlow)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Text(
+              tr('Over Bluetooth. Most of a minute for each song.'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         TabBar(
           controller: _tabs,
           tabs: [

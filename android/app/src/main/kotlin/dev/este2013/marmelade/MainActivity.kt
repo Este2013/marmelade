@@ -81,6 +81,7 @@ class MainActivity : FlutterActivity() {
         AppUpdates.register(flutterEngine, applicationContext)
         Sharing.register(flutterEngine, applicationContext)
         AudioDecoder.register(flutterEngine)
+        NearbyLinks.register(this, flutterEngine.dartExecutor.binaryMessenger)
         MediaControls.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "marmelade/storage")
             .setMethodCallHandler { call, result ->
@@ -127,6 +128,7 @@ class MainActivity : FlutterActivity() {
             .apply { setReferenceCounted(false) }
             .also { nearbyLock = it }
         if (on) lock.acquire() else if (lock.isHeld) lock.release()
+        NearbyLinks.followWifi(this, on)
     }
 
     private fun requestAudioAccess(result: MethodChannel.Result) {
@@ -231,7 +233,7 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != AUDIO_ACCESS_REQUEST) return
+        if (NearbyLinks.answered(requestCode, grantResults) || requestCode != AUDIO_ACCESS_REQUEST) return
         pendingAudioAccess?.success(
             grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED,
         )

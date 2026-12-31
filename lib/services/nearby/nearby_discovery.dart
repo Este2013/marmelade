@@ -7,12 +7,15 @@ import 'nearby_protocol.dart';
 
 /// A device that can be reached now. Who it really is shows when connecting.
 class FoundDevice {
-  const FoundDevice(this.intro, this.host, this.port, this.lastHeard);
+  const FoundDevice(this.intro, this.host, this.port, this.lastHeard, {this.isSlow = false});
 
   final DeviceIntro intro;
   final String host;
   final int port;
   final DateTime lastHeard;
+
+  /// Whether the way there is Bluetooth, and [host] and [port] only lead to it.
+  final bool isSlow;
 }
 
 /// Finds the devices on this network that have the "Nearby devices" page open.

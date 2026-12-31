@@ -13,10 +13,13 @@ import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/core/os/platform_support.dart';
 import 'package:marmelade/data/transfer/transfer_bundle.dart';
 import 'package:marmelade/features/nearby/nearby_dialog.dart';
+import 'package:marmelade/features/nearby/nearby_without_wifi.dart';
 import 'package:marmelade/l10n/tr.dart';
+import 'package:marmelade/services/nearby/nearby_links.dart';
 import 'package:marmelade/services/nearby/nearby_service.dart';
 import 'package:path/path.dart' as p;
 
+import '../support/fake_links.dart';
 import '../support/nearby_machine.dart';
 import '../support/phone_screen.dart';
 
@@ -27,11 +30,13 @@ void main() {
   late Directory root;
   late NearbyMachine here;
   late NearbyMachine pc;
+  var links = FakeLinks(canMakeWifi: false, hasBluetooth: false);
 
   setUpAll(loadPhoneFonts);
   tearDown(() {
     appLanguage = AppLanguage.english;
     debugTouch = null;
+    links = FakeLinks(canMakeWifi: false, hasBluetooth: false);
   });
 
   Future<void> shoot(WidgetTester tester, String name) async {
@@ -58,6 +63,7 @@ void main() {
       overrides: [
         databaseProvider.overrideWithValue(here.db),
         artStoreProvider.overrideWithValue(here.art),
+        nearbyLinksProvider.overrideWithValue(links),
         machineIdentityProvider.overrideWith((_) async => const TransferOrigin(machineId: 'here', machineName: 'Pixel 7')),
         nearbyStagingProvider.overrideWith((_) async => Directory(p.join(root.path, 'staging'))),
       ],
@@ -304,6 +310,107 @@ void main() {
       await shoot(tester, 'nearby-${language.name}-${size.width.round()}-9-taken');
       expect(tester.takeException(), isNull);
       await leave(tester);
+    });
+  }
+
+  for (final (size, language) in const [
+    (Size(1200, 900), AppLanguage.english),
+    (smallPhoneSize, AppLanguage.french),
+  ]) {
+    testWidgets('gets by without a shared Wi-Fi at $size in ${language.name}', (tester) async {
+      HttpOverrides.global = null;
+      usePhoneScreen(tester, size);
+      appLanguage = language;
+      debugTouch = size == smallPhoneSize;
+      links = FakeLinks();
+      late SlowWay way;
+      await tester.runAsync(() async {
+        root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
+        here = await NearbyMachine.create(root, 'here');
+        pc = await NearbyMachine.create(root, 'Esteban-PC');
+        await pc.server.start(port: 0);
+        await pc.describe(await pc.addSong('a.wav', seed: 1), title: 'Ghost', artist: 'Camellia', album: 'GHOST');
+        way = await SlowWay.to(() => pc.server.port);
+      });
+      final deaf = await tester.runAsync(() => SlowWay.to(() => 1));
+      links.ways['A'] = (const BluetoothPeer(address: 'A', name: 'Esteban-PC'), way);
+      links.ways['B'] = (const BluetoothPeer(address: 'B', name: 'Old phone', isPhone: true), deaf!);
+      final tag = '${language.name}-${size.width.round()}';
+      final list = find.byType(Scrollable).hitTestable();
+      Future<void> reach(Finder finder) async {
+        await tester.scrollUntilVisible(finder, 80, scrollable: list.first);
+        await tester.ensureVisible(finder);
+        await tester.pump();
+      }
+
+      await show(tester);
+      await tester.tap(find.text('open'));
+      await until(tester, find.text(tr('Received songs go to')));
+      await tester.pump(const Duration(milliseconds: 400));
+      for (var i = 0; i < 100 && links.listeningFor == null; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(links.listeningFor, isNotNull, reason: 'found over Bluetooth without a tap');
+
+      links.wifiProblem = OwnWifiProblem.locationOff;
+      await reach(find.text(tr('Connect directly')));
+      await tester.tap(find.text(tr('Connect directly')));
+      await until(tester, find.text(tr('Connect directly')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.text(tr('Android only allows it with location on. Turn it on for a moment, and try again.'), skipOffstage: false),
+        findsOne,
+      );
+      links.wifiProblem = null;
+      await reach(find.text(tr('Connect directly')));
+      await tester.tap(find.text(tr('Connect directly')));
+      await until(tester, find.byType(QrCodeView));
+      await reach(find.text(tr('Password')));
+      expect(find.text('AndroidShare_4821'), findsOne);
+      await shoot(tester, 'nearby-$tag-10-wifi');
+      links.stopped!();
+      await tester.pump();
+      expect(find.byType(QrCodeView), findsNothing, reason: 'Android ended it');
+
+      await reach(find.text(tr('Use Bluetooth')));
+      await tester.tap(find.text(tr('Use Bluetooth')));
+      await until(tester, find.text('Old phone', skipOffstage: false));
+      await reach(find.text('Old phone'));
+      await shoot(tester, 'nearby-$tag-11-bluetooth');
+      await tester.tap(find.text('Old phone'));
+      final silent = find.text(
+        tr('{0} does not answer over Bluetooth. Open Nearby devices there, and tap Use Bluetooth.', ['Old phone']),
+        skipOffstage: false,
+      );
+      for (var i = 0; i < 100 && silent.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(silent.hitTestable(), findsOne, reason: 'the page goes up to where it says so');
+
+      final peer = find.byKey(const ValueKey('bluetooth A'));
+      await reach(peer);
+      await tester.tap(peer);
+      for (var i = 0; i < 100 && find.text(tr('Yes, pair')).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.tap(find.text(tr('Yes, pair')));
+      await tester.pump();
+      pc.requests.single.accept(isMine: true);
+      await until(tester, find.text(tr('Only there ({0})', [1])));
+      expect(find.text(tr('Over Bluetooth. Most of a minute for each song.')), findsOne);
+      await shoot(tester, 'nearby-$tag-12-compare');
+      expect(tester.takeException(), isNull);
+      final stored = await tester.runAsync(() => here.db.select(here.db.settings).get());
+      expect(stored.toString(), isNot(contains('127.0.0.1:${way.port}')), reason: 'that port leads nowhere tomorrow');
+      await tester.runAsync(() => Future.wait([way.close(), deaf.close()]));
+      await leave(tester);
+      expect(links.listeningFor, isNull);
     });
   }
 }

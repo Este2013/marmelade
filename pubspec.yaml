@@ -67,6 +67,7 @@ dependencies:
   marmelade_control:
     path: packages/marmelade_control
   basic_utils: ^5.8.2
+  qr: ^4.0.1
 
 dev_dependencies:
   flutter_test:

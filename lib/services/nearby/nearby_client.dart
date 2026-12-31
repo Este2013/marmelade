@@ -16,26 +16,43 @@ typedef NearbyProgress = ({int songs, int ofSongs, int bytes, int ofBytes, Strin
 
 /// The side of a connection that asks.
 class NearbyClient {
-  NearbyClient._(this.host, this.port, this.me, this._fingerprint, this._device) {
-    _http = HttpClient(context: SecurityContext(withTrustedRoots: false))
-      ..connectionTimeout = const Duration(seconds: 5)
+  NearbyClient._(this.host, this.port, this.me, this._fingerprint, this._device, this.isSlow);
+
+  HttpClient _open() {
+    final http = HttpClient(context: SecurityContext(withTrustedRoots: false))
+      ..connectionTimeout = _soon
       ..autoUncompress = true
       ..findProxy = ((_) => 'DIRECT')
       ..badCertificateCallback = _isThem;
+    // Over Bluetooth there is only one connection at a time.
+    if (isSlow) http.maxConnectionsPerHost = 1;
+    return http;
   }
 
   /// For a device that is not known yet: only good for [hello] and [pair].
-  NearbyClient.stranger({required String host, required int port, required DeviceIntro me})
-      : this._(host, port, me, null, null);
+  NearbyClient.stranger({required String host, required int port, required DeviceIntro me, bool isSlow = false})
+      : this._(host, port, me, null, null, isSlow);
 
-  NearbyClient.paired(PairedDevice device, {required String host, required int port, required DeviceIntro me})
-      : this._(host, port, me, device.fingerprint, device);
+  NearbyClient.paired(
+    PairedDevice device, {
+    required String host,
+    required int port,
+    required DeviceIntro me,
+    bool isSlow = false,
+  }) : this._(host, port, me, device.fingerprint, device, isSlow);
 
   final String host;
   final int port;
   final DeviceIntro me;
   final PairedDevice? _device;
-  late final HttpClient _http;
+
+  /// Whether the way there is Bluetooth.
+  final bool isSlow;
+
+  /// How long somebody who is there may take to say so.
+  Duration get _soon => Duration(seconds: isSlow ? 40 : 5);
+  Duration get _silence => isSlow ? NearbyProtocol.slowSilence : NearbyProtocol.silence;
+  late HttpClient _http = _open();
 
   /// Of the certificate over there: the one from pairing, or the first one a
   /// stranger showed, which it is then held to.
@@ -64,7 +81,7 @@ class NearbyClient {
     String path, {
     Map<String, String>? query,
     Future<void> Function(HttpClientRequest)? write,
-    Duration answerWithin = NearbyProtocol.silence,
+    Duration? answerWithin,
   }) async {
     if (_closed) throw const NearbyException(NearbyProblem.cancelled);
     final HttpClientResponse response;
@@ -80,7 +97,7 @@ class NearbyClient {
           ..set(HttpHeaders.authorizationHeader, 'Bearer ${device.secret}');
       }
       if (write != null) await write(request);
-      response = await request.close().timeout(answerWithin);
+      response = await request.close().timeout(answerWithin ?? _silence);
     } on HandshakeException catch (error) {
       if (_isSomebodyElse) throw const NearbyException(NearbyProblem.notTheSame);
       // Cut off in the middle of it.
@@ -89,7 +106,7 @@ class NearbyClient {
     if (response.statusCode == HttpStatus.ok || response.statusCode == HttpStatus.gone) return response;
     var problem = NearbyProblem.other;
     try {
-      final name = (await readJson(response).timeout(NearbyProtocol.silence))['problem'];
+      final name = (await readJson(response).timeout(_silence))['problem'];
       problem = NearbyProblem.values.where((p) => p.name == name).firstOrNull ?? problem;
     } on FormatException {
       // Not one of ours, or not in words.
@@ -101,7 +118,7 @@ class NearbyClient {
     String method,
     String path, {
     Object? body,
-    Duration answerWithin = NearbyProtocol.silence,
+    Duration? answerWithin,
   }) async {
     final response = await _send(
       method,
@@ -120,7 +137,7 @@ class NearbyClient {
               }
             },
     );
-    final bytes = await readBytes(response.timeout(NearbyProtocol.silence), most: 256 * 1024 * 1024);
+    final bytes = await readBytes(response.timeout(_silence), most: 256 * 1024 * 1024);
     return bytes.length < 64 * 1024 ? _decode(bytes) : Isolate.run(() => _decode(bytes));
   }
 
@@ -139,6 +156,11 @@ class NearbyClient {
         if (!dropped) rethrow;
         if (movedOn?.call() ?? false) tries = 0;
         if (tries == waits.length) throw NearbyException(NearbyProblem.unreachable, '$error');
+        if (isSlow) {
+          // What was given up on still has the only connection.
+          _http.close(force: true);
+          _http = _open();
+        }
         await Future<void>.delayed(Duration(seconds: waits[tries]));
       }
     }
@@ -149,7 +171,7 @@ class NearbyClient {
   /// Who is there. Throws a [NearbyException] when nobody is.
   Future<DeviceIntro> hello() async {
     try {
-      final intro = DeviceIntro.fromJson(await _json('GET', '/hello', answerWithin: const Duration(seconds: 5)));
+      final intro = DeviceIntro.fromJson(await _json('GET', '/hello', answerWithin: _soon));
       if (intro == null) throw const NearbyException(NearbyProblem.other);
       return intro;
     } on NearbyException {
@@ -222,7 +244,7 @@ class NearbyClient {
   /// A picture of the other device, or null when it is gone.
   Future<Uint8List?> picture(String sha) async {
     final response = await _send('GET', '/art/$sha');
-    final bytes = await readBytes(response.timeout(NearbyProtocol.silence), most: 64 * 1024 * 1024);
+    final bytes = await readBytes(response.timeout(_silence), most: 64 * 1024 * 1024);
     return bytes.isEmpty || response.statusCode != HttpStatus.ok ? null : Uint8List.fromList(bytes);
   }
 
@@ -231,7 +253,7 @@ class NearbyClient {
     for (final sha in await songs.missingArt()) {
       await _persist(() async {
         final response = await _send('GET', '/art/$sha');
-        final bytes = await readBytes(response.timeout(NearbyProtocol.silence), most: 64 * 1024 * 1024);
+        final bytes = await readBytes(response.timeout(_silence), most: 64 * 1024 * 1024);
         // One that is gone over there is done without.
         if (bytes.isNotEmpty) await songs.addArt(sha, bytes);
       });
@@ -256,7 +278,7 @@ class NearbyClient {
             await response.drain<void>();
             return;
           }
-          await songs.addSong(id, have, response.timeout(NearbyProtocol.silence), onBytes: meter.add);
+          await songs.addSong(id, have, response.timeout(_silence), onBytes: meter.add);
         },
       );
       meter.next(file);
@@ -311,9 +333,9 @@ class NearbyClient {
     } on Exception {
       if (_closed) {
         // Its own connection, since this one was just cut.
-        final goodbye = _device == null ? null : NearbyClient.paired(_device, host: host, port: port, me: me);
+        final goodbye = _device == null ? null : NearbyClient.paired(_device, host: host, port: port, me: me, isSlow: isSlow);
         try {
-          await goodbye?._json('DELETE', '/incoming/$job', answerWithin: const Duration(seconds: 5));
+          await goodbye?._json('DELETE', '/incoming/$job', answerWithin: _soon);
         } on Exception {
           // It gives up by itself.
         } finally {

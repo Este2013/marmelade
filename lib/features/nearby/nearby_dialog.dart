@@ -12,12 +12,14 @@ import '../../data/nearby/incoming_songs.dart';
 import '../../l10n/tr.dart';
 import '../../services/nearby/nearby_device.dart';
 import '../../services/nearby/nearby_discovery.dart';
+import '../../services/nearby/nearby_links.dart';
 import '../../services/nearby/nearby_protocol.dart';
 import '../../services/nearby/nearby_server.dart';
 import '../../services/nearby/nearby_service.dart';
 import '../../widgets/info_button.dart';
 import '../library/add_music_folder.dart';
 import 'nearby_compare.dart';
+import 'nearby_without_wifi.dart';
 
 /// Finds the other devices around, and moves songs between them and this one.
 Future<void> showNearbyDialog(BuildContext context) => showDialog<void>(
@@ -102,10 +104,23 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
     if (_asking case final asking? when !asking.answer.isCompleted) asking.answer.complete(null);
     _session?.close();
     unawaited(Future.microtask(_service.close));
+    _scroll.dispose();
     super.dispose();
   }
 
-  void _say(String? text) => setState(() => _note = text);
+  final _scroll = ScrollController();
+
+  /// Notes and codes are at the top, and what led to them can be further down.
+  void _toTop() {
+    if (_scroll.hasClients) {
+      unawaited(_scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut));
+    }
+  }
+
+  void _say(String? text) {
+    setState(() => _note = text);
+    if (text != null) _toTop();
+  }
 
   Future<void> _run(String id, Future<void> Function() step) async {
     if (_busyWith != null) return;
@@ -117,29 +132,48 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
       await step();
     } catch (error, stack) {
       AppLog.instance.warn('a nearby device could not be used', tag: 'nearby', error: error, stack: stack);
-      if (mounted) _say(describeProblem(error));
+      if (mounted) _say(error is OwnWifiException ? describeWifiProblem(error) : describeProblem(error));
     }
     if (mounted) setState(() => _busyWith = null);
   }
 
   Future<void> _connect(PairedDevice device) => _run(device.id, () => _openSession(device));
 
-  Future<void> _openSession(PairedDevice device) async {
-    final session = await _service.connect(device);
+  Future<void> _openSession(PairedDevice device, {FoundDevice? through}) async {
+    final session = await _service.connect(device, through: through);
     if (!mounted) return session.close();
     setState(() => _session = session);
   }
 
-  Future<void> _pair(FoundDevice device) => _run(device.intro.id, () async {
-        final paired = await _service.pair(device, (them, code) {
-          final answer = Completer<({bool isMine})?>();
-          if (!mounted) return Future.value();
-          setState(() => _asking = (them: them, code: code, answer: answer));
-          return answer.future;
-        });
+  Future<void> _pair(FoundDevice device) => _run(device.intro.id, () => _pairWith(device)).whenComplete(() {
+        if (mounted) setState(() => _asking = null);
+      });
+
+  Future<void> _pairWith(FoundDevice device) async {
+    final paired = await _service.pair(device, (them, code) {
+      final answer = Completer<({bool isMine})?>();
+      if (!mounted) return Future.value();
+      setState(() => _asking = (them: them, code: code, answer: answer));
+      _toTop();
+      return answer.future;
+    });
+    if (!mounted) return;
+    setState(() => _asking = null);
+    await _openSession(paired, through: device.isSlow ? device : null);
+  }
+
+  Future<void> _overBluetooth(BluetoothPeer peer) => _run(peer.address, () async {
+        final FoundDevice found;
+        try {
+          found = await _service.callOverBluetooth(peer);
+        } on NearbyException catch (error) {
+          if (error.problem != NearbyProblem.unreachable) rethrow;
+          if (mounted) _say(tr('{0} does not answer over Bluetooth. Open Nearby devices there, and tap Use Bluetooth.', [peer.name]));
+          return;
+        }
         if (!mounted) return;
-        setState(() => _asking = null);
-        await _openSession(paired);
+        final paired = ref.read(nearbyProvider).paired.where((d) => d.id == found.intro.id).firstOrNull;
+        await (paired == null ? _pairWith(found) : _openSession(paired, through: found));
       }).whenComplete(() {
         if (mounted) setState(() => _asking = null);
       });
@@ -239,7 +273,11 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
         return near != 0 ? near : a.name.compareTo(b.name);
       });
 
+    ref.listen(nearbyProvider.select((s) => s.request), (_, request) {
+      if (request != null) _toTop();
+    });
     return ListView(
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
       children: [
         if (_note case final note?) NearbyNote(note, onDismiss: () => _say(null)),
@@ -312,6 +350,17 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
           subtitle: Text(tr('For when the other device does not show up here.')),
           trailing: _busyWith == 'address' ? const _Spinner() : null,
           onTap: _busyWith == null ? _byAddress : null,
+        ),
+        NearbyWithoutWifi(
+          state: state,
+          canMakeWifi: _service.canMakeWifi,
+          hasBluetooth: _service.hasBluetooth,
+          busyWith: _busyWith,
+          onWifi: () => _run('wifi', _service.startWifi),
+          onStopWifi: () => unawaited(_service.stopWifi()),
+          onBluetooth: () => _run('bluetooth', _service.lookOverBluetooth),
+          onSettings: () => unawaited(_service.openBluetoothSettings()),
+          onPeer: _overBluetooth,
         ),
         if (isDesktop)
           Padding(
