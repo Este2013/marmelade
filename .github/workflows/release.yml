@@ -104,6 +104,16 @@ jobs:
           Copy-Item build/windows/x64/runner/Release/marmelade_mcp.exe $adapter
           "adapter=$adapter" >> $env:GITHUB_OUTPUT
 
+      - name: Installer
+        # Made from the same files as the zip, then installed and uninstalled
+        # on this computer before anybody gets it.
+        id: installer
+        shell: pwsh
+        run: |
+          $setup = windows/installer/build.ps1 -Version ${{ steps.version.outputs.version }} | Select-Object -Last 1
+          windows/installer/test.ps1 -Setup $setup -Version ${{ steps.version.outputs.version }}
+          "setup=marmelade-${{ steps.version.outputs.version }}-windows-setup.exe" >> $env:GITHUB_OUTPUT
+
       - name: Write the release notes from the changelog
         shell: pwsh
         run: |
@@ -115,6 +125,7 @@ jobs:
           path: |
             ${{ steps.package.outputs.archive }}
             ${{ steps.package.outputs.adapter }}
+            ${{ steps.installer.outputs.setup }}
             RELEASE_NOTES.md
 
   android:
@@ -208,6 +219,7 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
+            marmelade-*-windows-setup.exe
             marmelade-*-windows-x64.zip
             marmelade_mcp-*-windows-x64.exe
             marmelade-*-android.apk

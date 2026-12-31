@@ -66,7 +66,7 @@ void main() {
 
   // Long enough for a busy computer to start a program; ending sooner ends the
   // wait.
-  Future<int> run({int exitTimeout = 30, int health = 60}) async {
+  Future<int> run({int exitTimeout = 30, int health = 60, String? uninstallKey}) async {
     final script = await File(p.join(state.path, 'apply.ps1'))
         .writeAsString(applyUpdateScript);
     final result = await Process.run(
@@ -84,6 +84,8 @@ void main() {
           database: database.path,
           snapshot: snapshot.path,
         ),
+        // Never the real one, of whoever runs the tests.
+        '-UninstallKey', uninstallKey ?? r'HKCU:\Software\marmelade_test_none',
         '-ExitTimeoutSeconds', '$exitTimeout',
         '-HealthTimeoutSeconds', '$health',
       ],
@@ -114,6 +116,31 @@ void main() {
     expect(await database.readAsString(), 'changed by the new version');
     expect(await Directory(p.join(install.path, '.marmelade_update')).exists(), isFalse);
     expect(await UpdateAftermath.takeFailure(state), isNull);
+  });
+
+  group('the version Windows shows for an installed copy', () {
+    const key = r'HKCU\Software\marmelade_test';
+
+    Future<String> shownAfterUpdating({required String installedIn}) async {
+      addTearDown(() => Process.run('reg.exe', ['delete', key, '/f']));
+      for (final (name, value) in [('InstallLocation', installedIn), ('DisplayVersion', '1.0.0')]) {
+        final added = await Process.run('reg.exe', ['add', key, '/v', name, '/d', value, '/f']);
+        expect(added.exitCode, 0);
+      }
+      await File(p.join(state.path, 'ok-1.1.0')).writeAsString('');
+      expect(await run(uninstallKey: key.replaceFirst('HKCU', 'HKCU:')), 0);
+      final shown = await Process.run('reg.exe', ['query', key, '/v', 'DisplayVersion']);
+      return '${shown.stdout}'.trim().split(' ').last;
+    }
+
+    // The installer writes the folder with a backslash at the end.
+    test('follows its update', () async {
+      expect(await shownAfterUpdating(installedIn: '${install.path}/'.replaceAll('/', r'\')), '1.1.0');
+    });
+
+    test('is left alone by an update of another copy', () async {
+      expect(await shownAfterUpdating(installedIn: r'C:\elsewhere'), '1.0.0');
+    });
   });
 
   test('a version that does not start is undone, and the library with it', () async {

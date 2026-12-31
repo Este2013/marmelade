@@ -1,0 +1,68 @@
+name: Windows installer
+
+# Installs a release build on one of GitHub's computers, has it update itself to
+# a newer one, and uninstalls it. Only when something about that changes: it
+# takes two release builds. Every release is installed and uninstalled as well,
+# in release.yml.
+on:
+  pull_request:
+    paths:
+      - 'windows/**'
+      - 'lib/services/updates/**'
+      - '.github/workflows/installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0-0.4.pre
+          channel: beta
+          cache: true
+
+      - name: Prepare
+        id: prepare
+        shell: pwsh
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          Push-Location mcp; dart pub get; Pop-Location
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([^+\s]+)').Matches.Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Build the version to update to
+        shell: pwsh
+        run: |
+          flutter build windows --release --build-name 99.0.0 --build-number 1
+          if ($LASTEXITCODE) { exit 1 }
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath next.zip
+
+      - name: Build this version
+        # Looks for updates on this computer, so it is not one to give anybody.
+        shell: pwsh
+        run: |
+          flutter build windows --release --dart-define=MARMELADE_UPDATE_API=http://localhost:8099
+          if ($LASTEXITCODE) { exit 1 }
+          Push-Location mcp
+          dart compile exe "-DMARMELADE_VERSION=${{ steps.prepare.outputs.version }}" bin/marmelade_mcp.dart -o ../build/windows/x64/runner/Release/marmelade_mcp.exe
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Make the installer
+        id: make
+        shell: pwsh
+        run: |
+          $setup = windows/installer/build.ps1 -Version ${{ steps.prepare.outputs.version }} | Select-Object -Last 1
+          "setup=$setup" >> $env:GITHUB_OUTPUT
+
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: |
+          windows/installer/test.ps1 -Setup "${{ steps.make.outputs.setup }}" -Version ${{ steps.prepare.outputs.version }} -NextZip next.zip -NextVersion 99.0.0
