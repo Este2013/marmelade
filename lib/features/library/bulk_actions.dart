@@ -7,6 +7,7 @@ import '../../core/os/platform_support.dart';
 import '../../core/os/reveal_in_file_explorer.dart';
 import '../../data/repositories/tag_repository.dart';
 import '../../domain/models/library_views.dart' show LibrarySort, TrackRow;
+import '../../widgets/favourite_tap.dart';
 import '../../widgets/selection.dart' show MenuAction;
 import '../../widgets/time_text.dart';
 import '../tags/category_icons.dart';
@@ -426,6 +427,14 @@ List<MenuAction> trackContextMenu(
       onSelected: () => player.addToQueue(selected),
     ),
     const MenuAction.separator(),
+    // Of one song only: several can be favourites and not at once.
+    if (!many)
+      MenuAction(
+        label: favouriteLabel(track.isFavorite),
+        icon: favouriteIcon(track.isFavorite),
+        onSelected: () =>
+            setTrackFavourite(ref, track.id, !track.isFavorite),
+      ),
     MenuAction(
       label: tr('Add to a playlist'),
       icon: Icons.library_add_outlined,

@@ -43,10 +43,15 @@ class ExpandableArtwork extends ConsumerStatefulWidget {
     this.hoverButton = true,
     this.pickFromCovers = const [],
     this.pickFromLinks = const [],
+    this.onDoubleTap,
   });
 
   final String? storedPath;
   final double size;
+
+  /// What two taps do. With this set, one tap opens the preview a moment later,
+  /// once no other has followed.
+  final VoidCallback? onDoubleTap;
 
   final PictureOwner owner;
   final int id;
@@ -542,6 +547,7 @@ class ExpandableArtworkState extends ConsumerState<ExpandableArtwork> {
         children: [
           GestureDetector(
             onTap: expand,
+            onDoubleTap: widget.onDoubleTap,
             child: Artwork(
               storedPath: widget.storedPath,
               size: widget.size,

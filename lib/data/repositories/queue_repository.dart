@@ -20,6 +20,7 @@ class QueueEntry {
     this.sourceRefId,
     this.isMissing = false,
     this.isAway = false,
+    this.isFavorite = false,
   });
 
   /// Row id in `queue_items`, so a specific entry can be removed even when the
@@ -43,6 +44,8 @@ class QueueEntry {
   /// On another device, and left out when it is its turn.
   final bool isAway;
 
+  final bool isFavorite;
+
   Duration get duration => Duration(milliseconds: durationMs);
 
   /// This entry, with what is drawn from the track taken from [fresh].
@@ -65,6 +68,7 @@ class QueueEntry {
         imagePath: fresh.imagePath,
         isMissing: fresh.isMissing,
         isAway: fresh.isAway,
+        isFavorite: fresh.isFavorite,
       );
 
   /// Whether [other] draws the same thing from its track as this one does.
@@ -75,7 +79,8 @@ class QueueEntry {
       albumTitle == other.albumTitle &&
       imagePath == other.imagePath &&
       isMissing == other.isMissing &&
-      isAway == other.isAway;
+      isAway == other.isAway &&
+      isFavorite == other.isFavorite;
 }
 
 /// Reads and writes the persisted play queue.
@@ -96,7 +101,7 @@ class QueueRepository {
       SELECT
         q.id AS item_id, q.track_id AS track_id, q.position AS position,
         q.source AS source, q.source_ref_id AS source_ref_id,
-        t.title AS title, COALESCE(t.duration_ms, 0) AS duration_ms,
+        t.title AS title, t.is_favorite AS is_favorite, COALESCE(t.duration_ms, 0) AS duration_ms,
         alb.title AS album_title,
         ti.stored_path AS image_path,
         (SELECT group_concat(ar.name, ', ') FROM track_credits tc
@@ -127,6 +132,7 @@ class QueueRepository {
           source: row.read<String>('source'),
           albumTitle: row.read<String?>('album_title'),
           imagePath: row.read<String?>('image_path'),
+          isFavorite: row.read<bool>('is_favorite'),
           sourceRefId: row.read<int?>('source_ref_id'),
           isMissing: row.read<int>('present_files') == 0 && !row.read<bool>('is_away'),
             isAway: row.read<int>('present_files') == 0 && row.read<bool>('is_away'),
