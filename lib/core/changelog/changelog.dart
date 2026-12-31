@@ -98,6 +98,17 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.6.0-beta.5',
+    date: '2026-12-31',
+    headline: 'Both libraries, side by side',
+    changes: [
+      Change.added('On a computer, Nearby devices shows both libraries next to each other. Arrows pick which songs go where, and Sync does it all at once.'),
+      Change.added('Where your own two devices say something different about a song, album or artist, pick the side that is right and the other one changes.'),
+      Change.changed('Songs from another device go into a subfolder named after it, transfer_from_ and its name. A switch in Nearby devices turns that off.'),
+      Change.fixed('Searching is:Single now finds your singles: songs with no album, or alone on their album. The Singles filter on the Albums page counts one-song albums too.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.6.0-beta.4',
     date: '2026-12-31',
     headline: 'Sync without a shared Wi-Fi, and a Windows installer',
