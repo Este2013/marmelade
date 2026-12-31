@@ -17,6 +17,7 @@ import '../../widgets/selection.dart';
 import '../../widgets/spectrum_bars.dart';
 import '../../widgets/time_text.dart';
 import '../library/bulk_actions.dart';
+import '../../widgets/favourite_tap.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../app/screen_size.dart';
 import '../../l10n/tr.dart';
@@ -260,11 +261,14 @@ class _NowPlayingPane extends ConsumerWidget {
             children: [
               // Cross-fades between releases rather than snapping, so skipping
               // through a queue does not strobe.
-              AnimatedSwitcher(
+              FavouriteCover(
+                trackId: track.trackId,
+                builder: (onDoubleTap) => AnimatedSwitcher(
                 duration: const Duration(milliseconds: 320),
                 child: ExpandableArtwork(
                   key: ValueKey(track.imagePath ?? track.trackId),
                   storedPath: track.imagePath,
+                  onDoubleTap: onDoubleTap,
                   size: side,
                   borderRadius: 18,
                   owner: PictureOwner.track,
@@ -278,6 +282,7 @@ class _NowPlayingPane extends ConsumerWidget {
                   // album, artist and track pages all still have it.
                   editable: false,
                 ),
+              ),
               ),
               SizedBox(height: oneLine ? 20 : 28),
               _Credits(
@@ -327,11 +332,14 @@ class _NowPlayingPane extends ConsumerWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AnimatedSwitcher(
+              FavouriteCover(
+                trackId: track.trackId,
+                builder: (onDoubleTap) => AnimatedSwitcher(
                 duration: const Duration(milliseconds: 320),
                 child: ExpandableArtwork(
                   key: ValueKey(track.imagePath ?? track.trackId),
                   storedPath: track.imagePath,
+                  onDoubleTap: onDoubleTap,
                   size: side,
                   borderRadius: 18,
                   owner: PictureOwner.track,
@@ -341,14 +349,27 @@ class _NowPlayingPane extends ConsumerWidget {
                   editable: false,
                 ),
               ),
+              ),
               const SizedBox(height: 28),
-              Text(
-                track.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
+              Row(
+                children: [
+                  // As wide as the heart, so the title stays in the middle.
+                  const SizedBox(width: 40),
+                  Expanded(
+                    child: Text(
+                      track.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: FavouriteButton(trackId: track.trackId),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               _Credits(
@@ -881,6 +902,12 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                               controller.removeFromQueue(entry.itemId),
                         ),
                         const MenuAction.separator(),
+                        MenuAction(
+                          label: favouriteLabel(entry.isFavorite),
+                          icon: favouriteIcon(entry.isFavorite),
+                          onSelected: () =>
+                              setTrackFavourite(ref, entry.trackId, !entry.isFavorite),
+                        ),
                         // Where trackContextMenu puts it, ahead of the file:
                         // the queue's menu is the same menu, minus what a
                         // queue has no use for.

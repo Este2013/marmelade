@@ -22,6 +22,7 @@ import 'time_text.dart';
 import 'version_icons.dart';
 import '../core/os/platform_support.dart';
 import '../app/screen_size.dart';
+import 'favourite_tap.dart';
 import 'long_press_menu.dart';
 import '../app/read_once.dart';
 import '../l10n/tr.dart';
@@ -883,6 +884,24 @@ class _TrackTileState extends ConsumerState<TrackTile> {
         ? showItemMenu(context, at, menu!())
         : openSelectableMenu(context, ref, scope, track.id, at, menu!);
     final narrow = isCompact(context);
+    // Row actions appear on hover, so a long list stays quiet. Nothing hovers
+    // under a finger: the row's menu holds the same actions there, behind the
+    // button at its end.
+    final rowActions =
+        !widget.compact && (!isTouch || menu == null && !narrow);
+
+    void tap() {
+      // Ctrl and Shift select; a plain click plays, as it always has.
+      if (scope == null || applyClick(ref, scope, track.id, widget.order)) {
+        if (track.isAway) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(tr('"{0}" is not on this device. Get it back from Nearby devices.', [track.title]))));
+          return;
+        }
+        widget.onPlay();
+      }
+    }
 
     return LibraryDraggable(
       kind: HomeItemKind.track,
@@ -905,30 +924,28 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                     ? scheme.surfaceContainerHighest
                     : Colors.transparent),
         borderRadius: BorderRadius.circular(8),
-        child: InkWell(
+        child: FavouriteTap(
+          trackId: track.id,
+          isFavourite: track.isFavorite,
+          isCurrent: widget.isCurrent,
+          coverWidth: _padding + _leadingWidth + _gap / 2,
+          onTap: tap,
+          enabled: scope == null
+              ? null
+              : () => ref.read(selectionProvider(scope)).isEmpty,
+          builder: (onTapDown, onTap) => InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () {
-            // Ctrl and Shift select; a plain click plays, as it always has.
-            if (scope == null ||
-                applyClick(ref, scope, track.id, widget.order)) {
-              if (track.isAway) {
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(SnackBar(content: Text(tr('"{0}" is not on this device. Get it back from Nearby devices.', [track.title]))));
-                return;
-              }
-              widget.onPlay();
-            }
-          },
+          onTapDown: onTapDown,
+          onTap: onTap,
           onSecondaryTapUp: menu == null
               ? null
               : (details) => openMenu(details.globalPosition),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 7),
             child: Row(
               children: [
                 _leading(scheme),
-                const SizedBox(width: 12),
+                const SizedBox(width: _gap),
                 Expanded(
                   flex: 5,
                   child: Column(
@@ -959,6 +976,16 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                           if (track.lossless) ...[
                             const SizedBox(width: 8),
                             _Chip(label: 'FLAC', scheme: scheme),
+                          ],
+                          // With a mouse the heart is one of the row actions.
+                          if (isTouch && !rowActions && track.isFavorite) ...[
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.favorite,
+                              size: 14,
+                              color: scheme.primary,
+                              semanticLabel: tr('Favourited'),
+                            ),
                           ],
                           if (track.isAway) ...[
                             const SizedBox(width: 8),
@@ -1008,10 +1035,7 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                     ),
                   ),
                 const SizedBox(width: 12),
-                // Row actions appear on hover, so a long list stays quiet.
-                // Nothing hovers under a finger: the row's menu holds the same
-                // actions there, behind the button at its end.
-                if (!widget.compact && (!isTouch || menu == null && !narrow)) ...[
+                if (rowActions) ...[
                   AnimatedOpacity(
                     opacity: _hovering || isTouch ? 1 : 0,
                     duration: const Duration(milliseconds: 120),
@@ -1057,14 +1081,19 @@ class _TrackTileState extends ConsumerState<TrackTile> {
       ),
       ),
       ),
+      ),
     );
   }
+
+  static const _padding = 10.0;
+  static const _gap = 12.0;
+  double get _leadingWidth => widget.showArtwork ? 40 : 24;
 
   /// Artwork, a track number, or the playing indicator.
   Widget _leading(ColorScheme scheme) {
     if (widget.isCurrent) {
       return SizedBox(
-        width: widget.showArtwork ? 40 : 24,
+        width: _leadingWidth,
         child: Center(
           child: PlayingIndicator(isPlaying: widget.isPlaying),
         ),
@@ -1230,11 +1259,11 @@ class _RowActions extends ConsumerWidget {
           ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: track.isFavorite ? tr('Remove from favourites') : tr('Favourite'),
+          tooltip: favouriteLabel(track.isFavorite),
           onPressed: () => LibraryRepository(db)
               .setFavourite(FavouriteKind.track, track.id, !track.isFavorite),
           icon: Icon(
-            track.isFavorite ? Icons.favorite : Icons.favorite_border,
+            favouriteIcon(track.isFavorite),
             size: 18,
             color: track.isFavorite
                 ? Theme.of(context).colorScheme.primary
