@@ -86,7 +86,7 @@ void main() {
     await pump(tester, body: releases('v1.0.0'));
 
     expect(find.text('marmelade 1.0.0'), findsOneWidget);
-    expect(find.text('You choose when to install.'), findsOneWidget);
+    expect(find.text('This is the newest release.'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -126,6 +126,28 @@ void main() {
     final toggle = tester.widget<SwitchListTile>(
         find.widgetWithText(SwitchListTile, 'Include pre-releases'));
     expect(toggle.value, isFalse);
+  });
+
+  testWidgets('switching pre-releases looks for a version right away', (tester) async {
+    final body = releases('v1.1.0-beta.1');
+    body.first['prerelease'] = true;
+    await pump(tester, body: [...body, ...releases('v1.0.0')]);
+    final toggle = find.widgetWithText(SwitchListTile, 'Include pre-releases');
+
+    Future<void> tap() async {
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+    }
+
+    await tap();
+    expect(find.text('marmelade 1.1.0-beta.1 is out'), findsOneWidget);
+
+    await tap();
+    expect(find.text('marmelade 1.1.0-beta.1 is out'), findsNothing);
+    expect(find.text('This is the newest release.'), findsOneWidget);
   });
 
   testWidgets('looking by itself is on until switched off', (tester) async {

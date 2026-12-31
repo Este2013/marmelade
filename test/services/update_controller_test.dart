@@ -135,6 +135,15 @@ void main() {
     });
   });
 
+  test('looks again when betas are switched on during a check', () async {
+    final checking = updates().check();
+    await container.read(updateServiceProvider.future);
+    final saved = container.read(updateChannelProvider.notifier).set(true);
+    await Future.wait([checking, saved]);
+    expect(checks, 2);
+    expect(state().phase, UpdatePhase.idle);
+  });
+
   group('updating', () {
     setUp(() => updates().check());
 

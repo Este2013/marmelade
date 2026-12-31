@@ -76,8 +76,14 @@ class UpdateController extends Notifier<UpdateState> {
     if (state.busy) return;
     state = const UpdateState(phase: UpdatePhase.checking);
     final service = await ref.read(updateServiceProvider.future);
-    final status =
-        await service.check(includePreReleases: ref.read(updateChannelProvider));
+    bool betas;
+    UpdateStatus status;
+    // Again if betas were switched on or off meanwhile: the answer is to the
+    // question as it was.
+    do {
+      betas = ref.read(updateChannelProvider);
+      status = await service.check(includePreReleases: betas);
+    } while (betas != ref.read(updateChannelProvider));
     state = UpdateState(status: status);
     if (status is! UpdateCheckFailed) {
       await ref

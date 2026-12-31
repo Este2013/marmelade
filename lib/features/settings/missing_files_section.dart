@@ -75,7 +75,6 @@ class MissingFilesSection extends ConsumerWidget {
               text: tr('Leaves songs without a file out of the lists. Nothing is deleted: they return by themselves once their files are back, like when a drive is plugged in again.'),
               scene: InfoScene.driveAway,
             ),
-            subtitle: Text(tr('Until their files are back.')),
             value: ref.watch(hideMissingProvider),
             onChanged: (value) =>
                 ref.read(hideMissingProvider.notifier).set(value),

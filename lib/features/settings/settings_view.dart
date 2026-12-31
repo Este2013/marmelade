@@ -210,7 +210,6 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
 
     return _Section(
       title: tr('Diagnostics'),
-      subtitle: tr('What the app wrote down since it started.'),
       children: [
         ListTile(
           leading: const Icon(Icons.description_outlined),
@@ -218,7 +217,7 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
           subtitle: file == null
               ? Text(tr('A log file could not be opened.'))
               : isTouch
-                  ? Text(tr('Read or share it'))
+                  ? null
                   : Text(file.path, maxLines: 2, overflow: TextOverflow.ellipsis),
           onTap: isTouch && file != null ? () => showLogDialog(context) : null,
           trailing: Row(
@@ -248,7 +247,6 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
         ControlTile(
           leading: const Icon(Icons.tune),
           title: Text(tr('Log level')),
-          subtitle: Text(tr('How much gets written from now on.')),
           control: DropdownButton<LogLevel>(
             value: level,
             items: [for (final option in LogLevel.values) DropdownMenuItem(value: option, child: Text(option.label))],
@@ -265,11 +263,7 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
         if (isDesktop) ListTile(
           leading: const Icon(Icons.terminal),
           title: Text(tr('This session\'s log')),
-          subtitle: Text(
-            _expanded
-                ? tr('{0} · newest last', [pluralize(lines.length, 'line')])
-                : tr('Read it here'),
-          ),
+          subtitle: _expanded ? Text(tr('{0} · newest last', [pluralize(lines.length, 'line')])) : null,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -297,37 +291,35 @@ class _DiagnosticsSectionState extends ConsumerState<_DiagnosticsSection> {
 class _FeedbackSection extends ConsumerWidget {
   const _FeedbackSection();
 
-  /// The draft that waits, or what the tile is for.
-  static String _draftOr(WidgetRef ref, IssueKind kind, String otherwise) {
+  /// The draft that waits, if there is one.
+  static Widget? _draft(WidgetRef ref, IssueKind kind) {
     final draft = ref.watch(reportDraftProvider(kind)).value;
-    if (draft == null || draft.isEmpty || draft.handedOver) return otherwise;
+    if (draft == null || draft.isEmpty || draft.handedOver) return null;
     final title = draft.title.trim();
-    return title.isEmpty ? tr('You have a draft.') : tr('Draft: {0}', [title]);
+    return Text(title.isEmpty ? tr('You have a draft.') : tr('Draft: {0}', [title]), maxLines: 1, overflow: TextOverflow.ellipsis);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => _Section(
     title: tr('Feedback'),
-    subtitle: tr('You see everything before it goes anywhere.'),
     children: [
       ListTile(
         leading: const Icon(Icons.bug_report_outlined),
         title: Text(tr('Report a bug')),
-        subtitle: Text(_draftOr(ref, IssueKind.bug, tr('With the log, so it can be found.')), maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: _draft(ref, IssueKind.bug),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => showReportDialog(context, IssueKind.bug),
       ),
       ListTile(
         leading: const Icon(Icons.lightbulb_outline),
         title: Text(tr('Request a feature')),
-        subtitle: Text(_draftOr(ref, IssueKind.feature, tr('What it should do, or do better.')), maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: _draft(ref, IssueKind.feature),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => showReportDialog(context, IssueKind.feature),
       ),
       ListTile(
         leading: const Icon(Icons.forum_outlined),
         title: Text(tr('Follow your feedback')),
-        subtitle: Text(tr('What became of your reports.')),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => showFeedbackDialog(context),
       ),
@@ -348,7 +340,6 @@ class _ToolsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Section(
     title: tr('Tools'),
-    subtitle: tr('Nothing here runs unless you press it.'),
     children: [_OptimizeTile()],
   );
 }
@@ -412,26 +403,18 @@ class _OptimizeTileState extends ConsumerState<_OptimizeTile> {
         text: tr('Lets the library learn its own shape, so that big pages open quickly, like an artist with thousands of songs. Worth doing once on a large library. Your music, tags and settings stay as they are.'),
         scene: InfoScene.sorting,
       ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(tr('Makes big pages open faster.')),
-          if (outcome != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              // Announced when it appears: the result is the only thing that
-              // changes on this tile, and a screen reader would not otherwise
-              // say a word about it.
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  outcome,
-                  style: theme.textTheme.bodySmall?.copyWith(color: _failed ? theme.colorScheme.error : theme.colorScheme.primary),
-                ),
+      // Announced when it appears: the result is the only thing that changes
+      // on this tile, and a screen reader would not otherwise say a word about
+      // it.
+      subtitle: outcome == null
+          ? null
+          : Semantics(
+              liveRegion: true,
+              child: Text(
+                outcome,
+                style: theme.textTheme.bodySmall?.copyWith(color: _failed ? theme.colorScheme.error : theme.colorScheme.primary),
               ),
             ),
-        ],
-      ),
       trailing: _running
           ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: tr('Optimising')))
           : OutlinedButton(onPressed: _run, child: Text(tr('Run'))),
@@ -441,10 +424,9 @@ class _OptimizeTileState extends ConsumerState<_OptimizeTile> {
 
 /// A titled group of settings.
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children, this.subtitle});
+  const _Section({required this.title, required this.children});
 
   final String title;
-  final String? subtitle;
   final List<Widget> children;
 
   @override
@@ -454,7 +436,6 @@ class _Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: theme.textTheme.titleMedium),
-        if (subtitle != null) ...[const SizedBox(height: 4), Text(subtitle!, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant))],
         const SizedBox(height: 12),
         Card(
           color: theme.colorScheme.surfaceContainer,
@@ -507,10 +488,9 @@ class _LibrarySection extends ConsumerWidget {
 
     return _Section(
       title: tr('Music folders'),
-      subtitle: tr('Where Marmelade looks for songs.'),
       children: [
         ...?folders.value?.map((folder) => _FolderTile(folder: folder)),
-        if (folders.value?.isEmpty ?? true) ListTile(leading: Icon(Icons.folder_off_outlined), title: Text(tr('No folders yet')), subtitle: Text(tr('Add one to start.'))),
+        if (folders.value?.isEmpty ?? true) ListTile(leading: Icon(Icons.folder_off_outlined), title: Text(tr('No folders yet'))),
         if (progress != null) _ScanProgressTile(progress: progress),
         const Divider(height: 1),
         Padding(
@@ -535,7 +515,6 @@ class _LibrarySection extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.join_full_outlined),
           title: Text(tr('Find duplicates')),
-          subtitle: Text(tr('Songs you have more than once.')),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => showDuplicatesDialog(context),
         ),
@@ -790,7 +769,6 @@ class _ImageCacheTileState extends State<_ImageCacheTile> {
         text: tr('Has every cover loaded again. It cannot help one whose picture is small to begin with.'),
         scene: InfoScene.sharpness,
       ),
-      subtitle: Text(tr('For covers that look blurry.')),
       trailing: _clearing
           ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
           : IconButton(tooltip: tr('Clear'), onPressed: _clear, icon: const Icon(Icons.delete_outline)),

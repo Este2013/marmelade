@@ -94,7 +94,6 @@ class TransferSection extends ConsumerWidget {
         SwitchListTile(
           secondary: const Icon(Icons.home_outlined),
           title: Text(tr('Include home layout')),
-          subtitle: Text(tr('Sections and collections.')),
           value: ref.watch(syncHomeProvider),
           onChanged: busy ? null : (value) => ref.read(syncHomeProvider.notifier).set(value),
         ),
@@ -134,7 +133,6 @@ class TransferSection extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.devices_outlined),
               title: Text(tr('Find a phone or computer')),
-              subtitle: Text(tr('Copy songs from one to the other.')),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showNearbyDialog(context),
             ),
