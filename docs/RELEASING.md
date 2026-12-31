@@ -20,7 +20,7 @@ git push origin v0.2.0
 ```
 
 CI then builds Windows and Android, publishes a GitHub Release with both files
-attached and the changelog as its notes, and republishes the changelog site.
+and the MCP adapter attached and the changelog as its notes, and republishes the changelog site.
 Installed copies find it within a day. Nothing else is needed.
 
 ## One-time setup
@@ -195,6 +195,10 @@ different things:
 The file for the platform is found by the end of its name, so
 `-windows-x64.zip` and `-android.apk` have to stay. Its size and SHA-256 are
 compared with what GitHub says about it, and a file that differs is deleted.
+
+`marmelade_mcp-<version>-windows-x64.exe` is the MCP adapter that is also in the
+zip. Settings → Connections downloads it, by exactly that name and from the running
+version's own release, when the one beside the app is missing or does not fit.
 
 **Windows** (`windows_update_installer.dart`, `windows_update_script.dart`):
 

@@ -11,13 +11,11 @@ import '../../services/control/client_setup.dart';
 import '../../services/control/connect_snippets.dart';
 import '../../services/control/control_server.dart';
 import '../../services/control/control_service.dart';
+import '../../services/control/mcp_adapter.dart';
 import 'connections_activity.dart';
 import 'settings_view.dart' show SettingsTabBody;
 import '../../app/screen_size.dart';
 import '../../l10n/tr.dart';
-
-/// Where the MCP adapter is, for the snippets. Overridden in tests.
-final mcpAdapterPathProvider = Provider<String>((ref) => defaultMcpAdapterPath());
 
 /// What connects clients for the person. Overridden in tests.
 final clientSetupProvider = Provider<ClientSetup>((ref) => ClientSetup());
@@ -373,9 +371,6 @@ class _ClientChips extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final adapterPath = ref.watch(mcpAdapterPathProvider);
-    final adapterThere = File(adapterPath).existsSync();
     // Full width, like the other cards: left to itself, the card would
     // shrink to the chips.
     return Container(
@@ -384,6 +379,7 @@ class _ClientChips extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const _AdapterCard(),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -397,13 +393,82 @@ class _ClientChips extends ConsumerWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            adapterThere
-                ? tr('Close these apps before updating marmelade: while one is running, Windows will not let the adapter be replaced.')
-                : tr('{0} is not next to marmelade.exe in this build. Release downloads include it; from source, build it with: dart compile exe mcp/bin/marmelade_mcp.dart -o "{1}"', [mcpAdapterFileName, adapterPath]),
-            style: theme.textTheme.bodySmall?.copyWith(color: adapterThere ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error),
+        ],
+      ),
+    );
+  }
+}
+
+/// Offers this version's MCP adapter when the one beside the app is missing or
+/// of no use. Nothing otherwise.
+class _AdapterCard extends ConsumerWidget {
+  const _AdapterCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(mcpAdapterStatusProvider).value;
+    final download = ref.watch(mcpAdapterDownloadProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    if (status == null || status == McpAdapterStatus.ready) {
+      if (!download.done) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            tr('{0} is in place. Restart the apps that were using it.', [mcpAdapterFileName]),
+            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.primary),
           ),
+        ),
+      );
+    }
+
+    final path = ref.watch(mcpAdapterPathProvider);
+    final downloads = ref.read(mcpAdapterDownloadProvider.notifier);
+    final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onPrimaryContainer);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(10)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            switch (status) {
+              McpAdapterStatus.outdated => tr('{0} is from another version', [mcpAdapterFileName]),
+              McpAdapterStatus.broken => tr('{0} does not start', [mcpAdapterFileName]),
+              _ => tr('{0} is missing', [mcpAdapterFileName]),
+            },
+            style: theme.textTheme.titleSmall?.copyWith(color: scheme.onPrimaryContainer),
+          ),
+          const SizedBox(height: 4),
+          Text(tr('These apps need it to reach Marmelade.'), style: small),
+          if (path.contains(r'\build\windows\')) ...[
+            const SizedBox(height: 4),
+            SelectableText(
+              tr('From source: {0}', ['dart compile exe mcp/bin/marmelade_mcp.dart -o "$path"']),
+              style: small,
+            ),
+          ],
+          if (download.problem case final problem?) ...[
+            const SizedBox(height: 10),
+            Semantics(liveRegion: true, child: Text(problem, style: small?.copyWith(fontWeight: FontWeight.w600))),
+          ],
+          const SizedBox(height: 12),
+          if (download.progress case final progress?) ...[
+            // Nothing to measure until GitHub has said which file it is.
+            LinearProgressIndicator(value: progress == 0 ? null : progress),
+            const SizedBox(height: 8),
+            OutlinedButton(onPressed: downloads.cancel, child: Text(tr('Stop'))),
+          ] else
+            FilledButton.icon(
+              onPressed: downloads.download,
+              icon: const Icon(Icons.download, size: 16),
+              label: Text(download.problem == null ? tr('Download') : tr('Try again')),
+            ),
         ],
       ),
     );

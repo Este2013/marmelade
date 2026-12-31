@@ -445,5 +445,18 @@ cd mcp; dart pub get; dart test
 dart compile exe bin/marmelade_mcp.dart -o ..\build\windows\x64\runner\Debug\marmelade_mcp.exe
 ```
 
-Windows won't replace a running exe, and MCP clients keep the adapter running.
-Close them before updating marmelade.
+A release has the adapter twice: in the Windows zip, and by itself as
+`marmelade_mcp-<version>-windows-x64.exe`. `flutter build` does not make one, so a
+build from source has none until it is compiled as above.
+
+Settings > Connections runs the adapter with `--version`. When it is missing, does
+not start, or was made for another version, the page offers to download the one from
+the running version's own release (`lib/services/control/mcp_adapter.dart`), checked
+against GitHub's size and SHA-256 like an update is. One compiled by hand says
+`source`, and is left alone. To give it a version, add
+`"-DMARMELADE_VERSION=<version>"`.
+
+MCP clients keep the adapter running, and Windows won't overwrite a running exe. It
+can be renamed though, which is how both the updater and that download replace it.
+The client uses the new one once it is restarted. Unpacking a new version by hand
+over the old one does need the clients closed first.
