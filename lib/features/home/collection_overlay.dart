@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../domain/models/home_views.dart';
+import '../../core/os/platform_support.dart';
 import 'add_home_item.dart';
+import 'arrange_home.dart';
 import '../../widgets/selection.dart';
 import 'collection_picture.dart';
 import 'detail_overlay.dart';
@@ -12,6 +14,7 @@ import 'edit_search.dart';
 import 'editable_picture.dart';
 import 'home_drag.dart';
 import 'home_overlay.dart';
+import 'home_places.dart';
 import 'home_actions.dart';
 import 'home_tile.dart';
 import 'item_menu.dart';
@@ -368,38 +371,38 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
       homeItemMenu(context, ref, _actions, child, inCollection: !_readOnly);
 
   /// Puts something new straight into this collection.
-  ///
-  /// The add dialog has always told people to "open it and use Add items
-  /// inside" -- this is the button that sentence was describing, which the
-  /// panel did not actually have until drag-and-drop made the gap obvious.
-  Future<void> _addItems() async {
-    final sectionId = widget.collection.sectionId;
-    final parentId = widget.collection.id;
-    final repository = ref.read(homeRepositoryProvider);
-    while (true) {
-      if (!mounted) return;
-      final chosen = await addHomeItem(
+  Future<void> _addItems(HomeItemView collection) => addHomeItems(
         context,
         ref,
-        title: tr('Add to "{0}"', [widget.collection.title]),
-        inCollection: true,
+        title: collection.title,
+        sectionId: collection.sectionId,
+        parentId: collection.id,
       );
-      if (chosen == null) return;
-      await repository.addItem(
-        sectionId: sectionId,
-        parentId: parentId,
-        kind: chosen.kind,
-        refId: chosen.refId,
-        label: chosen.label,
-        query: chosen.query,
-        queryType: chosen.queryType,
-        querySort: chosen.querySort,
-        queryInverted: chosen.queryInverted,
-        queryGroup: chosen.queryGroup,
-        queryExcludeDuplicates: chosen.queryExcludeDuplicates,
-        queryAsTile: chosen.queryAsTile,
-      );
+
+  /// Renames the collection -- and by touch, where the picture shows no button
+  /// and the tiles are hard to drag, offers those two with it.
+  void _edit(HomeItemView collection, Offset at) {
+    if (!isTouch) {
+      renameHomeItem(context, ref, collection);
+      return;
     }
+    showItemMenu(context, at, [
+      MenuAction(
+        label: tr('Rename'),
+        icon: Icons.drive_file_rename_outline,
+        onSelected: () => renameHomeItem(context, ref, collection),
+      ),
+      MenuAction(
+        label: tr('Change picture'),
+        icon: Icons.image_outlined,
+        onSelected: () => pickCollectionPicture(context, ref, collection),
+      ),
+      MenuAction(
+        label: tr('Arrange what is inside'),
+        icon: Icons.swap_vert,
+        onSelected: () => showArrangeHome(context, collectionId: collection.id),
+      ),
+    ]);
   }
 
   @override
@@ -421,7 +424,8 @@ class _CollectionPanelState extends ConsumerState<_CollectionPanel> {
             actions: _actions,
             // Both absent for a collection a search made up, which has no row
             // to put things in or to keep a picture on.
-            onAddItems: _readOnly ? null : _addItems,
+            onAddItems: _readOnly ? null : () => _addItems(collection),
+            onEdit: _readOnly ? null : (at) => _edit(collection, at),
             onPickPicture: _readOnly
                 ? null
                 : () => pickCollectionPicture(context, ref, collection),
@@ -439,6 +443,7 @@ class _Header extends StatelessWidget {
     required this.collection,
     required this.actions,
     required this.onAddItems,
+    required this.onEdit,
     required this.onPickPicture,
   });
 
@@ -446,6 +451,9 @@ class _Header extends StatelessWidget {
   final HomeActions actions;
 
   final VoidCallback? onAddItems;
+
+  /// Pressed on the name, and told where that is.
+  final void Function(Offset at)? onEdit;
   final VoidCallback? onPickPicture;
 
   @override
@@ -465,7 +473,7 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(collection.title, style: theme.textTheme.titleLarge),
+                _Name(collection.title, onEdit: onEdit),
                 if (collection.displaySubtitle != null)
                   Text(
                     collection.displaySubtitle!,
@@ -511,6 +519,46 @@ class _Header extends StatelessWidget {
             icon: const Icon(Icons.close),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The collection's name, with the way to change it right behind it.
+class _Name extends StatelessWidget {
+  const _Name(this.name, {required this.onEdit});
+
+  final String name;
+  final void Function(Offset at)? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = Text(name, style: theme.textTheme.titleLarge);
+    if (onEdit == null) return text;
+    return Tooltip(
+      message: isTouch ? tr('Edit') : tr('Rename'),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () {
+          final box = context.findRenderObject()! as RenderBox;
+          onEdit!(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+        },
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: isTouch ? 8 : 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: text),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.edit_outlined,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -648,6 +696,7 @@ class _SearchBlock extends ConsumerStatefulWidget {
 
 class _SearchBlockState extends ConsumerState<_SearchBlock> {
   var _dragOver = false;
+  final _hold = HomeHold();
 
   List<MenuAction> get _menu => [
         MenuAction(
@@ -662,9 +711,19 @@ class _SearchBlockState extends ConsumerState<_SearchBlock> {
           onSelected: widget.onEdit,
         ),
         MenuAction(
+          label: tr('Rename'),
+          icon: Icons.drive_file_rename_outline,
+          onSelected: () => renameHomeItem(context, ref, widget.search),
+        ),
+        MenuAction(
           label: tr('Show as a tile'),
           icon: Icons.grid_view_outlined,
           onSelected: widget.onShowAsTile,
+        ),
+        MenuAction(
+          label: tr('Move to...'),
+          icon: Icons.drive_file_move_outlined,
+          onSelected: () => moveHomeItemTo(context, ref, widget.search),
         ),
         MenuAction(
           label: tr('Remove the search'),
@@ -721,9 +780,16 @@ class _SearchBlockState extends ConsumerState<_SearchBlock> {
             // a search block was being moved: no trailing slot on the run
             // below it, no gaps between sections, and no edge scrolling --
             // which is three symptoms of one omission.
-            onDragStarted: () =>
-                ref.read(homeDragProvider.notifier).start(payload),
-            onDragEnd: (_) => ref.read(homeDragProvider.notifier).stop(),
+            onDragStarted: () {
+              _hold.start();
+              ref.read(homeDragProvider.notifier).start(payload);
+            },
+            onDragUpdate: _hold.update,
+            onDragEnd: (details) {
+              ref.read(homeDragProvider.notifier).stop();
+              if (details.wasAccepted || !_hold.still || !mounted) return;
+              showItemMenu(context, _hold.at ?? Offset.zero, _menu);
+            },
             onDraggableCanceled: (_, _) =>
                 ref.read(homeDragProvider.notifier).stop(),
             child: Material(
@@ -774,6 +840,23 @@ class _SearchBlockState extends ConsumerState<_SearchBlock> {
                           style: theme.textTheme.titleSmall,
                         ),
                       ),
+                      if (isTouch)
+                        Builder(
+                          builder: (context) => IconButton(
+                            tooltip: tr('More'),
+                            onPressed: () {
+                              final box =
+                                  context.findRenderObject()! as RenderBox;
+                              showItemMenu(
+                                context,
+                                box.localToGlobal(
+                                    box.size.center(Offset.zero)),
+                                _menu,
+                              );
+                            },
+                            icon: const Icon(Icons.more_vert),
+                          ),
+                        ),
                     ],
                   ),
                 ),

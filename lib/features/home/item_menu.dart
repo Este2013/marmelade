@@ -4,10 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../data/db/enums.dart';
 import '../../domain/models/home_views.dart';
+import '../../core/os/platform_support.dart';
 import '../../widgets/selection.dart';
+import 'arrange_home.dart';
 import 'collection_picture.dart';
 import 'edit_search.dart';
 import 'home_actions.dart';
+import 'home_places.dart';
 import '../../l10n/tr.dart';
 
 /// The right-click menu on one tile or row, wherever it is shown.
@@ -23,6 +26,8 @@ import '../../l10n/tr.dart';
 ///  * **Play** -- always.
 ///  * **Edit** -- everything except a collection, which is arranged from its
 ///    own panel rather than edited. See [HomeActions.canEdit].
+///  * **Rename** -- a collection or a search, the two that carry a name of
+///    their own. Everything else is called what the library calls it.
 ///  * **Change picture** -- a collection or a search has one to decide, since
 ///    neither has a cover of its own to inherit; everything else shows whatever
 ///    the library already has for it, and overriding that here would be editing
@@ -34,6 +39,10 @@ import '../../l10n/tr.dart';
 ///    search is always a tile, there being nowhere there to list one.
 ///  * **Turn into a search tile** -- a collection holding nothing but one
 ///    search, which the search's own tile now does without the wrapping.
+///  * **Move to** -- something a person put there, to another section or into a
+///    collection picked by name.
+///  * **Arrange what is inside** -- a collection, by touch, where dragging among
+///    its tiles is the harder way.
 ///  * **Remove from home** -- only something a person put there. A tile in a
 ///    computed section, or one a search found, is not a row anybody placed and
 ///    has nothing to remove; it goes when its section or its rule does.
@@ -62,6 +71,11 @@ List<MenuAction> homeItemMenu(
         ),
       if ((item.isCollection || item.isSearch) && !item.isComputed) ...[
         const MenuAction.separator(),
+        MenuAction(
+          label: tr('Rename'),
+          icon: Icons.drive_file_rename_outline,
+          onSelected: () => renameHomeItem(context, ref, item),
+        ),
         MenuAction(
           label: tr('Change picture'),
           icon: Icons.image_outlined,
@@ -92,6 +106,17 @@ List<MenuAction> homeItemMenu(
       ],
       if (!item.isComputed) ...[
         const MenuAction.separator(),
+        if (item.isCollection && isTouch)
+          MenuAction(
+            label: tr('Arrange what is inside'),
+            icon: Icons.swap_vert,
+            onSelected: () => showArrangeHome(context, collectionId: item.id),
+          ),
+        MenuAction(
+          label: tr('Move to...'),
+          icon: Icons.drive_file_move_outlined,
+          onSelected: () => moveHomeItemTo(context, ref, item),
+        ),
         MenuAction(
           label: tr('Remove from home'),
           icon: Icons.close,

@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -95,6 +98,40 @@ enum HomeDropMode {
   combine,
 }
 
+/// Tells a hold that asked for a menu from one that picked something up.
+///
+/// By how far the finger got from where it started, not by the length of its
+/// path: a finger resting on glass trembles, and adding every tremble up made
+/// a drag out of any hold that lasted.
+class HomeHold {
+  Offset? _from;
+  var _furthest = 0.0;
+
+  /// Where the finger was last, or null when it never moved.
+  Offset? at;
+
+  void start() {
+    _from = null;
+    _furthest = 0;
+    at = null;
+  }
+
+  void update(DragUpdateDetails details) {
+    final from = _from ??= details.globalPosition - details.delta;
+    at = details.globalPosition;
+    _furthest = math.max(_furthest, (at! - from).distance);
+  }
+
+  /// Whether that was a hold in place. Never with a mouse, which has a button
+  /// of its own for the menu.
+  bool get still => isTouch && _furthest <= kTouchSlop;
+}
+
+Offset _centreOf(BuildContext context) {
+  final box = context.findRenderObject()! as RenderBox;
+  return box.localToGlobal(box.size.center(Offset.zero));
+}
+
 /// Wraps a tile or row so it can be picked up and dropped on.
 ///
 /// One widget for both halves of the gesture because every target is also a
@@ -157,18 +194,12 @@ class HomeDraggable extends ConsumerStatefulWidget {
 class _HomeDraggableState extends ConsumerState<HomeDraggable> {
   HomeDropMode? _hovering;
 
-  /// How far the finger has gone since the item was picked up, and where to.
-  var _travelled = 0.0;
-  Offset? _at;
+  final _hold = HomeHold();
 
-  /// Further than this and it was a drag. A held finger is never quite still.
-  static const _heldStill = 12.0;
-
-  void _dropped() {
+  void _dropped(DraggableDetails details) {
     ref.read(homeDragProvider.notifier).stop();
-    if (!isTouch || _travelled > _heldStill || !mounted) return;
-    final box = context.findRenderObject()! as RenderBox;
-    widget.onMenu?.call(_at ?? box.localToGlobal(box.size.center(Offset.zero)));
+    if (details.wasAccepted || !_hold.still || !mounted) return;
+    widget.onMenu?.call(_hold.at ?? _centreOf(context));
   }
 
   /// Proportion of the target's leading edge that means "insert before".
@@ -258,15 +289,11 @@ class _HomeDraggableState extends ConsumerState<HomeDraggable> {
               // between sections and the logo both react to a drag they
               // cannot see from where they sit.
               onDragStarted: () {
-                _travelled = 0;
-                _at = null;
+                _hold.start();
                 ref.read(homeDragProvider.notifier).start(payload);
               },
-              onDragUpdate: (details) {
-                _travelled += details.delta.distance;
-                _at = details.globalPosition;
-              },
-              onDragEnd: (_) => _dropped(),
+              onDragUpdate: _hold.update,
+              onDragEnd: _dropped,
               childWhenDragging: Opacity(opacity: 0.3, child: widget.child),
               child: _IntoHighlight(
                 mode: _hovering,
@@ -444,7 +471,7 @@ class HomeDragPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
+    final chip = Material(
       elevation: 8,
       borderRadius: BorderRadius.circular(8),
       color: scheme.primaryContainer,
@@ -471,6 +498,12 @@ class HomeDragPreview extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (!isTouch) return chip;
+    // Above the finger, which would otherwise cover it.
+    return FractionalTranslation(
+      translation: const Offset(-0.5, -1.8),
+      child: chip,
     );
   }
 }

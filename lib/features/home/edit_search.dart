@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../app/screen_size.dart';
 import '../../domain/models/home_views.dart';
 import 'query_fields.dart';
 import '../../l10n/tr.dart';
@@ -38,7 +39,10 @@ Future<void> editHomeSearch(
         title: Text(tr('Edit the search')),
         content: SizedBox(
           width: 460,
-          child: QueryFields(
+          // Scrolls when a keyboard leaves it less room than it needs.
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 8),
+            child: QueryFields(
             controller: controller,
             titleController: titleController,
             type: type,
@@ -49,8 +53,10 @@ Future<void> editHomeSearch(
             onInvertedChanged: (chosen) => setState(() => inverted = chosen),
             group: group,
             onGroupChanged: (chosen) => setState(() => group = chosen),
-            autofocus: true,
+            // Not on a phone, where the keyboard would hide most of the form.
+            autofocus: !isCompact(context),
             onSubmitted: () => Navigator.of(context).pop(true),
+            ),
           ),
         ),
         actionsAlignment: queryDialogActionsAlignment,

@@ -7,6 +7,7 @@ import '../../core/os/platform_support.dart';
 import '../../core/os/reveal_in_file_explorer.dart';
 import '../../data/repositories/tag_repository.dart';
 import '../../domain/models/library_views.dart' show LibrarySort, TrackRow;
+import '../../data/db/enums.dart' show HomeItemKind;
 import '../../widgets/favourite_tap.dart';
 import '../../widgets/selection.dart' show MenuAction;
 import '../../widgets/time_text.dart';
@@ -14,6 +15,7 @@ import '../tags/category_icons.dart';
 import '../../widgets/track_list.dart' show showAddToPlaylist;
 import 'track_versions_dialog.dart';
 import '../../l10n/tr.dart';
+import '../home/home_places.dart';
 
 /// Things done to several albums, songs or artists at once.
 ///
@@ -439,6 +441,12 @@ List<MenuAction> trackContextMenu(
       label: tr('Add to a playlist'),
       icon: Icons.library_add_outlined,
       onSelected: () => addTracksToPlaylist(context, ref, selected),
+    ),
+    addToHomeAction(
+      context,
+      ref,
+      name: many ? tr('Songs') : track.title,
+      items: [for (final id in selected) (kind: HomeItemKind.track, refId: id)],
     ),
     MenuAction(
       label: many ? tr('Tag these {0} songs', [selected.length]) : tr('Add a tag'),

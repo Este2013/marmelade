@@ -24,6 +24,7 @@ import '../../core/os/platform_support.dart';
 import '../../app/screen_size.dart';
 import '../../widgets/compact_toolbar.dart';
 import '../../l10n/tr.dart';
+import '../home/home_places.dart';
 
 /// The albums a smart-query filter currently matches, or null when the
 /// filter is not written that way.
@@ -475,6 +476,18 @@ class _AlbumTileState extends ConsumerState<_AlbumTile> {
             await addTracksToPlaylist(context, ref, tracks);
           }
         },
+      ),
+      addToHomeAction(
+        context,
+        ref,
+        name: many ? tr('Albums') : widget.album.title,
+        // A single is a song wearing an album card: it goes as the song.
+        items: [
+          for (final id in selection.ids)
+            id < 0
+                ? (kind: HomeItemKind.track, refId: -id)
+                : (kind: HomeItemKind.album, refId: id),
+        ],
       ),
       MenuAction(
         label: many ? tr('Tag these {0} albums', [ids.length]) : tr('Add a tag'),
