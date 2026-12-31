@@ -253,7 +253,7 @@ class FileReconciler {
         id: existing.id,
         scanned: file,
         identity: identifier(file),
-        wasMissing: existing.status == FileStatus.missing,
+        wasMissing: existing.status == FileStatus.missing || existing.status == FileStatus.away,
       ));
     }
 
@@ -318,7 +318,7 @@ class FileReconciler {
 
     final missing = [
       for (final k in vanished)
-        if (!claimed.contains(k.id)) MarkMissing(k.id, k.relativePath),
+        if (!claimed.contains(k.id) && k.status != FileStatus.away) MarkMissing(k.id, k.relativePath),
     ];
 
     return ReconciliationPlan(

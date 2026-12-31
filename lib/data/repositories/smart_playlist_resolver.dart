@@ -197,7 +197,7 @@ class SmartPlaylistResolver {
             ),
           QueryFlag.missing => (
               'NOT EXISTS (SELECT 1 FROM media_files mf '
-                  "WHERE mf.track_id = t.id AND mf.status = 'present')",
+                  "WHERE mf.track_id = t.id AND mf.status IN ('present', 'away'))",
               const [],
             ),
           QueryFlag.single => ("alb.kind = 'single'", const []),

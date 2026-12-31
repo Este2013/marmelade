@@ -215,6 +215,11 @@ class TransferReport {
   int albumsCreated = 0;
   int albumsUpdated = 0;
   int tracksMatched = 0;
+
+  /// Songs that came from another device with their file, and the files that
+  /// came: a song that was only missing its file is not a new one.
+  int tracksCreated = 0;
+  int filesReceived = 0;
   int tracksUpdated = 0;
   int tagsCreated = 0;
   int tagLinksAdded = 0;
@@ -293,6 +298,8 @@ class TransferReport {
       artistsUpdated +
       albumsCreated +
       albumsUpdated +
+      tracksCreated +
+      filesReceived +
       tracksUpdated +
       tagsCreated +
       tagLinksAdded +

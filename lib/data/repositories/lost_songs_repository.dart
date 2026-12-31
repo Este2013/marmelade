@@ -35,7 +35,7 @@ class LostSongsRepository {
       for (final row in await db.customSelect('''
         SELECT t.id AS id FROM tracks t
          WHERE NOT EXISTS (SELECT 1 FROM media_files mf
-                            WHERE mf.track_id = t.id AND mf.status = 'present')
+                            WHERE mf.track_id = t.id AND mf.status IN ('present', 'away'))
       ''').get())
         row.read<int>('id'),
     };

@@ -53,6 +53,42 @@ Future<void> keepScreenOn(bool on) async {
   }
 }
 
+/// Lets the app hear what is sent to every device on the network, which Android
+/// otherwise keeps from it to save power. Only while looking for one.
+Future<void> hearNearbyDevices(bool on) async {
+  if (Platform.isAndroid) {
+    await _storageChannel.invokeMethod<void>('hearNearbyDevices', on);
+  }
+}
+
+/// Has Android list a new music file, so other apps see it without waiting for
+/// the system to look.
+Future<void> announceMusicFile(String path) async {
+  if (Platform.isAndroid) {
+    await _storageChannel.invokeMethod<void>('announceFile', path);
+  }
+}
+
+/// Deletes music files. A file the app did not put there itself takes the
+/// person's yes on Android, which the system asks for. What is still there
+/// afterwards was not allowed.
+Future<void> deleteMusicFiles(List<String> paths) async {
+  final refused = <String>[];
+  for (final path in paths) {
+    try {
+      await File(path).delete();
+    } on FileSystemException {
+      refused.add(path);
+    }
+  }
+  if (!Platform.isAndroid) return;
+  // The system takes at most two thousand in one question.
+  for (var i = 0; i < refused.length; i += 1000) {
+    final some = refused.skip(i).take(1000).toList();
+    if (await _storageChannel.invokeMethod<bool>('deleteFiles', some) != true) return;
+  }
+}
+
 /// Asks for a folder, and returns its path. Null when nothing was picked.
 ///
 /// On Android this is the app's own code rather than file_selector, which

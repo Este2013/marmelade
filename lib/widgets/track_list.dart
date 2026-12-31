@@ -911,6 +911,12 @@ class _TrackTileState extends ConsumerState<TrackTile> {
             // Ctrl and Shift select; a plain click plays, as it always has.
             if (scope == null ||
                 applyClick(ref, scope, track.id, widget.order)) {
+              if (track.isAway) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(content: Text(tr('"{0}" is not on this device. Get it back from Nearby devices.', [track.title]))));
+                return;
+              }
               widget.onPlay();
             }
           },
@@ -936,7 +942,9 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodyLarge?.copyWith(
-                                color: widget.isCurrent ? scheme.primary : null,
+                                color: widget.isCurrent
+                                    ? scheme.primary
+                                    : (track.isAway ? scheme.onSurfaceVariant : null),
                                 fontWeight: widget.isCurrent
                                     ? FontWeight.w600
                                     : null,
@@ -951,6 +959,18 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                           if (track.lossless) ...[
                             const SizedBox(width: 8),
                             _Chip(label: 'FLAC', scheme: scheme),
+                          ],
+                          if (track.isAway) ...[
+                            const SizedBox(width: 8),
+                            Tooltip(
+                              message: tr('Not on this device'),
+                              child: Icon(
+                                Icons.devices_other,
+                                size: 15,
+                                color: scheme.onSurfaceVariant,
+                                semanticLabel: tr('Not on this device'),
+                              ),
+                            ),
                           ],
                           if (track.isMissing) ...[
                             const SizedBox(width: 8),

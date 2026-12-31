@@ -195,6 +195,12 @@ abstract final class SettingKeys {
   static const syncIncludeAudio = 'transfer.includeAudio';
   static const lastSyncAt = 'transfer.lastSyncAt';
 
+  /// The certificate this installation proves itself with to nearby devices, the
+  /// devices it was paired with, and the folder their songs go to.
+  static const nearbyCertificate = 'nearby.certificate';
+  static const nearbyDevices = 'nearby.devices';
+  static const nearbyFolder = 'nearby.folder';
+
   /// When a particular machine's bundle was last read, so an unchanged one
   /// can be skipped. Keyed per machine.
   static String lastImportOf(String machineId) =>

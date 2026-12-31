@@ -19,6 +19,7 @@ class QueueEntry {
     this.imagePath,
     this.sourceRefId,
     this.isMissing = false,
+    this.isAway = false,
   });
 
   /// Row id in `queue_items`, so a specific entry can be removed even when the
@@ -38,6 +39,9 @@ class QueueEntry {
   final String? imagePath;
   final int? sourceRefId;
   final bool isMissing;
+
+  /// On another device, and left out when it is its turn.
+  final bool isAway;
 
   Duration get duration => Duration(milliseconds: durationMs);
 
@@ -60,6 +64,7 @@ class QueueEntry {
         albumTitle: fresh.albumTitle,
         imagePath: fresh.imagePath,
         isMissing: fresh.isMissing,
+        isAway: fresh.isAway,
       );
 
   /// Whether [other] draws the same thing from its track as this one does.
@@ -69,7 +74,8 @@ class QueueEntry {
       durationMs == other.durationMs &&
       albumTitle == other.albumTitle &&
       imagePath == other.imagePath &&
-      isMissing == other.isMissing;
+      isMissing == other.isMissing &&
+      isAway == other.isAway;
 }
 
 /// Reads and writes the persisted play queue.
@@ -97,7 +103,9 @@ class QueueRepository {
           JOIN artists ar ON ar.id = tc.artist_id
          WHERE tc.track_id = t.id AND tc.role = 'mainArtist') AS artist_line,
         (SELECT COUNT(*) FROM media_files mf
-          WHERE mf.track_id = t.id AND mf.status = 'present') AS present_files
+          WHERE mf.track_id = t.id AND mf.status = 'present') AS present_files,
+        EXISTS (SELECT 1 FROM media_files mf
+                 WHERE mf.track_id = t.id AND mf.status = 'away') AS is_away
       FROM queue_items q
       JOIN tracks t ON t.id = q.track_id
       LEFT JOIN albums alb ON alb.id = t.album_id
@@ -120,7 +128,8 @@ class QueueRepository {
           albumTitle: row.read<String?>('album_title'),
           imagePath: row.read<String?>('image_path'),
           sourceRefId: row.read<int?>('source_ref_id'),
-          isMissing: row.read<int>('present_files') == 0,
+          isMissing: row.read<int>('present_files') == 0 && !row.read<bool>('is_away'),
+            isAway: row.read<int>('present_files') == 0 && row.read<bool>('is_away'),
         ),
     ];
   }

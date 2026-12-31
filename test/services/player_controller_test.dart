@@ -890,6 +890,23 @@ void main() {
       });
     });
 
+    test('a song that is on another device is passed over', () async {
+      final ids = [for (final name in ['One', 'Two', 'Three', 'Four']) await playableTrack(name)];
+      for (final id in [ids[0], ids[2]]) {
+        await (db.update(db.mediaFiles)..where((m) => m.trackId.equals(id)))
+            .write(const MediaFilesCompanion(status: Value(FileStatus.away)));
+      }
+      final controller = container.read(playerProvider.notifier);
+      await controller.playAll(ids);
+      expect(shown().current?.trackId, ids[1]);
+      expect(shown().next?.trackId, ids[3]);
+      await controller.next();
+      expect(shown().current?.trackId, ids[3]);
+      expect(shown().next, isNull);
+      await controller.previous();
+      expect(shown().current?.trackId, ids[1]);
+    });
+
     group('and leaves alone', () {
       test('the order, the playhead and what is playing', () async {
         final one = await playableTrack('One');

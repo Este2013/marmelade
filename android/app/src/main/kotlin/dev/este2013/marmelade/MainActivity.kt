@@ -1,11 +1,15 @@
 package dev.este2013.marmelade
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -15,6 +19,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var pendingAudioAccess: MethodChannel.Result? = null
     private var pendingFolder: MethodChannel.Result? = null
+    private var pendingDelete: MethodChannel.Result? = null
 
     private val audioPermission: String
         get() =
@@ -22,6 +27,15 @@ class MainActivity : FlutterActivity() {
                 Manifest.permission.READ_MEDIA_AUDIO
             } else {
                 Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+
+    // Up to Android 10, adding music to a folder takes a permission of its own.
+    private val audioPermissions: Array<String>
+        get() =
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+                arrayOf(audioPermission, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else {
+                arrayOf(audioPermission)
             }
 
     // One engine for as long as the process lives, whatever happens to the
@@ -57,25 +71,86 @@ class MainActivity : FlutterActivity() {
                         if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
                         result.success(null)
                     }
+                    "hearNearbyDevices" -> {
+                        hearNearbyDevices(call.arguments == true)
+                        result.success(null)
+                    }
+                    "announceFile" -> {
+                        MediaScannerConnection.scanFile(
+                            applicationContext,
+                            arrayOf(call.arguments as String),
+                            null,
+                            null,
+                        )
+                        result.success(null)
+                    }
+                    "deleteFiles" -> deleteFiles(call.arguments<List<String>>().orEmpty(), result)
                     "pickFolder" -> pickFolder(result)
                     else -> result.notImplemented()
                 }
             }
     }
 
+    private fun hearNearbyDevices(on: Boolean) {
+        val lock = nearbyLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+            .createMulticastLock("marmelade:nearby")
+            .apply { setReferenceCounted(false) }
+            .also { nearbyLock = it }
+        if (on) lock.acquire() else if (lock.isHeld) lock.release()
+    }
+
     private fun requestAudioAccess(result: MethodChannel.Result) {
-        if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) {
+        if (audioPermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
             result.success(true)
             return
         }
         // One dialog at a time: an earlier request still open is answered "no".
         pendingAudioAccess?.success(false)
         pendingAudioAccess = result
-        requestPermissions(arrayOf(audioPermission), AUDIO_ACCESS_REQUEST)
+        requestPermissions(audioPermissions, AUDIO_ACCESS_REQUEST)
     }
 
     private fun hasAudioAccess(): Boolean =
         checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
+
+    // Files another app put there, or a computer over a cable. From Android 11 on
+    // only the person can allow that, in a dialog of the system.
+    private fun deleteFiles(paths: List<String>, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            result.success(false)
+            return
+        }
+        pendingDelete?.success(false)
+        pendingDelete = null
+        try {
+            val audio = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            val uris = paths.chunked(200).flatMap { some ->
+                @Suppress("DEPRECATION")
+                val data = MediaStore.Audio.Media.DATA
+                val marks = some.joinToString(",") { "?" }
+                contentResolver.query(
+                    audio,
+                    arrayOf(MediaStore.Audio.Media._ID),
+                    "$data IN ($marks)",
+                    some.toTypedArray(),
+                    null,
+                )?.use { rows ->
+                    buildList { while (rows.moveToNext()) add(ContentUris.withAppendedId(audio, rows.getLong(0))) }
+                }.orEmpty()
+            }
+            if (uris.isEmpty()) {
+                result.success(false)
+                return
+            }
+            pendingDelete = result
+            val question = MediaStore.createDeleteRequest(contentResolver, uris)
+            @Suppress("DEPRECATION")
+            startIntentSenderForResult(question.intentSender, DELETE_REQUEST, null, 0, 0, 0)
+        } catch (error: Exception) {
+            pendingDelete = null
+            result.error("deleteFiles", error.message, null)
+        }
+    }
 
     private fun pickFolder(result: MethodChannel.Result) {
         pendingFolder?.success(null)
@@ -91,6 +166,11 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == DELETE_REQUEST) {
+            pendingDelete?.success(resultCode == RESULT_OK)
+            pendingDelete = null
+            return
+        }
         if (requestCode != FOLDER_REQUEST) {
             @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)
@@ -131,7 +211,9 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val AUDIO_ACCESS_REQUEST = 4201
         const val FOLDER_REQUEST = 4202
+        const val DELETE_REQUEST = 4203
 
         var engine: FlutterEngine? = null
+        var nearbyLock: WifiManager.MulticastLock? = null
     }
 }

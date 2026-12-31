@@ -26,6 +26,7 @@ import 'features/setup/setup_view.dart';
 import 'l10n/tr.dart';
 import 'services/audio/media_session.dart';
 import 'services/control/control_service.dart';
+import 'services/nearby/nearby_service.dart';
 import 'services/updates/windows_update_installer.dart';
 import 'app/screen_size.dart';
 
@@ -273,6 +274,7 @@ class _ShutdownLogger extends WindowListener {
       // on a closed connection, or worse, write into a closing one.
       await services.dispose(first: [
         ('the control server', () => container.read(controlServiceProvider.notifier).shutdown()),
+        ('nearby devices', () => container.read(nearbyProvider.notifier).shutdown()),
       ]);
       AppLog.instance.sessionEnd('window closed');
     } finally {

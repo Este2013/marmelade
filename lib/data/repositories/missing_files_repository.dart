@@ -22,13 +22,14 @@ class MissingFilesRepository {
   final MarmeladeDatabase db;
   final SettingsRepository _settings;
 
-  /// A track counts as missing when it has files and none of them are here.
+  /// A track counts as missing when it has files and none of them are here. One
+  /// that was taken off this device is not: it is where it was left.
   /// [ignored] are left out: songs somebody has heard about and chosen to leave.
   static String _missingTracks([Set<int> ignored = const {}]) => '''
     SELECT t.id FROM tracks t
      WHERE EXISTS (SELECT 1 FROM media_files mf WHERE mf.track_id = t.id)
        AND NOT EXISTS (SELECT 1 FROM media_files mf
-                        WHERE mf.track_id = t.id AND mf.status = 'present')
+                        WHERE mf.track_id = t.id AND mf.status IN ('present', 'away'))
        ${_notIgnored('t.id', ignored)}
   ''';
 
@@ -51,7 +52,7 @@ class MissingFilesRepository {
              WHERE t.album_id = al.id
                AND EXISTS (SELECT 1 FROM media_files mf
                             WHERE mf.track_id = t.id
-                              AND mf.status = 'present'))) AS albums,
+                              AND mf.status IN ('present', 'away')))) AS albums,
       $ignoredCount AS ignored
   ''';
 
