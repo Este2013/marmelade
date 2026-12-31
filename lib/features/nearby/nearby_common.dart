@@ -68,34 +68,6 @@ class _NearbyCommonViewState extends State<NearbyCommonView> with AutomaticKeepA
     }
   }
 
-  static String _label(SharedDifference difference, bool isAlbum) => switch (difference.field) {
-        SharedField.picture => isAlbum ? tr('Cover') : tr('Picture'),
-        SharedField.year => tr('Year'),
-        SharedField.kind => tr('Kind'),
-        SharedField.description => tr('Description'),
-        SharedField.names => countOf(difference.count, 'other name'),
-        SharedField.links => countOf(difference.count, 'link'),
-      };
-
-  static String _value(SharedField field, String value) => field != SharedField.kind
-      ? value
-      : switch (value) {
-          'person' => tr('Person'),
-          'group' => tr('Group'),
-          'orchestra' => tr('Orchestra'),
-          'character' => tr('Character'),
-          'album' => tr('Album'),
-          'ep' => 'EP',
-          'single' => tr('Single'),
-          'compilation' => tr('Compilation'),
-          'soundtrack' => tr('Soundtrack'),
-          'live' => tr('Live'),
-          'remixAlbum' => tr('Remix album'),
-          'demo' => tr('Demo'),
-          'mixtape' => tr('Mixtape'),
-          _ => value,
-        };
-
   bool? _ticked(SharedEntry entry) {
     final count = _picked[entry.key]!.length;
     return count == 0 ? false : (count == entry.differences.length ? true : null);
@@ -200,8 +172,8 @@ class _NearbyCommonViewState extends State<NearbyCommonView> with AutomaticKeepA
 
   Widget _entryRow(SharedEntry entry) {
     final isOpen = _open.contains(entry.key);
-    final fresh = [for (final d in entry.differences) if (!d.replaces) _label(d, entry.isAlbum)];
-    final other = [for (final d in entry.differences) if (d.replaces) _label(d, entry.isAlbum)];
+    final fresh = [for (final d in entry.differences) if (!d.replaces) sharedLabel(d, entry.kind)];
+    final other = [for (final d in entry.differences) if (d.replaces) sharedLabel(d, entry.kind)];
     return ListTile(
       key: ValueKey(entry.key),
       contentPadding: const EdgeInsets.only(left: 16, right: 8),
@@ -240,15 +212,15 @@ class _NearbyCommonViewState extends State<NearbyCommonView> with AutomaticKeepA
       controlAffinity: ListTileControlAffinity.leading,
       value: picked.contains(field),
       onChanged: (on) => setState(() => on == true ? picked.add(field) : picked.remove(field)),
-      title: Text(_label(difference, entry.isAlbum)),
+      title: Text(sharedLabel(difference, entry.kind)),
       subtitle: field == SharedField.picture
           ? _compare(difference)
           : Text(
               [
-                if (difference.ours case final ours?) tr('Yours: {0}', [_value(field, ours)]),
+                if (difference.ours case final ours?) tr('Yours: {0}', [sharedValue(field, ours)]),
                 difference.replaces
-                    ? tr('Theirs: {0}', [_value(field, difference.theirs)])
-                    : _value(field, difference.theirs),
+                    ? tr('Theirs: {0}', [sharedValue(field, difference.theirs)])
+                    : sharedValue(field, difference.theirs),
               ].join('\n'),
               maxLines: 6,
               overflow: TextOverflow.ellipsis,
@@ -303,3 +275,39 @@ class _NearbyCommonViewState extends State<NearbyCommonView> with AutomaticKeepA
     );
   }
 }
+
+/// What a difference is about.
+String sharedLabel(SharedDifference difference, SharedKind kind) => switch (difference.field) {
+      SharedField.picture => kind == SharedKind.artist ? tr('Picture') : tr('Cover'),
+      SharedField.title => tr('Title'),
+      SharedField.artists => tr('Artists'),
+      SharedField.album => tr('Album'),
+      SharedField.number => tr('Track number'),
+      SharedField.lyrics => tr('Lyrics'),
+      SharedField.notes => tr('Notes'),
+      SharedField.year => tr('Year'),
+      SharedField.kind => tr('Kind'),
+      SharedField.description => tr('Description'),
+      SharedField.names => countOf(difference.count, 'other name'),
+      SharedField.links => countOf(difference.count, 'link'),
+    };
+
+/// A value of it, in words.
+String sharedValue(SharedField field, String value) => field != SharedField.kind
+    ? value
+    : switch (value) {
+        'person' => tr('Person'),
+        'group' => tr('Group'),
+        'orchestra' => tr('Orchestra'),
+        'character' => tr('Character'),
+        'album' => tr('Album'),
+        'ep' => 'EP',
+        'single' => tr('Single'),
+        'compilation' => tr('Compilation'),
+        'soundtrack' => tr('Soundtrack'),
+        'live' => tr('Live'),
+        'remixAlbum' => tr('Remix album'),
+        'demo' => tr('Demo'),
+        'mixtape' => tr('Mixtape'),
+        _ => value,
+      };

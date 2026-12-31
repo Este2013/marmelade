@@ -99,7 +99,7 @@ void main() {
   }
 
   for (final (size, language) in const [
-    (Size(1200, 900), AppLanguage.english),
+    (Size(980, 900), AppLanguage.english),
     (phoneSize, AppLanguage.english),
     (smallPhoneSize, AppLanguage.french),
   ]) {
@@ -107,7 +107,7 @@ void main() {
       HttpOverrides.global = null;
       usePhoneScreen(tester, size);
       appLanguage = language;
-      final onPhone = size != const Size(1200, 900);
+      final onPhone = size != const Size(980, 900);
       debugTouch = onPhone;
       await tester.runAsync(() async {
         root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
@@ -132,6 +132,8 @@ void main() {
       final tag = '${language.name}-${size.width.round()}';
       await shoot(tester, 'nearby-$tag-1-list');
 
+      await tester.ensureVisible(find.text(tr('Enter an address')));
+      await tester.pump();
       await tester.tap(find.text(tr('Enter an address')));
       await until(tester, find.byType(TextField));
       await tester.pump(const Duration(milliseconds: 400));
@@ -144,6 +146,7 @@ void main() {
       await shoot(tester, 'nearby-$tag-2-code');
 
       await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.pump();
       await tester.tap(find.text(tr('Yes, pair')));
       await tester.pump();
       expect(find.text(tr('Now confirm on {0} too.', ['Esteban-PC'])), findsOne);
@@ -222,7 +225,7 @@ void main() {
   }
 
   for (final (size, language) in const [
-    (Size(1200, 900), AppLanguage.english),
+    (Size(980, 900), AppLanguage.english),
     (smallPhoneSize, AppLanguage.french),
   ]) {
     testWidgets("takes what is picked from somebody else's library at $size in ${language.name}", (tester) async {
@@ -262,6 +265,8 @@ void main() {
       await show(tester);
       await tester.tap(find.text('open'));
       await until(tester, find.text(tr('Received songs go to')));
+      await tester.ensureVisible(find.text(tr('Enter an address')));
+      await tester.pump();
       await tester.tap(find.text(tr('Enter an address')));
       await until(tester, find.byType(TextField));
       await tester.pump(const Duration(milliseconds: 400));
@@ -273,6 +278,7 @@ void main() {
       await tester.tap(find.text(tr("Someone else's")));
       await tester.pump();
       await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.pump();
       await tester.tap(find.text(tr('Yes, pair')));
       await tester.pump();
       pc.requests.single.accept(isMine: false);
@@ -313,8 +319,107 @@ void main() {
     });
   }
 
+  for (final language in const [AppLanguage.english, AppLanguage.french]) {
+    testWidgets('shows both libraries next to each other in ${language.name}', (tester) async {
+      HttpOverrides.global = null;
+      final size = language == AppLanguage.english ? const Size(1320, 860) : const Size(1000, 700);
+      usePhoneScreen(tester, size);
+      appLanguage = language;
+      debugTouch = false;
+      await tester.runAsync(() async {
+        root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
+        here = await NearbyMachine.create(root, 'here');
+        pc = await NearbyMachine.create(root, 'Pixel 7');
+        await pc.server.start(port: 0);
+        for (final (machine, i, title, artist, album) in [
+          (pc, 1, 'Ghost', 'Camellia', 'GHOST'),
+          (pc, 2, 'Exit This Earth\'s Atomosphere', 'Camellia', 'GHOST'),
+          (pc, 3, 'One More Time', 'Daft Punk', 'Discovery'),
+          (here, 1, 'Ghost', 'Camellia', 'GHOST'),
+          (here, 4, 'Dyscontrolled Galaxy', 'Camellia', 'GHOST'),
+          (here, 5, 'A very long title that does not fit on half of a window that is not wide', 'Me', 'Demo'),
+        ]) {
+          await machine.describe(await machine.addSong('$i.wav', seed: i), title: title, artist: artist, album: album);
+        }
+        await (here.db.update(here.db.tracks)..where((t) => t.title.equals('Ghost')))
+            .write(const TracksCompanion(title: Value('GHOST (Extended)'), releaseYear: Value(2019), notes: Value('Loud')));
+        await (pc.db.update(pc.db.tracks)..where((t) => t.title.equals('Ghost')))
+            .write(const TracksCompanion(releaseYear: Value(2020)));
+      });
+      await show(tester);
+      await tester.tap(find.text('open'));
+      await until(tester, find.text(tr('In a subfolder for each device')));
+      final address = find.text(tr('Enter an address'));
+      await tester.ensureVisible(address);
+      await tester.tap(address);
+      await until(tester, find.byType(TextField));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(find.byType(TextField), '127.0.0.1:${pc.server.port}');
+      await tester.tap(find.text(tr('Connect')));
+      await until(tester, find.text(tr('Yes, pair')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.pump();
+      await tester.tap(find.text(tr('Yes, pair')));
+      await tester.pump();
+      pc.requests.single.accept(isMine: true);
+      await until(tester, find.text(tr('Differences ({0})', [1])));
+      await tester.pump(const Duration(milliseconds: 400));
+      final tag = 'nearby-${language.name}-wide';
+
+      Finder within(Finder row, String tooltip) => find.descendant(of: row, matching: find.byTooltip(tooltip));
+      final send = tr('Send to {0}', ['Pixel 7']);
+      final ghost = find.byKey(const ValueKey('block camellia|ghost'));
+      expect(find.descendant(of: ghost, matching: find.text('GHOST')), findsNWidgets(2), reason: 'one album, on both sides');
+      await tester.tap(find.descendant(of: ghost, matching: find.text('GHOST')).first);
+      await tester.pump();
+      // Everything of the album both ways, but for one song that is taken back.
+      await tester.tap(within(ghost, send));
+      await tester.tap(within(ghost, tr('Copy here')));
+      await tester.pump();
+      await shoot(tester, '$tag-1-songs');
+      await tester.tap(within(find.byKey(const ValueKey('block daft punk|discovery')), tr('Copy here')));
+      await tester.pump();
+      await tester.tap(within(find.byKey(const ValueKey('block daft punk|discovery')), tr('Copy here')));
+      await tester.pump();
+
+      await tester.tap(find.byTooltip(tr('The details differ. Tap to compare.')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.byKey(const ValueKey('song 1 title theirs')));
+      await tester.tap(find.byKey(const ValueKey('song 1 year ours')));
+      await tester.pump();
+      await shoot(tester, '$tag-2-differences');
+      expect(find.text(countOf(2, 'difference')), findsOne);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text(tr('Sync')));
+      await until(tester, find.text(tr('Differences ({0})', [0])));
+      await tester.pump(const Duration(milliseconds: 400));
+      final (ours, theirs, files) = (await tester.runAsync(() async => (
+            await here.db.select(here.db.tracks).get(),
+            await pc.db.select(pc.db.tracks).get(),
+            await here.db.select(here.db.mediaFiles).get(),
+          )))!;
+      expect({for (final t in ours) t.title},
+          {'Ghost', 'Exit This Earth\'s Atomosphere', 'Dyscontrolled Galaxy', 'A very long title that does not fit on half of a window that is not wide'});
+      expect({for (final t in theirs) t.title}, {'Ghost', 'Exit This Earth\'s Atomosphere', 'One More Time', 'Dyscontrolled Galaxy'});
+      expect([for (final t in [...ours, ...theirs]) if (t.title == 'Ghost') t.releaseYear], [2019, 2019]);
+      expect(files.map((f) => f.relativePath), contains('transfer_from_Pixel 7/2.wav'));
+      await tester.tap(find.text(tr('Songs')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await shoot(tester, '$tag-3-after');
+      await tester.tap(find.text(tr('Only here ({0})', [1])));
+      await tester.pump();
+      expect(ghost, findsNothing);
+      expect(tester.takeException(), isNull);
+      await leave(tester);
+    });
+  }
+
   for (final (size, language) in const [
-    (Size(1200, 900), AppLanguage.english),
+    (Size(980, 900), AppLanguage.english),
     (smallPhoneSize, AppLanguage.french),
   ]) {
     testWidgets('gets by without a shared Wi-Fi at $size in ${language.name}', (tester) async {
@@ -399,6 +504,7 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 400));
       await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.pump();
       await tester.tap(find.text(tr('Yes, pair')));
       await tester.pump();
       pc.requests.single.accept(isMine: true);

@@ -109,9 +109,15 @@ class TransferImportOptions {
     this.importPlayCounts = true,
     this.importAudio = true,
     this.audioDestination,
+    this.settlesSongs = false,
   });
 
   final TransferConflictPolicy conflicts;
+
+  /// Whether what the bundle says about a song replaces what is here, its
+  /// artists included, while [conflicts] goes on for everything else. For a
+  /// bundle that holds only what somebody picked.
+  final bool settlesSongs;
   final TransferMatchMode matching;
   final bool importPlaylists;
   final bool importArtwork;
@@ -161,6 +167,7 @@ class TransferImportOptions {
         importPlayCounts: importPlayCounts ?? this.importPlayCounts,
         importAudio: importAudio ?? this.importAudio,
         audioDestination: audioDestination ?? this.audioDestination,
+        settlesSongs: settlesSongs,
       );
 
   /// Which library folder the music lands in.

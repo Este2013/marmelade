@@ -84,7 +84,7 @@ void main() {
         folder: null,
         staging: Directory(p.join(root.path, 'staging')),
         pairs: const {},
-        takesOver: true,
+        settles: Settles.catalog,
       ));
 
   test('only what was picked is taken, and only here', () async {

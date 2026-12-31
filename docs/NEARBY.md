@@ -25,7 +25,7 @@ and nothing is ever deleted on the other side.
 | `data/nearby/incoming_songs.dart` | songs on their way into the library |
 | `data/nearby/shared_catalog.dart` | artists and albums two people both have |
 | `data/nearby/song_remover.dart` | songs taken off a phone |
-| `features/nearby/` | the page |
+| `features/nearby/` | the page, for a phone and for a wide window |
 
 A device only listens while the page is open. A transfer that is running when
 the page closes is finished first.
@@ -106,8 +106,32 @@ into the music folder and added to the library, fifty at a time, so whatever had
 arrived when things broke off is kept. A file that is already there under that
 name is never replaced.
 
+New songs go into `transfer_from_<device>` inside the music folder, with the
+folders they had over there. A switch on the page puts them straight into the
+music folder instead. A song that was taken off this device, or whose file was
+lost, goes back to where it was.
+
 Names from the other device are not trusted: `safe_path.dart` takes out
 everything that could lead outside the music folder.
+
+## Side by side
+
+A computer with a window at least 1000 wide shows both libraries next to each
+other (`nearby_side_by_side.dart`): this device on the left, the other on the
+right, the songs on both on the same line. Arrows between them say what goes
+where, for a song, an album or everything shown. Nothing moves until "Sync".
+
+"Differences" (`nearby_settle.dart`) lists the songs, albums and artists on both
+where each side says something else: title, artists, album, track number, year,
+cover, lyrics, notes, kind, description. A blank is no opinion and does not show
+up. Picking a side changes the other one with the next sync, and what is left
+open stays as it is on each. Between somebody's own devices only; with someone
+else's, "In common" is there instead.
+
+A side that was picked goes as a bundle with only those facts, and `settles` says
+that it replaces what is there. A device refuses that from someone else's. It
+says in its introduction whether it can do it: 0.6.0-beta.4 and earlier cannot,
+and then only this device can be changed.
 
 ## Making room
 

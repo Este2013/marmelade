@@ -19,6 +19,7 @@ import '../../services/nearby/nearby_service.dart';
 import '../../widgets/info_button.dart';
 import '../library/add_music_folder.dart';
 import 'nearby_compare.dart';
+import 'nearby_side_by_side.dart';
 import 'nearby_without_wifi.dart';
 
 /// Finds the other devices around, and moves songs between them and this one.
@@ -30,7 +31,8 @@ Future<void> showNearbyDialog(BuildContext context) => showDialog<void>(
           ? const Dialog.fullscreen(child: NearbyView())
           : const Dialog(
               clipBehavior: Clip.antiAlias,
-              child: SizedBox(width: 680, height: 720, child: NearbyView()),
+              insetPadding: EdgeInsets.all(24),
+              child: NearbyView(),
             ),
     );
 
@@ -80,6 +82,10 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
   /// The device that is being connected to, by id.
   String? _busyWith;
   NearbySession? _session;
+
+  /// Whether there was room to show both libraries next to each other when the
+  /// session began. It stays that way, since a transfer belongs to its page.
+  var _isWide = false;
   var _failed = false;
 
   /// What went wrong last. On the page, since a snack bar would be under it.
@@ -142,7 +148,10 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
   Future<void> _openSession(PairedDevice device, {FoundDevice? through}) async {
     final session = await _service.connect(device, through: through);
     if (!mounted) return session.close();
-    setState(() => _session = session);
+    setState(() {
+      _session = session;
+      _isWide = isDesktop && MediaQuery.sizeOf(context).width >= 1000;
+    });
   }
 
   Future<void> _pair(FoundDevice device) => _run(device.intro.id, () => _pairWith(device)).whenComplete(() {
@@ -217,13 +226,15 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
   @override
   Widget build(BuildContext context) {
     final session = _session;
-    return PopScope(
+    final page = PopScope(
       canPop: session == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _leaveSession();
       },
       child: session != null
-          ? NearbyCompareView(session: session, onBack: _leaveSession)
+          ? _isWide
+              ? NearbySideBySideView(session: session, onBack: _leaveSession)
+              : NearbyCompareView(session: session, onBack: _leaveSession)
           : Column(
               children: [
                 Padding(
@@ -250,6 +261,9 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
               ],
             ),
     );
+    if (isCompact(context)) return page;
+    final isWide = session != null && _isWide;
+    return SizedBox(width: isWide ? 1360 : 680, height: isWide ? 1000 : 720, child: page);
   }
 
   void _leaveSession([String? note]) {
@@ -344,6 +358,14 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
               : Text(state.addresses.join(', ')),
         ),
         _FolderTile(state: state, busy: _busyWith == 'folder', onAdd: _chooseFolder, onPick: _service.useFolder),
+        if (state.folder != null)
+          SwitchListTile(
+            secondary: const Icon(Icons.drive_file_move_outlined),
+            title: Text(tr('In a subfolder for each device')),
+            subtitle: Text(tr('Named transfer_from_ and the name of the device.')),
+            value: state.subfolders,
+            onChanged: _service.useSubfolders,
+          ),
         ListTile(
           leading: const Icon(Icons.dialpad),
           title: Text(tr('Enter an address')),

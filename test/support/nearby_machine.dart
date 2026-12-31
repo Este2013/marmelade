@@ -50,6 +50,7 @@ class NearbyMachine implements NearbyHost {
   final requests = <PairingRequest>[];
   final results = <IncomingResult?>[];
   NearbyProblem? refuses;
+  String? subfolder;
 
   Future<void> close() async {
     await server.stop();
@@ -112,7 +113,10 @@ class NearbyMachine implements NearbyHost {
       .read(TransferOrigin(machineId: name, machineName: name));
 
   @override
-  DeviceIntro get intro => DeviceIntro(id: name, name: name, platform: 'test', fingerprint: certificate.fingerprint);
+  DeviceIntro get intro => DeviceIntro(id: name, name: name, platform: 'test', fingerprint: certificate.fingerprint, settles: settles);
+
+  /// Off for a device with an older version.
+  bool settles = true;
 
   @override
   PairedDevice? pairedWith(String id) => devices[id];
@@ -136,7 +140,7 @@ class NearbyMachine implements NearbyHost {
   }
 
   @override
-  Future<IncomingSongs> receive(LibrarySnapshot from, PairedDevice device) async {
+  Future<IncomingSongs> receive(LibrarySnapshot from, PairedDevice device, {Settles settles = Settles.nothing}) async {
     if (refuses case final problem?) throw NearbyException(problem);
     return IncomingSongs(
       db: db,
@@ -147,6 +151,8 @@ class NearbyMachine implements NearbyHost {
       staging: Directory(p.join(root.path, 'staging')),
       pairs: LibraryComparison.of(await snapshot(), from).pairs,
       batch: 2,
+      settles: settles,
+      subfolder: subfolder,
     );
   }
 

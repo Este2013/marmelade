@@ -1224,7 +1224,8 @@ class _ImportRun {
       byKey.putIfAbsent(key, () => []).add(id);
     }
 
-    final held = matches.isEmpty ? null : await _HeldAlbums.load(db, bundle, matches);
+    // Not where another album was picked for these songs: that is the point then.
+    final held = matches.isEmpty || options.settlesSongs ? null : await _HeldAlbums.load(db, bundle, matches);
     for (final album in bundle.albums) {
       final artistId =
           album.albumArtistId == null ? null : _artists[album.albumArtistId];
@@ -1502,28 +1503,30 @@ class _ImportRun {
     int? albumId,
   ) async {
     var changed = false;
+    final takes = _preferTheirs || options.settlesSongs;
+    Value<T> fill<T extends Object>(T? mine, T? theirs) => _fill(mine, theirs, takes: takes);
 
     final update = TracksCompanion(
-      title: _preferTheirs && track.title.isNotEmpty &&
+      title: takes && track.title.isNotEmpty &&
               track.title != row.read<String>('title')
           ? Value(track.title)
           : const Value.absent(),
-      nameKey: _preferTheirs && track.title.isNotEmpty &&
+      nameKey: takes && track.title.isNotEmpty &&
               track.title != row.read<String>('title')
           ? Value(normalizeKey(track.title))
           : const Value.absent(),
-      sortTitle: _fill(row.readNullable<String>('sort_title'), track.sortTitle),
-      albumId: _fill(row.readNullable<int>('album_id'), albumId),
-      trackNo: _fill(row.readNullable<int>('track_no'), track.trackNo),
-      discNo: _fill(row.readNullable<int>('disc_no'), track.discNo),
+      sortTitle: fill(row.readNullable<String>('sort_title'), track.sortTitle),
+      albumId: fill(row.readNullable<int>('album_id'), albumId),
+      trackNo: fill(row.readNullable<int>('track_no'), track.trackNo),
+      discNo: fill(row.readNullable<int>('disc_no'), track.discNo),
       releaseYear:
-          _fill(row.readNullable<int>('release_year'), track.releaseYear),
-      bpm: _fill(row.readNullable<double>('bpm'), track.bpm),
+          fill(row.readNullable<int>('release_year'), track.releaseYear),
+      bpm: fill(row.readNullable<double>('bpm'), track.bpm),
       initialKey:
-          _fill(row.readNullable<String>('initial_key'), track.initialKey),
-      comment: _fill(row.readNullable<String>('comment'), track.comment),
-      notes: _fill(row.readNullable<String>('notes'), track.notes),
-      rating: _fill(row.readNullable<int>('rating'), track.rating),
+          fill(row.readNullable<String>('initial_key'), track.initialKey),
+      comment: fill(row.readNullable<String>('comment'), track.comment),
+      notes: fill(row.readNullable<String>('notes'), track.notes),
+      rating: fill(row.readNullable<int>('rating'), track.rating),
       isFavorite: _flag(row.read<int>('is_favorite') == 1, track.isFavorite),
       isVerified: _flag(row.read<int>('is_verified') == 1, track.isVerified),
       // Counters, so the larger side wins whatever the policy says: neither
@@ -1547,11 +1550,11 @@ class _ImportRun {
         }
         return Value(track.lastPlayedAt!);
       }(),
-      imageId: _fill(
+      imageId: fill(
         row.readNullable<int>('image_id'),
         options.importArtwork ? _images[track.imageId] : null,
       ),
-      copyrightId: _fill(
+      copyrightId: fill(
         row.readNullable<int>('copyright_id'),
         _copyrightFor(track.copyrightId),
       ),
@@ -1580,6 +1583,13 @@ class _ImportRun {
         '${credit.read<int>('artist_id')}|${credit.read<String>('role')}':
             credit.readNullable<String>('credited_as'),
     };
+
+    if (options.settlesSongs &&
+        track.credits.isNotEmpty &&
+        track.credits.every((c) => _artists[c.artistId] != null)) {
+      await (db.delete(db.trackCredits)..where((c) => c.trackId.equals(id))).go();
+      existingCredits.clear();
+    }
 
     for (final credit in track.credits) {
       final artist = _artists[credit.artistId];
@@ -1691,7 +1701,7 @@ class _ImportRun {
       for (final lyrics in track.lyrics) {
         final key = lyrics.language ?? '';
         final mine = existing[key];
-        if (mine != null && mine.trim().isNotEmpty && !_preferTheirs) {
+        if (mine != null && mine.trim().isNotEmpty && !takes) {
           if (mine.trim() != lyrics.content.trim()) report.conflictsKept += 1;
           continue;
         }
@@ -2275,11 +2285,11 @@ class _ImportRun {
   /// A scalar that is written only where this machine has nothing -- or
   /// always, under [TransferConflictPolicy.preferTheirs]. Disagreements are
   /// counted so the report can say what it left alone.
-  Value<T> _fill<T extends Object>(T? mine, T? theirs) {
+  Value<T> _fill<T extends Object>(T? mine, T? theirs, {bool? takes}) {
     if (theirs == null) return const Value.absent();
     if (mine == null) return Value(theirs);
     if (mine == theirs) return const Value.absent();
-    if (_preferTheirs) return Value(theirs);
+    if (takes ?? _preferTheirs) return Value(theirs);
     report.conflictsKept += 1;
     return const Value.absent();
   }

@@ -201,6 +201,9 @@ abstract final class SettingKeys {
   static const nearbyDevices = 'nearby.devices';
   static const nearbyFolder = 'nearby.folder';
 
+  /// Whether received songs get a subfolder for each device they come from.
+  static const nearbySubfolder = 'nearby.subfolder';
+
   /// When a particular machine's bundle was last read, so an unchanged one
   /// can be skipped. Keyed per machine.
   static String lastImportOf(String machineId) =>
