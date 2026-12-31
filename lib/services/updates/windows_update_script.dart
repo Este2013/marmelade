@@ -22,6 +22,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Database,
   [Parameter(Mandatory = $true)][string]$Snapshot,
   [string]$ExeName = 'marmelade.exe',
+  [string]$UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{97AD0E8F-6824-46A3-AF98-9981B667885B}_is1',
   [int]$ExitTimeoutSeconds = 120,
   [int]$HealthTimeoutSeconds = 60
 )
@@ -88,6 +89,17 @@ function Restore-Library() {
   }
   Copy-Item -LiteralPath $Snapshot -Destination $Database
   Write-Log 'the library is back to how it was before the update'
+}
+
+# A copy that was installed is in Windows' list of apps, with its version. An
+# unpacked copy is not, even when there is an installed one somewhere else.
+function Update-AppList() {
+  try {
+    $entry = Get-ItemProperty -LiteralPath $UninstallKey -ErrorAction SilentlyContinue
+    if ($entry -and "$($entry.InstallLocation)".TrimEnd('\') -eq $Install.TrimEnd('\')) {
+      Set-ItemProperty -LiteralPath $UninstallKey -Name DisplayVersion -Value $Version
+    }
+  } catch { Write-Log "the list of installed apps still shows the previous version: $($_.Exception.Message)" }
 }
 
 function Start-Old() {
@@ -174,6 +186,7 @@ if ($failure) {
 
 if (Test-Path -LiteralPath $ok) {
   Write-Log "updated to $Version"
+  Update-AppList
   # Something from the old version can still be running, such as the MCP
   # adapter. What cannot go now is removed the next time Marmelade starts.
   Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue

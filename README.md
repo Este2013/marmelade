@@ -57,6 +57,17 @@ name you can't type.
 - **Stream Deck**: a local control socket, ready for an Elgato Stream Deck
   plugin (the plugin itself is out of scope for now) and handy for debugging
 
+## Installing
+
+From [the releases](https://github.com/Este2013/marmelade/releases), take:
+
+- **Windows**: `marmelade-…-windows-setup.exe`. It needs no administrator. Windows
+  may say it does not know the publisher: *More info*, then *Run anyway*. The
+  `…-windows-x64.zip` is the same app, to unpack where you like.
+- **Android**: `marmelade-…-android.apk`.
+
+Either way the app offers its own updates from then on.
+
 ## Releases
 
 Write the changes in `lib/core/changelog/changelog.dart`, match the version in

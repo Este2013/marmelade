@@ -19,8 +19,8 @@ git push origin main
 git push origin v0.2.0
 ```
 
-CI then builds Windows and Android, publishes a GitHub Release with both files
-and the MCP adapter attached and the changelog as its notes, and republishes the changelog site.
+CI then builds Windows and Android, publishes a GitHub Release with the Windows
+installer and zip, the Android app and the MCP adapter attached and the changelog as its notes, and republishes the changelog site.
 Installed copies find it within a day. Nothing else is needed.
 
 ## One-time setup
@@ -155,7 +155,8 @@ entries stay in the history where they belong.
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | `ci.yml` | push to `main`, any PR | analyze, test, debug build |
-| `release.yml` | pushed tag `v*` | version/changelog checks, test, Windows and Android release builds, publish the Release |
+| `release.yml` | pushed tag `v*` | version/changelog checks, test, Windows and Android release builds, install and uninstall the Windows one, publish the Release |
+| `installer.yml` | a PR that touches `windows/` or the updater | installs a release build, has it update itself, uninstalls it |
 | `pages.yml` | changelog changes, published release | generate `changelog.json` + `index.html`, deploy to Pages |
 
 `release.yml` re-runs the tests rather than trusting `ci.yml`: a tag can point at
@@ -216,6 +217,9 @@ version's own release, when the one beside the app is missing or does not fit.
 What happened is in `updates\update.log`, next to the library. Files that a new
 version no longer has are left behind.
 
+A copy that came from the installer updates itself the same way, from the zip.
+The script then also changes the version Windows shows under installed apps.
+
 **Android**: the APK goes to the system installer, which asks, checks the key and
 keeps the app's data. The first time, Android also wants the person to allow
 Marmelade to install apps.
@@ -229,6 +233,41 @@ To try all of it without publishing, build two versions with
 serve a releases list there, and start the older one with `MARMELADE_DATA` set to
 an empty folder, so your own library stays out of it. `MARMELADE_UPDATE=1` presses
 the buttons.
+
+## The Windows installer
+
+`marmelade-<version>-windows-setup.exe` is made from the same files as the zip,
+by Inno Setup, from `windows/installer/marmelade.iss`. The zip stays: the app
+updates itself from it, and it is there for people who would rather unpack.
+
+- **Where it goes:** `%LOCALAPPDATA%\Programs\Marmelade`, for one person, with no
+  administrator prompt. The app has to be able to replace its own files, so the
+  installer refuses Program Files.
+- **The library** stays in `%APPDATA%\dev.este2013\marmelade`, where every copy of
+  the app finds it. Uninstalling asks before deleting it, and a silent uninstall
+  keeps it.
+- **An unpacked copy** is found when it is running, or when it has updated itself
+  before (`update.log` names its folder). The installer then offers to remove it,
+  taking away only names that are Marmelade's. `marmelade_mcp.exe` stays behind if
+  the control API was ever switched on, because AI apps may be pointed at it.
+  Connecting them again in Settings → Connections moves them to the new one.
+- **An older version over a newer one** gets a warning first, since it may not be
+  able to read the library.
+- Everything waits for Marmelade to be closed. An adapter in use is moved aside.
+- **The Visual C++ runtime** the app needs is beside it, in the zip as well
+  (`windows/CMakeLists.txt`).
+
+Silent: `/VERYSILENT /SUPPRESSMSGBOXES`, with `/REMOVEOLDCOPY=1` to remove an
+unpacked copy too.
+
+To make one yourself, after `flutter build windows --release`:
+
+```powershell
+windows/installer/build.ps1 -Version 1.2.3
+```
+
+`windows/installer/test.ps1` is what the workflows check it with. It uses the
+real folders, so it only runs on GitHub's computers.
 
 ## Trying it without publishing anything
 
@@ -254,5 +293,6 @@ MARMELADE_CHANGELOG=1 build/windows/x64/runner/Debug/marmelade.exe
 
 - **The Android half of the release workflow has never run.** Expect to fix
   something the first time.
-- **The Windows build is not signed.** Windows warns about an unknown publisher
-  the first time it is downloaded with a browser.
+- **The Windows build is not signed**, and neither is the installer. Windows warns
+  about an unknown publisher when one that came from a browser is opened: *More
+  info*, then *Run anyway*.
