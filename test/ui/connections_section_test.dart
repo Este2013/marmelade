@@ -8,6 +8,7 @@ import 'package:marmelade/services/control/client_setup.dart';
 import 'package:marmelade/services/control/connect_snippets.dart';
 import 'package:marmelade/services/control/control_server.dart';
 import 'package:marmelade/services/control/control_service.dart';
+import 'package:marmelade/services/control/mcp_adapter.dart';
 import 'package:marmelade_control/marmelade_control.dart';
 
 import '../support/phone_screen.dart';
@@ -72,9 +73,27 @@ class _FakeSetup extends ClientSetup {
   }
 }
 
+/// A download that goes no further than being asked for.
+class _FakeDownload extends McpAdapterDownloader {
+  _FakeDownload(this.initial);
+
+  final McpAdapterDownload initial;
+  final asked = <String>[];
+
+  @override
+  McpAdapterDownload build() => initial;
+
+  @override
+  Future<void> download() async => asked.add('download');
+
+  @override
+  void cancel() => asked.add('cancel');
+}
+
 void main() {
   const adapter = r'C:\Program Files\marmelade\marmelade_mcp.exe';
   late _FakeSetup setup;
+  late _FakeDownload download;
   late MarmeladeDatabase db;
 
   setUp(() async {
@@ -88,7 +107,10 @@ void main() {
     ControlState state = const ControlState(loaded: true),
     double width = 1200,
     List<ChangeDto> changes = const [],
+    McpAdapterStatus adapterStatus = McpAdapterStatus.ready,
+    McpAdapterDownload downloading = const McpAdapterDownload(),
   }) async {
+    download = _FakeDownload(downloading);
     final fake = _FakeControl(state);
     setup = _FakeSetup();
     await tester.binding.setSurfaceSize(Size(width, 2400));
@@ -103,6 +125,8 @@ void main() {
           controlActivityProvider.overrideWith((ref) => Stream.value(changes)),
           controlServiceProvider.overrideWith(() => fake),
           mcpAdapterPathProvider.overrideWithValue(adapter),
+          mcpAdapterStatusProvider.overrideWith((ref) async => adapterStatus),
+          mcpAdapterDownloadProvider.overrideWith(() => download),
           clientSetupProvider.overrideWithValue(setup),
         ],
         // As settings hosts it: the whole tab, which scrolls by itself and
@@ -362,6 +386,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('the MCP adapter', () {
+    testWidgets('is not mentioned when it is there and fits', (tester) async {
+      await pump(tester);
+      await tester.pump();
+      expect(find.textContaining('marmelade_mcp.exe'), findsNothing);
+      expect(find.text('Download'), findsNothing);
+    });
+
+    testWidgets('can be downloaded when it is missing, does not fit, or does not start', (tester) async {
+      for (final (status, title) in [
+        (McpAdapterStatus.missing, 'marmelade_mcp.exe is missing'),
+        (McpAdapterStatus.outdated, 'marmelade_mcp.exe is from another version'),
+        (McpAdapterStatus.broken, 'marmelade_mcp.exe does not start'),
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        await pump(tester, adapterStatus: status);
+        await tester.pump();
+        expect(find.text(title), findsOne);
+        await tester.tap(find.text('Download'));
+        expect(download.asked, ['download']);
+      }
+    });
+
+    testWidgets('shows how far the download is, and stops it', (tester) async {
+      await pump(tester, adapterStatus: McpAdapterStatus.missing, downloading: const McpAdapterDownload(progress: 0.4));
+      await tester.pump();
+      expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0.4);
+      expect(find.text('Download'), findsNothing);
+      await tester.tap(find.text('Stop'));
+      expect(download.asked, ['cancel']);
+    });
+
+    testWidgets('says why a download did not work', (tester) async {
+      await pump(tester, adapterStatus: McpAdapterStatus.missing, downloading: const McpAdapterDownload(problem: 'No network.'));
+      await tester.pump();
+      expect(find.text('No network.'), findsOne);
+      expect(find.text('Try again'), findsOne);
+    });
+
+    testWidgets('says to restart the apps once it is in place', (tester) async {
+      await pump(tester, downloading: const McpAdapterDownload(done: true));
+      await tester.pump();
+      expect(find.textContaining('Restart the apps'), findsOne);
+      expect(find.text('Download'), findsNothing);
+    });
+  });
+
   group('snippets', () {
     test('Claude Desktop gets JSON with the path escaped', () {
       final snippet = connectSnippet(McpClient.claudeDesktop,
@@ -392,7 +463,9 @@ void main() {
 
     testWidgets('its tabs fit', (tester) async {
       usePhoneScreen(tester, const Size(360, 2400));
-      await pump(tester, state: const ControlState(loaded: true, enabled: true), width: 360);
+      await pump(tester,
+          state: const ControlState(loaded: true, enabled: true), width: 360, adapterStatus: McpAdapterStatus.outdated);
+      await tester.pump();
       expect(tester.takeException(), isNull);
     });
   });

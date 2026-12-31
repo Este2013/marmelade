@@ -55,4 +55,10 @@ jobs:
           # dart compile does not make the folder it writes to, and a fresh
           # checkout has no build/ here.
           New-Item -ItemType Directory -Force build | Out-Null
-          dart compile exe bin/marmelade_mcp.dart -o build/marmelade_mcp.exe
+          dart compile exe "-DMARMELADE_VERSION=1.2.3-beta.4" bin/marmelade_mcp.dart -o build/marmelade_mcp.exe
+          # What the app tells a matching adapter by.
+          $said = build/marmelade_mcp.exe --version
+          if ($said -ne "marmelade_mcp 1.2.3-beta.4") {
+            Write-Error "The adapter says it is '$said'."
+            exit 1
+          }

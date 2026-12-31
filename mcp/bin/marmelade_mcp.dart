@@ -15,6 +15,7 @@ for each client.
 Options:
   --instance <release|debug>  Which marmelade to talk to (default: release).
   --data-dir <path>           marmelade's data folder, if not the usual one.
+  --version                   Which marmelade this was made for.
   --help                      This text.
 ''';
 
@@ -27,6 +28,10 @@ Future<void> main(List<String> args) async {
         instance = args[++i];
       case '--data-dir' when i + 1 < args.length:
         dataDir = args[++i];
+      // Asked by marmelade itself, to tell whether the adapter fits it.
+      case '--version':
+        stdout.writeln('marmelade_mcp $builtForVersion');
+        return;
       case '--help' || '-h':
         stderr.write(_usage);
         return;

@@ -81,7 +81,15 @@ jobs:
         run: |
           dart pub get
           dart test
-          dart compile exe bin/marmelade_mcp.dart -o ../build/windows/x64/runner/Release/marmelade_mcp.exe
+          # Quoted: PowerShell cuts an argument like this one at its first dot.
+          dart compile exe "-DMARMELADE_VERSION=${{ steps.version.outputs.version }}" bin/marmelade_mcp.dart -o ../build/windows/x64/runner/Release/marmelade_mcp.exe
+          # The app compares this with its own version, and calls the adapter
+          # outdated when they differ.
+          $said = ../build/windows/x64/runner/Release/marmelade_mcp.exe --version
+          if ($said -ne "marmelade_mcp ${{ steps.version.outputs.version }}") {
+            Write-Error "The adapter says it is '$said'."
+            exit 1
+          }
 
       - name: Package
         id: package
@@ -90,6 +98,11 @@ jobs:
           $name = "marmelade-${{ steps.version.outputs.version }}-windows-x64"
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "$name.zip"
           "archive=$name.zip" >> $env:GITHUB_OUTPUT
+          # The adapter by itself too, for Settings > Connections to download
+          # when it is missing. The app looks for exactly this name.
+          $adapter = "marmelade_mcp-${{ steps.version.outputs.version }}-windows-x64.exe"
+          Copy-Item build/windows/x64/runner/Release/marmelade_mcp.exe $adapter
+          "adapter=$adapter" >> $env:GITHUB_OUTPUT
 
       - name: Write the release notes from the changelog
         shell: pwsh
@@ -101,6 +114,7 @@ jobs:
           name: windows
           path: |
             ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.adapter }}
             RELEASE_NOTES.md
 
   android:
@@ -192,6 +206,8 @@ jobs:
           # wants the detail.
           append_body: true
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             marmelade-*-windows-x64.zip
+            marmelade_mcp-*-windows-x64.exe
             marmelade-*-android.apk

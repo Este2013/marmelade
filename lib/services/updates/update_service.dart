@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../core/logging/app_log.dart';
 import '../../domain/version.dart';
 import '../../l10n/tr.dart';
+import 'update_download.dart' show UpdateException;
 
 /// What a check for updates found.
 sealed class UpdateStatus {
@@ -140,6 +141,11 @@ class UpdateService {
     defaultValue: 'https://api.github.com',
   );
 
+  static const _headers = {
+    'Accept': 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+
   static const _timeout = Duration(seconds: 10);
 
   /// Checks for a newer release.
@@ -160,10 +166,7 @@ class UpdateService {
     try {
       final response = await _client.get(
         uri,
-        headers: const {
-          'Accept': 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
+        headers: _headers,
       ).timeout(_timeout);
 
       if (response.statusCode == 404) {
@@ -246,6 +249,41 @@ class UpdateService {
         current: current,
       );
     }
+  }
+
+  /// The file called [name] in the release of the running version itself, beta
+  /// or not. Throws an [UpdateException] when it cannot be had.
+  Future<UpdateAsset> fileOfThisVersion(String name) async {
+    final http.Response response;
+    try {
+      response = await _client.get(
+        Uri.parse('$_api/repos/$repository/releases/tags/v$currentVersion'),
+        headers: _headers,
+      ).timeout(_timeout);
+    } catch (error) {
+      AppLog.instance.warn(
+        'a file of this version could not be looked up on GitHub',
+        fields: {'file': name, 'error': '$error'},
+      );
+      throw UpdateException(tr('Could not reach GitHub. Check your connection.'));
+    }
+    if (response.statusCode != 200 && response.statusCode != 404) {
+      throw UpdateException(tr('GitHub answered {0}.', [response.statusCode]));
+    }
+    if (response.statusCode == 200) {
+      final Object? release;
+      try {
+        release = jsonDecode(response.body);
+      } on FormatException {
+        throw UpdateException(tr('GitHub sent something unreadable.'));
+      }
+      final assets = release is Map ? release['assets'] : null;
+      for (final entry in assets is List ? assets : const []) {
+        final asset = UpdateAsset.fromJson(entry);
+        if (asset != null && asset.name == name) return asset;
+      }
+    }
+    throw UpdateException(tr('Version {0} has no such file on GitHub.', [currentVersion]));
   }
 
   UpdateAsset? _assetOf(Map<String, dynamic> release) {

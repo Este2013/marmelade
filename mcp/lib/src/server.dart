@@ -17,6 +17,10 @@ const supportedProtocolVersions = [
 
 const serverVersion = '1.0.0';
 
+/// The marmelade version this was compiled for. The release workflow sets it;
+/// `source` is what a build by hand says.
+const builtForVersion = String.fromEnvironment('MARMELADE_VERSION', defaultValue: 'source');
+
 /// A minimal MCP server over JSON-RPC 2.0: initialize, ping, tools/list and
 /// tools/call. Transport-free -- [handle] takes one decoded message and
 /// returns the response, or null for a notification -- so the stdio loop in
