@@ -175,8 +175,9 @@ void main() {
 
   test('one that an AI app has running is replaced all the same', () async {
     final system32 = p.join(Platform.environment['SystemRoot']!, 'System32');
-    await File(p.join(system32, 'PING.EXE')).copy(path);
-    final running = await Process.start(path, const ['-n', '60', '127.0.0.1']);
+    // Says something, then waits for more on its input, as the adapter does.
+    await File(p.join(system32, 'cmd.exe')).copy(path);
+    final running = await Process.start(path, const ['/q', '/k', 'echo up']);
     addTearDown(() async {
       running.kill();
       await running.exitCode;
