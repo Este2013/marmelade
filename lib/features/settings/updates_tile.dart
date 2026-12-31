@@ -30,7 +30,7 @@ class UpdatesTile extends ConsumerWidget {
           title: Text(
             version == null ? 'marmelade' : 'marmelade $version',
           ),
-          subtitle: Text(_subtitle(update.status)),
+          subtitle: _status(update.status),
           trailing: update.phase == UpdatePhase.checking
               ? const SizedBox(
                   width: 24,
@@ -64,9 +64,6 @@ class UpdatesTile extends ConsumerWidget {
         SwitchListTile(
           secondary: const Icon(Icons.update),
           title: Text(tr('Look for updates')),
-          subtitle: Text(
-            tr('You choose when to install.'),
-          ),
           value: ref.watch(automaticUpdateCheckProvider),
           onChanged: (value) =>
               ref.read(automaticUpdateCheckProvider.notifier).set(value),
@@ -74,11 +71,6 @@ class UpdatesTile extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.history),
           title: Text(tr('Release notes')),
-          subtitle: Text(
-            version == null
-                ? tr('What each version changed.')
-                : tr('What changed in {0}, and before.', [version]),
-          ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
             final current = ref.read(currentChangesProvider).value;
@@ -97,25 +89,25 @@ class UpdatesTile extends ConsumerWidget {
         SwitchListTile(
           secondary: const Icon(Icons.science_outlined),
           title: Text(tr('Include pre-releases')),
-          subtitle: Text(
-            tr('Betas too.'),
-          ),
           value: beta,
-          onChanged: (value) =>
-              ref.read(updateChannelProvider.notifier).set(value),
+          // Looks right away: which version is the newest depends on this.
+          onChanged: (value) {
+            ref.read(updateChannelProvider.notifier).set(value);
+            ref.read(updateControllerProvider.notifier).check();
+          },
         ),
       ],
     );
   }
 
-  /// What the check last said, in one line.
-  String _subtitle(UpdateStatus? status) => switch (status) {
-        null => tr('Is there a newer one?'),
-        UpToDate() => tr('This is the newest release.'),
-        UpdateAvailable(:final latest) => tr('Version {0} is available.', [latest]),
+  /// What the check last said, in one line. Nothing before there was one.
+  Widget? _status(UpdateStatus? status) => switch (status) {
+        null => null,
+        UpToDate() => Text(tr('This is the newest release.')),
+        UpdateAvailable(:final latest) => Text(tr('Version {0} is available.', [latest])),
         // Said plainly, because "could not check" and "up to date" are
         // different answers and only one of them is known.
-        UpdateCheckFailed(:final reason) => reason,
+        UpdateCheckFailed(:final reason) => Text(reason),
       };
 }
 

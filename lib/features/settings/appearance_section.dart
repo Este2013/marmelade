@@ -89,7 +89,7 @@ class AppearanceSection extends ConsumerWidget {
               text: tr('This palette style moves away from the accent. On, the blurred cover behind a page turns its colours by as much, so that the two still match.'),
               scene: InfoScene.palette,
             ),
-            subtitle: Text(preference.variant.hueShift != 0 ? tr('By {0} degrees.', [preference.variant.hueShift.round()]) : tr('So that the two match.')),
+            subtitle: preference.variant.hueShift != 0 ? Text(tr('By {0} degrees.', [preference.variant.hueShift.round()])) : null,
             value: ref.watch(backdropFollowsPaletteProvider),
             onChanged: (value) => ref.read(backdropFollowsPaletteProvider.notifier).set(value),
           ),
@@ -279,7 +279,6 @@ class _ArtworkRenderingTile extends ConsumerWidget {
             text: tr('How much work goes into a cover drawn at another size than its own. More looks sharper, and costs more computing.'),
             scene: InfoScene.sharpness,
           ),
-          subtitle: Text(tr('Sharper covers, for more computing.')),
           control: SegmentedButton<ArtworkFilterQuality>(
             showSelectedIcon: false,
             segments: [for (final quality in ArtworkFilterQuality.values) ButtonSegment(value: quality, label: Text(quality.label))],

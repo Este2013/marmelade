@@ -90,13 +90,11 @@ void main() {
     );
   });
 
-  settingsTest('says nothing runs unless it is pressed, and nothing has',
+  settingsTest('runs nothing until it is pressed',
       (tester) async {
     await addArtists();
     await openDiagnostics(tester);
 
-    expect(find.textContaining('Nothing here runs unless you press it'),
-        findsOneWidget);
     expect(find.textContaining('Updated the statistics'), findsNothing);
     expect(find.textContaining('Nothing to do'), findsNothing);
     expect(await hasStatistics(), isFalse,

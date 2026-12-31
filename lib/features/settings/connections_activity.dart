@@ -90,7 +90,6 @@ class _ActivitySectionState extends ConsumerState<ActivitySection> {
               SwitchListTile(
                 secondary: const Icon(Icons.notifications_outlined),
                 title: Text(tr('Tell me when an app changes something')),
-                subtitle: Text(tr('A message with Undo, each time.')),
                 value: announce,
                 onChanged: (on) => ref.read(announceAppliedChangesProvider.notifier).set(on),
               ),
@@ -98,7 +97,6 @@ class _ActivitySectionState extends ConsumerState<ActivitySection> {
                 ListTile(
                   leading: Icon(Icons.history),
                   title: Text(tr('Nothing yet')),
-                  subtitle: Text(tr('Changes apps make or propose are listed here.')),
                 ),
             ],
           ),

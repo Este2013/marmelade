@@ -89,12 +89,6 @@ class HandleWarningsSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(tr('Handle warnings'), style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text(
-          tr('Worth a look, but nothing is broken.'),
-          style: theme.textTheme.bodySmall
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-        ),
         const SizedBox(height: 12),
         if (!warnings.any)
           Card(
@@ -203,7 +197,6 @@ class _EmptyAlbumsCardState extends ConsumerState<_EmptyAlbumsCard> {
               text: tr('What is left of an album once its songs were retagged, moved or removed. Some still carry things you added. Ignore one, delete it, or combine it into the album its songs are in now.'),
               scene: InfoScene.emptyAlbum,
             ),
-            subtitle: Text(tr('Albums with no songs left in them.')),
             trailing: PopupMenuButton<_EmptyAlbumsAction>(
               tooltip: tr('All {0}', [pluralize(albums.length, 'empty album')]),
               onSelected: (action) => switch (action) {
