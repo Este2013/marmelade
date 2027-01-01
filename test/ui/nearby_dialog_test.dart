@@ -853,9 +853,14 @@ void main() {
     });
     await show(tester, withBanner: true);
     await tester.tap(find.text('open'));
-    await until(tester, find.textContaining(RegExp(r':\d{4,5}')));
+    await until(tester, find.text(tr('This device is {0}', ['Pixel 7'])));
     final service = ProviderScope.containerOf(tester.element(find.byType(NearbyBanner, skipOffstage: false))).read(nearbyProvider.notifier);
-    final port = int.parse(service.state.addresses.first.split(':').last);
+    for (var i = 0; i < 300 && !service.state.isReady; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    // Only said when the usual one was taken.
+    final port = int.tryParse(service.state.addresses.first.split(':').skip(1).join()) ?? NearbyProtocol.port;
     PairedDevice paired(DeviceIntro m) =>
         PairedDevice(id: m.id, name: m.name, platform: 'test', fingerprint: m.fingerprint, secret: 'between us', isMine: true);
     await tester.runAsync(() => service.remember(paired(pc.intro)));
