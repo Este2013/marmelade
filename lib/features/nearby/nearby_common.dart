@@ -290,6 +290,8 @@ String sharedLabel(SharedDifference difference, SharedKind kind) => switch (diff
       SharedField.description => tr('Description'),
       SharedField.names => countOf(difference.count, 'other name'),
       SharedField.links => countOf(difference.count, 'link'),
+      SharedField.tags => countOf(difference.count, 'tag'),
+      SharedField.franchise => tr('Franchise'),
     };
 
 /// A value of it, in words.

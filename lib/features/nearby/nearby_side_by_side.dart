@@ -349,6 +349,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
         if (_choices.count > 0) {
           final (theirs, ours) = _choices.split(session.conflicts);
           said.add(describeUpdate(await session.settle(theirs: theirs, ours: ours)));
+          _choices.clear();
         }
         String failed(int count) => count == 0 ? '' : ' ${tr('{0} could not be added.', [countOf(count, 'song')])}';
         if (_wanted.isNotEmpty) {

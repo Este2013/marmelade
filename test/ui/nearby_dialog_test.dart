@@ -417,7 +417,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('song 1 year ours')));
       await tester.pump();
       await shoot(tester, '$tag-2-differences');
-      expect(find.text(countOf(2, 'difference')), findsOne);
+      expect(find.text(countOf(3, 'difference')), findsOne, reason: 'the notes are only here, and picked already');
+      expect(find.text(tr('Nothing yet')), findsOne);
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.text(tr('Sync')));
@@ -432,6 +433,7 @@ void main() {
           {'Ghost', 'Exit This Earth\'s Atomosphere', 'Dyscontrolled Galaxy', 'A very long title that does not fit on half of a window that is not wide', 'Theme'});
       expect({for (final t in theirs) t.title}, {'Ghost', 'Exit This Earth\'s Atomosphere', 'One More Time', 'Dyscontrolled Galaxy', 'Theme'});
       expect([for (final t in [...ours, ...theirs]) if (t.title == 'Ghost') t.releaseYear], [2019, 2019]);
+      expect([for (final t in theirs) if (t.title == 'Ghost') t.notes], ['Loud']);
       expect(files.map((f) => f.relativePath), contains('transfer_from_Pixel 7/2.wav'));
       await tester.tap(find.text(tr('Songs')));
       await tester.pump();

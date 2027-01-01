@@ -65,6 +65,7 @@ class NearbyWorkHolder extends Notifier<NearbyWork?> {
 class NearbyWork extends ChangeNotifier {
   NearbyWork(this.session, {required this._onOver}) {
     session.status = () => NearbyStatus(isBusy: isBusy || _pending != null, songs: progress?.songs ?? 0, ofSongs: progress?.ofSongs ?? 0);
+    _offer();
     _lookSoon();
   }
 
@@ -109,6 +110,12 @@ class NearbyWork extends ChangeNotifier {
     if (_isOver) return;
     _isOver = true;
     _watch?.cancel();
+  }
+
+  /// Over Bluetooth only what somebody asks for: a few hundred pictures would
+  /// take an hour.
+  void _offer() {
+    if (!session.isSlow) choices.offer(session.conflicts, there: session.canSettleThere);
   }
 
   void _tell() {
@@ -250,6 +257,7 @@ class NearbyWork extends ChangeNotifier {
     wanted.removeWhere((id) => !there.contains(id));
     toSend.removeWhere((id) => !here.contains(id));
     choices.keepOnly(session.conflicts);
+    _offer();
     if (_pending != null && wanted.length + toSend.length < picked) _triesLeft = _tries;
     comparisons++;
     _setBusy(false);
