@@ -1,23 +1,32 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
 import '../../data/nearby/shared_catalog.dart';
+import '../../data/nearby/song_editor.dart';
 import '../../data/nearby/song_file.dart';
 import '../../data/transfer/transfer_bundle.dart';
 import '../../domain/text/normalize.dart';
 import '../../l10n/tr.dart';
 import '../../services/nearby/nearby_service.dart';
+import '../../services/audio/player_controller.dart';
 import '../../widgets/info_button.dart';
+import '../../widgets/selection.dart' show ClickIntent, clickIntent;
 import 'nearby_common.dart';
 import 'nearby_compare.dart' show aboutSharing;
 import 'nearby_dialog.dart';
 import 'nearby_running.dart';
 import 'nearby_settle.dart';
+import 'song_edit_dialog.dart';
 import 'song_groups.dart';
+import 'song_preview.dart';
 
 /// Both libraries next to each other, where there is room for it: this device on
 /// the left, the other one on the right, and between them the arrows that say
 /// what goes where. Nothing moves until "Sync".
-class NearbySideBySideView extends StatefulWidget {
+class NearbySideBySideView extends ConsumerStatefulWidget {
   const NearbySideBySideView({super.key, required this.session, required this.onBack});
 
   final NearbySession session;
@@ -26,7 +35,7 @@ class NearbySideBySideView extends StatefulWidget {
   final void Function([String? note]) onBack;
 
   @override
-  State<NearbySideBySideView> createState() => _NearbySideBySideViewState();
+  ConsumerState<NearbySideBySideView> createState() => _NearbySideBySideViewState();
 }
 
 /// A song on one side or on both.
@@ -40,6 +49,7 @@ class _Line {
   final bool differs;
 
   TransferTrack get any => (here ?? there)!;
+  (int?, int?) get ids => (here?.id, there?.id);
 }
 
 class _Block {
@@ -56,7 +66,7 @@ class _Block {
 
 enum _Show { all, onlyHere, onlyThere, both }
 
-class _NearbySideBySideViewState extends State<NearbySideBySideView>
+class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
     with SingleTickerProviderStateMixin, NearbyRunner {
   late final _tabs = TabController(length: 2, vsync: this)..addListener(() => setState(() {}));
   final _search = TextEditingController();
@@ -69,6 +79,25 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
   final _toSend = <int>{};
   final _wanted = <int>{};
   final _choices = SettleChoices();
+
+  /// The row a click with Shift counts from: its block, and its song unless it is
+  /// the block itself. And which way it went, and whether that was picked.
+  ({String block, (int?, int?)? line, bool left, bool right, bool on})? _anchor;
+
+  PlayerController? _player;
+  ProviderSubscription<bool>? _playing;
+
+  /// Whether the player was playing and goes on afterwards.
+  var _goesOn = false;
+  late final _preview = SongPreview(
+    session: session,
+    engine: ref.read(previewEngineProvider),
+    onStart: _quiet,
+    onEnd: () {
+      if (_goesOn) unawaited(_player?.resume());
+      _goesOn = false;
+    },
+  )..addListener(() => setState(() {}));
 
   late List<_Block> _blocks;
   late List<_Block> _shown;
@@ -86,11 +115,14 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
   @override
   void initState() {
     super.initState();
+    _preview;
     _group();
   }
 
   @override
   void dispose() {
+    _playing?.close();
+    _preview.dispose();
     _tabs.dispose();
     _search.dispose();
     _settleSearch.dispose();
@@ -133,10 +165,12 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
       if (here == null || there == null || !seen.add(our)) continue;
       final place = ours.placeOf(here, _by);
       final theirPlace = theirs.placeOf(there, _by);
-      same.putIfAbsent(theirPlace.key, () => nameOf(place));
-      block(nameOf(place), place)
-        ..there ??= (title: theirPlace.title, artist: theirPlace.artist)
-        ..lines.add(_Line(here: here, there: there, differs: differing.contains(our)));
+      // Only for two that are albums. No album is not another name of one.
+      if (place.key != SongLabels.noAlbum && theirPlace.key != SongLabels.noAlbum) {
+        same.putIfAbsent(theirPlace.key, () => nameOf(place));
+        block(nameOf(place), place).there ??= (title: theirPlace.title, artist: theirPlace.artist);
+      }
+      block(nameOf(place), place).lines.add(_Line(here: here, there: there, differs: differing.contains(our)));
     }
     _bothCount = seen.length;
     for (final song in session.comparison.onlyHere) {
@@ -151,7 +185,14 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
     }
     _blocks = blocks.values.toList()..sort((a, b) => comparePlaces((a.title, a.artist), (b.title, b.artist)));
     for (final block in _blocks) {
-      block.lines.sort((a, b) => compareSongs(a.any, b.any));
+      if (block.key == nameOf((key: SongLabels.noAlbum, title: tr('No album'), artist: '')) && _by == GroupBy.album) {
+        block.lines.sort((a, b) {
+          final names = normalizeKey(_artistOf(a)).compareTo(normalizeKey(_artistOf(b)));
+          return names != 0 ? names : a.any.nameKey.compareTo(b.any.nameKey);
+        });
+      } else {
+        block.lines.sort((a, b) => compareSongs(a.any, b.any));
+      }
     }
     _filter();
   }
@@ -205,11 +246,108 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
   static Iterable<int> _onlyThere(Iterable<_Line> lines) =>
       lines.where((l) => l.here == null).map((l) => l.there!.id);
 
+  /// Picks the songs of a row, or lets go of them when all of them were picked.
+  /// With Shift, the rows from the one clicked before up to here do what that one
+  /// did. [left] and [right] are the ways that are meant.
+  void _click(_Block block, _Line? line, {bool left = false, bool right = false}) {
+    final to = (block: block.key, line: line?.ids);
+    final from = _anchor;
+    if (clickIntent() == ClickIntent.extend && from != null) {
+      int place(String block, (int?, int?)? line) =>
+          _rows.indexWhere((row) => row.$1.key == block && row.$2?.ids == line);
+      var (a, b) = (place(from.block, from.line), place(to.block, to.line));
+      if (a >= 0 && b >= 0) {
+        if (a > b) (a, b) = (b, a);
+        final lines = {
+          for (var i = a; i <= b; i++)
+            if (_rows[i] case (final block, final line))
+              if (line != null)
+                line
+              // The songs of an open album are rows of their own.
+              else if (i == a && a == b || i == b || !_open.contains(block.key))
+                ...block.lines,
+        };
+        setState(() {
+          void pick(Set<int> picked, Iterable<int> ids) =>
+              from.on ? picked.addAll(ids.toList()) : picked.removeAll(ids.toList());
+          if (from.left || left) pick(_wanted, _onlyThere(lines));
+          if (from.right || right) pick(_toSend, _onlyHere(lines));
+        });
+        return;
+      }
+    }
+    final lines = line == null ? block.lines : [line];
+    final there = left ? _onlyThere(lines).toList() : const <int>[];
+    final here = right ? _onlyHere(lines).toList() : const <int>[];
+    if (there.isEmpty && here.isEmpty) return;
+    final on = !(there.every(_wanted.contains) && here.every(_toSend.contains));
+    setState(() {
+      on ? _wanted.addAll(there) : _wanted.removeAll(there);
+      on ? _toSend.addAll(here) : _toSend.removeAll(here);
+      _anchor = (block: to.block, line: to.line, left: left, right: right, on: on);
+    });
+  }
+
   void _toggle(Set<int> picked, Iterable<int> ids) => setState(
         () => ids.every(picked.contains) ? picked.removeAll(ids.toList()) : picked.addAll(ids.toList()),
       );
 
+  // ------------------------------------------------------- listen, edit, delete
+
+  double _quiet() {
+    final player = ref.read(playerProvider.notifier);
+    _player = player;
+    final now = ref.read(playerProvider);
+    if (now.isPlaying) {
+      _goesOn = true;
+      unawaited(player.pause());
+    }
+    // Started again with a key of the keyboard, say: one at a time.
+    _playing ??= ref.listenManual(playerProvider.select((s) => s.isPlaying), (_, isPlaying) {
+      if (!isPlaying || _preview.song == null) return;
+      _goesOn = false;
+      unawaited(_preview.stop());
+    });
+    return now.volume;
+  }
+
+  Future<void> _edit(_Line line, {required bool there}) async {
+    final song = (there ? line.there : line.here)!;
+    final other = there ? line.here : line.there;
+    final names = [tr('this device'), session.device.name];
+    final device = names[there ? 1 : 0];
+    final otherDevice = names[there ? 0 : 1];
+    final answer = await showSongEditDialog(
+      context,
+      song: song,
+      library: (there ? session.there : session.here).bundle,
+      device: device,
+      alsoOn: other != null && (there || session.canEditThere) ? otherDevice : null,
+      onDelete: [
+        tr('The file goes from {0}, and with it the plays, heart, lyrics and place in playlists there. This cannot be undone.', [device]),
+        other == null
+            ? tr('It is not on {0}, so this may be the only copy.', [otherDevice])
+            : tr('It stays on {0}.', [otherDevice]),
+        if (there && session.device.platform == 'android') tr('Android may ask on {0} first, so keep it at hand.', [device]),
+      ].join('\n\n'),
+    );
+    if (answer == null || !mounted) return;
+    if (_preview.song != null && (answer.delete || session.isSlow)) await _preview.stop();
+    await run(() async {
+      if (answer.delete) {
+        return await session.delete(song.id, there: there)
+            ? tr('"{0}" was deleted from {1}.', [song.title, device])
+            : tr('"{0}" was not deleted from {1}.', [song.title, device]);
+      }
+      var done = await session.edit(song.id, answer.changes, there: there);
+      if (answer.onBoth && other != null) done = await session.edit(other.id, answer.changes, there: !there) && done;
+      return done ? tr('"{0}" was changed.', [answer.changes.read<String>(SongChanges.title) ?? song.title]) : tr('That song is not there any more.');
+    });
+  }
+
   Future<void> _sync() => run(() async {
+        // Over Bluetooth it would be in the way.
+        if (_preview.isLoading || session.isSlow) await _preview.stop();
         final said = <String>[];
         // The words first: they are quick, and a transfer can be stopped.
         if (_choices.count > 0) {
@@ -308,6 +446,8 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
             ),
           ),
         ),
+        if (_preview.song case final song?)
+          SongPreviewBar(preview: _preview, artist: (_preview.isThere ? _artistThere : _artistHere)[song.id] ?? ''),
         if (isBusy)
           NearbyProgressBar(progress: progress, onStop: progress == null ? null : session.cancel)
         // What is in common has a button of its own.
@@ -417,7 +557,7 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
           child: _SideRow(
             height: 56,
             left: _deviceHead(theme, tr('This device'), session.here, Icons.computer_outlined),
-            middle: _arrows(all, isHead: true),
+            middle: _arrows(all),
             right: _deviceHead(
               theme,
               session.device.name,
@@ -434,7 +574,7 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
                   itemCount: _rows.length,
                   itemBuilder: (context, index) {
                     final (block, line) = _rows[index];
-                    return line == null ? _blockRow(theme, block) : _lineRow(theme, line);
+                    return line == null ? _blockRow(theme, block) : _lineRow(theme, block, line);
                   },
                 ),
         ),
@@ -466,7 +606,8 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
 
   /// The arrows of some songs: to the left for those only there, to the right
   /// for those only here.
-  Widget _arrows(List<_Line> lines, {bool isHead = false}) {
+  Widget _arrows(List<_Line> lines, {_Block? block, _Line? line}) {
+    final isHead = block == null;
     Widget arrow(IconData icon, String tooltip, Set<int> picked, List<int> ids) {
       if (ids.isEmpty) return const SizedBox(width: 36);
       final count = ids.where(picked.contains).length;
@@ -481,7 +622,9 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
           tooltip: isHead ? tr('{0}, everything shown', [tooltip]) : tooltip,
           iconSize: 20,
           padding: EdgeInsets.zero,
-          onPressed: () => _toggle(picked, ids),
+          onPressed: () => block == null
+              ? _toggle(picked, ids)
+              : _click(block, line, left: identical(picked, _wanted), right: identical(picked, _toSend)),
           icon: Icon(icon),
         ),
       );
@@ -557,14 +700,18 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
           );
     return InkWell(
       key: ValueKey('block ${block.key}'),
-      onTap: () => setState(() {
-        isOpen ? _open.remove(block.key) : _open.add(block.key);
-        _layOut();
-      }),
+      onTap: () {
+        // Shift and Ctrl pick. A plain click opens it, as it always has.
+        if (clickIntent() != ClickIntent.open) return _click(block, null, left: true, right: true);
+        setState(() {
+          isOpen ? _open.remove(block.key) : _open.add(block.key);
+          _layOut();
+        });
+      },
       child: _SideRow(
         height: 56,
         left: side(block.lines.where((l) => l.here != null).length, block.title, block.artist),
-        middle: _arrows(block.lines),
+        middle: _arrows(block.lines, block: block),
         right: side(
           block.lines.where((l) => l.there != null).length,
           block.there?.title ?? block.title,
@@ -574,15 +721,17 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
     );
   }
 
-  Widget _lineRow(ThemeData theme, _Line line) {
-    Widget side(TransferTrack? song, LibrarySnapshot library, Map<int, String> artists) {
+  Widget _lineRow(ThemeData theme, _Block block, _Line line) {
+    Widget side(TransferTrack? song, LibrarySnapshot library, Map<int, String> artists, {required bool there}) {
       if (song == null) return const SizedBox();
+      final canEdit = !there || session.canEditThere;
       final file = library.files[song.id];
       final artist = artists[song.id] ?? '';
       final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
       return Row(
         children: [
-          const SizedBox(width: 32),
+          SongPreviewButton(preview: _preview, song: song, there: there),
+          const SizedBox(width: 8),
           Expanded(
             child: Text.rich(
               TextSpan(text: song.title, children: [
@@ -596,23 +745,30 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
             const SizedBox(width: 8),
             Text('${file.fileName.split('.').last.toUpperCase()} · ${sizeText(file.sizeBytes)}', style: quiet),
           ],
+          if (canEdit || session.device.isMine)
+            SizedBox.square(
+              dimension: 32,
+              child: IconButton(
+                tooltip: canEdit ? tr('Edit') : tr('{0} needs a newer version of Marmelade for this.', [session.device.name]),
+                iconSize: 16,
+                padding: EdgeInsets.zero,
+                color: theme.colorScheme.onSurfaceVariant,
+                onPressed: canEdit ? () => unawaited(_edit(line, there: there)) : null,
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            ),
         ],
       );
     }
 
-    final only = line.there == null
-        ? () => _toggle(_toSend, [line.here!.id])
-        : line.here == null
-            ? () => _toggle(_wanted, [line.there!.id])
-            : null;
     return InkWell(
       key: ValueKey('song ${line.here?.id} ${line.there?.id}'),
-      onTap: only,
+      onTap: () => _click(block, line, left: line.here == null, right: line.there == null),
       child: _SideRow(
         height: 44,
-        left: side(line.here, session.here, _artistHere),
-        middle: _arrows([line]),
-        right: side(line.there, session.there, _artistThere),
+        left: side(line.here, session.here, _artistHere, there: false),
+        middle: _arrows([line], block: block, line: line),
+        right: side(line.there, session.there, _artistThere, there: true),
       ),
     );
   }

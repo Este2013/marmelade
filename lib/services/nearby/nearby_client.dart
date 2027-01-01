@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:typed_data' show Uint8List;
 
 import '../../data/nearby/incoming_songs.dart';
+import '../../data/nearby/song_editor.dart';
 import '../../data/nearby/song_file.dart';
 import 'device_certificate.dart';
 import 'nearby_device.dart';
@@ -247,6 +248,34 @@ class NearbyClient {
     final bytes = await readBytes(response.timeout(_silence), most: 64 * 1024 * 1024);
     return bytes.isEmpty || response.statusCode != HttpStatus.ok ? null : Uint8List.fromList(bytes);
   }
+
+  /// Corrects a song over there. Whether it was still there.
+  Future<bool> change(int id, SongChanges changes) async =>
+      (await _persist(() => _json('POST', '/songs/$id/change', body: changes.toJson())))['done'] == true;
+
+  /// Deletes a song over there for good. Whether it is gone. Somebody may have to
+  /// say yes on that device first.
+  Future<bool> delete(int id) async =>
+      (await _json('DELETE', '/songs/$id', answerWithin: const Duration(minutes: 3)))['done'] == true;
+
+  /// Brings the file of a song to [to], to be listened to.
+  Future<void> download(int id, File to, {void Function(int bytes)? onBytes}) => _persist(() async {
+        final response = await _send('GET', '/songs/$id', query: {'from': '0'});
+        if (response.statusCode == HttpStatus.gone) {
+          await response.drain<void>();
+          throw const NearbyException(NearbyProblem.other, 'the song is gone');
+        }
+        var have = 0;
+        final sink = to.openWrite();
+        try {
+          await sink.addStream(response.timeout(_silence).map((chunk) {
+            onBytes?.call(have += chunk.length);
+            return chunk;
+          }));
+        } finally {
+          await sink.close();
+        }
+      });
 
   /// Brings the songs of [songs] here, then has it add them.
   Future<IncomingResult> fetch(IncomingSongs songs, {void Function(NearbyProgress)? onProgress}) async {

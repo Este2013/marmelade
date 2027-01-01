@@ -353,8 +353,8 @@ class _SongPickerState extends State<_SongPicker> with AutomaticKeepAliveClientM
       places.putIfAbsent(place.key, () => SongGroup(place.title, place.artist, [])).songs.add(song);
     }
     _groups = places.values.toList()..sort((a, b) => comparePlaces((a.title, a.artist), (b.title, b.artist)));
-    for (final group in _groups) {
-      group.songs.sort(compareSongs);
+    for (final MapEntry(:key, value: group) in places.entries) {
+      group.songs.sort(key == SongLabels.noAlbum ? byArtist((song) => _artistOf[song.id]) : compareSongs);
     }
   }
 
