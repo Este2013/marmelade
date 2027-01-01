@@ -123,10 +123,13 @@ right, the songs on both on the same line. Arrows between them say what goes
 where, for a song, an album or everything shown. Nothing moves until "Sync".
 
 "Differences" (`nearby_settle.dart`) lists the songs, albums and artists on both
-where each side says something else: title, artists, album, track number, year,
-cover, lyrics, notes, kind, description. A blank is no opinion and does not show
-up. Picking a side changes the other one with the next sync, and what is left
-open stays as it is on each. Between somebody's own devices only; with someone
+where the two sides are not the same: title, artists, album, track number, year,
+cover, lyrics, notes, kind, description, other names, links, tags, franchise.
+Picking a side changes the other one with the next sync, and what is left open
+stays as it is on each. What only one side says replaces nothing, so it is picked
+from the start, except over Bluetooth, where the pictures would take too long. An
+album that only one side knows the artist of is still the same album, unless
+another one there has its name. Between somebody's own devices only; with someone
 else's, "In common" is there instead.
 
 A side that was picked goes as a bundle with only those facts, and `settles` says

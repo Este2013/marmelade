@@ -878,8 +878,11 @@ class NearbySession {
     return _client.fetch(await _service.prepare(_part(there, theirs), device), onProgress: onProgress);
   }
 
-  Future<IncomingResult> send(Set<int> ours, {void Function(NearbyProgress)? onProgress}) =>
-      _client.send(_part(here, ours), artwork: _service.artwork, onProgress: onProgress);
+  Future<IncomingResult> send(Set<int> ours, {void Function(NearbyProgress)? onProgress}) async {
+    final result = await _client.send(_part(here, ours), artwork: _service.artwork, onProgress: onProgress);
+    AppLog.instance.info('songs sent to a nearby device', tag: 'nearby', fields: {'songs': result.songs, 'failed': result.failed});
+    return result;
+  }
 
   /// Has each device learn what the other knows about the songs on both.
   Future<IncomingResult> share() async {
@@ -888,6 +891,10 @@ class NearbySession {
         LibrarySnapshot(bundle: bundleFor(all.bundle, ids.toSet(), personal: device.isMine), files: const {});
     final here = await _client.fetch(await _service.prepare(about(there, both.keys), device));
     final there_ = await _client.send(about(this.here, both.values), artwork: _service.artwork);
+    AppLog.instance.info('details shared with a nearby device', tag: 'nearby', fields: {
+      'songsHere': here.updated,
+      'songsThere': there_.updated,
+    });
     return IncomingResult(
       updated: here.updated + there_.updated,
       albums: here.albums + there_.albums,
@@ -934,6 +941,10 @@ class NearbySession {
         await _client.send(only(pick(thereWas, hereWas, forThere)), artwork: _service.artwork, settles: settles);
       }
     }
+    AppLog.instance.info('settled with a nearby device', tag: 'nearby', fields: {
+      'here': theirs.values.fold<int>(0, (sum, fields) => sum + fields.length),
+      'there': ours.values.fold<int>(0, (sum, fields) => sum + fields.length),
+    });
     final all = {...theirs.keys, ...ours.keys};
     int count(SharedKind kind) => all.where((e) => e.kind == kind).length;
     return IncomingResult(

@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ import 'package:marmelade/data/nearby/song_file.dart';
 import 'package:marmelade/data/transfer/library_importer.dart';
 import 'package:marmelade/data/transfer/transfer_bundle.dart';
 import 'package:marmelade/domain/text/normalize.dart';
+import 'package:marmelade/features/nearby/nearby_settle.dart';
 import 'package:marmelade/services/nearby/nearby_client.dart';
 import 'package:marmelade/services/nearby/nearby_device.dart';
 import 'package:marmelade/services/nearby/nearby_protocol.dart';
@@ -113,9 +116,10 @@ void main() {
         SharedField.number: ('3', '2-5'),
         SharedField.lyrics: ('one\ntwo', 'one\n2'),
         SharedField.notes: ('mine', 'theirs'),
+        SharedField.year: ('2019', ''),
       },
-      reason: 'the phone has no year, which is no opinion',
     );
+    expect(song.differences.singleWhere((d) => d.field == SharedField.year).onlySide, isTrue, reason: 'the phone has none');
 
     await settleThere(
       SharedCatalog.takingSongs(theirs.bundle, mine.bundle, {
@@ -138,7 +142,123 @@ void main() {
     final kept = await track(pc, here);
     expect((kept.title, kept.trackNo, kept.notes, kept.isFavorite), ('Ghost', 3, 'theirs', false));
     expect(await artistsOf(pc, here), ['Camellia']);
+    final left = (await look()).$3.singleWhere((e) => e.kind == SharedKind.song);
+    expect([for (final d in left.differences) d.field], [SharedField.year]);
+  });
+
+  test('what only one device says is a difference too, and is filled in on the other', () async {
+    pair();
+    // So that nothing has the same number on both.
+    await phone.describe(await phone.addSong('other.wav', seed: 8), title: 'Other', artist: 'Other', album: 'Other');
+    final here = await pc.addSong('a.wav', seed: 1);
+    final there = await phone.addSong('a.wav', seed: 1);
+    final mine = await pc.describe(here, title: 'Dust', artist: 'At the Garret', album: 'Attic');
+    final theirs = await phone.describe(there, title: 'Dust', artist: 'At the Garret', album: 'Attic');
+    // The phone does not say whose album it is.
+    await (phone.db.update(phone.db.albums)..where((a) => a.id.equals(theirs.album)))
+        .write(const AlbumsCompanion(albumArtistId: Value(null)));
+
+    // Somebody, or an app for them, tells the PC all about it.
+    final db = pc.db;
+    Future<int> picture(int seed) async {
+      // A PNG of one dot, with something after it that makes it another one.
+      final png = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+      final stored = (await pc.art.putBytes(Uint8List.fromList([...png, seed])))!;
+      return db.into(db.images).insert(ImagesCompanion.insert(
+            sha256: stored.sha256,
+            kind: ImageKind.userProvided,
+            mimeType: stored.mimeType,
+            byteSize: stored.byteSize,
+            storedPath: stored.storedPath,
+          ));
+    }
+
+    final franchise = await db.into(db.copyrights).insert(CopyrightsCompanion.insert(name: 'Garret', nameKey: 'garret'));
+    final tag = await db.into(db.tags).insert(TagsCompanion.insert(name: 'Folk', nameKey: 'folk'));
+    await (db.update(db.artists)..where((a) => a.id.equals(mine.artist))).write(ArtistsCompanion(
+      description: const Value('A duo.'),
+      kind: const Value(ArtistKind.group),
+      imageId: Value(await picture(50)),
+      copyrightId: Value(franchise),
+    ));
+    await db.into(db.artistLinks).insert(ArtistLinksCompanion.insert(artistId: mine.artist, url: 'https://example.org/garret'));
+    await db.into(db.artistTags).insert(ArtistTagsCompanion.insert(artistId: mine.artist, tagId: tag));
+    await (db.update(db.albums)..where((a) => a.id.equals(mine.album))).write(AlbumsCompanion(
+      description: const Value('Their first.'),
+      releaseYear: const Value(2021),
+      imageId: Value(await picture(100)),
+    ));
+    await db.into(db.albumTags).insert(AlbumTagsCompanion.insert(albumId: mine.album, tagId: tag));
+    await (db.update(db.tracks)..where((t) => t.id.equals(here))).write(TracksCompanion(
+      releaseYear: const Value(2021),
+      notes: const Value('live take'),
+      imageId: Value(await picture(150)),
+      copyrightId: Value(franchise),
+    ));
+    await db.into(db.trackTags).insert(TrackTagsCompanion.insert(trackId: here, tagId: tag));
+    await db.into(db.lyrics).insert(LyricsCompanion.insert(trackId: here, content: const Value('la la')));
+    // And one thing only the phone knows.
+    await (phone.db.update(phone.db.tracks)..where((t) => t.id.equals(there))).write(const TracksCompanion(trackNo: Value(4)));
+
+    final (pcHas, phoneHas, entries) = await look();
+    Set<SharedField> fields(SharedKind kind, {required bool ours}) => {
+          for (final e in entries.where((e) => e.kind == kind))
+            for (final d in e.differences)
+              if (d.onlySide == ours) d.field,
+        };
+    expect({for (final e in entries) (e.kind, e.ours, e.theirs)}, {
+      (SharedKind.song, here, there),
+      (SharedKind.album, mine.album, theirs.album),
+      (SharedKind.artist, mine.artist, theirs.artist),
+    });
+    expect(fields(SharedKind.artist, ours: true), {
+      SharedField.description, SharedField.kind, SharedField.picture, SharedField.franchise, SharedField.links, SharedField.tags,
+    });
+    expect(fields(SharedKind.album, ours: true), {
+      SharedField.artists, SharedField.description, SharedField.year, SharedField.picture, SharedField.tags,
+    });
+    expect(fields(SharedKind.song, ours: true), {
+      SharedField.year, SharedField.notes, SharedField.picture, SharedField.franchise, SharedField.tags, SharedField.lyrics,
+    });
+    expect(fields(SharedKind.song, ours: false), {SharedField.number});
+
+    // All of it is picked without anybody picking it.
+    final choices = SettleChoices()..offer(entries, there: true);
+    expect(choices.count, 18);
+    final (forHere, forThere) = choices.split(entries);
+    for (final (settles, isSong) in [(Settles.catalog, false), (Settles.songs, true)]) {
+      final pick = isSong ? SharedCatalog.takingSongs : SharedCatalog.taking;
+      await settleThere(
+        pick(phoneHas.bundle, pcHas.bundle, {
+          for (final e in forThere.entries)
+            if ((e.key.kind == SharedKind.song) == isSong) e.key.swapped: e.value,
+        }),
+        settles,
+      );
+    }
+    await settleHere(SharedCatalog.takingSongs(pcHas.bundle, phoneHas.bundle, forHere), Settles.songs);
+
     expect((await look()).$3, isEmpty);
+    final artist = await (phone.db.select(phone.db.artists)..where((a) => a.id.equals(theirs.artist))).getSingle();
+    expect((artist.description, artist.kind), ('A duo.', ArtistKind.group));
+    expect([artist.imageId, artist.copyrightId], everyElement(isNotNull));
+    final album = await (phone.db.select(phone.db.albums)..where((a) => a.id.equals(theirs.album))).getSingle();
+    expect((album.description, album.releaseYear, album.albumArtistId), ('Their first.', 2021, theirs.artist));
+    expect(album.imageId, isNotNull);
+    expect(await phone.db.select(phone.db.albums).get(), hasLength(2), reason: 'no second one');
+    final song = await track(phone, there);
+    expect((song.releaseYear, song.notes, song.trackNo), (2021, 'live take', 4));
+    expect(song.imageId, isNotNull);
+    expect((await track(pc, here)).trackNo, 4);
+    for (final image in await phone.db.select(phone.db.images).get()) {
+      expect(await phone.art.exists(image.storedPath), isTrue);
+    }
+
+    // What was left open is not picked a second time.
+    choices.clear();
+    choices.offer(entries, there: true);
+    expect(choices.count, 0);
   });
 
   test('an album is settled on the device that was wrong', () async {

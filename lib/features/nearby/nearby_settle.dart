@@ -25,6 +25,23 @@ class SettleChoices {
     if (fields.isEmpty) _right.remove(entry.key);
   }
 
+  final _offered = <String>{};
+
+  /// Picks what only one side says, once: there is nothing it would replace.
+  /// [there] is whether the other device can be changed.
+  void offer(List<SharedEntry> entries, {required bool there}) {
+    for (final entry in entries) {
+      for (final difference in entry.differences) {
+        final side = difference.onlySide;
+        if (side == null || (side && !there)) continue;
+        if (_offered.add('${entry.key} ${difference.field.name} $side')) set(entry, difference.field, side);
+      }
+    }
+  }
+
+  /// After all of it was done.
+  void clear() => _right.clear();
+
   /// Forgets what is no longer different.
   void keepOnly(List<SharedEntry> entries) {
     final open = {for (final e in entries) e.key: {for (final d in e.differences) d.field}};
@@ -107,7 +124,12 @@ class _NearbySettleViewState extends State<NearbySettleView> with AutomaticKeepA
     ];
 
     void all(bool ours) {
-      final lines = [for (final entry in shown) for (final d in entry.differences) (entry, d.field)];
+      final lines = [
+        for (final entry in shown)
+          for (final d in entry.differences)
+            if (d.onlySide != !ours) (entry, d.field),
+      ];
+      if (lines.isEmpty) return;
       final isAll = lines.every((l) => widget.choices.of(l.$1, l.$2) == ours);
       for (final (entry, field) in lines) {
         widget.choices.set(entry, field, isAll ? null : ours);
@@ -161,7 +183,7 @@ class _NearbySettleViewState extends State<NearbySettleView> with AutomaticKeepA
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
               session.canSettleThere
-                  ? tr('Pick the side that is right, and the other one changes. What you leave open stays as it is on each.')
+                  ? tr('Pick the side that is right, and the other one changes with the next sync. What only one side has is picked already. What you leave open stays as it is on each.')
                   : tr('{0} has an older version of Marmelade, so only this device can change. Update it to pick this side too.', [name]),
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
@@ -244,15 +266,27 @@ class _NearbySettleViewState extends State<NearbySettleView> with AutomaticKeepA
   Widget _difference(ThemeData theme, SharedEntry entry, SharedDifference difference) {
     final field = difference.field;
     final right = widget.choices.of(entry, field);
+    final nothing = Text(
+      tr('Nothing yet'),
+      style: theme.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic, color: theme.colorScheme.onSurfaceVariant),
+    );
     final (ours, theirs) = field == SharedField.picture
-        ? (_picture(difference.ours!, isOurs: true), _picture(difference.theirs, isOurs: false))
-        : switch (excerpts(sharedValue(field, difference.ours!), sharedValue(field, difference.theirs))) {
+        ? (
+            difference.onlySide == false ? nothing : _picture(difference.ours!, isOurs: true),
+            difference.onlySide == true ? nothing : _picture(difference.theirs, isOurs: false),
+          )
+        : switch (excerpts(sharedValue(field, difference.ours ?? ''), sharedValue(field, difference.theirs))) {
             (final a, final b) => (
-                Text(a, maxLines: 4, overflow: TextOverflow.ellipsis),
-                Text(b, maxLines: 4, overflow: TextOverflow.ellipsis),
+                difference.onlySide == false ? nothing : Text(a, maxLines: 4, overflow: TextOverflow.ellipsis),
+                difference.onlySide == true ? nothing : Text(b, maxLines: 4, overflow: TextOverflow.ellipsis),
               ),
           };
     void pick(bool isOurs) {
+      // Nothing cannot be right. It leaves the other one as it is.
+      if (difference.onlySide == !isOurs) {
+        widget.choices.set(entry, field, null);
+        return widget.onChange();
+      }
       widget.choices.set(entry, field, right == isOurs ? null : isOurs);
       widget.onChange();
     }
