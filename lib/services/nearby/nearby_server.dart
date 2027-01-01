@@ -38,6 +38,16 @@ abstract interface class NearbyHost {
   /// Deletes a song here for good, which [file] is the file of. Whether it is gone.
   Future<bool> deleteSong(int id, SongFile file);
 
+  /// Something came from [device], on that visit. [status] is what it says it is
+  /// doing, now and then.
+  void heard(PairedDevice device, String visit, {required bool isSlow, NearbyStatus? status});
+
+  /// The visit was ended over there.
+  void left(PairedDevice device, String visit);
+
+  /// Whether the person here ended that visit.
+  bool isEnded(String visit);
+
   /// Somebody wants to pair. The person here answers through [request].
   void asked(PairingRequest request);
 }
@@ -130,6 +140,11 @@ class NearbyServer {
     _shown.clear();
   }
 
+  /// Ends what [device] is sending here, and keeps the songs that are complete.
+  Future<void> endIncoming(PairedDevice device) async {
+    if (_incoming case final running? when running.device.id == device.id) await running.end(details: false);
+  }
+
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;
     try {
@@ -194,13 +209,33 @@ class NearbyServer {
     }
 
     final device = _authorised(request);
+    final said = (request.headers.value(NearbyProtocol.visitHeader) ?? '').split(';');
+    final isSlow = said.last == 'slow';
+    final visit = said.first.length > 100 ? '' : said.first;
+    // Called with everything that comes or goes, so a long song does not look
+    // like silence, and stops when the visit was ended.
+    void alive([NearbyStatus? status]) {
+      if (visit.isEmpty) return;
+      if (host.isEnded(visit)) throw const NearbyException(NearbyProblem.stopped);
+      host.heard(device, visit, isSlow: isSlow, status: status);
+    }
+
+    final isBye = request.method == 'POST' && path.length == 1 && path.single == 'bye';
+    if (!isBye) alive();
     switch ((request.method, path)) {
+      case ('POST', ['here']):
+        alive(NearbyStatus.fromJson(await readJson(request)));
+        return host.intro.toJson();
+      case ('POST', ['bye']):
+        await endIncoming(device);
+        if (visit.isNotEmpty) host.left(device, visit);
+        return const {};
       case ('GET', ['library']):
         final snapshot = await host.libraryFor(device);
         _shown[device.id] = snapshot;
         return snapshot.toJson();
       case ('GET', ['songs', final id]):
-        await _sendSong(request, _shown[device.id]?.files[int.parse(id)]);
+        await _sendSong(request, _shown[device.id]?.files[int.parse(id)], alive);
         return null;
       case ('POST', ['songs', final id, 'change']):
         _shownSong(device, id);
@@ -221,7 +256,7 @@ class NearbyServer {
       case ('POST', ['incoming']):
         return _incomingStart(request, device);
       case (final method, ['incoming', final job, ...final rest]):
-        return _incomingStep(request, device, method, job, rest);
+        return _incomingStep(request, device, method, job, rest, alive);
     }
     request.response.statusCode = HttpStatus.notFound;
     return const {'problem': 'other'};
@@ -335,7 +370,7 @@ class NearbyServer {
     });
   }
 
-  Future<void> _sendSong(HttpRequest request, SongFile? song) async {
+  Future<void> _sendSong(HttpRequest request, SongFile? song, void Function() alive) async {
     final response = request.response;
     final path = song?.localPath;
     final file = path == null ? null : File(path);
@@ -346,7 +381,10 @@ class NearbyServer {
     final from = int.tryParse(request.uri.queryParameters['from'] ?? '') ?? 0;
     if (from < 0 || from > song.sizeBytes) throw const FormatException('no such place in it');
     response.contentLength = song.sizeBytes - from;
-    await response.addStream(file.openRead(from));
+    await response.addStream(file.openRead(from).map((chunk) {
+      alive();
+      return chunk;
+    }));
   }
 
   // --------------------------------------------------------------- receiving
@@ -384,6 +422,7 @@ class NearbyServer {
     String method,
     String job,
     List<String> rest,
+    void Function() alive,
   ) async {
     if (method == 'POST' && rest.firstOrNull == 'finish') {
       if (_last case (final id, final result) when id == job) return result.toJson();
@@ -400,7 +439,10 @@ class NearbyServer {
           final kept = await incoming.songs.addSong(
             int.parse(id),
             int.parse(request.uri.queryParameters['from'] ?? '0'),
-            request.timeout(NearbyProtocol.silence),
+            request.timeout(NearbyProtocol.silence).map((chunk) {
+              alive();
+              return chunk;
+            }),
           );
           return {'kept': kept};
         case ('PUT', ['art', final sha]):

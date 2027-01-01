@@ -19,14 +19,15 @@ import '../../services/nearby/nearby_service.dart';
 import '../../widgets/info_button.dart';
 import '../library/add_music_folder.dart';
 import 'nearby_compare.dart';
+import 'nearby_running.dart' show ReconnectingChip;
 import 'nearby_side_by_side.dart';
 import 'nearby_without_wifi.dart';
+import 'nearby_work.dart';
 
 /// Finds the other devices around, and moves songs between them and this one.
 Future<void> showNearbyDialog(BuildContext context) => showDialog<void>(
       context: context,
-      // A tap beside it would cut a transfer short.
-      barrierDismissible: false,
+      // What goes on does not need it. The banner in the app leads back here.
       builder: (context) => isCompact(context)
           ? const Dialog.fullscreen(child: NearbyView())
           : const Dialog(
@@ -47,7 +48,22 @@ String describeProblem(Object error) => switch (error is NearbyException ? error
       NearbyProblem.otherVersion => tr('The two devices have different versions of Marmelade. Update both.'),
       NearbyProblem.full => tr('There is no room left on the device that receives.'),
       NearbyProblem.cancelled => tr('The transfer was stopped. What had arrived is kept.'),
+      NearbyProblem.stopped => tr('The connection was ended on the other device.'),
       NearbyProblem.other => tr('That did not work.'),
+    };
+
+/// What ended, and by whom.
+String describeNotice(NearbyNotice notice) => switch (notice.ending) {
+      NearbyEnding.transfer => tr('{0} stopped the transfer.', [notice.device]),
+      NearbyEnding.connection => tr('{0} ended the connection.', [notice.device]),
+      NearbyEnding.lost => tr('{0} went away and did not come back.', [notice.device]),
+      NearbyEnding.problem => '${notice.device}: ${describeProblem(NearbyException(notice.problem ?? NearbyProblem.other))}',
+    };
+
+/// How songs that came from another device went.
+String describeArrival(NearbyArrival arrival) => switch (arrival.result) {
+      null => tr('That did not work.'),
+      final result => arrival.songs.expected == 0 ? describeUpdate(result) : describeResult(result),
     };
 
 String describeResult(IncomingResult result) => [
@@ -81,11 +97,9 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
 
   /// The device that is being connected to, by id.
   String? _busyWith;
-  NearbySession? _session;
-
   /// Whether there was room to show both libraries next to each other when the
-  /// session began. It stays that way, since a transfer belongs to its page.
-  var _isWide = false;
+  /// page opened. It stays that way, for a list not to jump.
+  bool? _isWide;
   var _failed = false;
 
   /// What went wrong last. On the page, since a snack bar would be under it.
@@ -108,7 +122,6 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
   @override
   void dispose() {
     if (_asking case final asking? when !asking.answer.isCompleted) asking.answer.complete(null);
-    _session?.close();
     unawaited(Future.microtask(_service.close));
     _scroll.dispose();
     super.dispose();
@@ -147,11 +160,10 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
 
   Future<void> _openSession(PairedDevice device, {FoundDevice? through}) async {
     final session = await _service.connect(device, through: through);
+    // Closed meanwhile, and there is nothing yet to go on with.
     if (!mounted) return session.close();
-    setState(() {
-      _session = session;
-      _isWide = isDesktop && MediaQuery.sizeOf(context).width >= 1000;
-    });
+    _isWide = null;
+    ref.read(nearbyWorkProvider.notifier).start(session);
   }
 
   Future<void> _pair(FoundDevice device) => _run(device.intro.id, () => _pairWith(device)).whenComplete(() {
@@ -225,16 +237,14 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
 
   @override
   Widget build(BuildContext context) {
-    final session = _session;
-    final page = PopScope(
-      canPop: session == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _leaveSession();
-      },
-      child: session != null
-          ? _isWide
-              ? NearbySideBySideView(session: session, onBack: _leaveSession)
-              : NearbyCompareView(session: session, onBack: _leaveSession)
+    final work = ref.watch(nearbyWorkProvider);
+    final isWide = work != null && (_isWide ??= isDesktop && MediaQuery.sizeOf(context).width >= 1000);
+    void close() => Navigator.of(context).pop();
+    final end = ref.read(nearbyWorkProvider.notifier).end;
+    final page = work != null
+          ? isWide
+              ? NearbySideBySideView(key: ObjectKey(work), work: work, onBack: end, onClose: close)
+              : NearbyCompareView(key: ObjectKey(work), work: work, onBack: end, onClose: close)
           : Column(
               children: [
                 Padding(
@@ -259,19 +269,9 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
                 const Divider(height: 1),
                 Expanded(child: _list(ref.watch(nearbyProvider))),
               ],
-            ),
-    );
+            );
     if (isCompact(context)) return page;
-    final isWide = session != null && _isWide;
     return SizedBox(width: isWide ? 1360 : 680, height: isWide ? 1000 : 720, child: page);
-  }
-
-  void _leaveSession([String? note]) {
-    _session?.close();
-    setState(() {
-      _session = null;
-      _note = note;
-    });
   }
 
   Widget _list(NearbyState state) {
@@ -295,6 +295,7 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
       children: [
         if (_note case final note?) NearbyNote(note, onDismiss: () => _say(null)),
+        if (state.notice case final notice?) NearbyNote(describeNotice(notice), onDismiss: _service.dismissNotice),
         if (_asking case final asking?)
           PairingCard(
             key: ValueKey(asking.code),
@@ -311,6 +312,7 @@ class _NearbyViewState extends ConsumerState<NearbyView> {
             code: request.code,
             onAnswer: (answer) => answer == null ? request.decline() : request.accept(isMine: answer.isMine),
           ),
+        if (state.visitor case final visitor?) _VisitorCard(visitor, onStop: () => unawaited(_service.stopVisit())),
         if (state.arrival case final arrival?) _ArrivalCard(arrival, onDismiss: _service.dismissArrival),
         for (final device in paired)
           ListTile(
@@ -515,6 +517,42 @@ class NearbyNote extends StatelessWidget {
       );
 }
 
+/// A device that connected to this one, and is used from there.
+class _VisitorCard extends StatelessWidget {
+  const _VisitorCard(this.visitor, {required this.onStop});
+
+  final NearbyVisitor visitor;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = visitor.status;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        leading: const Icon(Icons.sync),
+        title: Text(tr('Connected to {0}', [visitor.device.name])),
+        subtitle: visitor.isLost
+            ? Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: ReconnectingChip(device: visitor.device.name),
+                ),
+              )
+            : Text(
+                !status.isBusy
+                    ? tr('Pick the songs there.')
+                    : status.ofSongs > 0
+                        ? tr('{0} of {1} songs', [status.songs, status.ofSongs])
+                        : tr('Working…'),
+              ),
+        trailing: TextButton(onPressed: onStop, child: Text(status.isBusy ? tr('Stop') : tr('Disconnect'))),
+      ),
+    );
+  }
+}
+
 class _ArrivalCard extends StatelessWidget {
   const _ArrivalCard(this.arrival, {required this.onDismiss});
 
@@ -524,7 +562,6 @@ class _ArrivalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final songs = arrival.songs;
-    final result = arrival.result;
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -535,11 +572,7 @@ class _ArrivalCard extends StatelessWidget {
             subtitle: Text(
               !arrival.ended
                   ? tr('{0} of {1} songs', [songs.arrived, songs.expected])
-                  : result == null
-                      ? tr('That did not work.')
-                      : songs.expected == 0
-                          ? describeUpdate(result)
-                          : describeResult(result),
+                  : describeArrival(arrival),
             ),
             trailing: arrival.ended
                 ? IconButton(tooltip: tr('Close'), onPressed: onDismiss, icon: const Icon(Icons.close))

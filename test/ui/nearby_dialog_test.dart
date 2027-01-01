@@ -13,13 +13,17 @@ import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/core/os/platform_support.dart';
 import 'package:marmelade/data/transfer/transfer_bundle.dart';
+import 'package:marmelade/features/nearby/nearby_banner.dart';
 import 'package:marmelade/features/nearby/nearby_dialog.dart';
 import 'package:marmelade/features/nearby/nearby_without_wifi.dart';
 import 'package:marmelade/features/nearby/song_preview.dart';
 import 'package:marmelade/l10n/tr.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
+import 'package:marmelade/services/nearby/nearby_client.dart';
+import 'package:marmelade/services/nearby/nearby_device.dart';
 import 'package:marmelade/services/nearby/nearby_discovery.dart';
 import 'package:marmelade/services/nearby/nearby_links.dart';
+import 'package:marmelade/services/nearby/nearby_protocol.dart';
 import 'package:marmelade/services/nearby/nearby_service.dart';
 import 'package:path/path.dart' as p;
 
@@ -27,6 +31,7 @@ import '../support/fake_links.dart';
 import '../support/nearby_machine.dart';
 import '../support/phone_screen.dart';
 import '../support/silent_player.dart';
+import '../support/slow_road.dart';
 
 /// The page as a person goes through it, with another device that really answers
 /// over the network of this computer.
@@ -65,7 +70,7 @@ void main() {
     expect(finder, findsWidgets);
   }
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(WidgetTester tester, {bool withBanner = false}) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         databaseProvider.overrideWithValue(here.db),
@@ -82,8 +87,14 @@ void main() {
           debugShowCheckedModeBanner: false,
           theme: ThemeData(fontFamily: 'Roboto', colorSchemeSeed: Colors.deepOrange),
           home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(onPressed: () => showNearbyDialog(context), child: const Text('open')),
+            body: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Builder(
+                  builder: (context) => TextButton(onPressed: () => showNearbyDialog(context), child: const Text('open')),
+                ),
+                if (withBanner) const NearbyBanner(),
+              ],
             ),
           ),
         ),
@@ -677,6 +688,249 @@ void main() {
       await leave(tester);
     });
   }
+
+  for (final (size, language) in const [
+    (Size(1280, 900), AppLanguage.english),
+    (smallPhoneSize, AppLanguage.french),
+  ]) {
+    testWidgets('goes on with a closed window at $size', (tester) async {
+      HttpOverrides.global = null;
+      usePhoneScreen(tester, size);
+      appLanguage = language;
+      debugTouch = size == smallPhoneSize;
+      final isWide = size != smallPhoneSize;
+      late SlowRoad road;
+      await tester.runAsync(() async {
+        root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
+        here = await NearbyMachine.create(root, 'here');
+        pc = await NearbyMachine.create(root, 'Pixel 7');
+        await pc.server.start(port: 0);
+        road = await SlowRoad.to(pc.server.port);
+        for (final (i, title) in ['First', 'Second', 'Third'].indexed) {
+          await pc.describe(await pc.addSong('$i.wav', seed: i, bytes: 2000000), title: title, artist: 'Band', album: title);
+        }
+      });
+      await show(tester, withBanner: true);
+      Future<void> pass(Duration time) async {
+        for (var t = Duration.zero; t < time; t += const Duration(milliseconds: 50)) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      Future<void> gone(Finder finder) async {
+        for (var i = 0; i < 1500 && finder.evaluate().isNotEmpty; i++) {
+          await pass(const Duration(milliseconds: 50));
+        }
+        expect(finder, findsNothing);
+      }
+
+      final go = find.text(isWide ? tr('Sync') : tr('Copy here'));
+      Future<void> closeWindow() async {
+        if (isWide) {
+          await tester.tapAt(const Offset(4, 300));
+        } else {
+          await tester.binding.handlePopRoute();
+        }
+        await pass(const Duration(milliseconds: 500));
+        expect(go, findsNothing);
+      }
+
+      expect(find.byIcon(Icons.sync), findsNothing);
+      await tester.tap(find.text('open'));
+      await until(tester, find.text(tr('Enter an address')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(tr('Enter an address')));
+      await tester.pump();
+      await tester.tap(find.text(tr('Enter an address')));
+      await until(tester, find.byType(TextField));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(find.byType(TextField), '127.0.0.1:${road.port}');
+      await tester.tap(find.text(tr('Connect')));
+      await until(tester, find.text(tr('Yes, pair')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.pump();
+      await tester.tap(find.text(tr('Yes, pair')));
+      await tester.pump();
+      pc.requests.single.accept(isMine: true);
+      await until(tester, find.text(tr('Only there ({0})', [3])));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Picked, closed and opened again.
+      final tag = '${language.name}-${size.width.round()}';
+      await tester.tap(isWide ? find.byTooltip(tr('Copy here')).first : find.byType(Checkbox).at(1));
+      await tester.pump();
+      await closeWindow();
+      final connected = find.textContaining(tr('Connected to {0}', ['Pixel 7']), findRichText: true);
+      expect(connected, findsOne);
+      await shoot(tester, 'nearby-$tag-banner-idle');
+      Future<void> reopen() async {
+        await tester.tap(isWide ? find.text(tr('Open')) : find.byTooltip(tr('Open')));
+        await until(tester, go);
+        await pass(const Duration(milliseconds: 400));
+      }
+
+      await reopen();
+
+      // Under way, and closed again.
+      road.perPiece = const Duration(milliseconds: 40);
+      await tester.tap(go);
+      await until(tester, find.byType(LinearProgressIndicator));
+      await closeWindow();
+      expect(connected, findsOne);
+      expect(find.byType(LinearProgressIndicator), findsOne);
+      await until(tester, find.textContaining(tr('{0} of {1} songs', [0, 1]), findRichText: true));
+      await shoot(tester, 'nearby-$tag-banner-busy');
+
+      // Cut off in the middle, and back.
+      road.isCut = true;
+      final lost = find.textContaining(tr('Reconnecting to {0}…', ['Pixel 7']), findRichText: true);
+      await until(tester, lost);
+      await shoot(tester, 'nearby-$tag-banner-lost');
+      road
+        ..perPiece = Duration.zero
+        ..isCut = false;
+      await gone(lost);
+      await gone(find.byType(LinearProgressIndicator));
+      await until(tester, find.textContaining(tr(isWide ? '{0} copied here.' : '{0} added.', [countOf(1, 'song')]), findRichText: true));
+      expect(await tester.runAsync(() => here.db.select(here.db.tracks).get()), hasLength(1));
+      expect(pc.heardOf.any((s) => s!.isBusy), isTrue);
+      expect(pc.farewells, isEmpty);
+
+      // Another one, which the person over there puts an end to.
+      await reopen();
+      expect(find.text(tr('Only there ({0})', [2])), findsOne);
+      await tester.tap(isWide ? find.byTooltip(tr('Copy here')).first : find.byType(Checkbox).at(1));
+      await tester.pump();
+      road.perPiece = const Duration(milliseconds: 40);
+      await tester.tap(go);
+      await until(tester, find.byType(LinearProgressIndicator));
+      await closeWindow();
+      await until(tester, find.textContaining(tr('{0} of {1} songs', [0, 1]), findRichText: true));
+      pc.ended.add(pc.visit!);
+      await until(tester, find.text(tr('{0} ended the connection.', ['Pixel 7']), findRichText: true));
+      await shoot(tester, 'nearby-$tag-banner-ended');
+      expect(connected, findsNothing);
+      await tester.tap(find.byTooltip(tr('Close')));
+      await tester.pump();
+      expect(find.byType(NearbyBanner), findsOne);
+      expect(find.text(tr('{0} ended the connection.', ['Pixel 7']), findRichText: true), findsNothing);
+      expect(await tester.runAsync(() => here.db.select(here.db.tracks).get()), hasLength(1));
+
+      // And one that is ended here, from the banner.
+      road.perPiece = Duration.zero;
+      await tester.tap(find.text('open'));
+      await until(tester, find.text('Pixel 7'));
+      final service = ProviderScope.containerOf(tester.element(find.text('Pixel 7').first)).read(nearbyProvider.notifier);
+      service.state = service.state.copyWith(found: [FoundDevice(pc.intro, '127.0.0.1', road.port, DateTime.now())]);
+      await pass(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Pixel 7').first);
+      await until(tester, go);
+      await pass(const Duration(milliseconds: 400));
+      await closeWindow();
+      await tester.tap(isWide ? find.text(tr('Disconnect')) : find.byTooltip(tr('Disconnect')));
+      await tester.pump();
+      expect(connected, findsNothing);
+      for (var i = 0; i < 100 && pc.farewells.isEmpty; i++) {
+        await pass(const Duration(milliseconds: 50));
+      }
+      expect(pc.farewells, [pc.visit]);
+      expect(tester.takeException(), isNull);
+      await tester.runAsync(road.close);
+      await leave(tester);
+    });
+  }
+
+  testWidgets('shows what a device that connected here is doing', (tester) async {
+    HttpOverrides.global = null;
+    usePhoneScreen(tester, phoneSize);
+    debugTouch = true;
+    await tester.runAsync(() async {
+      root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
+      here = await NearbyMachine.create(root, 'here');
+      pc = await NearbyMachine.create(root, 'Esteban-PC');
+    });
+    await show(tester, withBanner: true);
+    await tester.tap(find.text('open'));
+    await until(tester, find.textContaining(RegExp(r':\d{4,5}')));
+    final service = ProviderScope.containerOf(tester.element(find.byType(NearbyBanner, skipOffstage: false))).read(nearbyProvider.notifier);
+    final port = int.parse(service.state.addresses.first.split(':').last);
+    PairedDevice paired(DeviceIntro m) =>
+        PairedDevice(id: m.id, name: m.name, platform: 'test', fingerprint: m.fingerprint, secret: 'between us', isMine: true);
+    await tester.runAsync(() => service.remember(paired(pc.intro)));
+    NearbyClient connect(String visit) => NearbyClient.paired(paired(service.intro), host: '127.0.0.1', port: port, me: pc.intro, visit: visit);
+
+    Future<T> during<T>(Future<T> Function() step) async {
+      late T result;
+      Object? problem;
+      var isDone = false;
+      await tester.runAsync(() async {
+        unawaited(step().then((r) => result = r, onError: (Object e) {
+          problem = e;
+          return result;
+        }).catchError((Object _) => result).whenComplete(() => isDone = true).then((_) {}, onError: (Object _) {}));
+      });
+      for (var i = 0; i < 300 && !isDone; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(isDone, isTrue);
+      if (problem case final problem?) throw problem;
+      return result;
+    }
+
+    Finder says(String text) => find.textContaining(text, findRichText: true);
+
+    final first = connect('one');
+    await during(() => first.here(const NearbyStatus()));
+    await until(tester, find.text('Connected to Esteban-PC'));
+    await shoot(tester, 'nearby-visitor-list');
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    await during(() => first.here(const NearbyStatus(isBusy: true, songs: 3, ofSongs: 8)));
+    await until(tester, says('3 of 8 songs'));
+    await shoot(tester, 'nearby-visitor-banner');
+    await during(() => first.here(const NearbyStatus(stopped: true)));
+    await until(tester, says('Esteban-PC stopped the transfer.'));
+    expect(says('Connected to Esteban-PC'), findsOne);
+
+    await during(() => first.here(const NearbyStatus(isBusy: true)));
+    await during(() => first.here(const NearbyStatus()));
+    await tester.pump();
+    expect(says('stopped the transfer'), findsNothing, reason: 'another one came after it');
+
+    // Silence, and then it is there again.
+    for (var i = 0; i < 260 && says('Reconnecting to Esteban-PC…').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(says('Reconnecting to Esteban-PC…'), findsOne);
+    await shoot(tester, 'nearby-visitor-lost');
+    await during(() => first.here(const NearbyStatus()));
+    await until(tester, says('Connected to Esteban-PC'));
+
+    // Ended here, which it hears with its next question.
+    await tester.tap(find.byTooltip('Disconnect'));
+    await tester.pump();
+    expect(says('Esteban-PC'), findsNothing);
+    await expectLater(
+      during(() => first.here(const NearbyStatus())),
+      throwsA(isA<NearbyException>().having((e) => e.problem, 'problem', NearbyProblem.stopped)),
+    );
+
+    // Ended there.
+    final second = connect('two');
+    await during(() => second.here(const NearbyStatus()));
+    await until(tester, says('Connected to Esteban-PC'));
+    await during(second.bye);
+    await until(tester, says('Esteban-PC ended the connection.'));
+    await shoot(tester, 'nearby-visitor-ended');
+    first.close();
+    second.close();
+    expect(tester.takeException(), isNull);
+    await leave(tester);
+  });
 
   for (final (size, language) in const [
     (Size(980, 900), AppLanguage.english),

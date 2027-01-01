@@ -28,8 +28,8 @@ and syncing never deletes anything on the other side.
 | `data/nearby/song_editor.dart` | one song corrected, or deleted for good |
 | `features/nearby/` | the page, for a phone and for a wide window |
 
-A device only listens while the page is open. A transfer that is running when
-the page closes is finished first.
+A device starts to listen when the page is opened, and goes on after the page is
+closed for as long as it is connected to another one.
 
 ## Finding each other
 
@@ -160,9 +160,39 @@ Both are for somebody's own devices, and the one that is asked refuses anyone
 else. It says in its introduction that it can (`edits`): 0.6.0-beta.5 and earlier
 cannot, and then only songs here can be changed.
 
+## With the page closed
+
+A click beside the page, its X or Android's back button closes it. The
+connection, what was picked and a transfer under way all go on: they belong to
+`NearbyWork` (`nearby_work.dart`) and not to the page. The arrow at the top of
+the page ends the connection instead.
+
+`NearbyBanner` sits above the player wherever somebody is in the app. It says
+which device this one is connected to, how far a transfer is and how it went,
+and has "Open" and "Stop" ("Disconnect" when nothing is under way).
+
+The device that was connected to shows the same. Every request carries a number
+for the connection (`x-marmelade-visit`), and `POST /here`, which takes the
+place of `hello`, says what is going on. Without a word for ten seconds, a
+minute over Bluetooth, its banner says "Reconnecting". After ten minutes it gives
+up.
+
+Either side can stop, and the other one then says who it was: "stopped the
+transfer" or "ended the connection". The one that connected says so with
+`POST /bye`. The other one cannot call it, so it answers the next request of that
+connection with `stopped`, and goes on listening for a moment to be able to.
+Songs that were complete by then are kept.
+
+`follows` in the introduction says that a device knows all this. 0.6.0-beta.6
+and earlier do not: a transfer to them works as before, but their banner does not
+exist, and they are not told who stopped.
+
+All of this is while the app itself runs. Android may suspend an app that is in
+the background, and then the other device shows "Reconnecting".
+
 ## When the other device goes quiet
 
-While a comparison is open, `NearbyRunner` asks the other device every four
+While two devices are connected, `NearbyWork` asks the other device every four
 seconds whether it is there, every fifteen over Bluetooth and then only while
 nothing else uses the connection. After two misses in a row "Reconnecting…"
 shows in the bar at the top. The page and everything picked stay, and what needs

@@ -91,6 +91,7 @@ class DeviceIntro {
     this.fingerprint = '',
     this.settles = false,
     this.edits = false,
+    this.follows = false,
   });
 
   final String id;
@@ -106,6 +107,10 @@ class DeviceIntro {
   /// Versions before 0.6.0-beta.6 cannot.
   final bool edits;
 
+  /// Whether it wants to be told what goes on, and that it is over. Versions
+  /// before 0.6.0-beta.7 do not know how.
+  final bool follows;
+
   static DeviceIntro? fromJson(Object? json) {
     if (json case {'id': final String id, 'name': final String name, 'platform': final String platform}
         when id.isNotEmpty && id.length <= 64) {
@@ -117,6 +122,7 @@ class DeviceIntro {
         fingerprint: json['fingerprint'] is String ? json['fingerprint'] as String : '',
         settles: json['settles'] == true,
         edits: json['edits'] == true,
+        follows: json['follows'] == true,
       );
     }
     return null;
@@ -129,5 +135,31 @@ class DeviceIntro {
         'fingerprint': fingerprint,
         if (settles) 'settles': true,
         if (edits) 'edits': true,
+        if (follows) 'follows': true,
+      };
+}
+
+/// What the device that connected says it is doing, for the other one to show.
+class NearbyStatus {
+  const NearbyStatus({this.isBusy = false, this.songs = 0, this.ofSongs = 0, this.stopped = false});
+
+  final bool isBusy;
+  final int songs;
+  final int ofSongs;
+
+  /// Somebody there has just stopped the transfer, and stays connected.
+  final bool stopped;
+
+  factory NearbyStatus.fromJson(Map<String, Object?> json) => NearbyStatus(
+        isBusy: json['busy'] == true,
+        songs: json['songs'] is int ? json['songs'] as int : 0,
+        ofSongs: json['ofSongs'] is int ? json['ofSongs'] as int : 0,
+        stopped: json['stopped'] == true,
+      );
+
+  Map<String, Object?> toJson() => {
+        if (isBusy) 'busy': true,
+        if (ofSongs > 0) ...{'songs': songs, 'ofSongs': ofSongs},
+        if (stopped) 'stopped': true,
       };
 }

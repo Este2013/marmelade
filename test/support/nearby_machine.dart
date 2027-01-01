@@ -116,11 +116,12 @@ class NearbyMachine implements NearbyHost {
       .read(TransferOrigin(machineId: name, machineName: name));
 
   @override
-  DeviceIntro get intro => DeviceIntro(id: name, name: name, platform: 'test', fingerprint: certificate.fingerprint, settles: settles, edits: edits);
+  DeviceIntro get intro => DeviceIntro(id: name, name: name, platform: 'test', fingerprint: certificate.fingerprint, settles: settles, edits: edits, follows: follows);
 
   /// Off for a device with an older version.
   bool settles = true;
   bool edits = true;
+  bool follows = true;
 
   late final editor = SongEditor(
     edit: EditRepository(db: db, searchIndexer: SearchIndexer(db), artStore: art),
@@ -180,6 +181,23 @@ class NearbyMachine implements NearbyHost {
 
   @override
   void received(IncomingSongs songs, PairedDevice device, IncomingResult? result) => results.add(result);
+
+  final heardOf = <NearbyStatus?>[];
+  final ended = <String>{};
+  final farewells = <String>[];
+  String? visit;
+
+  @override
+  void heard(PairedDevice device, String visit, {required bool isSlow, NearbyStatus? status}) {
+    this.visit = visit;
+    if (status != null) heardOf.add(status);
+  }
+
+  @override
+  void left(PairedDevice device, String visit) => farewells.add(visit);
+
+  @override
+  bool isEnded(String visit) => ended.contains(visit);
 
   @override
   void asked(PairingRequest request) => requests.add(request);

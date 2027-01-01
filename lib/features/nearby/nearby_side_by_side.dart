@@ -10,7 +10,6 @@ import '../../data/nearby/song_file.dart';
 import '../../data/transfer/transfer_bundle.dart';
 import '../../domain/text/normalize.dart';
 import '../../l10n/tr.dart';
-import '../../services/nearby/nearby_service.dart';
 import '../../services/audio/player_controller.dart';
 import '../../widgets/info_button.dart';
 import '../../widgets/selection.dart' show ClickIntent, clickIntent;
@@ -18,6 +17,7 @@ import 'nearby_common.dart';
 import 'nearby_compare.dart' show aboutSharing;
 import 'nearby_dialog.dart';
 import 'nearby_running.dart';
+import 'nearby_work.dart';
 import 'nearby_settle.dart';
 import 'song_edit_dialog.dart';
 import 'song_groups.dart';
@@ -27,12 +27,15 @@ import 'song_preview.dart';
 /// the left, the other one on the right, and between them the arrows that say
 /// what goes where. Nothing moves until "Sync".
 class NearbySideBySideView extends ConsumerStatefulWidget {
-  const NearbySideBySideView({super.key, required this.session, required this.onBack});
+  const NearbySideBySideView({super.key, required this.work, required this.onBack, required this.onClose});
 
-  final NearbySession session;
+  final NearbyWork work;
 
-  /// Leaves this device, with what went wrong if something did.
-  final void Function([String? note]) onBack;
+  /// Ends the connection.
+  final VoidCallback onBack;
+
+  /// Closes the page, and lets everything go on.
+  final VoidCallback onClose;
 
   @override
   ConsumerState<NearbySideBySideView> createState() => _NearbySideBySideViewState();
@@ -76,9 +79,9 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
   var _show = _Show.all;
 
   /// Our songs that go there, and theirs that come here.
-  final _toSend = <int>{};
-  final _wanted = <int>{};
-  final _choices = SettleChoices();
+  Set<int> get _toSend => work.toSend;
+  Set<int> get _wanted => work.wanted;
+  SettleChoices get _choices => work.choices;
 
   /// The row a click with Shift counts from: its block, and its song unless it is
   /// the block itself. And which way it went, and whether that was picked.
@@ -107,10 +110,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
   late int _bothCount;
 
   @override
-  NearbySession get session => widget.session;
-
-  @override
-  void leave(String note) => widget.onBack(note);
+  NearbyWork get work => widget.work;
 
   @override
   void initState() {
@@ -131,11 +131,6 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
 
   @override
   void compared() {
-    final there = {for (final t in session.comparison.onlyThere) t.id};
-    final here = {for (final t in session.comparison.onlyHere) t.id};
-    _wanted.removeWhere((id) => !there.contains(id));
-    _toSend.removeWhere((id) => !here.contains(id));
-    _choices.keepOnly(session.conflicts);
     _group();
   }
 
@@ -333,7 +328,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
     );
     if (answer == null || !mounted) return;
     if (_preview.song != null && (answer.delete || session.isSlow)) await _preview.stop();
-    await run(() async {
+    await work.run(() async {
       if (answer.delete) {
         return await session.delete(song.id, there: there)
             ? tr('"{0}" was deleted from {1}.', [song.title, device])
@@ -345,7 +340,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
     }, onlyHere: !there && !answer.onBoth);
   }
 
-  Future<void> _sync() => run(() async {
+  Future<void> _sync() => work.run(() async {
         // Over Bluetooth it would be in the way.
         if (_preview.isLoading || session.isSlow) await _preview.stop();
         final said = <String>[];
@@ -356,11 +351,11 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
         }
         String failed(int count) => count == 0 ? '' : ' ${tr('{0} could not be added.', [countOf(count, 'song')])}';
         if (_wanted.isNotEmpty) {
-          final got = await session.get({..._wanted}, onProgress: onProgress);
+          final got = await session.get({..._wanted}, onProgress: work.onProgress);
           said.add('${tr('{0} copied here.', [countOf(got.songs, 'song')])}${failed(got.failed)}');
         }
         if (_toSend.isNotEmpty) {
-          final sent = await session.send({..._toSend}, onProgress: onProgress);
+          final sent = await session.send({..._toSend}, onProgress: work.onProgress);
           said.add('${tr('{0} sent to {1}.', [countOf(sent.songs, 'song'), session.device.name])}${failed(sent.failed)}');
         }
         return said.join(' ');
@@ -379,8 +374,8 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
           child: Row(
             children: [
               IconButton(
-                tooltip: tr('Back'),
-                onPressed: isBusy && !isLost ? null : () => widget.onBack(),
+                tooltip: tr('End the connection'),
+                onPressed: isBusy && !isLost ? null : widget.onBack,
                 icon: const Icon(Icons.arrow_back),
               ),
               const SizedBox(width: 4),
@@ -390,6 +385,11 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
               if (isLost) ...[ReconnectingChip(device: session.device.name), const SizedBox(width: 12)],
               if (session.isSlow)
                 Text(tr('Over Bluetooth. Most of a minute for each song.'), style: theme.textTheme.bodySmall),
+              IconButton(
+                tooltip: tr('Close. Everything goes on.'),
+                onPressed: widget.onClose,
+                icon: const Icon(Icons.close),
+              ),
             ],
           ),
         ),
@@ -407,7 +407,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
         if (outcome case final outcome?)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: NearbyNote(outcome, onDismiss: dismissOutcome),
+            child: NearbyNote(outcome, onDismiss: work.dismissOutcome),
           ),
         Expanded(
           // What is open and picked stays when the lines around it come and go.
@@ -430,7 +430,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
                         OutlinedButton.icon(
                           onPressed: session.shared.isEmpty || isLost
                               ? null
-                              : () => run(() async => describeUpdate(await session.share())),
+                              : () => work.run(() async => describeUpdate(await session.share())),
                           icon: const Icon(Icons.sync),
                           label: Text(tr('Update the details on both')),
                         ),
@@ -441,7 +441,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
                 else
                   NearbyCommonView(
                     session: session,
-                    onTake: (picked) => run(() async => describeUpdate(await session.take(picked))),
+                    onTake: (picked) => work.run(() async => describeUpdate(await session.take(picked))),
                   ),
               ],
             ),
@@ -450,7 +450,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
         if (_preview.song case final song?)
           SongPreviewBar(preview: _preview, artist: (_preview.isThere ? _artistThere : _artistHere)[song.id] ?? ''),
         if (isBusy)
-          NearbyProgressBar(progress: progress, onStop: progress == null ? null : session.cancel)
+          NearbyProgressBar(progress: progress, onStop: progress == null ? null : session.stopTransfer)
         // What is in common has a button of its own.
         else if (isMine || _tabs.index == 0)
           _bar(theme),

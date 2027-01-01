@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/nearby/nearby_banner.dart';
 import '../features/library/album_detail_view.dart';
 import '../features/home/home_drag.dart';
 import '../features/home/home_view.dart';
@@ -960,6 +961,8 @@ class _AppShellState extends ConsumerState<AppShell> with TickerProviderStateMix
                 ],
               ),
             ),
+            // A transfer goes on without its page, and this leads back to it.
+            if (!typing) const NearbyBanner(),
             // Listens to both controllers: the bar's own reveal, and the shade's,
             // because the bar's chevron points the other way while the shade is
             // up and nothing else would rebuild it.
