@@ -261,6 +261,34 @@ void main() {
     expect(choices.count, 0);
   });
 
+  test('a song that is there twice is compared with the one that it is', () async {
+    pair();
+    // The other way round on the phone.
+    for (final (on, albums) in [(pc, ['First', 'Best of']), (phone, ['Best of', 'First'])]) {
+      for (final album in albums) {
+        await on.describe(await on.addSong('$album.wav', seed: 1), title: 'Dust', artist: 'Band', album: album);
+      }
+    }
+    Future<int> song(NearbyMachine on, String album) async {
+      final row = await (on.db.select(on.db.mediaFiles)..where((f) => f.relativePath.equals('$album.wav'))).getSingle();
+      return row.trackId!;
+    }
+
+    final first = await song(pc, 'First');
+    await (pc.db.update(pc.db.tracks)..where((t) => t.id.equals(first))).write(const TracksCompanion(releaseYear: Value(2001)));
+    final there = await client.library();
+    final here = await pc.snapshot();
+    final comparison = LibraryComparison.of(here, there);
+    expect(comparison.pairs, {
+      await song(phone, 'First'): await song(pc, 'First'),
+      await song(phone, 'Best of'): await song(pc, 'Best of'),
+    });
+    expect([...comparison.onlyHere, ...comparison.onlyThere], isEmpty);
+    final entry = SharedCatalog.conflicts(here.bundle, there.bundle, comparison.pairs).single;
+    expect((entry.ours, entry.theirs), (await song(pc, 'First'), await song(phone, 'First')));
+    expect(entry.differences.single.field, SharedField.year);
+  });
+
   test('an album is settled on the device that was wrong', () async {
     pair();
     final here = await pc.describe(await pc.addSong('a.wav', seed: 1), title: 'A', artist: 'Camellia', album: 'GHOST');

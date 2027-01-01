@@ -22,11 +22,12 @@ class LibraryComparison {
   factory LibraryComparison.of(LibrarySnapshot here, LibrarySnapshot there) {
     // The same rungs the importer climbs, surest first: the same audio, then
     // the same file by its name and size.
-    final byKey = <String, int>{};
+    final byKey = <String, List<int>>{};
     for (final track in here.bundle.tracks) {
       for (final file in track.files) {
         for (final key in _fileKeys(file)) {
-          byKey.putIfAbsent(key, () => track.id);
+          final held = byKey.putIfAbsent(key, () => []);
+          if (!held.contains(track.id)) held.add(track.id);
         }
       }
     }
@@ -39,12 +40,42 @@ class LibraryComparison {
     final ourArtists = _artistKeys(here.bundle);
     final theirArtists = _artistKeys(there.bundle);
 
-    int? find(TransferTrack track) {
+    // The same audio can be there twice, as on an album and on a best-of. Each
+    // goes with the one it looks like, and only else with the first.
+    final ourPlaces = _places(here);
+    final theirPlaces = _places(there);
+    final taken = <int>{};
+    List<int>? sameAudio(TransferTrack track) {
       for (final file in track.files) {
         for (final key in _fileKeys(file)) {
-          if (byKey[key] case final id?) return id;
+          if (byKey[key] case final ids?) return ids;
         }
       }
+      return null;
+    }
+
+    final twins = <int, int>{};
+    for (final sameThing in [
+      (TransferTrack theirs, int ours) => theirPlaces(theirs.id).path != null && theirPlaces(theirs.id).path == ourPlaces(ours).path,
+      (TransferTrack theirs, int ours) => theirPlaces(theirs.id).name == ourPlaces(ours).name,
+      (TransferTrack theirs, int ours) => true,
+    ]) {
+      for (final track in there.bundle.tracks) {
+        if (twins.containsKey(track.id)) continue;
+        final ids = sameAudio(track);
+        if (ids == null) continue;
+        for (final id in ids) {
+          if (!taken.contains(id) && sameThing(track, id)) {
+            twins[track.id] = id;
+            taken.add(id);
+            break;
+          }
+        }
+      }
+    }
+
+    int? find(TransferTrack track) {
+      if (twins[track.id] ?? sameAudio(track)?.first case final id?) return id;
       final artists = theirArtists(track);
       final length = track.durationMs;
       if (artists.isEmpty || length == null) return null;
@@ -71,6 +102,13 @@ class LibraryComparison {
       for (final track in here.bundle.tracks)
         if (here.files.containsKey(track.id) && !heldThere.contains(track.id)) track,
     ], onlyThere);
+  }
+
+  /// Where a song is, and what it is called on which album.
+  static ({String? path, String name}) Function(int) _places(LibrarySnapshot of) {
+    final albums = {for (final a in of.bundle.albums) a.id: a.nameKey};
+    final names = {for (final t in of.bundle.tracks) t.id: '${_titleKey(t)}|${albums[t.albumId] ?? ''}'};
+    return (id) => (path: of.files[id]?.relativePath, name: names[id] ?? '');
   }
 
   static Iterable<String> _fileKeys(TransferFileIdentity file) sync* {
