@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/logging/app_log.dart';
@@ -21,6 +23,66 @@ mixin NearbyRunner<T extends StatefulWidget> on State<T> {
 
   NearbySession get session;
 
+  /// The other device has stopped answering. It is asked again until it does, and
+  /// meanwhile the page stays as it was.
+  var isLost = false;
+  var _misses = 0;
+  Timer? _watch;
+  Future<void>? _refreshing;
+
+  @override
+  void initState() {
+    super.initState();
+    _lookSoon();
+  }
+
+  @override
+  void dispose() {
+    _watch?.cancel();
+    super.dispose();
+  }
+
+  void _lookSoon() {
+    _watch?.cancel();
+    final wait = _misses > 0 || isLost ? 2 : (session.isSlow ? 15 : 4);
+    _watch = Timer(Duration(seconds: wait), () => unawaited(_look()));
+  }
+
+  Future<void> _look() async {
+    final wasBusy = isBusy;
+    final isThere = await session.answers(isIdle: !wasBusy);
+    if (!mounted) return;
+    if (isThere == null) {
+      // Found out later.
+    } else if (!isThere) {
+      // Once can be chance.
+      _misses++;
+      if (_misses > 1 && !isLost) setState(() => isLost = true);
+    } else {
+      _misses = 0;
+      if (isLost && isBusy) {
+        // What is under way goes on, and compares when it is done.
+        setState(() => isLost = false);
+      } else if (isLost) {
+        await (_refreshing = _refresh());
+        _refreshing = null;
+        if (!mounted) return;
+      }
+    }
+    _lookSoon();
+  }
+
+  /// It is back, maybe with other songs, and may not know any more what it has
+  /// shown this device.
+  Future<void> _refresh() async {
+    setState(() => isBusy = true);
+    await _compareAgain(outcome);
+  }
+
+  static bool _isOver(Object error) =>
+      error is NearbyException &&
+      const {NearbyProblem.notPaired, NearbyProblem.notTheSame, NearbyProblem.otherVersion}.contains(error.problem);
+
   /// The libraries were compared again, before that is on screen.
   void compared();
 
@@ -37,8 +99,13 @@ mixin NearbyRunner<T extends StatefulWidget> on State<T> {
     setState(() => progress = now);
   }
 
-  Future<void> run(Future<String> Function() step) async {
-    if (isBusy) return;
+  /// Runs [step], which needs the other device unless [onlyHere].
+  Future<void> run(Future<String> Function() step, {bool onlyHere = false}) async {
+    await _refreshing;
+    if (!mounted || isBusy) return;
+    if (isLost && !onlyHere) {
+      return setState(() => outcome = tr('{0} does not answer right now. Try again once it is back.', [session.device.name]));
+    }
     setState(() {
       isBusy = true;
       progress = null;
@@ -52,20 +119,61 @@ mixin NearbyRunner<T extends StatefulWidget> on State<T> {
       if (!stopped) AppLog.instance.warn('a nearby transfer broke off', tag: 'nearby', error: error, stack: stack);
       said = describeProblem(isDiskFull(error) ? const NearbyException(NearbyProblem.full) : error);
     }
-    if (!mounted) return;
+    if (mounted) await _compareAgain(said);
+  }
+
+  Future<void> _compareAgain(String? said) async {
+    // Asked first, since comparing waits a minute for one that is gone.
+    var isThere = await session.answers(isIdle: true) ?? true;
     try {
-      await session.compare();
+      if (isThere) await session.compare();
     } catch (error, stack) {
       AppLog.instance.warn('the libraries could not be compared again', tag: 'nearby', error: error, stack: stack);
-      if (mounted) leave(said);
-      return;
+      if (_isOver(error)) {
+        if (mounted) leave(said ?? describeProblem(error));
+        return;
+      }
+      isThere = false;
     }
+    if (!isThere) await session.compareHere();
     if (!mounted) return;
     compared();
     setState(() {
       isBusy = false;
+      isLost = !isThere;
       outcome = said;
     });
+  }
+}
+
+/// Says in the bar at the top that the other device has gone quiet.
+class ReconnectingChip extends StatelessWidget {
+  const ReconnectingChip({super.key, required this.device});
+
+  final String device;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final (back, front) = isDark ? (Colors.orange.shade900, Colors.white) : (Colors.orange.shade200, Colors.brown.shade900);
+    return Tooltip(
+      message: tr('{0} does not answer. Is Nearby devices still open there?', [device]),
+      child: Semantics(
+        liveRegion: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(16)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox.square(dimension: 12, child: CircularProgressIndicator(strokeWidth: 2, color: front)),
+              const SizedBox(width: 8),
+              Text(tr('Reconnecting…'), style: Theme.of(context).textTheme.labelMedium?.copyWith(color: front)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

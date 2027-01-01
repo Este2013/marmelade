@@ -52,6 +52,18 @@ class SongPreview extends ChangeNotifier {
   double? arrived;
   String? problem;
 
+  /// Whether a song of the other device can be heard without asking it.
+  bool has(TransferTrack track) => _files.containsKey(track.id) || _sameHere(track) != null;
+
+  /// The very same file on this device.
+  File? _sameHere(TransferTrack track) {
+    final theirs = session.there.files[track.id];
+    final ours = session.here.files[session.shared[track.id]];
+    return theirs?.quickKey != null && theirs!.quickKey == ours?.quickKey && ours?.localPath != null
+        ? File(ours!.localPath!)
+        : null;
+  }
+
   void Function()? _stop;
   var _turn = 0;
   var _isClosed = false;
@@ -112,11 +124,7 @@ class SongPreview extends ChangeNotifier {
 
   Future<File> _bring(TransferTrack track, bool Function() isOver) async {
     final theirs = session.there.files[track.id]!;
-    // The very same file may be here as well.
-    if (session.here.files[session.shared[track.id]] case final ours?
-        when ours.localPath != null && ours.quickKey != null && ours.quickKey == theirs.quickKey) {
-      return File(ours.localPath!);
-    }
+    if (_sameHere(track) case final same?) return same;
     if (_files[track.id] case final file?) return file;
     final folder = _folder ??= await Directory.systemTemp.createTemp('marmelade_listen_');
     // Only the ending is theirs, which says how to read it.
@@ -273,11 +281,14 @@ class _SongPreviewBarState extends State<SongPreviewBar> {
 
 /// Plays one song of the list, or stops it.
 class SongPreviewButton extends StatelessWidget {
-  const SongPreviewButton({super.key, required this.preview, required this.song, required this.there});
+  const SongPreviewButton({super.key, required this.preview, required this.song, required this.there, this.isOut = false});
 
   final SongPreview preview;
   final TransferTrack song;
   final bool there;
+
+  /// Whether it cannot be started now.
+  final bool isOut;
 
   @override
   Widget build(BuildContext context) {
@@ -295,7 +306,7 @@ class SongPreviewButton extends StatelessWidget {
             iconSize: isLoading ? 14 : 20,
             padding: EdgeInsets.zero,
             color: isIt ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurfaceVariant,
-            onPressed: () => unawaited(preview.toggle(song, there: there)),
+            onPressed: isOut && !isIt ? null : () => unawaited(preview.toggle(song, there: there)),
             icon: Icon(isLoading ? Icons.stop : (isPlaying ? Icons.pause : Icons.play_arrow)),
           ),
         ],

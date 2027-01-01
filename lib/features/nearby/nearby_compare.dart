@@ -131,13 +131,14 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
             children: [
               IconButton(
                 tooltip: tr('Back'),
-                onPressed: isBusy ? null : () => widget.onBack(),
+                onPressed: isBusy && !isLost ? null : () => widget.onBack(),
                 icon: const Icon(Icons.arrow_back),
               ),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(name, style: Theme.of(context).textTheme.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
+              if (isLost) ...[ReconnectingChip(device: name), const SizedBox(width: 8)],
             ],
           ),
         ),
@@ -185,7 +186,7 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
                   action: tr('Copy here'),
                   icon: Icons.download_outlined,
                   onChange: () => setState(() {}),
-                  onAction: _get,
+                  onAction: isLost ? null : _get,
                 ),
                 _SongPicker(
                   key: const ValueKey('here'),
@@ -198,11 +199,11 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
                   action: tr('Send'),
                   icon: Icons.upload_outlined,
                   onChange: () => setState(() {}),
-                  onAction: _send,
+                  onAction: isLost ? null : _send,
                 ),
                 if (_canShare)
                   if (_shared.isEmpty)
-                    _Shared(onShare: _session.shared.isEmpty ? null : _share)
+                    _Shared(onShare: _session.shared.isEmpty || isLost ? null : _share)
                   else
                     _SongPicker(
                       key: const ValueKey('both'),
@@ -214,7 +215,7 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
                           children: [
                             Expanded(
                               child: FilledButton.tonalIcon(
-                                onPressed: _share,
+                                onPressed: isLost ? null : _share,
                                 icon: const Icon(Icons.sync),
                                 label: Text(tr('Update the details on both')),
                               ),
@@ -231,7 +232,7 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
                       action: tr('Take off'),
                       icon: Icons.phonelink_erase,
                       onChange: () => setState(() {}),
-                      onAction: _remove,
+                      onAction: isLost ? null : _remove,
                     )
                 else
                   NearbyCommonView(key: const ValueKey('common'), session: _session, onTake: _take),
@@ -311,7 +312,7 @@ class _SongPicker extends StatefulWidget {
   final String action;
   final IconData icon;
   final VoidCallback onChange;
-  final VoidCallback onAction;
+  final VoidCallback? onAction;
 
   @override
   State<_SongPicker> createState() => _SongPickerState();

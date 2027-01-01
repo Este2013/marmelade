@@ -18,6 +18,7 @@ import 'package:marmelade/features/nearby/nearby_without_wifi.dart';
 import 'package:marmelade/features/nearby/song_preview.dart';
 import 'package:marmelade/l10n/tr.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
+import 'package:marmelade/services/nearby/nearby_discovery.dart';
 import 'package:marmelade/services/nearby/nearby_links.dart';
 import 'package:marmelade/services/nearby/nearby_service.dart';
 import 'package:path/path.dart' as p;
@@ -427,6 +428,101 @@ void main() {
       await tester.tap(find.text(tr('Only here ({0})', [1])));
       await tester.pump();
       expect(ghost, findsNothing);
+      expect(tester.takeException(), isNull);
+      await leave(tester);
+    });
+  }
+
+  for (final (size, language) in const [
+    (Size(1320, 900), AppLanguage.english),
+    (Size(1000, 700), AppLanguage.french),
+    (smallPhoneSize, AppLanguage.french),
+  ]) {
+    testWidgets('says that the other one is gone, and goes on when it is back at $size', (tester) async {
+      HttpOverrides.global = null;
+      usePhoneScreen(tester, size);
+      appLanguage = language;
+      debugTouch = size == smallPhoneSize;
+      late int port;
+      await tester.runAsync(() async {
+        root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
+        here = await NearbyMachine.create(root, 'here');
+        pc = await NearbyMachine.create(root, 'Pixel 7');
+        await pc.server.start(port: 0);
+        port = pc.server.port;
+        await pc.describe(await pc.addSong('1.wav', seed: 1), title: 'First', artist: 'Band', album: 'One');
+      });
+      await show(tester);
+      await tester.tap(find.text('open'));
+      await until(tester, find.text(tr('Enter an address')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(tr('Enter an address')));
+      await tester.pump();
+      await tester.tap(find.text(tr('Enter an address')));
+      await until(tester, find.byType(TextField));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(find.byType(TextField), '127.0.0.1:$port');
+      await tester.tap(find.text(tr('Connect')));
+      await until(tester, find.text(tr('Yes, pair')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.pump();
+      await tester.tap(find.text(tr('Yes, pair')));
+      await tester.pump();
+      pc.requests.single.accept(isMine: true);
+      await until(tester, find.text(tr('Only there ({0})', [1])));
+      await tester.pump(const Duration(milliseconds: 400));
+      final isWide = find.text(tr('Sync')).evaluate().isNotEmpty;
+      expect(isWide, size != smallPhoneSize);
+      await tester.tap(isWide ? find.byTooltip(tr('Copy here')) : find.byType(Checkbox).first);
+      await tester.pump();
+      bool canGo() => tester
+          .widget<ButtonStyleButton>(find.ancestor(
+            of: find.text(isWide ? tr('Sync') : tr('Copy here')),
+            matching: find.bySubtype<ButtonStyleButton>(),
+          ))
+          .enabled;
+      expect(canGo(), isTrue);
+
+      final chip = find.text(tr('Reconnecting…'));
+      // While it stays, nothing is said.
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      expect(chip, findsNothing);
+
+      await tester.runAsync(pc.server.stop);
+      await until(tester, chip);
+      await shoot(tester, 'nearby-${language.name}-${size.width.round()}-lost');
+      expect(canGo(), isFalse);
+      expect(find.text('One'), findsOne, reason: 'the page stays');
+
+      // Back, with one more song.
+      await tester.runAsync(() async {
+        await pc.describe(await pc.addSong('2.wav', seed: 2), title: 'Second', artist: 'Band', album: 'Two');
+        await pc.server.start(port: port);
+      });
+      await until(tester, find.text(tr('Only there ({0})', [2])));
+      expect(chip, findsNothing);
+      expect(canGo(), isTrue, reason: 'what was picked still is');
+
+      // Gone again, and back at another address, where it is heard.
+      await tester.runAsync(pc.server.stop);
+      await until(tester, chip);
+      await tester.runAsync(() => pc.server.start(port: 0));
+      expect(pc.server.port, isNot(port));
+      final service = ProviderScope.containerOf(tester.element(chip)).read(nearbyProvider.notifier);
+      service.state = service.state.copyWith(found: [FoundDevice(pc.intro, '127.0.0.1', pc.server.port, DateTime.now())]);
+      for (var i = 0; i < 300 && chip.evaluate().isNotEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(chip, findsNothing);
+      expect(canGo(), isTrue);
+      await tester.tap(find.text(isWide ? tr('Sync') : tr('Copy here')));
+      await until(tester, find.text(tr('Only there ({0})', [1])));
+      expect((await tester.runAsync(() => here.db.select(here.db.tracks).get()))!.single.title, 'First');
       expect(tester.takeException(), isNull);
       await leave(tester);
     });
