@@ -11,16 +11,21 @@ import '../../widgets/info_button.dart';
 import 'nearby_common.dart';
 import 'nearby_dialog.dart';
 import 'nearby_running.dart';
+import 'nearby_work.dart';
 import 'song_groups.dart';
 
 /// What this device and another one each have that the other lacks, and the
 /// buttons to even it out.
 class NearbyCompareView extends StatefulWidget {
-  const NearbyCompareView({super.key, required this.session, required this.onBack});
+  const NearbyCompareView({super.key, required this.work, required this.onBack, required this.onClose});
 
-  final NearbySession session;
-  /// Leaves this device, with what went wrong if something did.
-  final void Function([String? note]) onBack;
+  final NearbyWork work;
+
+  /// Ends the connection.
+  final VoidCallback onBack;
+
+  /// Closes the page, and lets everything go on.
+  final VoidCallback onClose;
 
   @override
   State<NearbyCompareView> createState() => _NearbyCompareViewState();
@@ -29,19 +34,16 @@ class NearbyCompareView extends StatefulWidget {
 class _NearbyCompareViewState extends State<NearbyCompareView>
     with SingleTickerProviderStateMixin, NearbyRunner {
   late final TabController _tabs;
-  final _wanted = <int>{};
-  final _toSend = <int>{};
-  final _toRemove = <int>{};
+  Set<int> get _wanted => work.wanted;
+  Set<int> get _toSend => work.toSend;
+  Set<int> get _toRemove => work.toRemove;
   var _by = GroupBy.album;
   late Set<int> _removable;
 
   @override
-  NearbySession get session => widget.session;
+  NearbyWork get work => widget.work;
 
-  @override
-  void leave(String note) => widget.onBack(note);
-
-  NearbySession get _session => widget.session;
+  NearbySession get _session => work.session;
 
   /// What two people know about the same songs is not mixed without asking.
   bool get _canShare => _session.device.isMine;
@@ -54,6 +56,7 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
 
   void _look() {
     _removable = _canRemove ? _session.removable : const {};
+    _toRemove.removeWhere((id) => !_removable.contains(id));
     _shared = [
       for (final t in _session.here.bundle.tracks)
         if (_removable.contains(t.id)) t,
@@ -75,17 +78,12 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
 
   @override
   void compared() {
-    final there = {for (final t in _session.comparison.onlyThere) t.id};
-    final here = {for (final t in _session.comparison.onlyHere) t.id};
-    _wanted.removeWhere((id) => !there.contains(id));
-    _toSend.removeWhere((id) => !here.contains(id));
     _look();
-    _toRemove.removeWhere((id) => !_removable.contains(id));
   }
 
-  void _get() => run(() async => describeResult(await _session.get({..._wanted}, onProgress: onProgress)));
+  void _get() => work.run(() async => describeResult(await _session.get({..._wanted}, onProgress: work.onProgress)));
 
-  void _send() => run(() async => describeResult(await _session.send({..._toSend}, onProgress: onProgress)));
+  void _send() => work.run(() async => describeResult(await _session.send({..._toSend}, onProgress: work.onProgress)));
 
   Future<void> _remove() async {
     final songs = {..._toRemove};
@@ -103,7 +101,7 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
       ),
     );
     if (yes != true) return;
-    await run(() async {
+    await work.run(() async {
       final gone = await _session.remove(songs);
       return [
         tr('{0} taken off, {1} freed.', [countOf(gone.songs, 'song'), sizeText(gone.bytes)]),
@@ -113,11 +111,11 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
   }
 
   void _take(Map<SharedEntry, Set<SharedField>> picked) =>
-      run(() async => describeUpdate(await _session.take(picked)));
+      work.run(() async => describeUpdate(await _session.take(picked)));
 
   void _group(GroupBy by) => setState(() => _by = by);
 
-  void _share() => run(() async => describeUpdate(await _session.share()));
+  void _share() => work.run(() async => describeUpdate(await _session.share()));
 
   @override
   Widget build(BuildContext context) {
@@ -130,8 +128,8 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
           child: Row(
             children: [
               IconButton(
-                tooltip: tr('Back'),
-                onPressed: isBusy && !isLost ? null : () => widget.onBack(),
+                tooltip: tr('End the connection'),
+                onPressed: isBusy && !isLost ? null : widget.onBack,
                 icon: const Icon(Icons.arrow_back),
               ),
               const SizedBox(width: 4),
@@ -139,6 +137,11 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
                 child: Text(name, style: Theme.of(context).textTheme.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
               if (isLost) ...[ReconnectingChip(device: name), const SizedBox(width: 8)],
+              IconButton(
+                tooltip: tr('Close. Everything goes on.'),
+                onPressed: widget.onClose,
+                icon: const Icon(Icons.close),
+              ),
             ],
           ),
         ),
@@ -165,7 +168,7 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
         if (outcome case final outcome?)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: NearbyNote(outcome, onDismiss: dismissOutcome),
+            child: NearbyNote(outcome, onDismiss: work.dismissOutcome),
           ),
         Expanded(
           // What is open and picked stays when the lines around it come and go.
@@ -240,7 +243,7 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
             ),
           ),
         ),
-        if (isBusy) NearbyProgressBar(progress: progress, onStop: progress == null ? null : _session.cancel),
+        if (isBusy) NearbyProgressBar(progress: progress, onStop: progress == null ? null : _session.stopTransfer),
       ],
     );
   }

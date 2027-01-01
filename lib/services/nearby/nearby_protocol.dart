@@ -14,6 +14,9 @@ abstract final class NearbyProtocol {
   static const versionHeader = 'x-marmelade-nearby';
   static const deviceHeader = 'x-marmelade-device';
 
+  /// Which visit of a device a request belongs to, with `;slow` over Bluetooth.
+  static const visitHeader = 'x-marmelade-visit';
+
   /// How long nothing at all may arrive before a connection counts as lost.
   static const silence = Duration(seconds: 20);
 
@@ -46,6 +49,9 @@ enum NearbyProblem {
   /// No room left on the device that receives.
   full,
   cancelled,
+
+  /// Somebody at the other device ended the connection.
+  stopped,
   other,
 }
 

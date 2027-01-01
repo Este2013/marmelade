@@ -28,6 +28,7 @@ import 'nearby_discovery.dart';
 import 'nearby_links.dart';
 import 'nearby_protocol.dart';
 import 'nearby_server.dart';
+import 'pairing.dart';
 
 /// Songs another device is sending here.
 class NearbyArrival {
@@ -37,6 +38,50 @@ class NearbyArrival {
   final IncomingSongs songs;
   final IncomingResult? result;
   final bool ended;
+}
+
+/// Another device that connected to this one.
+class NearbyVisitor {
+  const NearbyVisitor({
+    required this.device,
+    required this.visit,
+    this.isSlow = false,
+    this.isLost = false,
+    this.status = const NearbyStatus(),
+  });
+
+  final PairedDevice device;
+  final String visit;
+  final bool isSlow;
+
+  /// Nothing has come from it for longer than it should take.
+  final bool isLost;
+
+  /// What it last said that it is doing.
+  final NearbyStatus status;
+}
+
+enum NearbyEnding {
+  /// Somebody there stopped a transfer.
+  transfer,
+
+  /// Somebody there ended the connection.
+  connection,
+
+  /// It went away and did not come back.
+  lost,
+
+  /// See [NearbyNotice.problem].
+  problem,
+}
+
+/// Something that ended without the person here asking for it.
+class NearbyNotice {
+  const NearbyNotice(this.device, this.ending, [this.problem]);
+
+  final String device;
+  final NearbyEnding ending;
+  final NearbyProblem? problem;
 }
 
 class NearbyState {
@@ -50,6 +95,8 @@ class NearbyState {
     this.subfolders = true,
     this.request,
     this.arrival,
+    this.visitor,
+    this.notice,
     this.wifi,
     this.bluetooth,
     this.peers = const [],
@@ -73,6 +120,8 @@ class NearbyState {
   /// Somebody asking to be paired.
   final PairingRequest? request;
   final NearbyArrival? arrival;
+  final NearbyVisitor? visitor;
+  final NearbyNotice? notice;
 
   /// The network this device made for another one, while there is one.
   final OwnWifi? wifi;
@@ -91,6 +140,8 @@ class NearbyState {
     bool? subfolders,
     PairingRequest? Function()? request,
     NearbyArrival? Function()? arrival,
+    NearbyVisitor? Function()? visitor,
+    NearbyNotice? Function()? notice,
     OwnWifi? Function()? wifi,
     BluetoothStatus? Function()? bluetooth,
     List<BluetoothPeer>? peers,
@@ -105,6 +156,8 @@ class NearbyState {
         subfolders: subfolders ?? this.subfolders,
         request: request == null ? this.request : request(),
         arrival: arrival == null ? this.arrival : arrival(),
+        visitor: visitor == null ? this.visitor : visitor(),
+        notice: notice == null ? this.notice : notice(),
         wifi: wifi == null ? this.wifi : wifi(),
         bluetooth: bluetooth == null ? this.bluetooth : bluetooth(),
         peers: peers ?? this.peers,
@@ -119,7 +172,8 @@ final nearbyStagingProvider = FutureProvider<Directory>(
 );
 
 /// The nearby devices, for the app: listens and looks around while the page for
-/// it is open, and keeps the devices that were paired.
+/// it is open or something goes on between two devices, and keeps the devices
+/// that were paired.
 class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   DeviceCertificate? _certificate;
   String _id = '';
@@ -129,6 +183,17 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   Timer? _addressTick;
   var _isOpen = false;
 
+  /// The connection this device opened, which goes on without the page.
+  NearbySession? _session;
+
+  /// Visits that were ended here, for the other device to hear about.
+  final _ended = <String>{};
+  Timer? _visitTick;
+  var _heardAt = DateTime(0);
+
+  /// Until when it listens on, though nothing goes on any more.
+  Timer? _linger;
+
   late NearbyLinks _links;
 
   SettingsRepository get _settings => ref.read(settingsRepositoryProvider);
@@ -136,7 +201,10 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   @override
   NearbyState build() {
     _links = ref.watch(nearbyLinksProvider);
-    ref.onDispose(() => unawaited(_stop()));
+    ref.onDispose(() {
+      unawaited(_session?.close(quietly: true));
+      unawaited(_stop());
+    });
     return const NearbyState();
   }
 
@@ -161,7 +229,13 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     if (!_isOpen) return _stop();
     final addresses = await _addresses(server);
     if (!_isOpen || !ref.mounted) return;
-    await _alert(true);
+    await hearNearbyDevices(true);
+    await _stayAwake();
+    // It may have gone on without the page.
+    if (_discovery != null) {
+      state = state.copyWith(isReady: true, addresses: addresses);
+      return;
+    }
     _discovery = NearbyDiscovery(
       me: intro,
       port: server.port,
@@ -255,23 +329,53 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   /// The page was closed. Songs that are arriving still do.
   Future<void> close() async {
     _isOpen = false;
-    _discovery?.stop();
-    _discovery = null;
     if (!ref.mounted) return;
     state.request?.decline();
-    if (state.arrival case final arrival? when !arrival.ended) return;
-    await _stop();
+    await _stayAwake();
+    await _rest();
   }
+
+  /// Whether something goes on that does not end with the page.
+  bool get _goesOn =>
+      _session != null ||
+      state.visitor != null ||
+      (state.arrival != null && !state.arrival!.ended) ||
+      (_linger?.isActive ?? false);
+
+  /// Stops listening once nobody needs it any more, [after] some time.
+  Future<void> _rest({Duration? after}) async {
+    if (after != null) {
+      _linger?.cancel();
+      _linger = Timer(after, () => unawaited(_rest()));
+    }
+    if (ref.mounted && !_isOpen && !_goesOn) await _stop();
+  }
+
+  /// A phone that dozes off drops the connection. That only matters while
+  /// somebody looks at the page or something is on its way.
+  Future<void> _stayAwake() async {
+    final isNeeded = _isOpen ||
+        (_session?.isBusy ?? false) ||
+        (ref.mounted && ((state.visitor?.status.isBusy ?? false) || (state.arrival != null && !state.arrival!.ended)));
+    if (isNeeded == _isAwake) return;
+    _isAwake = isNeeded;
+    await keepScreenOn(isNeeded);
+  }
+
+  var _isAwake = false;
 
   Future<void> _stop() async {
     _arrivalTick?.cancel();
     _addressTick?.cancel();
+    _visitTick?.cancel();
+    _linger?.cancel();
     _discovery?.stop();
     _discovery = null;
     final server = _server;
     _server = null;
     if (server == null) return;
-    await _alert(false);
+    await hearNearbyDevices(false);
+    await _stayAwake();
     await server.stop();
     // Unless the page was opened again meanwhile, which uses them.
     if (_server == null) {
@@ -283,7 +387,9 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
       state = state.copyWith(
         isReady: false,
         found: const [],
-        arrival: () => null,
+        // How it went is still to be seen.
+        arrival: () => state.arrival?.ended ?? false ? state.arrival : null,
+        visitor: () => null,
         request: () => null,
         wifi: () => null,
         bluetooth: () => null,
@@ -293,15 +399,103 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   }
 
   /// For the app closing: what came so far is added first.
-  Future<void> shutdown() {
+  Future<void> shutdown() async {
     _isOpen = false;
-    return _stop();
+    final session = _session;
+    _session = null;
+    await session?.close();
+    await _stop();
   }
 
-  /// A phone that dozes off drops the connection.
-  static Future<void> _alert(bool on) async {
-    await keepScreenOn(on);
-    await hearNearbyDevices(on);
+  // ----------------------------------------------------- what goes on, and ends
+
+  /// Keeps the other side waiting this long for the news that it is over.
+  static Duration _farewell(bool isSlow) => Duration(seconds: isSlow ? 60 : 20);
+
+  static const _givesUpAfter = Duration(minutes: 10);
+
+  void _closed(NearbySession session) {
+    if (!identical(_session, session)) return;
+    _session = null;
+    unawaited(_stayAwake().then((_) => _rest()));
+  }
+
+  /// Something about a connection of this device that the person did not ask for.
+  void tell(NearbyNotice notice) {
+    if (ref.mounted) state = state.copyWith(notice: () => notice);
+  }
+
+  void dismissNotice() => state = state.copyWith(notice: () => null);
+
+  @override
+  bool isEnded(String visit) => _ended.contains(visit);
+
+  @override
+  void heard(PairedDevice device, String visit, {required bool isSlow, NearbyStatus? status}) {
+    if (!ref.mounted) return;
+    final known = state.visitor;
+    final now = DateTime.now();
+    if (known != null && known.visit != visit && known.device.id != device.id && !known.isLost) return;
+    _heardAt = now;
+    if (known?.visit == visit && status == null && !known!.isLost) return;
+    final isNew = known?.visit != visit;
+    state = state.copyWith(
+      visitor: () => NearbyVisitor(
+        device: device,
+        visit: visit,
+        isSlow: isSlow,
+        status: status ?? (isNew ? const NearbyStatus() : known!.status),
+      ),
+      // Of something before this one.
+      notice: isNew || (status?.isBusy ?? false)
+          ? () => null
+          : status?.stopped ?? false
+              ? () => NearbyNotice(device.name, NearbyEnding.transfer)
+              : null,
+    );
+    unawaited(_stayAwake());
+    if (_visitTick?.isActive ?? false) return;
+    _visitTick = Timer.periodic(const Duration(seconds: 1), (_) => _lookAtVisitor());
+  }
+
+  void _lookAtVisitor() {
+    final visitor = ref.mounted ? state.visitor : null;
+    if (visitor == null) return _visitTick?.cancel();
+    final silence = DateTime.now().difference(_heardAt);
+    if (silence > _givesUpAfter) {
+      state = state.copyWith(visitor: () => null, notice: () => NearbyNotice(visitor.device.name, NearbyEnding.lost));
+      unawaited(_stayAwake().then((_) => _rest()));
+    } else if (!visitor.isLost && silence > Duration(seconds: visitor.isSlow ? 60 : 10)) {
+      state = state.copyWith(
+        visitor: () => NearbyVisitor(
+          device: visitor.device,
+          visit: visitor.visit,
+          isSlow: visitor.isSlow,
+          isLost: true,
+          status: visitor.status,
+        ),
+      );
+    }
+  }
+
+  @override
+  void left(PairedDevice device, String visit) {
+    if (!ref.mounted || state.visitor?.visit != visit) return;
+    state = state.copyWith(visitor: () => null, notice: () => NearbyNotice(device.name, NearbyEnding.connection));
+    // Later, since the server is still writing its answer.
+    unawaited(_stayAwake().then((_) => _rest(after: const Duration(seconds: 3))));
+  }
+
+  /// Ends what another device started here. It is told when it asks the next time.
+  Future<void> stopVisit() async {
+    final visitor = state.visitor;
+    final device = visitor?.device ?? state.arrival?.device;
+    if (device == null) return;
+    if (visitor != null) _ended.add(visitor.visit);
+    state = state.copyWith(visitor: () => null, notice: () => null);
+    await _server?.endIncoming(device);
+    await _stayAwake();
+    await _rest(after: _farewell(visitor?.isSlow ?? false));
   }
 
   Future<DeviceCertificate> _loadCertificate() async {
@@ -447,9 +641,12 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     try {
       await session.compare();
     } catch (_) {
-      session.close();
+      unawaited(session.close());
       rethrow;
     }
+    await _session?.close();
+    _session = session;
+    state = state.copyWith(notice: () => null);
     await remember(session.device);
     return session;
   }
@@ -469,6 +666,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
         fingerprint: _certificate?.fingerprint ?? '',
         settles: true,
         edits: true,
+        follows: true,
       );
 
   @override
@@ -504,6 +702,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     if (from.files.isNotEmpty && state.folder == null) throw const NearbyException(NearbyProblem.noFolder);
     final songs = await prepare(from, device, settles: settles);
     state = state.copyWith(arrival: () => NearbyArrival(device: device, songs: songs));
+    unawaited(_stayAwake());
     _arrivalTick?.cancel();
     _arrivalTick = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (state.arrival case final arrival?) {
@@ -545,14 +744,16 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
       arrival: () => NearbyArrival(device: device, songs: songs, result: result, ended: true),
     );
     // Later, since the server is still writing its answer.
-    if (!_isOpen) Timer(const Duration(seconds: 5), () => _isOpen ? null : unawaited(_stop()));
+    unawaited(_stayAwake());
+    if (!_isOpen) unawaited(_rest(after: const Duration(seconds: 5)));
   }
 
   void dismissArrival() => state = state.copyWith(arrival: () => null);
 
   @override
   void asked(PairingRequest request) {
-    if (!ref.mounted) return request.decline();
+    // Without the page nobody could answer.
+    if (!ref.mounted || !_isOpen) return request.decline();
     state = state.copyWith(request: () => request);
     unawaited(request.closed.then((_) {
       if (ref.mounted && identical(state.request, request)) state = state.copyWith(request: () => null);
@@ -581,22 +782,52 @@ class NearbySession {
   late LibrarySnapshot there;
   late LibraryComparison comparison;
 
-  NearbyClient _connect() =>
-      NearbyClient.paired(device, host: _way.host, port: _way.port, me: _service.intro, isSlow: _way.isSlow);
+  /// Tells this connection from one before it.
+  final _visit = Pairing.newNonce();
+
+  /// What the other device is told that goes on here.
+  NearbyStatus Function() status = () => const NearbyStatus();
+
+  /// Whether something is on its way, which should not be slept through.
+  bool get isBusy => status().isBusy;
+  void busyChanged() => unawaited(_service._stayAwake());
+
+  NearbyClient _connect({String? host, int? port}) => NearbyClient.paired(
+        device,
+        host: host ?? _way.host,
+        port: port ?? _way.port,
+        me: _service.intro,
+        isSlow: _way.isSlow,
+        visit: _visit,
+      );
+
+  Future<DeviceIntro> _ask(NearbyClient client) async {
+    if (!_way.intro.follows) return client.hello();
+    final stopped = _hasStopped;
+    final intro = await client.here(stopped ? const NearbyStatus(stopped: true) : status());
+    if (stopped) _hasStopped = false;
+    return intro;
+  }
+
+  /// What no asking again will change.
+  static bool isFinal(NearbyProblem problem) =>
+      const {NearbyProblem.notPaired, NearbyProblem.otherVersion, NearbyProblem.stopped}.contains(problem);
 
   /// Whether the other device answers right now. Looks where it was, and then
   /// where it has been heard since. [isIdle] says that nothing else is going on
-  /// between the two. Null when it cannot be asked now.
+  /// between the two. Null when it cannot be asked now. Throws when it does not
+  /// want to have to do with this device any more.
   Future<bool?> answers({required bool isIdle}) async {
     if (isSlow) {
       // The one connection there is has something better to do.
       if (!isIdle || _isListening) return null;
       final client = _client;
       try {
-        final intro = await client.hello();
+        final intro = await _ask(client);
         _way = FoundDevice(intro, _way.host, _way.port, DateTime.now(), isSlow: true);
         return true;
-      } on NearbyException {
+      } on NearbyException catch (error) {
+        if (isFinal(error.problem)) rethrow;
         // What was given up on would stay in the way of the next one.
         if (identical(client, _client)) cancel();
         return false;
@@ -604,16 +835,17 @@ class NearbySession {
     }
     final heard = _service.foundAs(device);
     for (final (host, port) in {(_way.host, _way.port), if (heard != null) (heard.host, heard.port)}) {
-      final client = NearbyClient.paired(device, host: host, port: port, me: _service.intro);
+      final client = _connect(host: host, port: port);
       try {
-        final intro = await client.hello();
+        final intro = await _ask(client);
         final moved = host != _way.host || port != _way.port;
         // What is under way finds out for itself that it lost its connection.
         if (moved && !isIdle) return false;
         _way = FoundDevice(intro, host, port, DateTime.now());
         if (moved) cancel();
         return true;
-      } on NearbyException {
+      } on NearbyException catch (error) {
+        if (isFinal(error.problem)) rethrow;
         // Not there, then.
       } finally {
         client.close();
@@ -794,5 +1026,32 @@ class NearbySession {
     _client = _connect();
   }
 
-  void close() => _client.close();
+  /// Stops the transfer, and lets the other device say so.
+  void stopTransfer() {
+    _hasStopped = true;
+    cancel();
+  }
+
+  /// To be said with the next question, which follows at once.
+  var _hasStopped = false;
+
+  var _isClosed = false;
+
+  /// Ends the connection, and says so unless the other device did it.
+  Future<void> close({bool quietly = false}) async {
+    if (_isClosed) return;
+    _isClosed = true;
+    _client.close();
+    if (!quietly && _way.intro.follows) {
+      final client = _connect();
+      try {
+        await client.bye().timeout(Duration(seconds: isSlow ? 15 : 3));
+      } on Exception {
+        // It finds out by itself.
+      } finally {
+        client.close();
+      }
+    }
+    _service._closed(this);
+  }
 }

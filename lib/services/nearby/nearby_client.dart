@@ -17,7 +17,7 @@ typedef NearbyProgress = ({int songs, int ofSongs, int bytes, int ofBytes, Strin
 
 /// The side of a connection that asks.
 class NearbyClient {
-  NearbyClient._(this.host, this.port, this.me, this._fingerprint, this._device, this.isSlow);
+  NearbyClient._(this.host, this.port, this.me, this._fingerprint, this._device, this.isSlow, [this.visit]);
 
   HttpClient _open() {
     final http = HttpClient(context: SecurityContext(withTrustedRoots: false))
@@ -40,12 +40,16 @@ class NearbyClient {
     required int port,
     required DeviceIntro me,
     bool isSlow = false,
-  }) : this._(host, port, me, device.fingerprint, device, isSlow);
+    String? visit,
+  }) : this._(host, port, me, device.fingerprint, device, isSlow, visit);
 
   final String host;
   final int port;
   final DeviceIntro me;
   final PairedDevice? _device;
+
+  /// What tells this connection from another one of the same device.
+  final String? visit;
 
   /// Whether the way there is Bluetooth.
   final bool isSlow;
@@ -96,6 +100,7 @@ class NearbyClient {
         request.headers
           ..set(NearbyProtocol.deviceHeader, me.id)
           ..set(HttpHeaders.authorizationHeader, 'Bearer ${device.secret}');
+        if (visit case final visit?) request.headers.set(NearbyProtocol.visitHeader, isSlow ? '$visit;slow' : visit);
       }
       if (write != null) await write(request);
       response = await request.close().timeout(answerWithin ?? _silence);
@@ -170,9 +175,18 @@ class NearbyClient {
   // ----------------------------------------------------------------- pairing
 
   /// Who is there. Throws a [NearbyException] when nobody is.
-  Future<DeviceIntro> hello() async {
+  Future<DeviceIntro> hello() => _whoIsThere(() => _json('GET', '/hello', answerWithin: _soon));
+
+  /// The same, and says what goes on here.
+  Future<DeviceIntro> here(NearbyStatus status) =>
+      _whoIsThere(() => _json('POST', '/here', body: status.toJson(), answerWithin: _soon));
+
+  /// Says that this was all.
+  Future<void> bye() async => _json('POST', '/bye', answerWithin: _soon);
+
+  Future<DeviceIntro> _whoIsThere(Future<Map<String, Object?>> Function() ask) async {
     try {
-      final intro = DeviceIntro.fromJson(await _json('GET', '/hello', answerWithin: _soon));
+      final intro = DeviceIntro.fromJson(await ask());
       if (intro == null) throw const NearbyException(NearbyProblem.other);
       return intro;
     } on NearbyException {
@@ -364,7 +378,7 @@ class NearbyClient {
     } on Exception {
       if (_closed) {
         // Its own connection, since this one was just cut.
-        final goodbye = _device == null ? null : NearbyClient.paired(_device, host: host, port: port, me: me, isSlow: isSlow);
+        final goodbye = _device == null ? null : NearbyClient.paired(_device, host: host, port: port, me: me, isSlow: isSlow, visit: visit);
         try {
           await goodbye?._json('DELETE', '/incoming/$job', answerWithin: _soon);
         } on Exception {
