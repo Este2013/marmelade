@@ -48,6 +48,9 @@ class _Block {
   final String key;
   final String title;
   final String artist;
+
+  /// What the other device calls it, where it has some of it.
+  ({String title, String artist})? there;
   final lines = <_Line>[];
 }
 
@@ -129,8 +132,11 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
       final (here, there) = (hereById[our], thereById[their]);
       if (here == null || there == null || !seen.add(our)) continue;
       final place = ours.placeOf(here, _by);
-      same.putIfAbsent(theirs.placeOf(there, _by).key, () => nameOf(place));
-      block(nameOf(place), place).lines.add(_Line(here: here, there: there, differs: differing.contains(our)));
+      final theirPlace = theirs.placeOf(there, _by);
+      same.putIfAbsent(theirPlace.key, () => nameOf(place));
+      block(nameOf(place), place)
+        ..there ??= (title: theirPlace.title, artist: theirPlace.artist)
+        ..lines.add(_Line(here: here, there: there, differs: differing.contains(our)));
     }
     _bothCount = seen.length;
     for (final song in session.comparison.onlyHere) {
@@ -139,7 +145,9 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
     }
     for (final song in session.comparison.onlyThere) {
       final place = theirs.placeOf(song, _by);
-      block(same[place.key] ?? nameOf(place), place).lines.add(_Line(there: song));
+      block(same[place.key] ?? nameOf(place), place)
+        ..there ??= (title: place.title, artist: place.artist)
+        ..lines.add(_Line(there: song));
     }
     _blocks = blocks.values.toList()..sort((a, b) => comparePlaces((a.title, a.artist), (b.title, b.artist)));
     for (final block in _blocks) {
@@ -165,12 +173,16 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
                 (words.isEmpty ||
                     found(block.title) ||
                     found(block.artist) ||
+                    found(block.there?.title ?? '') ||
+                    found(block.there?.artist ?? '') ||
                     found(line.any.title) ||
                     found(_artistOf(line))))
               line,
         ]
             case final lines when lines.isNotEmpty)
-          _Block(block.key, block.title, block.artist)..lines.addAll(lines),
+          _Block(block.key, block.title, block.artist)
+            ..there = block.there
+            ..lines.addAll(lines),
     ];
     _layOut();
   }
@@ -520,7 +532,7 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
 
   Widget _blockRow(ThemeData theme, _Block block) {
     final isOpen = _open.contains(block.key);
-    Widget side(int count) => count == 0
+    Widget side(int count, String title, String artist) => count == 0
         ? const SizedBox()
         : Row(
             children: [
@@ -531,9 +543,9 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(block.title, style: theme.textTheme.bodyLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(title, style: theme.textTheme.bodyLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
                     Text(
-                      [if (block.artist.isNotEmpty) block.artist, countOf(count, 'song')].join(' · '),
+                      [if (artist.isNotEmpty) artist, countOf(count, 'song')].join(' · '),
                       style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -551,9 +563,13 @@ class _NearbySideBySideViewState extends State<NearbySideBySideView>
       }),
       child: _SideRow(
         height: 56,
-        left: side(block.lines.where((l) => l.here != null).length),
+        left: side(block.lines.where((l) => l.here != null).length, block.title, block.artist),
         middle: _arrows(block.lines),
-        right: side(block.lines.where((l) => l.there != null).length),
+        right: side(
+          block.lines.where((l) => l.there != null).length,
+          block.there?.title ?? block.title,
+          block.there?.artist ?? block.artist,
+        ),
       ),
     );
   }
