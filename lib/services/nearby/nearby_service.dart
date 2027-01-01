@@ -16,6 +16,7 @@ import '../../data/nearby/incoming_songs.dart';
 import '../../data/nearby/library_comparison.dart';
 import '../../data/nearby/shared_catalog.dart';
 import '../../data/nearby/snapshot_reader.dart';
+import '../../data/nearby/song_editor.dart';
 import '../../data/nearby/song_file.dart';
 import '../../data/nearby/song_remover.dart';
 import '../../data/repositories/settings_repository.dart';
@@ -467,6 +468,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
         platform: Platform.operatingSystem,
         fingerprint: _certificate?.fingerprint ?? '',
         settles: true,
+        edits: true,
       );
 
   @override
@@ -512,6 +514,14 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   }
 
   SongRemover get remover => SongRemover(db: ref.read(databaseProvider), delete: deleteMusicFiles);
+
+  SongEditor get _editor => SongEditor(edit: ref.read(editRepositoryProvider), delete: deleteMusicFiles);
+
+  @override
+  Future<bool> changeSong(int id, SongChanges changes) => _editor.change(id, changes);
+
+  @override
+  Future<bool> deleteSong(int id, SongFile file) => _editor.deleteForGood(id, file);
 
   Future<IncomingSongs> prepare(LibrarySnapshot from, PairedDevice device, {Settles settles = Settles.nothing}) async => IncomingSongs(
         db: ref.read(databaseProvider),
@@ -665,6 +675,37 @@ class NearbySession {
 
   Future<Uint8List?> theirPicture(String sha) => _client.picture(sha);
   Future<File?> ourPicture(String sha) => _service.artwork(sha);
+
+  /// Whether songs on the other device can be corrected and deleted from here.
+  bool get canEditThere => device.isMine && _way.intro.edits;
+
+  /// Corrects a song on one of the two devices. Whether it was still there.
+  Future<bool> edit(int id, SongChanges changes, {required bool there}) =>
+      there ? _client.change(id, changes) : _service.changeSong(id, changes);
+
+  /// Deletes a song from one of the two devices for good. Whether it is gone.
+  Future<bool> delete(int id, {required bool there}) =>
+      there ? _client.delete(id) : _service.deleteSong(id, here.files[id]!);
+
+  /// Gets a song of the other device to listen to, written to [to]. Ends with an
+  /// exception after [stop].
+  ({Future<void> done, void Function() stop}) listen(int id, File to, {void Function(int bytes)? onBytes}) {
+    // There is one connection at a time over Bluetooth. Otherwise it has its own,
+    // to be cut without touching anything else.
+    final client = isSlow ? _client : _connect();
+    var isOver = false;
+    final done = client.download(id, to, onBytes: onBytes).whenComplete(() {
+      isOver = true;
+      if (!isSlow) client.close();
+    });
+    return (
+      done: done,
+      stop: () {
+        if (isOver) return;
+        isSlow ? cancel() : client.close();
+      },
+    );
+  }
 
   /// The songs that can be taken off this device, since the other has them no
   /// worse. By our ids.

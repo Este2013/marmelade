@@ -32,17 +32,20 @@ class SongLabels {
   Iterable<String> _mainArtists(TransferTrack song) =>
       song.credits.where((c) => c.role == 'mainArtist').map((c) => _artists[c.artistId]).nonNulls;
 
+  /// The key of the songs that are on no album, which are all in one place.
+  static const noAlbum = 'no album';
+
   String artistOf(TransferTrack song) => _mainArtists(song).join(', ');
 
   ({String key, String title, String artist}) placeOf(TransferTrack song, GroupBy by) {
     final album = _albums[song.albumId];
     switch (by) {
       case GroupBy.album:
-        final artist = album == null ? artistOf(song) : (_artists[album.albumArtistId] ?? artistOf(song));
+        if (album == null) return (key: noAlbum, title: tr('No album'), artist: '');
         return (
-          key: album == null ? 'artist $artist' : 'album ${album.id}',
-          title: album?.title ?? tr('No album'),
-          artist: artist,
+          key: 'album ${album.id}',
+          title: album.title,
+          artist: _artists[album.albumArtistId] ?? artistOf(song),
         );
       case GroupBy.artist:
         final artist = _mainArtists(song).firstOrNull ?? tr('Unknown artist');
@@ -61,11 +64,19 @@ class SongLabels {
   }
 }
 
-/// By artist, then by title.
+/// By artist, then by title, and at the end what is on no album.
 int comparePlaces((String, String) a, (String, String) b) {
+  final none = (tr('No album'), '');
+  if (a == none || b == none) return a == b ? 0 : (a == none ? 1 : -1);
   final byArtist = normalizeKey(a.$2).compareTo(normalizeKey(b.$2));
   return byArtist != 0 ? byArtist : normalizeKey(a.$1).compareTo(normalizeKey(b.$1));
 }
+
+/// Songs that have no album to be in the order of.
+int Function(TransferTrack, TransferTrack) byArtist(String? Function(TransferTrack) artistOf) => (a, b) {
+      final names = normalizeKey(artistOf(a) ?? '').compareTo(normalizeKey(artistOf(b) ?? ''));
+      return names != 0 ? names : a.nameKey.compareTo(b.nameKey);
+    };
 
 /// In the order of the album.
 int compareSongs(TransferTrack a, TransferTrack b) {

@@ -84,7 +84,14 @@ class PairedDevice {
 
 /// How a device introduces itself. The [fingerprint] is only what it says.
 class DeviceIntro {
-  const DeviceIntro({required this.id, required this.name, required this.platform, this.fingerprint = '', this.settles = false});
+  const DeviceIntro({
+    required this.id,
+    required this.name,
+    required this.platform,
+    this.fingerprint = '',
+    this.settles = false,
+    this.edits = false,
+  });
 
   final String id;
   final String name;
@@ -94,6 +101,10 @@ class DeviceIntro {
   /// Whether somebody's other device may have it replace what they picked.
   /// Versions before 0.6.0-beta.5 cannot.
   final bool settles;
+
+  /// Whether somebody's other device may correct and delete single songs on it.
+  /// Versions before 0.6.0-beta.6 cannot.
+  final bool edits;
 
   static DeviceIntro? fromJson(Object? json) {
     if (json case {'id': final String id, 'name': final String name, 'platform': final String platform}
@@ -105,6 +116,7 @@ class DeviceIntro {
         platform: platform,
         fingerprint: json['fingerprint'] is String ? json['fingerprint'] as String : '',
         settles: json['settles'] == true,
+        edits: json['edits'] == true,
       );
     }
     return null;
@@ -116,5 +128,6 @@ class DeviceIntro {
         'platform': platform,
         'fingerprint': fingerprint,
         if (settles) 'settles': true,
+        if (edits) 'edits': true,
       };
 }

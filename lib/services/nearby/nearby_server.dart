@@ -6,6 +6,7 @@ import 'dart:isolate';
 import '../../core/logging/app_log.dart';
 import '../../data/fs/file_identity.dart';
 import '../../data/nearby/incoming_songs.dart';
+import '../../data/nearby/song_editor.dart';
 import '../../data/nearby/song_file.dart';
 import 'device_certificate.dart';
 import 'nearby_device.dart';
@@ -30,6 +31,12 @@ abstract interface class NearbyHost {
 
   /// Called when nothing more comes of what [receive] returned.
   void received(IncomingSongs songs, PairedDevice device, IncomingResult? result);
+
+  /// Corrects a song here. Whether it was there.
+  Future<bool> changeSong(int id, SongChanges changes);
+
+  /// Deletes a song here for good, which [file] is the file of. Whether it is gone.
+  Future<bool> deleteSong(int id, SongFile file);
 
   /// Somebody wants to pair. The person here answers through [request].
   void asked(PairingRequest request);
@@ -195,6 +202,11 @@ class NearbyServer {
       case ('GET', ['songs', final id]):
         await _sendSong(request, _shown[device.id]?.files[int.parse(id)]);
         return null;
+      case ('POST', ['songs', final id, 'change']):
+        _shownSong(device, id);
+        return {'done': await host.changeSong(int.parse(id), SongChanges.fromJson(await readJson(request)))};
+      case ('DELETE', ['songs', final id]):
+        return {'done': await host.deleteSong(int.parse(id), _shownSong(device, id))};
       case ('POST', ['have']):
         return {'have': await _have(await readJson(request), _shown[device.id])};
       case ('GET', ['art', final sha]):
@@ -213,6 +225,12 @@ class NearbyServer {
     }
     request.response.statusCode = HttpStatus.notFound;
     return const {'problem': 'other'};
+  }
+
+  /// A song that [device] was shown and may change, which is only somebody's own.
+  SongFile _shownSong(PairedDevice device, String id) {
+    if (!device.isMine) throw const FormatException('not theirs to change');
+    return _shown[device.id]?.files[int.parse(id)] ?? (throw const FormatException('no such song'));
   }
 
   PairedDevice _authorised(HttpRequest request) {

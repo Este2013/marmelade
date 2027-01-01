@@ -6,6 +6,7 @@ import 'dart:ui' show ImageByteFormat;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
@@ -14,7 +15,9 @@ import 'package:marmelade/core/os/platform_support.dart';
 import 'package:marmelade/data/transfer/transfer_bundle.dart';
 import 'package:marmelade/features/nearby/nearby_dialog.dart';
 import 'package:marmelade/features/nearby/nearby_without_wifi.dart';
+import 'package:marmelade/features/nearby/song_preview.dart';
 import 'package:marmelade/l10n/tr.dart';
+import 'package:marmelade/services/audio/playback_engine.dart';
 import 'package:marmelade/services/nearby/nearby_links.dart';
 import 'package:marmelade/services/nearby/nearby_service.dart';
 import 'package:path/path.dart' as p;
@@ -22,6 +25,7 @@ import 'package:path/path.dart' as p;
 import '../support/fake_links.dart';
 import '../support/nearby_machine.dart';
 import '../support/phone_screen.dart';
+import '../support/silent_player.dart';
 
 /// The page as a person goes through it, with another device that really answers
 /// over the network of this computer.
@@ -30,9 +34,11 @@ void main() {
   late Directory root;
   late NearbyMachine here;
   late NearbyMachine pc;
+  var engine = _HeardEngine();
   var links = FakeLinks(canMakeWifi: false, hasBluetooth: false);
 
   setUpAll(loadPhoneFonts);
+  setUp(() => engine = _HeardEngine());
   tearDown(() {
     appLanguage = AppLanguage.english;
     debugTouch = null;
@@ -64,6 +70,8 @@ void main() {
         databaseProvider.overrideWithValue(here.db),
         artStoreProvider.overrideWithValue(here.art),
         nearbyLinksProvider.overrideWithValue(links),
+        playerProvider.overrideWith(() => IdlePlayer(here.db)),
+        previewEngineProvider.overrideWithValue(engine),
         machineIdentityProvider.overrideWith((_) async => const TransferOrigin(machineId: 'here', machineName: 'Pixel 7')),
         nearbyStagingProvider.overrideWith((_) async => Directory(p.join(root.path, 'staging'))),
       ],
@@ -424,6 +432,156 @@ void main() {
     });
   }
 
+  for (final (language, edits) in [(AppLanguage.english, true), (AppLanguage.french, true), (AppLanguage.english, false)]) {
+    testWidgets('picks several, listens, edits and deletes in ${language.name}, ${edits ? 'new' : 'older'} version there', (tester) async {
+      HttpOverrides.global = null;
+      usePhoneScreen(tester, language == AppLanguage.english ? const Size(1320, 900) : const Size(1000, 900));
+      appLanguage = language;
+      debugTouch = false;
+      await tester.runAsync(() async {
+        root = Directory.systemTemp.createTempSync('marmelade_nearby_ui_');
+        here = await NearbyMachine.create(root, 'here');
+        pc = await NearbyMachine.create(root, 'Pixel 7')..edits = edits;
+        await pc.server.start(port: 0);
+        for (final (machine, i, title, artist) in [
+          for (var i = 1; i <= 4; i++) (pc, i, 'Loose $i', 'Artist ${5 - i}'),
+          (pc, 9, 'Shared', 'Both'),
+          (here, 9, 'Shared', 'Both'),
+          (here, 20, 'Mine', 'Me'),
+        ]) {
+          await machine.describe(await machine.addSong('$i.wav', seed: i), title: title, artist: artist, album: 'x');
+        }
+        for (final machine in [here, pc]) {
+          await machine.db.update(machine.db.tracks).write(const TracksCompanion(albumId: Value(null)));
+        }
+        for (var i = 11; i <= 13; i++) {
+          await pc.describe(await pc.addSong('$i.wav', seed: i), title: 'On album $i', artist: 'Band', album: 'Album $i');
+        }
+      });
+      await show(tester);
+      await tester.tap(find.text('open'));
+      await until(tester, find.text(tr('In a subfolder for each device')));
+      await tester.ensureVisible(find.text(tr('Enter an address')));
+      await tester.tap(find.text(tr('Enter an address')));
+      await until(tester, find.byType(TextField));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(find.byType(TextField), '127.0.0.1:${pc.server.port}');
+      await tester.tap(find.text(tr('Connect')));
+      await until(tester, find.text(tr('Yes, pair')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text(tr('Yes, pair')));
+      await tester.pump();
+      await tester.tap(find.text(tr('Yes, pair')));
+      await tester.pump();
+      pc.requests.single.accept(isMine: true);
+      await until(tester, find.text(tr('On both ({0})', [1])));
+      await tester.pump(const Duration(milliseconds: 400));
+      final tag = 'nearby-${language.name}-round2${edits ? '' : '-older'}';
+
+      Finder song(int? here, int? there) => find.byKey(ValueKey('song $here $there'));
+      Future<void> tap(Finder finder, {bool shift = false}) async {
+        if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.tap(finder);
+        if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+      }
+
+      // One group for all that is on no album, and it comes last.
+      expect(find.text(tr('No album')), findsNWidgets(2));
+      final none = find.ancestor(of: find.text(tr('No album')).first, matching: find.byType(InkWell)).first;
+      expect(tester.getTopLeft(none).dy, greaterThan(tester.getTopLeft(find.text('Album 13')).dy));
+
+      // Albums from the first to the last, by their arrows.
+      Finder arrow(String album) => find.descendant(
+          of: find.ancestor(of: find.text(album), matching: find.byType(InkWell)).first, matching: find.byTooltip(tr('Copy here')));
+      await tap(arrow('Album 11'));
+      await tap(arrow('Album 13'), shift: true);
+      expect(find.textContaining('${countOf(3, 'song')} ·'), findsOne);
+
+      // Then songs, over one that is on both and one that can only go the other way.
+      await tap(find.text(tr('No album')).first);
+      expect([for (final t in tester.widgetList<Text>(find.textContaining('Loose'))) t.textSpan!.toPlainText()],
+          ['Loose 4  Artist 1', 'Loose 3  Artist 2', 'Loose 2  Artist 3', 'Loose 1  Artist 4'], reason: 'by artist');
+      await tap(song(null, 4));
+      await tap(song(null, 1), shift: true);
+      expect(find.textContaining('${countOf(7, 'song')} ·'), findsOne);
+      await shoot(tester, '$tag-1-picked');
+      await tap(song(null, 4));
+      await tap(song(null, 2), shift: true);
+      expect(find.textContaining('${countOf(4, 'song')} ·'), findsOne, reason: 'and let go the same way');
+
+      // Listened to from there, and from here.
+      Finder listen(Finder row) => find.descendant(of: row, matching: find.byTooltip(tr('Listen')));
+      await tap(listen(song(null, 1)));
+      await until(tester, find.byType(Slider));
+      expect(engine.heard, [NearbyMachine.wave(1, 200000).length]);
+      await shoot(tester, '$tag-2-listening');
+      await tap(listen(song(2, null)));
+      await until(tester, find.byType(Slider));
+      expect(engine.heard, hasLength(2));
+      expect(engine.loadedPath, p.join(here.folder.path, '20.wav'));
+      await tap(find.byTooltip(tr('Pause')).first);
+      expect(engine.status, PlaybackStatus.paused);
+      await tap(find.byTooltip(tr('Stop')));
+      expect(find.byType(Slider), findsNothing);
+
+      final pencil = find.byIcon(Icons.edit_outlined);
+      if (!edits) {
+        final there = find.descendant(of: song(null, 1), matching: find.byType(IconButton)).last;
+        expect(tester.widget<IconButton>(there).onPressed, isNull);
+        expect(tester.takeException(), isNull);
+        return leave(tester);
+      }
+
+      await tap(find.descendant(of: song(null, 1), matching: pencil));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(tr('Edit on {0}', ['Pixel 7'])), findsOne);
+      await tester.enterText(find.widgetWithText(TextField, tr('Title')), 'Named');
+      await tester.enterText(find.widgetWithText(TextField, tr('Album')), 'Album 12');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await shoot(tester, '$tag-3-edit');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await tap(find.text(tr('Save')));
+      await until(tester, find.text(tr('"{0}" was changed.', ['Named'])));
+      final changed = await tester.runAsync(() => (pc.db.select(pc.db.tracks)..where((t) => t.id.equals(1))).getSingle());
+      expect(changed!.title, 'Named');
+
+      // One on both changes on both.
+      await tap(find.descendant(of: song(1, 5), matching: pencil).first);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(find.widgetWithText(TextField, tr('Year')), '2001');
+      await tester.pump();
+      await tap(find.text(tr('Save')));
+      await until(tester, find.text(tr('"{0}" was changed.', ['Shared'])));
+      for (final machine in [here, pc]) {
+        final rows = await tester.runAsync(() => (machine.db.select(machine.db.tracks)..where((t) => t.title.equals('Shared'))).get());
+        expect(rows!.single.releaseYear, 2001);
+      }
+
+      // Deleted only after a second question, and only there.
+      for (final sure in [false, true]) {
+        await tap(find.descendant(of: song(1, 5), matching: pencil).last);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tap(find.text(tr('Delete from {0}', ['Pixel 7'])));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.textContaining(tr('It stays on {0}.', [tr('this device')])), findsOne);
+        if (sure) await shoot(tester, '$tag-4-delete');
+        await tap(find.text(sure ? tr('Delete for good') : tr('Cancel')).last);
+        await tester.pump(const Duration(milliseconds: 400));
+        if (!sure) await tap(find.text(tr('Cancel')));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await until(tester, find.text(tr('"{0}" was deleted from {1}.', ['Shared', 'Pixel 7'])));
+      expect(File(p.join(pc.folder.path, '9.wav')).existsSync(), isFalse);
+      expect(File(p.join(here.folder.path, '9.wav')).existsSync(), isTrue);
+      expect(song(1, null), findsOne);
+      expect(tester.takeException(), isNull);
+      await leave(tester);
+    });
+  }
+
   for (final (size, language) in const [
     (Size(980, 900), AppLanguage.english),
     (smallPhoneSize, AppLanguage.french),
@@ -525,4 +683,34 @@ void main() {
       expect(links.listeningFor, isNull);
     });
   }
+}
+
+/// Plays nothing, and keeps how long the files were that it was given.
+class _HeardEngine extends SilentEngine {
+  final heard = <int>[];
+  var _status = PlaybackStatus.idle;
+  String? _path;
+
+  @override
+  PlaybackStatus get status => _status;
+  @override
+  String? get loadedPath => _path;
+  @override
+  Duration get duration => const Duration(minutes: 3);
+  @override
+  Duration get position => const Duration(seconds: 42);
+
+  @override
+  Future<Duration> load(String filePath, {AudioLoadMode? mode}) async {
+    heard.add(File(filePath).lengthSync());
+    _path = filePath;
+    return duration;
+  }
+
+  @override
+  Future<void> play() async => _status = PlaybackStatus.playing;
+  @override
+  void pause() => _status = PlaybackStatus.paused;
+  @override
+  Future<void> stop() async => _status = PlaybackStatus.idle;
 }

@@ -6,7 +6,7 @@ code is the same on both sides. No server, account or cloud in between.
 
 What travels is the bundle of [TRANSFER.md](TRANSFER.md), merged by the same
 importer, so the same promises hold: blanks are filled, nothing is overwritten,
-and nothing is ever deleted on the other side.
+and syncing never deletes anything on the other side.
 
 ## The parts
 
@@ -25,6 +25,7 @@ and nothing is ever deleted on the other side.
 | `data/nearby/incoming_songs.dart` | songs on their way into the library |
 | `data/nearby/shared_catalog.dart` | artists and albums two people both have |
 | `data/nearby/song_remover.dart` | songs taken off a phone |
+| `data/nearby/song_editor.dart` | one song corrected, or deleted for good |
 | `features/nearby/` | the page, for a phone and for a wide window |
 
 A device only listens while the page is open. A transfer that is running when
@@ -133,6 +134,32 @@ that it replaces what is there. A device refuses that from someone else's. It
 says in its introduction whether it can do it: 0.6.0-beta.4 and earlier cannot,
 and then only this device can be changed.
 
+A click on a song, an album or an arrow picks it. With Shift, everything from
+the last one clicked up to there is picked or let go in the same way: an arrow
+only its own way, a row whichever way it can go. Albums that are closed count
+with all their songs. Ctrl picks an album without opening it.
+
+**Listening** (`song_preview.dart`). Each song has a play button, on either side.
+It is played on this device, by an engine of its own, so the queue stays as it
+is; the player pauses and goes on afterwards. A song of the other device is first
+brought whole into a temporary folder, unless the same file is here. Over Wi-Fi
+that takes a moment, over Bluetooth most of a minute. The folder goes with the
+page.
+
+**Editing** (`song_edit_dialog.dart`). Title, artists, album, track, disc and year
+of a song on either side, at once and not with the next "Sync". One that is on
+both is changed on both, unless that is unticked. Only the fields that were
+changed are sent, with artists and albums by name.
+
+**Deleting** is in that dialog, after a second question. Unlike "Making room", the
+file and the song's row both go, on that one device. The song is checked to be
+still the one that was shown, and it stays in the library when its file could not
+be deleted, for example because somebody said no to Android's question.
+
+Both are for somebody's own devices, and the one that is asked refuses anyone
+else. It says in its introduction that it can (`edits`): 0.6.0-beta.5 and earlier
+cannot, and then only songs here can be changed.
+
 ## Making room
 
 On a phone, "On both" also takes songs off the device, by album, artist or
@@ -149,7 +176,7 @@ Nothing goes that would be lost by it:
 - Only songs that a paired device of the same person has, and never when its
   file is lesser: an MP3 there does not cover a FLAC here.
 - That device is asked again right before, and looks at the files themselves.
-- Nothing is deleted on the other device, and it is not told to.
+- Nothing is deleted on the other device.
 
 From Android 11 on, files that something else put on the phone, such as a
 computer over a cable, are only deleted after a question of the system. What is

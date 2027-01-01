@@ -5,11 +5,14 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:marmelade/data/db/database.dart';
 import 'package:marmelade/data/indexer/library_indexer.dart';
+import 'package:marmelade/data/indexer/search_indexer.dart';
 import 'package:marmelade/data/nearby/bundle_subset.dart';
 import 'package:marmelade/data/nearby/incoming_songs.dart';
 import 'package:marmelade/data/nearby/library_comparison.dart';
 import 'package:marmelade/data/nearby/snapshot_reader.dart';
+import 'package:marmelade/data/nearby/song_editor.dart';
 import 'package:marmelade/data/nearby/song_file.dart';
+import 'package:marmelade/data/repositories/edit_repository.dart';
 import 'package:marmelade/data/transfer/library_exporter.dart';
 import 'package:marmelade/data/transfer/library_importer.dart';
 import 'package:marmelade/data/transfer/transfer_bundle.dart';
@@ -113,10 +116,29 @@ class NearbyMachine implements NearbyHost {
       .read(TransferOrigin(machineId: name, machineName: name));
 
   @override
-  DeviceIntro get intro => DeviceIntro(id: name, name: name, platform: 'test', fingerprint: certificate.fingerprint, settles: settles);
+  DeviceIntro get intro => DeviceIntro(id: name, name: name, platform: 'test', fingerprint: certificate.fingerprint, settles: settles, edits: edits);
 
   /// Off for a device with an older version.
   bool settles = true;
+  bool edits = true;
+
+  late final editor = SongEditor(
+    edit: EditRepository(db: db, searchIndexer: SearchIndexer(db), artStore: art),
+    delete: (paths) async {
+      for (final path in paths) {
+        if (!keepsFiles) File(path).deleteSync();
+      }
+    },
+  );
+
+  /// The person there said no to Android's question.
+  bool keepsFiles = false;
+
+  @override
+  Future<bool> changeSong(int id, SongChanges changes) => editor.change(id, changes);
+
+  @override
+  Future<bool> deleteSong(int id, SongFile file) => editor.deleteForGood(id, file);
 
   @override
   PairedDevice? pairedWith(String id) => devices[id];
