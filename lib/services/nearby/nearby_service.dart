@@ -568,7 +568,10 @@ class NearbySession {
 
   final NearbyService _service;
   final PairedDevice device;
-  final FoundDevice _way;
+  FoundDevice _way;
+
+  /// Whether a song is on its way to be listened to.
+  var _isListening = false;
 
   /// Whether it goes over Bluetooth, where a song takes most of a minute.
   bool get isSlow => _way.isSlow;
@@ -581,8 +584,51 @@ class NearbySession {
   NearbyClient _connect() =>
       NearbyClient.paired(device, host: _way.host, port: _way.port, me: _service.intro, isSlow: _way.isSlow);
 
+  /// Whether the other device answers right now. Looks where it was, and then
+  /// where it has been heard since. [isIdle] says that nothing else is going on
+  /// between the two. Null when it cannot be asked now.
+  Future<bool?> answers({required bool isIdle}) async {
+    if (isSlow) {
+      // The one connection there is has something better to do.
+      if (!isIdle || _isListening) return null;
+      final client = _client;
+      try {
+        final intro = await client.hello();
+        _way = FoundDevice(intro, _way.host, _way.port, DateTime.now(), isSlow: true);
+        return true;
+      } on NearbyException {
+        // What was given up on would stay in the way of the next one.
+        if (identical(client, _client)) cancel();
+        return false;
+      }
+    }
+    final heard = _service.foundAs(device);
+    for (final (host, port) in {(_way.host, _way.port), if (heard != null) (heard.host, heard.port)}) {
+      final client = NearbyClient.paired(device, host: host, port: port, me: _service.intro);
+      try {
+        final intro = await client.hello();
+        final moved = host != _way.host || port != _way.port;
+        // What is under way finds out for itself that it lost its connection.
+        if (moved && !isIdle) return false;
+        _way = FoundDevice(intro, host, port, DateTime.now());
+        if (moved) cancel();
+        return true;
+      } on NearbyException {
+        // Not there, then.
+      } finally {
+        client.close();
+      }
+    }
+    return false;
+  }
+
   Future<void> compare() async {
     there = await _client.library();
+    await compareHere();
+  }
+
+  /// Compares with what the other device had when it was last asked.
+  Future<void> compareHere() async {
     here = await _service.snapshot();
     comparison = LibraryComparison.of(here, there);
     inCommon = device.isMine ? const [] : SharedCatalog.of(here.bundle, there.bundle);
@@ -694,8 +740,10 @@ class NearbySession {
     // to be cut without touching anything else.
     final client = isSlow ? _client : _connect();
     var isOver = false;
+    _isListening = true;
     final done = client.download(id, to, onBytes: onBytes).whenComplete(() {
       isOver = true;
+      _isListening = false;
       if (!isSlow) client.close();
     });
     return (

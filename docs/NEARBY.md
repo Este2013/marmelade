@@ -160,6 +160,16 @@ Both are for somebody's own devices, and the one that is asked refuses anyone
 else. It says in its introduction that it can (`edits`): 0.6.0-beta.5 and earlier
 cannot, and then only songs here can be changed.
 
+## When the other device goes quiet
+
+While a comparison is open, `NearbyRunner` asks the other device every four
+seconds whether it is there, every fifteen over Bluetooth and then only while
+nothing else uses the connection. After two misses in a row "Reconnecting…"
+shows in the bar at the top. The page and everything picked stay, and what needs
+the other device waits. It is asked every two seconds from then on, where it was
+and where it has been heard since. Once it answers, the libraries are compared
+again, since it may have other songs by then and has forgotten what it had shown.
+
 ## Making room
 
 On a phone, "On both" also takes songs off the device, by album, artist or

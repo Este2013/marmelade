@@ -322,7 +322,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
       song: song,
       library: (there ? session.there : session.here).bundle,
       device: device,
-      alsoOn: other != null && (there || session.canEditThere) ? otherDevice : null,
+      alsoOn: other != null && (there || (session.canEditThere && !isLost)) ? otherDevice : null,
       onDelete: [
         tr('The file goes from {0}, and with it the plays, heart, lyrics and place in playlists there. This cannot be undone.', [device]),
         other == null
@@ -342,7 +342,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
       var done = await session.edit(song.id, answer.changes, there: there);
       if (answer.onBoth && other != null) done = await session.edit(other.id, answer.changes, there: !there) && done;
       return done ? tr('"{0}" was changed.', [answer.changes.read<String>(SongChanges.title) ?? song.title]) : tr('That song is not there any more.');
-    });
+    }, onlyHere: !there && !answer.onBoth);
   }
 
   Future<void> _sync() => run(() async {
@@ -380,13 +380,14 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
             children: [
               IconButton(
                 tooltip: tr('Back'),
-                onPressed: isBusy ? null : () => widget.onBack(),
+                onPressed: isBusy && !isLost ? null : () => widget.onBack(),
                 icon: const Icon(Icons.arrow_back),
               ),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(session.device.name, style: theme.textTheme.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
+              if (isLost) ...[ReconnectingChip(device: session.device.name), const SizedBox(width: 12)],
               if (session.isSlow)
                 Text(tr('Over Bluetooth. Most of a minute for each song.'), style: theme.textTheme.bodySmall),
             ],
@@ -427,7 +428,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         OutlinedButton.icon(
-                          onPressed: session.shared.isEmpty
+                          onPressed: session.shared.isEmpty || isLost
                               ? null
                               : () => run(() async => describeUpdate(await session.share())),
                           icon: const Icon(Icons.sync),
@@ -485,7 +486,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
                     ),
             ),
             FilledButton.icon(
-              onPressed: isEmpty ? null : _sync,
+              onPressed: isEmpty || isLost ? null : _sync,
               icon: const Icon(Icons.sync),
               label: Text(tr('Sync')),
             ),
@@ -725,12 +726,13 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
     Widget side(TransferTrack? song, LibrarySnapshot library, Map<int, String> artists, {required bool there}) {
       if (song == null) return const SizedBox();
       final canEdit = !there || session.canEditThere;
+      final isOut = there && isLost;
       final file = library.files[song.id];
       final artist = artists[song.id] ?? '';
       final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
       return Row(
         children: [
-          SongPreviewButton(preview: _preview, song: song, there: there),
+          SongPreviewButton(preview: _preview, song: song, there: there, isOut: isOut && !_preview.has(song)),
           const SizedBox(width: 8),
           Expanded(
             child: Text.rich(
@@ -753,7 +755,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
                 iconSize: 16,
                 padding: EdgeInsets.zero,
                 color: theme.colorScheme.onSurfaceVariant,
-                onPressed: canEdit ? () => unawaited(_edit(line, there: there)) : null,
+                onPressed: canEdit && !isOut ? () => unawaited(_edit(line, there: there)) : null,
                 icon: const Icon(Icons.edit_outlined),
               ),
             ),
