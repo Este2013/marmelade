@@ -64,7 +64,7 @@ class NearbyWorkHolder extends Notifier<NearbyWork?> {
 /// the two are compared again.
 class NearbyWork extends ChangeNotifier {
   NearbyWork(this.session, {required this._onOver}) {
-    session.status = () => NearbyStatus(isBusy: isBusy, songs: progress?.songs ?? 0, ofSongs: progress?.ofSongs ?? 0);
+    session.status = () => NearbyStatus(isBusy: isBusy || _pending != null, songs: progress?.songs ?? 0, ofSongs: progress?.ofSongs ?? 0);
     _lookSoon();
   }
 
@@ -93,6 +93,12 @@ class NearbyWork extends ChangeNotifier {
 
   /// Goes up each time the libraries were compared again.
   var comparisons = 0;
+
+  /// What broke off because the other device was gone, and goes on once it is
+  /// back. [_triesLeft] is for a connection that never holds.
+  Future<String> Function()? _pending;
+  var _triesLeft = 0;
+  var _wasLost = false;
 
   var _misses = 0;
   Timer? _watch;
@@ -136,6 +142,7 @@ class NearbyWork extends ChangeNotifier {
       _misses++;
       if (_misses > 1 && !isLost) {
         isLost = true;
+        _wasLost = true;
         _tell();
       }
     } else {
@@ -162,6 +169,8 @@ class NearbyWork extends ChangeNotifier {
 
   void dismissOutcome() {
     outcome = null;
+    _pending = null;
+    session.busyChanged();
     _tell();
   }
 
@@ -174,14 +183,25 @@ class NearbyWork extends ChangeNotifier {
     _tell();
   }
 
-  /// Runs [step], which needs the other device unless [onlyHere].
-  Future<void> run(Future<String> Function() step, {bool onlyHere = false}) async {
+  /// Runs [step], which needs the other device unless [onlyHere]. With [goesOn] it
+  /// is started again when the device was gone for too long and is back: what
+  /// has come over by then is no longer picked, and a song goes on in its middle.
+  Future<void> run(Future<String> Function() step, {bool onlyHere = false, bool goesOn = false}) {
+    _triesLeft = goesOn ? _tries : 0;
+    return _run(step, onlyHere: onlyHere);
+  }
+
+  static const _tries = 5;
+
+  Future<void> _run(Future<String> Function() step, {bool onlyHere = false}) async {
     await _refreshing;
     if (_isOver || isBusy) return;
     if (isLost && !onlyHere) {
       outcome = tr('{0} does not answer right now. Try again once it is back.', [session.device.name]);
       return _tell();
     }
+    _pending = null;
+    _wasLost = false;
     _setBusy(true);
     progress = null;
     outcome = null;
@@ -195,6 +215,14 @@ class NearbyWork extends ChangeNotifier {
       final stopped = error is NearbyException && error.problem == NearbyProblem.cancelled;
       if (!stopped) AppLog.instance.warn('a nearby transfer broke off', tag: 'nearby', error: error, stack: stack);
       said = describeProblem(isDiskFull(error) ? const NearbyException(NearbyProblem.full) : error);
+      // It may also be that the device forgot about the transfer meanwhile.
+      final isGone = error is NearbyException &&
+          (error.problem == NearbyProblem.unreachable || (_wasLost && error.problem == NearbyProblem.other));
+      if (isGone && _triesLeft > 0) {
+        _triesLeft--;
+        _pending = step;
+        said = tr('It goes on as soon as {0} is back.', [session.device.name]);
+      }
     }
     if (!_isOver) await _compareAgain(said);
   }
@@ -218,13 +246,16 @@ class NearbyWork extends ChangeNotifier {
     if (_isOver) return;
     final there = {for (final t in session.comparison.onlyThere) t.id};
     final here = {for (final t in session.comparison.onlyHere) t.id};
+    final picked = wanted.length + toSend.length;
     wanted.removeWhere((id) => !there.contains(id));
     toSend.removeWhere((id) => !here.contains(id));
     choices.keepOnly(session.conflicts);
+    if (_pending != null && wanted.length + toSend.length < picked) _triesLeft = _tries;
     comparisons++;
     _setBusy(false);
     isLost = !isThere;
     outcome = said;
     _tell();
+    if (_pending case final step? when isThere) unawaited(_run(step));
   }
 }

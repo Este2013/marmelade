@@ -235,7 +235,7 @@ class NearbyServer {
         _shown[device.id] = snapshot;
         return snapshot.toJson();
       case ('GET', ['songs', final id]):
-        await _sendSong(request, _shown[device.id]?.files[int.parse(id)], alive);
+        await _sendSong(request, (await _shownTo(device)).files[int.parse(id)], alive);
         return null;
       case ('POST', ['songs', final id, 'change']):
         _shownSong(device, id);
@@ -243,7 +243,7 @@ class NearbyServer {
       case ('DELETE', ['songs', final id]):
         return {'done': await host.deleteSong(int.parse(id), _shownSong(device, id))};
       case ('POST', ['have']):
-        return {'have': await _have(await readJson(request), _shown[device.id])};
+        return {'have': await _have(await readJson(request), await _shownTo(device))};
       case ('GET', ['art', final sha]):
         final file = await host.artwork(sha);
         if (file == null) {
@@ -261,6 +261,11 @@ class NearbyServer {
     request.response.statusCode = HttpStatus.notFound;
     return const {'problem': 'other'};
   }
+
+  /// What [device] refers to. The app may have been closed and opened again in the
+  /// middle of a transfer, and the songs still have the same numbers then.
+  Future<LibrarySnapshot> _shownTo(PairedDevice device) async =>
+      _shown[device.id] ?? (_shown[device.id] = await host.libraryFor(device));
 
   /// A song that [device] was shown and may change, which is only somebody's own.
   SongFile _shownSong(PairedDevice device, String id) {

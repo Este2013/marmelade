@@ -341,8 +341,9 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
   }
 
   Future<void> _sync() => work.run(() async {
-        // Over Bluetooth it would be in the way.
-        if (_preview.isLoading || session.isSlow) await _preview.stop();
+        // Over Bluetooth it would be in the way. Gone with the page already when
+        // this goes on by itself.
+        if (mounted && (_preview.isLoading || session.isSlow)) await _preview.stop();
         final said = <String>[];
         // The words first: they are quick, and a transfer can be stopped.
         if (_choices.count > 0) {
@@ -359,7 +360,7 @@ class _NearbySideBySideViewState extends ConsumerState<NearbySideBySideView>
           said.add('${tr('{0} sent to {1}.', [countOf(sent.songs, 'song'), session.device.name])}${failed(sent.failed)}');
         }
         return said.join(' ');
-      });
+      }, goesOn: true);
 
   // ------------------------------------------------------------------ screen
 

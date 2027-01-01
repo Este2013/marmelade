@@ -81,9 +81,9 @@ class _NearbyCompareViewState extends State<NearbyCompareView>
     _look();
   }
 
-  void _get() => work.run(() async => describeResult(await _session.get({..._wanted}, onProgress: work.onProgress)));
+  void _get() => work.run(() async => describeResult(await _session.get({..._wanted}, onProgress: work.onProgress)), goesOn: true);
 
-  void _send() => work.run(() async => describeResult(await _session.send({..._toSend}, onProgress: work.onProgress)));
+  void _send() => work.run(() async => describeResult(await _session.send({..._toSend}, onProgress: work.onProgress)), goesOn: true);
 
   Future<void> _remove() async {
     final songs = {..._toRemove};
