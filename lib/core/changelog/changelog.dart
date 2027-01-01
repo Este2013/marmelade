@@ -98,6 +98,18 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.6.0-beta.6',
+    date: '2027-01-01',
+    headline: 'Listen, edit and delete, side by side',
+    changes: [
+      Change.added('Nearby devices, side by side: a play button on each song, on either side. A song of the other device is fetched first, and your queue stays as it is.'),
+      Change.added('Nearby devices, side by side: edit a song on either device before syncing, or delete it from one of them for good. The other device needs this version too.'),
+      Change.added('Nearby devices, side by side: Shift-click picks everything from your last click, and Ctrl-click picks an album without opening it.'),
+      Change.changed('Nearby devices: songs without an album are one group at the end, instead of one for each artist.'),
+      Change.fixed('Nearby devices, side by side: albums on the right are named as on the other device.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.6.0-beta.5',
     date: '2026-12-31',
     headline: 'Both libraries, side by side',
