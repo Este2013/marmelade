@@ -336,6 +336,8 @@ void main() {
           (pc, 2, 'Exit This Earth\'s Atomosphere', 'Camellia', 'GHOST'),
           (pc, 3, 'One More Time', 'Daft Punk', 'Discovery'),
           (here, 1, 'Ghost', 'Camellia', 'GHOST'),
+          (pc, 6, 'Theme', 'Composer', 'Score'),
+          (here, 6, 'Theme', 'The Composer', 'Score'),
           (here, 4, 'Dyscontrolled Galaxy', 'Camellia', 'GHOST'),
           (here, 5, 'A very long title that does not fit on half of a window that is not wide', 'Me', 'Demo'),
         ]) {
@@ -363,7 +365,7 @@ void main() {
       await tester.tap(find.text(tr('Yes, pair')));
       await tester.pump();
       pc.requests.single.accept(isMine: true);
-      await until(tester, find.text(tr('Differences ({0})', [1])));
+      await until(tester, find.text(tr('Differences ({0})', [2])));
       await tester.pump(const Duration(milliseconds: 400));
       final tag = 'nearby-${language.name}-wide';
 
@@ -371,6 +373,10 @@ void main() {
       final send = tr('Send to {0}', ['Pixel 7']);
       final ghost = find.byKey(const ValueKey('block camellia|ghost'));
       expect(find.descendant(of: ghost, matching: find.text('GHOST')), findsNWidgets(2), reason: 'one album, on both sides');
+      final score = find.byKey(const ValueKey('block the composer|score'));
+      for (final name in ['The Composer', 'Composer']) {
+        expect(find.descendant(of: score, matching: find.text('$name · ${countOf(1, 'song')}')), findsOne);
+      }
       await tester.tap(find.descendant(of: ghost, matching: find.text('GHOST')).first);
       await tester.pump();
       // Everything of the album both ways, but for one song that is taken back.
@@ -383,7 +389,7 @@ void main() {
       await tester.tap(within(find.byKey(const ValueKey('block daft punk|discovery')), tr('Copy here')));
       await tester.pump();
 
-      await tester.tap(find.byTooltip(tr('The details differ. Tap to compare.')));
+      await tester.tap(within(find.byKey(const ValueKey('song 1 1')), tr('The details differ. Tap to compare.')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.byKey(const ValueKey('song 1 title theirs')));
@@ -394,7 +400,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.text(tr('Sync')));
-      await until(tester, find.text(tr('Differences ({0})', [0])));
+      await until(tester, find.text(tr('Differences ({0})', [1])));
       await tester.pump(const Duration(milliseconds: 400));
       final (ours, theirs, files) = (await tester.runAsync(() async => (
             await here.db.select(here.db.tracks).get(),
@@ -402,8 +408,8 @@ void main() {
             await here.db.select(here.db.mediaFiles).get(),
           )))!;
       expect({for (final t in ours) t.title},
-          {'Ghost', 'Exit This Earth\'s Atomosphere', 'Dyscontrolled Galaxy', 'A very long title that does not fit on half of a window that is not wide'});
-      expect({for (final t in theirs) t.title}, {'Ghost', 'Exit This Earth\'s Atomosphere', 'One More Time', 'Dyscontrolled Galaxy'});
+          {'Ghost', 'Exit This Earth\'s Atomosphere', 'Dyscontrolled Galaxy', 'A very long title that does not fit on half of a window that is not wide', 'Theme'});
+      expect({for (final t in theirs) t.title}, {'Ghost', 'Exit This Earth\'s Atomosphere', 'One More Time', 'Dyscontrolled Galaxy', 'Theme'});
       expect([for (final t in [...ours, ...theirs]) if (t.title == 'Ghost') t.releaseYear], [2019, 2019]);
       expect(files.map((f) => f.relativePath), contains('transfer_from_Pixel 7/2.wav'));
       await tester.tap(find.text(tr('Songs')));
