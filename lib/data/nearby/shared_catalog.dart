@@ -73,9 +73,19 @@ abstract final class SharedCatalog {
   /// and artists on both, and what only one of them says. [pairs] is their song
   /// to ours.
   static List<SharedEntry> conflicts(TransferBundle here, TransferBundle there, Map<int, int> pairs) {
-    final found = {for (final entry in _known(here, there, pairs)) entry.key: entry};
+    // One of theirs for each of ours, and the same one in both directions. A song
+    // that they have twice is compared with the one that looks like it.
+    final byTitle = {for (final t in here.tracks) t.id: normalizeKey(t.title)};
+    final theirTitle = {for (final t in there.tracks) t.id: normalizeKey(t.title)};
+    final partners = <int, int>{};
+    for (final MapEntry(key: theirs, value: ours) in pairs.entries) {
+      final now = partners[ours];
+      if (now == null || (theirTitle[now] != byTitle[ours] && theirTitle[theirs] == byTitle[ours])) partners[ours] = theirs;
+    }
+    final single = {for (final e in partners.entries) e.value: e.key};
+    final found = {for (final entry in _known(here, there, single)) entry.key: entry};
     // What is only here shows when looking from over there.
-    for (final entry in _known(there, here, {for (final e in pairs.entries) e.value: e.key})) {
+    for (final entry in _known(there, here, partners)) {
       final missing = [for (final d in entry.differences) if (!d.replaces) d];
       if (missing.isEmpty) continue;
       final key = '${entry.kind.name} ${entry.theirs}';

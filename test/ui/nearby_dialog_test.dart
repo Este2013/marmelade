@@ -64,7 +64,8 @@ void main() {
 
   /// Lets the network and the database get on with it until [finder] is there.
   Future<void> until(WidgetTester tester, Finder finder) async {
-    for (var i = 0; i < 300 && finder.evaluate().isEmpty; i++) {
+    // Windows takes two seconds to say that nobody listens on a port.
+    for (var i = 0; i < 1000 && finder.evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump(const Duration(milliseconds: 50));
     }
@@ -528,7 +529,7 @@ void main() {
       expect(pc.server.port, isNot(port));
       final service = ProviderScope.containerOf(tester.element(chip)).read(nearbyProvider.notifier);
       service.state = service.state.copyWith(found: [FoundDevice(pc.intro, '127.0.0.1', pc.server.port, DateTime.now())]);
-      for (var i = 0; i < 300 && chip.evaluate().isNotEmpty; i++) {
+      for (var i = 0; i < 1000 && chip.evaluate().isNotEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump(const Duration(milliseconds: 50));
       }
