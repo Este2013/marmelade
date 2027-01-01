@@ -200,6 +200,11 @@ the other device waits. It is asked every two seconds from then on, where it was
 and where it has been heard since. Once it answers, the libraries are compared
 again, since it may have other songs by then and has forgotten what it had shown.
 
+A transfer waits about a minute for the connection. Gone for longer, it ends, and
+starts again by itself once the device is back. Songs that arrived are no longer
+picked by then, and a song that was cut goes on in its middle. Closing the message
+about it calls that off.
+
 ## Making room
 
 On a phone, "On both" also takes songs off the device, by album, artist or

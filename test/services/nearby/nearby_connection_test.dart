@@ -318,6 +318,17 @@ void main() {
     );
   });
 
+  test('songs still come after the other app was started again', () async {
+    final song = await pc.addSong('one.wav', seed: 1);
+    final port = pc.server.port;
+    final client = connect();
+    final there = await client.library();
+    await pc.server.stop();
+    await pc.server.start(port: port);
+    final result = await client.fetch(await phone.receive(only(there, {song}), phone.devices['pc']!));
+    expect((result.songs, result.failed), (1, 0));
+  });
+
   test('what came before the other side went away is kept', () async {
     final ids = [for (var i = 1; i <= 3; i++) await phone.addSong('$i.wav', seed: i, bytes: 2000000)];
     final client = connect();

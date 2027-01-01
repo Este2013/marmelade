@@ -1684,6 +1684,7 @@ const french = <String, String>{
   'Reconnecting to {0}…': 'Reconnexion à {0}…',
   'Connected to {0}': 'Connexion avec {0}',
   'Disconnect': 'Déconnecter',
+  'It goes on as soon as {0} is back.': 'Ça reprend dès que {0} est de retour.',
   'End the connection': 'Terminer la connexion',
   'Close. Everything goes on.': 'Fermer. Tout continue.',
   'Pick the songs there.': 'Choisis les morceaux là-bas.',

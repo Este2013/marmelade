@@ -16,6 +16,7 @@ import 'package:marmelade/data/transfer/transfer_bundle.dart';
 import 'package:marmelade/features/nearby/nearby_banner.dart';
 import 'package:marmelade/features/nearby/nearby_dialog.dart';
 import 'package:marmelade/features/nearby/nearby_without_wifi.dart';
+import 'package:marmelade/features/nearby/nearby_work.dart';
 import 'package:marmelade/features/nearby/song_preview.dart';
 import 'package:marmelade/l10n/tr.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
@@ -534,6 +535,23 @@ void main() {
       await tester.tap(find.text(isWide ? tr('Sync') : tr('Copy here')));
       await until(tester, find.text(tr('Only there ({0})', [1])));
       expect((await tester.runAsync(() => here.db.select(here.db.tracks).get()))!.single.title, 'First');
+
+      // Gone for so long that a transfer gives up. It starts again by itself,
+      // also when the page is closed by then.
+      final work = ProviderScope.containerOf(tester.element(find.byType(TextButton, skipOffstage: false).first)).read(nearbyWorkProvider)!;
+      final again = pc.server.port;
+      var tries = 0;
+      unawaited(work.run(() async {
+        if (++tries == 2) return 'all there';
+        await pc.server.stop();
+        throw const NearbyException(NearbyProblem.unreachable);
+      }, goesOn: true));
+      await until(tester, find.text(tr('It goes on as soon as {0} is back.', ['Pixel 7'])));
+      expect(work.session.isBusy, isTrue, reason: 'the phone stays awake for it');
+      expect(tries, 1);
+      await tester.runAsync(() => pc.server.start(port: again));
+      await until(tester, find.text('all there'));
+      expect((tries, work.session.isBusy, work.isLost), (2, false, false));
       expect(tester.takeException(), isNull);
       await leave(tester);
     });
