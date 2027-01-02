@@ -390,6 +390,9 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
     return names.isEmpty ? null : names.join(', ');
   }
 
+  /// The least height everything here is laid out in.
+  static const _lowest = 580.0;
+
   @override
   Widget build(BuildContext context) {
     final phone = isCompact(context);
@@ -435,161 +438,172 @@ class _LyricsEditorDialogState extends ConsumerState<LyricsEditorDialog> {
         shape: phone ? const RoundedRectangleBorder() : null,
         child: SizedBox(
           width: 760,
-          child: Column(
-            mainAxisSize: MainAxisSize.max,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 8, 16),
-                child: Row(
+          // A low window scrolls to the buttons, rather than leave the words
+          // a line or two between them and the title.
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              child: SizedBox(
+                height: typing || constraints.maxHeight > _lowest
+                    ? constraints.maxHeight
+                    : _lowest,
+                child: Column(
+                  mainAxisSize: MainAxisSize.max,
                   children: [
-                    Expanded(
-                      child: Text(
-                        track == null ? tr('Lyrics') : tr('Lyrics -- {0}', [track.title]),
-                        style: theme.textTheme.titleMedium,
-                        overflow: TextOverflow.ellipsis,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 8, 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              track == null ? tr('Lyrics') : tr('Lyrics -- {0}', [track.title]),
+                              style: theme.textTheme.titleMedium,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (dirty)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Text(
+                                tr('Unsaved'),
+                                style: theme.textTheme.bodySmall
+                                    ?.copyWith(color: scheme.tertiary),
+                              ),
+                            ),
+                          IconButton(
+                            tooltip: tr('Close'),
+                            onPressed: _requestClose,
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
                       ),
                     ),
-                    if (dirty)
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      child: _MiniPlayer(
+                        trackId: widget.trackId,
+                        onInsertStamp: _insertStamp,
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                      // As wide as what is in it, which the column then centres --
+                      // the same as the buttons along the bottom, and as this row
+                      // was when it was a Wrap.
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (translations.isNotEmpty) ...[
+                            Flexible(
+                              child: _LanguageTabs(
+                                translations: translations,
+                                selected: _language,
+                                isDirty: (language) =>
+                                    _drafts[language]?.dirty ?? false,
+                                onSelected: _select,
+                                onReorder: (from, to) =>
+                                    _reorder(translations, from, to),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                          ],
+                          // Its words give way to the languages on a phone.
+                          if (phone && translations.isNotEmpty)
+                            IconButton(
+                              tooltip: tr('Add a translation'),
+                              onPressed: _busy ? null : _addTranslation,
+                              icon: const Icon(Icons.translate, size: 18),
+                            )
+                          else
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _addTranslation,
+                              icon: const Icon(Icons.translate, size: 18),
+                              label: Text(tr('Add a translation')),
+                            ),
+                          // For anything there is to get rid of: a stored document,
+                          // or a translation tab that never got as far as one.
+                          if (entry != null || _language != null)
+                            IconButton(
+                              tooltip: entry != null
+                                  ? tr('Delete these lyrics')
+                                  : tr('Discard this translation'),
+                              onPressed: _busy ? null : _deleteCurrent,
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (entry?.isLinked ?? false)
                       Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Text(
-                          tr('Unsaved'),
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: scheme.tertiary),
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                        child: _LinkedBanner(path: entry!.filePath!, onUnlink: _save),
+                      ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: TextField(
+                          // One field per language, so each keeps its own caret and
+                          // scroll position as the tabs are switched.
+                          key: ValueKey(_language),
+                          controller: current.controller,
+                          focusNode: _textFocus,
+                          expands: true,
+                          maxLines: null,
+                          minLines: null,
+                          textAlignVertical: TextAlignVertical.top,
+                          autocorrect: false,
+                          style: const TextStyle(fontFamily: 'Consolas', fontFamilyFallback: ['monospace'], height: 1.5),
+                          decoration: InputDecoration(
+                            border: const OutlineInputBorder(),
+                            hintText: tr('# Verse 1\n[00:12.30]\nThe first line...'),
+                            helperMaxLines: 2,
+                            helperText: parsed.isEmpty
+                                ? tr('Timestamps are optional. Without them the lyrics still show, they just do not follow the music.')
+                                : '${countOf(parsed.sung.length, 'paragraph')}, ${parsed.isSynced ? tr('timed') : tr('not timed')}',
+                          ),
                         ),
                       ),
-                    IconButton(
-                      tooltip: tr('Close'),
-                      onPressed: _requestClose,
-                      icon: const Icon(Icons.close),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.all(phone ? 12 : 20),
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _busy || !dirty ? null : _save,
+                            icon: const Icon(Icons.check, size: 18),
+                            label: Text(tr('Save lyrics')),
+                          ),
+                          if (!typing) ...[
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _link,
+                              icon: const Icon(Icons.attach_file, size: 18),
+                              label: Text(tr('Link a file')),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _lookNextToTheFile,
+                              icon: const Icon(Icons.folder_open_outlined, size: 18),
+                              label: Text(tr('Look next to the file')),
+                            ),
+                          ],
+                          // The same menu the lyrics pane offers: this is the other
+                          // place somebody ends up when the words are somewhere else.
+                          if (track != null && !typing)
+                            SearchTheWebButton(
+                              title: track.title,
+                              artist: _searchArtist(track),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: _MiniPlayer(
-                  trackId: widget.trackId,
-                  onInsertStamp: _insertStamp,
-                ),
-              ),
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                // As wide as what is in it, which the column then centres --
-                // the same as the buttons along the bottom, and as this row
-                // was when it was a Wrap.
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (translations.isNotEmpty) ...[
-                      Flexible(
-                        child: _LanguageTabs(
-                          translations: translations,
-                          selected: _language,
-                          isDirty: (language) =>
-                              _drafts[language]?.dirty ?? false,
-                          onSelected: _select,
-                          onReorder: (from, to) =>
-                              _reorder(translations, from, to),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    // Its words give way to the languages on a phone.
-                    if (phone && translations.isNotEmpty)
-                      IconButton(
-                        tooltip: tr('Add a translation'),
-                        onPressed: _busy ? null : _addTranslation,
-                        icon: const Icon(Icons.translate, size: 18),
-                      )
-                    else
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _addTranslation,
-                        icon: const Icon(Icons.translate, size: 18),
-                        label: Text(tr('Add a translation')),
-                      ),
-                    // For anything there is to get rid of: a stored document,
-                    // or a translation tab that never got as far as one.
-                    if (entry != null || _language != null)
-                      IconButton(
-                        tooltip: entry != null
-                            ? tr('Delete these lyrics')
-                            : tr('Discard this translation'),
-                        onPressed: _busy ? null : _deleteCurrent,
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                  ],
-                ),
-              ),
-              if (entry?.isLinked ?? false)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                  child: _LinkedBanner(path: entry!.filePath!, onUnlink: _save),
-                ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: TextField(
-                    // One field per language, so each keeps its own caret and
-                    // scroll position as the tabs are switched.
-                    key: ValueKey(_language),
-                    controller: current.controller,
-                    focusNode: _textFocus,
-                    expands: true,
-                    maxLines: null,
-                    minLines: null,
-                    textAlignVertical: TextAlignVertical.top,
-                    autocorrect: false,
-                    style: const TextStyle(fontFamily: 'Consolas', fontFamilyFallback: ['monospace'], height: 1.5),
-                    decoration: InputDecoration(
-                      border: const OutlineInputBorder(),
-                      hintText: tr('# Verse 1\n[00:12.30]\nThe first line...'),
-                      helperMaxLines: 2,
-                      helperText: parsed.isEmpty
-                          ? tr('Timestamps are optional. Without them the lyrics still show, they just do not follow the music.')
-                          : '${countOf(parsed.sung.length, 'paragraph')}, ${parsed.isSynced ? tr('timed') : tr('not timed')}',
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: EdgeInsets.all(phone ? 12 : 20),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: _busy || !dirty ? null : _save,
-                      icon: const Icon(Icons.check, size: 18),
-                      label: Text(tr('Save lyrics')),
-                    ),
-                    if (!typing) ...[
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _link,
-                        icon: const Icon(Icons.attach_file, size: 18),
-                        label: Text(tr('Link a file')),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _lookNextToTheFile,
-                        icon: const Icon(Icons.folder_open_outlined, size: 18),
-                        label: Text(tr('Look next to the file')),
-                      ),
-                    ],
-                    // The same menu the lyrics pane offers: this is the other
-                    // place somebody ends up when the words are somewhere else.
-                    if (track != null && !typing)
-                      SearchTheWebButton(
-                        title: track.title,
-                        artist: _searchArtist(track),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

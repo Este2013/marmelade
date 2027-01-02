@@ -8,6 +8,7 @@ import '../../data/db/enums.dart';
 import '../../domain/models/home_views.dart';
 import '../../domain/models/library_views.dart';
 import '../../app/screen_size.dart';
+import '../../widgets/mouse_scrolls_sideways.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart' show pluralize;
 import 'query_fields.dart';
@@ -67,7 +68,9 @@ Future<void> addHomeItems(
         queryAsTile: chosen.queryAsTile,
       );
 
-  if (isCompact(context)) {
+  // A low window as well: the title, the kinds and the buttons of the dialog
+  // leave no room there for what is being looked for.
+  if (isCompact(context) || _isLow(context)) {
     final page = ref.read(homeProvider).value ?? const [];
     final there = parentId == null
         ? page.where((section) => section.id == sectionId).firstOrNull?.items
@@ -105,6 +108,8 @@ Future<void> addHomeItems(
     await add(chosen);
   }
 }
+
+bool _isLow(BuildContext context) => MediaQuery.sizeOf(context).height < 500;
 
 class _AddHomeItemDialog extends StatefulWidget {
   const _AddHomeItemDialog({
@@ -314,10 +319,12 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(spacing: 8, children: chips),
+              MouseScrollsSideways(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(spacing: 8, children: chips),
+                ),
               ),
               const SizedBox(height: 8),
               Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _body(theme))),
@@ -338,14 +345,25 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
     }
 
     return AlertDialog(
+      insetPadding: _isLow(context) ? const EdgeInsets.all(8) : null,
       title: Text(widget.title),
       content: SizedBox(
         width: 528,
         height: 480,
         child: Column(
           children: [
-            Wrap(spacing: 8, runSpacing: 8, children: chips),
-            const SizedBox(height: 16),
+            // One line of them once the window has been made low: what is
+            // being looked for needs the room more.
+            if (_isLow(context))
+              MouseScrollsSideways(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(spacing: 8, children: chips),
+                ),
+              )
+            else
+              Wrap(spacing: 8, runSpacing: 8, children: chips),
+            SizedBox(height: _isLow(context) ? 8 : 16),
             Expanded(child: _body(theme)),
           ],
         ),

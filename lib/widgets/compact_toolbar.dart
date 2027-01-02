@@ -85,8 +85,10 @@ class _CompactToolbarState extends State<CompactToolbar> {
     return Row(
       children: [
         const SizedBox(width: 8),
+        // Not a control: pressing on it moves the window, like the rest of the
+        // title bar that has nothing on it.
         Expanded(
-          child: Column(
+          child: IgnorePointer(child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -104,7 +106,7 @@ class _CompactToolbarState extends State<CompactToolbar> {
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
-          ),
+          )),
         ),
         if (widget.onFilterChanged != null)
           IconButton(

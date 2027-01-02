@@ -167,37 +167,41 @@ class PlaylistDetailChrome extends ConsumerWidget {
           const SizedBox(width: 4),
         ] else
           const Spacer(),
-        IconButton(
-          tooltip: tr('Add songs'),
-          onPressed: playlist == null
-              ? null
-              : () => showAddTracksToPlaylist(
-                    context,
-                    ref,
-                    playlist.id,
-                    playlistName: playlist.name,
-                  ),
-          icon: const Icon(Icons.music_note_outlined),
-        ),
-        IconButton(
-          tooltip: tr('Add an album'),
-          onPressed: playlist == null
-              ? null
-              : () => showAddAlbumToThisPlaylist(
-                    context,
-                    ref,
-                    playlist.id,
-                    playlistName: playlist.name,
-                  ),
-          icon: const Icon(Icons.album_outlined),
-        ),
-        IconButton(
-          tooltip: tr('Add a playlist inside this one'),
-          onPressed: playlist == null
-              ? null
-              : () => _includePlaylist(context, ref, playlist),
-          icon: const Icon(Icons.playlist_add),
-        ),
+        // Out of the way of the name in a small window, until the page is
+        // back at its top.
+        if (!collapsed || !isTitleBarTight(context)) ...[
+          IconButton(
+            tooltip: tr('Add songs'),
+            onPressed: playlist == null
+                ? null
+                : () => showAddTracksToPlaylist(
+                      context,
+                      ref,
+                      playlist.id,
+                      playlistName: playlist.name,
+                    ),
+            icon: const Icon(Icons.music_note_outlined),
+          ),
+          IconButton(
+            tooltip: tr('Add an album'),
+            onPressed: playlist == null
+                ? null
+                : () => showAddAlbumToThisPlaylist(
+                      context,
+                      ref,
+                      playlist.id,
+                      playlistName: playlist.name,
+                    ),
+            icon: const Icon(Icons.album_outlined),
+          ),
+          IconButton(
+            tooltip: tr('Add a playlist inside this one'),
+            onPressed: playlist == null
+                ? null
+                : () => _includePlaylist(context, ref, playlist),
+            icon: const Icon(Icons.playlist_add),
+          ),
+        ],
       ],
     );
   }

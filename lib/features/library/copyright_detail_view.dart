@@ -8,6 +8,7 @@ import '../../data/db/enums.dart' show QueueSource;
 import '../../domain/models/copyright_map.dart';
 import '../../domain/models/copyright_parts.dart';
 import '../../domain/models/versions.dart';
+import '../../widgets/mouse_scrolls_sideways.dart';
 import '../../widgets/play_versions_button.dart';
 import '../../domain/models/library_views.dart';
 import '../../widgets/artwork.dart';
@@ -704,9 +705,11 @@ class _Header extends ConsumerWidget {
                 children: [
                   heading,
                   const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: viewSwitch,
+                  MouseScrollsSideways(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: viewSwitch,
+                    ),
                   ),
                 ],
               );

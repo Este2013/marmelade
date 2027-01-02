@@ -71,6 +71,7 @@ void main() {
   ];
 
   Future<void> pump(WidgetTester tester) async {
+    usePhoneScreen(tester, const Size(1200, 900));
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 

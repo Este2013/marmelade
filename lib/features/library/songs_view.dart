@@ -245,7 +245,7 @@ class SongsToolbar extends ConsumerWidget {
       ],
     );
 
-    if (isCompact(context)) {
+    if (isToolbarShort(context)) {
       return CompactToolbar(
         label: tr('Songs'),
         count: !narrowed

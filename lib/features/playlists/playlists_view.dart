@@ -177,7 +177,7 @@ class PlaylistsToolbar extends ConsumerWidget {
     final playlists = ref.watch(playlistsProvider);
     final theme = Theme.of(context);
 
-    if (isCompact(context)) {
+    if (isToolbarShort(context)) {
       return CompactToolbar(
         label: tr('Playlists'),
         count: pluralize(playlists.value?.length ?? 0, 'playlist'),

@@ -592,6 +592,21 @@ void main() {
       await closeTree(tester);
     });
 
+    for (final size in const [Size(400, 400), Size(720, 400), Size(1320, 400)]) {
+      testWidgets('a window of ${size.width.toInt()} by 400 scrolls to the buttons', (tester) async {
+        usePhoneScreen(tester, size);
+        await seed(original: 'o', translations: {'en': 'e'});
+        await open(tester, size: size);
+        expect(tester.takeException(), isNull);
+        await tester.ensureVisible(find.text('Save lyrics'));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(find.text('Save lyrics')).bottom, lessThan(400));
+        // The words keep a few lines to themselves.
+        expect(tester.getSize(find.byType(TextField).first).height, greaterThan(100));
+        await closeTree(tester);
+      });
+    }
+
     testWidgets('the bottom row wraps rather than overflows when narrow',
         (tester) async {
       await seed(original: 'o', translations: {'en': 'e'});

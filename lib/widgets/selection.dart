@@ -412,7 +412,7 @@ class SelectionBar extends ConsumerWidget {
     if (selection.isEmpty) return const SizedBox.shrink();
 
     // Icons alone on a phone, each still saying what it is when held.
-    final compact = isCompact(context);
+    final compact = isToolbarShort(context);
 
     final bar = Container(
       margin: EdgeInsets.fromLTRB(compact ? 8 : 24, 0, compact ? 8 : 24, 8),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/screen_size.dart';
+import 'mouse_scrolls_sideways.dart';
 
 /// A setting with a control too wide to share a line on a phone: a row of
 /// choices, a dropdown.
@@ -44,9 +45,11 @@ class ControlTile extends StatelessWidget {
         Padding(
           padding: EdgeInsets.fromLTRB(isCompact(context) ? 16 : 56, 0, 16, 12),
           // Scrolls rather than overflows, for large text on a small phone.
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: control,
+          child: MouseScrollsSideways(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: control,
+            ),
           ),
         ),
       ],

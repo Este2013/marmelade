@@ -179,42 +179,46 @@ class TagDetailChrome extends ConsumerWidget {
           ),
           const SizedBox(width: 4),
         ],
-        PopupMenuButton<String>(
-          tooltip: tr('More'),
-          enabled: tag != null,
-          icon: const Icon(Icons.more_vert),
-          onSelected: (action) async {
-            if (action != 'delete') return;
-            final confirmed = await showDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: Text(tr('Delete {0}?', [tag!.name])),
-                content: Text(
-                  tr('It comes off everything carrying it -- {0}. The music itself is untouched.', [pluralize(tag.trackCount, 'track')]),
+        // Out of the way of the name in a small window, until the page is
+        // back at its top.
+        if (!collapsed || !isTitleBarTight(context)) ...[
+          PopupMenuButton<String>(
+            tooltip: tr('More'),
+            enabled: tag != null,
+            icon: const Icon(Icons.more_vert),
+            onSelected: (action) async {
+              if (action != 'delete') return;
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: Text(tr('Delete {0}?', [tag!.name])),
+                  content: Text(
+                    tr('It comes off everything carrying it -- {0}. The music itself is untouched.', [pluralize(tag.trackCount, 'track')]),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      child: Text(tr('Cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pop(true),
+                      child: Text(tr('Delete')),
+                    ),
+                  ],
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: Text(tr('Cancel')),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.of(context).pop(true),
-                    child: Text(tr('Delete')),
-                  ),
-                ],
-              ),
-            );
-            if (confirmed != true) return;
-            await ref.read(tagRepositoryProvider).deleteTag(tag!.id);
-            // Back, because this page is about a tag that no longer exists --
-            // staying would show the "that tag is gone" card where a page
-            // used to be.
-            onBack();
-          },
-          itemBuilder: (context) => [
-            PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),
-          ],
-        ),
+              );
+              if (confirmed != true) return;
+              await ref.read(tagRepositoryProvider).deleteTag(tag!.id);
+              // Back, because this page is about a tag that no longer exists --
+              // staying would show the "that tag is gone" card where a page
+              // used to be.
+              onBack();
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),
+            ],
+          ),
+        ],
       ],
     );
   }

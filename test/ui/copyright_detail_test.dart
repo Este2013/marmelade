@@ -1325,6 +1325,14 @@ void main() {
       ]);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('and in the narrowest window with a rail', (tester) async {
+      usePhoneScreen(tester, const Size(720, 900));
+      await open(tester, width: 640, partRows: const [
+        PartRow(id: 1, copyrightId: 40, name: 'Dirtmouth', mapShape: '{"node": [0, 0]}'),
+      ]);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
 

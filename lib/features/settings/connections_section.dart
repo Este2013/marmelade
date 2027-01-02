@@ -16,6 +16,7 @@ import 'connections_activity.dart';
 import 'settings_view.dart' show SettingsTabBody;
 import '../../app/screen_size.dart';
 import '../../l10n/tr.dart';
+import '../../widgets/mouse_scrolls_sideways.dart';
 
 /// What connects clients for the person. Overridden in tests.
 final clientSetupProvider = Provider<ClientSetup>((ref) => ClientSetup());
@@ -103,32 +104,34 @@ class _ConnectionsSectionState extends ConsumerState<ConnectionsSection>
         // Secondary tabs, under Settings' own: the desktop way to split a page
         // that is itself a tab. A bar at the bottom read as the app's own
         // navigation rather than this page's.
-        TabBar.secondary(
-          controller: _controller,
-          isScrollable: isCompact(context),
-          tabAlignment: isCompact(context) ? TabAlignment.start : null,
-          tabs: [
-            for (final tab in ConnectionsTab.values)
-              Tab(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(tab.icon, size: 18),
-                    const SizedBox(width: 8),
-                    Text(tab.label),
-                    // Changes waiting for a decision, counted on the tab
-                    // that has them, so they are not missed from the other two.
-                    if (tab == ConnectionsTab.activity && waiting > 0) ...[
+        MouseScrollsSideways(
+          child: TabBar.secondary(
+            controller: _controller,
+            isScrollable: isToolbarShort(context),
+            tabAlignment: isToolbarShort(context) ? TabAlignment.start : null,
+            tabs: [
+              for (final tab in ConnectionsTab.values)
+                Tab(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(tab.icon, size: 18),
                       const SizedBox(width: 8),
-                      Tooltip(
-                        message: tr('Activity: {0} {0:change waits|changes wait} for you', [waiting]),
-                        child: Badge(label: Text('$waiting')),
-                      ),
+                      Text(tab.label),
+                      // Changes waiting for a decision, counted on the tab
+                      // that has them, so they are not missed from the other two.
+                      if (tab == ConnectionsTab.activity && waiting > 0) ...[
+                        const SizedBox(width: 8),
+                        Tooltip(
+                          message: tr('Activity: {0} {0:change waits|changes wait} for you', [waiting]),
+                          child: Badge(label: Text('$waiting')),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
         const Divider(height: 1),
         Expanded(

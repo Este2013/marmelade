@@ -251,7 +251,7 @@ class AlbumsToolbar extends ConsumerWidget {
       ],
     );
 
-    if (isCompact(context)) {
+    if (isToolbarShort(context)) {
       return CompactToolbar(
         label: tr('Albums'),
         count: !narrowed

@@ -9,6 +9,7 @@ import '../../widgets/time_text.dart';
 import 'copyright_field.dart';
 import 'crop_picture.dart' show cutSource;
 import 'edit_widgets.dart';
+import 'editor_save_button.dart';
 import 'editor_save_state.dart';
 import 'picture_section.dart';
 import '../../app/screen_size.dart';
@@ -128,13 +129,7 @@ class AlbumEditorChrome extends ConsumerWidget {
             ),
           ],
           const SizedBox(width: 12),
-          FilledButton.icon(
-            onPressed: saveState.saving || !saveState.dirty
-                ? null
-                : saveState.onSave,
-            icon: const Icon(Icons.check, size: 18),
-            label: Text(tr('Save')),
-          ),
+          EditorSaveButton(state: saveState),
         ],
       ),
     );
