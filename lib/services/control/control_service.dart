@@ -342,7 +342,7 @@ class ControlService extends Notifier<ControlState> {
     _backend = null;
     // The server first -- no request may still be running -- then the
     // backend's watches on the database. Both before the database closes,
-    // which is the caller's business: see _ShutdownLogger.
+    // which is the caller's business: see _shutDown in main.dart.
     await server?.stop(reason: reason);
     await backend?.dispose();
     if (server != null) {
