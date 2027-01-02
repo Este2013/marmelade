@@ -1,6 +1,5 @@
 import 'dart:async' show unawaited;
 import 'dart:io';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
@@ -223,24 +222,20 @@ Future<void> _openWindow(AppLog log) async {
   // reliable instead of a race.
   await windowManager.setPreventClose(true);
 
-  // window_manager 0.5.2 takes these sizes in *physical* pixels on Windows,
-  // not logical ones, so they have to be scaled by hand. On a 175% display
-  // the unscaled numbers open the window at 754 logical pixels wide - below
-  // the app's own stated minimum, and narrow enough to fold the now-playing
-  // view into its single-pane layout on a large monitor. The minimum needs
-  // the same treatment, or the window can be dragged down to 491x354
-  // logical, far below anything the layout is built or tested for.
-  final scale = PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
-  log.info(
-    'window scale',
-    fields: {'devicePixelRatio': scale, 'logical': '${_windowSize.width}x${_windowSize.height}', 'physical': '${(_windowSize.width * scale).round()}x${(_windowSize.height * scale).round()}'},
-  );
-
+  // Logical pixels, both: window_manager scales them by the display itself, and
+  // the smallest size again when the window moves to another display. Scaled
+  // here as well, a window at 200% could not be made smaller than the screen.
   await windowManager.waitUntilReadyToShow(
-    WindowOptions(size: _windowSize * scale, minimumSize: _minimumWindowSize * scale, center: true, title: 'marmelade', titleBarStyle: TitleBarStyle.hidden),
+    WindowOptions(size: _windowSize, minimumSize: _minimumWindowSize, center: true, title: 'marmelade', titleBarStyle: TitleBarStyle.hidden),
     () async {
       await windowManager.show();
       await windowManager.focus();
+      // What came of it, rather than what was asked for.
+      final size = await windowManager.getSize();
+      log.info('window shown', fields: {
+        'devicePixelRatio': windowManager.getDevicePixelRatio(),
+        'logical': '${size.width.round()}x${size.height.round()}',
+      });
     },
   );
 }
