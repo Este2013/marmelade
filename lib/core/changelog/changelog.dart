@@ -98,6 +98,20 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.6.0-beta.7',
+    date: '2027-01-02',
+    headline: 'Syncing goes on in the background',
+    changes: [
+      Change.added('Nearby devices: close the window and the sync goes on. A banner above the player shows how far it is on both devices, with Open and Stop, and says who stopped it.'),
+      Change.added('Nearby devices: an orange "Reconnecting" shows when the other device does not answer. A sync that broke off starts again by itself once it is back.'),
+      Change.changed('Nearby devices, side by side: "Differences" also lists covers, links, tags and other details that only one device has. They are picked already, and "Sync" fills them in.'),
+      Change.changed('Shuffle starts with a random song, its button reacts at once, and skipping to the next song is quicker.'),
+      Change.fixed('Nearby devices: an album is compared again when only one of the devices knows its album artist.'),
+      Change.fixed('Nearby devices: a song that is in your library twice is compared with the right one.'),
+      Change.fixed('Nearby devices: restarting the app on one device during a sync no longer makes the remaining songs fail.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.6.0-beta.6',
     date: '2027-01-01',
     headline: 'Listen, edit and delete, side by side',
