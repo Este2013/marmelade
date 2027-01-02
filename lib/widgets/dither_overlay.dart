@@ -35,9 +35,8 @@ class DitherOverlay extends StatelessWidget {
 
   static Future<ui.Image> _generate() {
     const size = 64;
-    // Centred on mid-grey with a narrow spread: BlendMode.overlay treats
-    // 50% grey as a no-op and darkens or lightens either side of it, so a
-    // narrow spread around it is a small nudge rather than visible static.
+    // Centred on mid-grey with a narrow spread: a small nudge darker or
+    // lighter rather than visible static.
     final random = Random(7);
     final bytes = Uint8List(size * size * 4);
     for (var i = 0; i < size * size; i++) {
@@ -70,39 +69,50 @@ class DitherOverlay extends StatelessWidget {
         // layout to reserve.
         if (image == null || strength <= 0) return const SizedBox.shrink();
         return Positioned.fill(
-          child: Opacity(
-            opacity: strength.clamp(0, 1),
-            child: CustomPaint(painter: _NoisePainter(image)),
-          ),
+          child: CustomPaint(painter: _NoisePainter(image, strength.clamp(0, 1))),
         );
       },
     );
   }
 }
 
+/// Lays the tile side by side over what is there.
+///
+/// Tile by tile, because the obvious way, a repeating [ui.ImageShader], costs
+/// gigabytes here. Measured on Windows, in a window of 3470 by 2181 pixels: an
+/// album page took 2.9 GB of graphics memory with it, which climbed while the
+/// page moved in and was not given back after it was left. Drawn like this, the
+/// grain takes no more than drawing nothing. A blend mode or an opacity around
+/// it made no difference either way, and neither shows.
 class _NoisePainter extends CustomPainter {
-  const _NoisePainter(this.image);
+  const _NoisePainter(this.image, this.strength);
 
   final ui.Image image;
+  final double strength;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final shader = ui.ImageShader(
+    final side = image.width.toDouble();
+    final tile = Rect.fromLTWH(0, 0, side, side);
+    final places = [
+      for (var y = 0.0; y < size.height; y += side)
+        for (var x = 0.0; x < size.width; x += side) RSTransform(1, 0, x, y),
+    ];
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawAtlas(
       image,
-      ui.TileMode.repeated,
-      ui.TileMode.repeated,
-      Matrix4.identity().storage,
+      places,
+      List.filled(places.length, tile),
+      null,
+      null,
+      null,
+      Paint()..color = Color.fromRGBO(0, 0, 0, strength),
     );
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = shader
-        ..blendMode = BlendMode.overlay,
-    );
+    canvas.restore();
   }
 
-  // The tile never changes after it first decodes, and a repaint this
-  // painter didn't ask for would just redraw identical pixels.
+  // The tile never changes after it first decodes.
   @override
-  bool shouldRepaint(covariant _NoisePainter oldDelegate) => false;
+  bool shouldRepaint(covariant _NoisePainter oldDelegate) => strength != oldDelegate.strength;
 }
