@@ -227,8 +227,9 @@ class NearbyServer {
         alive(NearbyStatus.fromJson(await readJson(request)));
         return host.intro.toJson();
       case ('POST', ['bye']):
-        await endIncoming(device);
+        // First, so that nothing more of it is let in.
         if (visit.isNotEmpty) host.left(device, visit);
+        await endIncoming(device);
         return const {};
       case ('GET', ['library']):
         final snapshot = await host.libraryFor(device);

@@ -36,7 +36,10 @@ class NearbyBanner extends ConsumerWidget {
                     : tr('{0} of {1} songs', [progress.songs, progress.ofSongs])
                 : work.outcome,
             part: progress == null || progress.ofBytes == 0 ? null : progress.bytes / progress.ofBytes,
-            onStop: ref.read(nearbyWorkProvider.notifier).end,
+            // What can be stopped is stopped, and the two stay connected.
+            onStop: work.isBusy && progress != null
+                ? work.session.stopTransfer
+                : ref.read(nearbyWorkProvider.notifier).end,
           );
         },
       );
@@ -69,7 +72,11 @@ class NearbyBanner extends ConsumerWidget {
     if (notice == null && arrival == null) return const SizedBox.shrink();
     return _Strip(
       device: notice?.device ?? arrival!.device.name,
-      text: [if (notice != null) describeNotice(notice), if (arrival != null) describeArrival(arrival)].join(' '),
+      text: [
+        if (notice != null) describeNotice(notice),
+        // That nothing came is said by it having been stopped.
+        if (arrival != null && (notice == null || (arrival.result?.songs ?? 0) > 0)) describeArrival(arrival),
+      ].join(' '),
       onDismiss: () {
         service
           ..dismissNotice()

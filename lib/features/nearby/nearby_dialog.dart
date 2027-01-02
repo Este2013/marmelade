@@ -63,6 +63,7 @@ String describeNotice(NearbyNotice notice) => switch (notice.ending) {
 /// How songs that came from another device went.
 String describeArrival(NearbyArrival arrival) => switch (arrival.result) {
       null => tr('That did not work.'),
+      final result when result.isCut => tr('{0} added before it ended.', [countOf(result.songs, 'song')]),
       final result => arrival.songs.expected == 0 ? describeUpdate(result) : describeResult(result),
     };
 

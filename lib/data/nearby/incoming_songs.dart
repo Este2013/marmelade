@@ -34,7 +34,7 @@ enum Settles {
 
 /// What a transfer brought.
 class IncomingResult {
-  const IncomingResult({this.songs = 0, this.updated = 0, this.albums = 0, this.artists = 0, this.failed = 0});
+  const IncomingResult({this.songs = 0, this.updated = 0, this.albums = 0, this.artists = 0, this.failed = 0, this.isCut = false});
 
   /// Files that arrived.
   final int songs;
@@ -48,6 +48,10 @@ class IncomingResult {
 
   /// Songs that did not make it.
   final int failed;
+
+  /// It ended before everything was there, because somebody stopped it or the
+  /// other device stayed away. Then [failed] is what had not come yet.
+  final bool isCut;
 
   factory IncomingResult.fromJson(Map<String, Object?> json) {
     int read(String key) => json[key] is int ? json[key] as int : 0;
@@ -373,6 +377,7 @@ class IncomingSongs {
       albums: _albums,
       artists: _artists,
       failed: expected - _songs,
+      isCut: !details,
     );
   }
 }
