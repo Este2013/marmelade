@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data' show Uint8List;
 
+import '../../core/logging/app_log.dart';
 import '../../data/nearby/incoming_songs.dart';
 import '../../data/nearby/song_editor.dart';
 import '../../data/nearby/song_file.dart';
@@ -302,7 +303,21 @@ class NearbyClient {
       });
     }
 
-    final meter = _Meter(songs.from, onProgress);
+    try {
+      await _fetchSongs(songs, _Meter(songs.from, onProgress));
+    } catch (_) {
+      // What is complete by now need not come a second time.
+      try {
+        if (songs.settles == Settles.nothing) await songs.finish(details: false);
+      } catch (error, stack) {
+        AppLog.instance.warn('could not add what had come so far', tag: 'nearby', error: error, stack: stack);
+      }
+      rethrow;
+    }
+    return songs.finish();
+  }
+
+  Future<void> _fetchSongs(IncomingSongs songs, _Meter meter) async {
     for (final MapEntry(key: id, value: file) in songs.from.files.entries) {
       var have = 0;
       var reached = -1;
@@ -326,7 +341,6 @@ class NearbyClient {
       );
       meter.next(file);
     }
-    return songs.finish();
   }
 
   /// Sends the songs of [from], whose files are here, and has them added there.

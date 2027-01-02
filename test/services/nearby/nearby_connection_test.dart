@@ -329,6 +329,22 @@ void main() {
     expect((result.songs, result.failed), (1, 0));
   });
 
+  test('what was fetched before it broke off is kept too', () async {
+    final ids = [for (var i = 1; i <= 3; i++) await pc.addSong('$i.wav', seed: i, bytes: 2000000)];
+    final client = connect();
+    final there = await client.library();
+    final songs = await phone.receive(only(there, {...ids}), phone.devices['pc']!);
+    await expectLater(
+      client.fetch(songs, onProgress: (progress) {
+        if (progress.songs == 1 && progress.bytes > 2500000) client.close();
+      }),
+      throwsA(anything),
+    );
+    expect(await phone.db.select(phone.db.tracks).get(), hasLength(1));
+    expect(Directory(phone.folder.path).listSync(), hasLength(1), reason: 'and no half song');
+    expect(LibraryComparison.of(await phone.snapshot(), there).onlyThere, hasLength(2), reason: 'the rest is still to come');
+  });
+
   test('what came before the other side went away is kept', () async {
     final ids = [for (var i = 1; i <= 3; i++) await phone.addSong('$i.wav', seed: i, bytes: 2000000)];
     final client = connect();
@@ -344,7 +360,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       return pc.results.isEmpty;
     }).timeout(const Duration(seconds: 10));
-    expect(pc.results.single!.songs, 1);
+    expect((pc.results.single!.songs, pc.results.single!.isCut), (1, true));
     expect(await pc.db.select(pc.db.tracks).get(), hasLength(1));
     expect(Directory(pc.folder.path).listSync(), hasLength(1), reason: 'and no half song');
   });

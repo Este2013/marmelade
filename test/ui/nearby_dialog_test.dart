@@ -828,7 +828,20 @@ void main() {
       await tester.tap(go);
       await until(tester, find.byType(LinearProgressIndicator));
       await closeWindow();
-      await until(tester, find.textContaining(tr('{0} of {1} songs', [0, 1]), findRichText: true));
+      final underWay = find.textContaining(tr('{0} of {1} songs', [0, 1]), findRichText: true);
+      await until(tester, underWay);
+
+      // Stopped here first. The two stay connected, and it is still picked.
+      await tester.tap(isWide ? find.text(tr('Stop')) : find.byTooltip(tr('Stop')));
+      await until(tester, isWide ? find.text(tr('Disconnect')) : find.byTooltip(tr('Disconnect')));
+      expect(connected, findsOne);
+      expect(pc.heardOf.any((s) => s!.stopped), isTrue);
+      expect(pc.farewells, isEmpty);
+      await reopen();
+      await tester.tap(go);
+      await until(tester, find.byType(LinearProgressIndicator));
+      await closeWindow();
+      await until(tester, underWay);
       pc.ended.add(pc.visit!);
       await until(tester, find.text(tr('{0} ended the connection.', ['Pixel 7']), findRichText: true));
       await shoot(tester, 'nearby-$tag-banner-ended');
@@ -952,6 +965,14 @@ void main() {
     await during(second.bye);
     await until(tester, says('Esteban-PC ended the connection.'));
     await shoot(tester, 'nearby-visitor-ended');
+    // Something of it that was still on its way does not bring it back.
+    await expectLater(
+      during(() => second.here(const NearbyStatus(isBusy: true))),
+      throwsA(isA<NearbyException>().having((e) => e.problem, 'problem', NearbyProblem.stopped)),
+    );
+    await tester.pump();
+    expect(says('Connected to Esteban-PC'), findsNothing);
+    expect(says('Esteban-PC ended the connection.'), findsOne);
     first.close();
     second.close();
     expect(tester.takeException(), isNull);

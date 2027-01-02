@@ -184,7 +184,9 @@ Either side can stop, and the other one then says who it was: "stopped the
 transfer" or "ended the connection". The one that connected says so with
 `POST /bye`. The other one cannot call it, so it answers the next request of that
 connection with `stopped`, and goes on listening for a moment to be able to.
-Songs that were complete by then are kept.
+Songs that were complete by then are kept. "Stop" ends a transfer, and only
+"Disconnect" the connection, except on the device that was connected to, which
+can only end both.
 
 `follows` in the introduction says that a device knows all this. 0.6.0-beta.6
 and earlier do not: a transfer to them works as before, but their banner does not

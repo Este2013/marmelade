@@ -186,7 +186,8 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
   /// The connection this device opened, which goes on without the page.
   NearbySession? _session;
 
-  /// Visits that were ended here, for the other device to hear about.
+  /// Visits that were ended, here or there. What is still on its way from one
+  /// does not bring it back, and is told that it is over.
   final _ended = <String>{};
   Timer? _visitTick;
   var _heardAt = DateTime(0);
@@ -480,6 +481,7 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
 
   @override
   void left(PairedDevice device, String visit) {
+    _ended.add(visit);
     if (!ref.mounted || state.visitor?.visit != visit) return;
     state = state.copyWith(visitor: () => null, notice: () => NearbyNotice(device.name, NearbyEnding.connection));
     // Later, since the server is still writing its answer.
@@ -494,6 +496,8 @@ class NearbyService extends Notifier<NearbyState> implements NearbyHost {
     if (visitor != null) _ended.add(visitor.visit);
     state = state.copyWith(visitor: () => null, notice: () => null);
     await _server?.endIncoming(device);
+    // They know that they stopped it.
+    if (state.arrival?.result case final result? when result.isCut && result.songs == 0) dismissArrival();
     await _stayAwake();
     await _rest(after: _farewell(visitor?.isSlow ?? false));
   }
