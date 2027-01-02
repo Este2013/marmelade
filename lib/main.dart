@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:window_manager/window_manager.dart';
 
+import 'app/close_request.dart';
 import 'app/language.dart';
 import 'app/providers.dart';
 import 'app/shell.dart';
@@ -93,7 +94,8 @@ Future<void> main(List<String> args) async {
     imageCache.maximumSize = _imageCacheCount;
     log.info('image cache configured', fields: {'bytes': AppLog.formatBytes(_imageCacheBytes), 'entries': _imageCacheCount});
 
-    if (isDesktop) await _openWindow(log);
+    final closing = CloseRequest();
+    if (isDesktop) await _openWindow(log, closing);
 
     log.info('resolving storage paths');
     final databasePath = await StoragePaths.databaseFile();
@@ -110,6 +112,8 @@ Future<void> main(List<String> args) async {
       // Opening is lazy, and so is bringing the library up to a new format.
       if (updated != null) await services.db.customSelect('SELECT 1').get();
     } catch (error, stack) {
+      // Its window is hidden by now, so nobody could close it again.
+      if (closing.isAsked) exit(1);
       if (updated == null) rethrow;
       log.error('the new version cannot open the library', tag: 'updates', error: error, stack: stack);
       exit(1);
@@ -174,7 +178,7 @@ Future<void> main(List<String> args) async {
     // is no way to tell a clean shutdown from a crash in the log. A phone has
     // no such moment: the system ends the process without asking, and the
     // write-ahead log is recovered on the next open.
-    if (isDesktop) windowManager.addListener(_ShutdownLogger(services, container));
+    if (isDesktop) await closing.ready(() => _shutDown(services, container));
 
     log.info('running app');
     runApp(
@@ -206,7 +210,7 @@ Future<void> _cleanUpAfterUpdates(ProviderContainer container) async => UpdateAf
     );
 
 /// Sizes and shows the desktop window, with its caption left to the app.
-Future<void> _openWindow(AppLog log) async {
+Future<void> _openWindow(AppLog log, CloseRequest closing) async {
   // The caption is hidden and rebuilt in Dart, so the navigation rail can
   // run to the top edge and the window controls can sit on the app's own
   // colours instead of Windows'. TitleBarStyle.hidden keeps the frame --
@@ -217,9 +221,10 @@ Future<void> _openWindow(AppLog log) async {
   // Without this, closing the window can tear the process down before (or
   // while) the shutdown cleanup below runs, which is exactly how a WAL
   // database gets left without its closing checkpoint -- see
-  // _ShutdownLogger.onWindowClose. Asking to be told first, and closing
+  // _shutDown. Asking to be told first, and closing
   // for real only once cleanup has finished, is what makes that ordering
   // reliable instead of a race.
+  windowManager.addListener(_CloseListener(closing));
   await windowManager.setPreventClose(true);
 
   // Logical pixels, both: window_manager scales them by the display itself, and
@@ -251,11 +256,48 @@ Future<void> _openWindow(AppLog log) async {
 /// to show it since they are the most structurally complex thing in the
 /// schema. `windowManager.setPreventClose(true)` in main() is what makes the
 /// window wait for this instead of closing out from under it.
-class _ShutdownLogger extends WindowListener {
-  _ShutdownLogger(this.services, this.container);
+Future<void> _shutDown(AppServices services, ProviderContainer container) async {
+  try {
+    // Bounded step by step inside, so no single close can strand the
+    // others -- see AppServices.dispose. The control API goes first: a
+    // client's request still running when the database closed would fail
+    // on a closed connection, or worse, write into a closing one.
+    await services.dispose(first: [
+      ('the control server', () => container.read(controlServiceProvider.notifier).shutdown()),
+      ('nearby devices', () => container.read(nearbyProvider.notifier).shutdown()),
+    ]);
+    AppLog.instance.sessionEnd('window closed');
+  } finally {
+    await _leave();
+  }
+}
 
-  final AppServices services;
-  final ProviderContainer container;
+/// Ends the process, whatever else is still going on.
+///
+/// `destroy()` is enough in the ordinary case. When a native thread
+/// outlives it -- the audio device's, in practice, and it exists from
+/// startup whether or not anything was played -- the window goes away and
+/// the process stays, running with no window left to close it from. That is
+/// what "I cannot close the app" is: not a window refusing to shut, but a
+/// process nobody can see any more.
+///
+/// Exiting explicitly is the only thing that reliably ends it. Safe by
+/// here: the database is closed and its log folded back, and every log line
+/// is flushed as it is written rather than buffered.
+Future<void> _leave() async {
+  try {
+    await windowManager.destroy().timeout(const Duration(seconds: 2));
+  } catch (_) {
+    // Nothing left to report it to.
+  }
+  exit(0);
+}
+
+/// Passes on that the window was asked to close.
+class _CloseListener extends WindowListener {
+  _CloseListener(this.closing);
+
+  final CloseRequest closing;
 
   @override
   Future<void> onWindowClose() async {
@@ -269,41 +311,7 @@ class _ShutdownLogger extends WindowListener {
     } catch (_) {
       // Nothing to do about a window that will not hide; carry on closing.
     }
-
-    try {
-      // Bounded step by step inside, so no single close can strand the
-      // others -- see AppServices.dispose. The control API goes first: a
-      // client's request still running when the database closed would fail
-      // on a closed connection, or worse, write into a closing one.
-      await services.dispose(first: [
-        ('the control server', () => container.read(controlServiceProvider.notifier).shutdown()),
-        ('nearby devices', () => container.read(nearbyProvider.notifier).shutdown()),
-      ]);
-      AppLog.instance.sessionEnd('window closed');
-    } finally {
-      await _leave();
-    }
-  }
-
-  /// Ends the process, whatever else is still going on.
-  ///
-  /// `destroy()` is enough in the ordinary case. When a native thread
-  /// outlives it -- the audio device's, in practice, and it exists from
-  /// startup whether or not anything was played -- the window goes away and
-  /// the process stays, running with no window left to close it from. That is
-  /// what "I cannot close the app" is: not a window refusing to shut, but a
-  /// process nobody can see any more.
-  ///
-  /// Exiting explicitly is the only thing that reliably ends it. Safe by
-  /// here: the database is closed and its log folded back, and every log line
-  /// is flushed as it is written rather than buffered.
-  Future<void> _leave() async {
-    try {
-      await windowManager.destroy().timeout(const Duration(seconds: 2));
-    } catch (_) {
-      // Nothing left to report it to.
-    }
-    exit(0);
+    await closing.ask();
   }
 }
 
