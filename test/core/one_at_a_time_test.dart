@@ -16,12 +16,12 @@ void main() {
     folder = await Directory.systemTemp.createTemp('marmelade_one_');
     final sdk = p.join(Platform.environment['FLUTTER_ROOT']!, 'bin', 'cache', 'dart-sdk', 'bin');
     final exe = Platform.isWindows ? '.exe' : '';
-    // `dart` runs a program in another process on Windows, this one does not.
-    vm = p.join(sdk, 'dartvm$exe');
-    // Compiled once: starting from source takes seconds each time.
-    program = p.join(folder.path, 'one_library.dill');
+    vm = p.join(sdk, 'dartaotruntime$exe');
+    // Compiled the way a release is. That leaves out what it finds unused,
+    // which once was the very thing that held the lock.
+    program = p.join(folder.path, 'one_library.aot');
     final made = await Process.run(p.join(sdk, 'dart$exe'), [
-      'compile', 'kernel', '--packages=${p.join('.dart_tool', 'package_config.json')}',
+      'compile', 'aot-snapshot', '--packages=${p.join('.dart_tool', 'package_config.json')}',
       '-o', program, p.join('test', 'support', 'one_library.dart'),
     ]);
     expect(made.exitCode, 0, reason: '${made.stdout}${made.stderr}');
@@ -54,7 +54,7 @@ void main() {
 
   test('a second start brings up the open window and ends', () async {
     final first = await start('a');
-    await first.says('open');
+    await first.says('settled');
 
     final second = await start('a', window: true);
     await second.says('brought up ${first.process.pid}');
