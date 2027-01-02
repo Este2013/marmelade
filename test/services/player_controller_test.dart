@@ -10,6 +10,7 @@ import 'package:marmelade/data/indexer/search_indexer.dart';
 import 'package:marmelade/data/repositories/edit_repository.dart';
 import 'package:marmelade/data/repositories/library_repository.dart';
 import 'package:marmelade/data/repositories/queue_repository.dart';
+import 'package:marmelade/domain/models/library_views.dart';
 import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
 import 'package:marmelade/services/audio/player_controller.dart';
@@ -63,10 +64,12 @@ class _WatchedQueue extends QueueRepository {
 /// a bug, and this fake is what makes that bug visible in a test.
 class _EndingEngine implements PlaybackEngine, PreparesAhead {
   /// What was made ready before it was needed.
-  final prepared = <String>[];
+  var prepared = <String>[];
 
   @override
-  Future<void> prepare(String filePath) async => prepared.add(filePath);
+  Future<void> prepare(List<PlayableTrack> songs) async => prepared = [
+        for (final song in songs) song.filePath.split('/').last,
+      ];
 
   final _completed = StreamController<void>.broadcast();
 
@@ -360,24 +363,165 @@ void main() {
   test('the song made ready is the one that comes next, also after a change', () async {
     final ids = [for (final title in ['One', 'Two', 'Three']) await playableTrack(title)];
     final controller = container.read(playerProvider.notifier);
-    Future<String?> last() async {
+    Future<List<String>> ready() async {
       await Future<void>.delayed(const Duration(milliseconds: 30));
-      return engine.prepared.lastOrNull?.split(RegExp(r'[\\/]')).last;
+      return engine.prepared;
     }
 
     await controller.playAll(ids);
-    expect(await last(), 'Two.flac');
+    // And the one after it, for whoever skips twice.
+    expect(await ready(), ['Two.flac', 'Three.flac']);
 
     final second = container.read(playerProvider).queue[1];
     await controller.removeFromQueue(second.itemId);
-    expect(await last(), 'Three.flac');
+    expect(await ready(), ['Three.flac']);
 
     // The last one is followed by nothing, until the queue goes round.
     await controller.next();
-    engine.prepared.clear();
-    expect(await last(), isNull);
+    expect(await ready(), isEmpty);
     controller.setRepeat(QueueRepeat.all);
-    expect(await last(), 'One.flac');
+    expect(await ready(), ['One.flac']);
+
+    await controller.playAll(ids);
+    await controller.shuffleQueue();
+    final order = container.read(playerProvider).queue;
+    expect(await ready(), ['${order[1].title}.flac', '${order[2].title}.flac']);
+  });
+
+  test('skipping does not wait for the database', () async {
+    final ids = [for (final title in ['One', 'Two', 'Three']) await playableTrack(title)];
+    final controller = container.read(playerProvider.notifier);
+    await controller.playAll(ids);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+
+    // Something long has the database to itself, like a scan of the library.
+    final busy = Completer<void>();
+    final working = db.transaction(() => busy.future);
+    await controller.next();
+    expect(container.read(playerProvider).current?.trackId, ids[1]);
+    expect(engine.lastLoadedPath, endsWith('Two.flac'));
+
+    busy.complete();
+    await working;
+    await pumpEventQueue();
+    expect(await db.select(db.playHistory).get(), hasLength(1));
+  });
+
+  test('a song made ready is looked up again once it was edited', () async {
+    final ids = [for (final title in ['One', 'Two']) await playableTrack(title)];
+    final controller = container.read(playerProvider.notifier);
+    await controller.playAll(ids);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+
+    await (db.update(db.tracks)..where((t) => t.id.equals(ids[1])))
+        .write(const TracksCompanion(title: Value('Deux')));
+    await controller.next();
+    expect(container.read(playerProvider).current?.title, 'Deux');
+  });
+
+  group('shuffle', () {
+    late List<int> ids;
+    late PlayerController controller;
+    PlayerSnapshot now() => container.read(playerProvider);
+    List<int> order() => [for (final e in now().queue) e.trackId];
+    Future<List<int>> saved() async =>
+        [for (final e in await QueueRepository(db).load()) e.trackId];
+
+    setUp(() async {
+      ids = [for (var i = 0; i < 12; i++) await playableTrack('Song $i')];
+      controller = container.read(playerProvider.notifier);
+    });
+
+    test('a shuffled list starts with any of its songs', () async {
+      final firsts = <int?>{};
+      for (var i = 0; i < 12; i++) {
+        final played = engine.playCalls;
+        await controller.playAll(ids, shuffled: true);
+        expect(engine.playCalls, played + 1);
+        expect(now().current?.trackId, order().first);
+        expect(now().isShuffled, isTrue);
+        expect(order().toSet(), ids.toSet());
+        expect(await saved(), order());
+        firsts.add(now().current?.trackId);
+      }
+      expect(firsts.length, greaterThan(1));
+
+      await controller.unshuffleQueue();
+      expect(order(), ids);
+      expect(now().currentEntry?.trackId, now().current?.trackId);
+    });
+
+    test('shows at once, and leaves the playing song alone', () async {
+      await controller.playAll(ids, startIndex: 3);
+      final loads = queue.loads;
+
+      final saving = controller.shuffleQueue();
+      expect(now().isShuffled, isTrue);
+      expect(order(), isNot(ids));
+      expect(now().currentIndex, 3);
+      expect(now().currentEntry?.trackId, ids[3]);
+
+      await saving;
+      expect(engine.playCalls, 1);
+      expect(await saved(), order());
+      // Nothing was read back for it.
+      expect(queue.loads, loads);
+    });
+
+    test('quick taps end the way the last one says', () async {
+      await controller.playAll(ids, startIndex: 3);
+      for (final taps in [2, 3, 4, 5]) {
+        final before = now().isShuffled;
+        await Future.wait([for (var i = 0; i < taps; i++) controller.toggleShuffle()]);
+        expect(now().isShuffled, taps.isOdd ? !before : before);
+        expect(await saved(), order());
+        expect(await queue.isShuffled(), now().isShuffled);
+        if (!now().isShuffled) expect(order(), ids);
+        expect(now().currentEntry?.trackId, ids[3]);
+      }
+    });
+
+    test('pressed while songs are being added, keeps them and the order', () async {
+      await controller.playAll(ids.sublist(0, 8), startIndex: 3);
+      final gate = queue.hold = Completer<void>();
+      final adding = controller.addToQueue(ids.sublist(8));
+      while (!queue.holding) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final saving = controller.toggleShuffle();
+      gate.complete();
+      await Future.wait([adding, saving]);
+
+      expect(now().isShuffled, isTrue);
+      expect(order().toSet(), ids.toSet());
+      expect(order(), isNot(ids));
+      expect(await saved(), order());
+      expect(now().currentEntry?.trackId, ids[3]);
+      await controller.toggleShuffle();
+      expect(order(), ids);
+    });
+
+    test('pressed while a song opens, keeps the playhead on that song', () async {
+      await controller.playAll(ids, startIndex: 3);
+      engine.hangOnNextLoad = true;
+      final opening = controller.playAt(6);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await controller.toggleShuffle();
+      engine.releaseHungLoad();
+      await opening;
+
+      expect(now().current?.trackId, ids[6]);
+      expect(now().currentEntry?.trackId, ids[6]);
+      expect(now().currentIndex, 6);
+    });
+
+    test('a song played next is next, also right after a shuffle', () async {
+      await controller.playAll(ids.sublist(0, 11));
+      unawaited(controller.toggleShuffle());
+      await controller.playNext([ids[11]]);
+      expect(now().next?.trackId, ids[11]);
+      expect(await saved(), order());
+    });
   });
 
   test('a song that takes a while to open is named while it does', () async {

@@ -47,6 +47,18 @@ void main() {
     expect(wait(239, null, waiting: true), isFalse);
   });
 
+  test('the playing song stays when another one comes next', () async {
+    final system = decoder();
+    await system.decoded('playing.m4a');
+    for (final next in ['a.m4a', 'b.m4a', 'c.m4a']) {
+      system.keepOnly({'playing.m4a', next});
+      await system.decoded(next);
+    }
+    await pumpEventQueue();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(kept(), unorderedEquals(['playing.m4a', 'c.m4a']));
+  });
+
   test('a song made ahead is not made again', () async {
     final hold = Completer<void>();
     final system = decoder(wait: hold.future);

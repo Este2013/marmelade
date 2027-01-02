@@ -98,6 +98,7 @@ class _RecordingPlayer extends PlayerController {
     int startIndex = 0,
     QueueSource source = QueueSource.user,
     int? sourceRefId,
+    bool shuffled = false,
   }) async {
     lastTrackIds = trackIds;
     lastSource = source;

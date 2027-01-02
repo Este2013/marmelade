@@ -5825,6 +5825,7 @@ class _RecordingPlayer extends IdlePlayer {
     int startIndex = 0,
     QueueSource source = QueueSource.user,
     int? sourceRefId,
+    bool shuffled = false,
   }) async {
     plays.add((tracks: trackIds, source: source, refId: sourceRefId));
   }

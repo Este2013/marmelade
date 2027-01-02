@@ -328,9 +328,7 @@ class _TransportControls extends ConsumerWidget {
           tooltip: tr('Shuffle the queue once'),
           active: player.isShuffled,
           onPressed: player.hasQueue
-              ? () => player.isShuffled
-                    ? controller.unshuffleQueue()
-                    : controller.shuffleQueue()
+              ? controller.toggleShuffle
               : null,
           icon: Icons.shuffle,
         ),
