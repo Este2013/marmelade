@@ -324,6 +324,22 @@ not a foreign key, so nothing cascades: `CopyrightRepository.delete` removes the
 franchise's tiles itself, and `HomeRepository.watchHome` reads `copyrights` so a
 rename or a new picture redraws the page.
 
+### One open copy per library (Windows)
+
+`OneAtATime.claim` runs before anything else touches the library. It locks
+`marmelade.lock`, next to the database, for as long as the app runs, and writes
+its process id there. The system drops the lock when the process ends, so a
+crash does not leave the app unable to start.
+
+A start that finds the lock taken looks for that process's window. If it shows
+one, it is brought to the front and the new start ends with code 0. If it does
+not, that copy is closing, or still starting, and is waited for.
+
+It is the library that is locked, so a copy with its own, through
+`MARMELADE_DATA`, is not affected. `--self-test` opens no library and does not
+ask. The updater waits for the old process to end before it starts the new
+version, and the installer does not start while a copy is open.
+
 ### Transfer between computers: merge, never restore
 
 The same music on two machines, with the tagging done on whichever one it was
