@@ -11,6 +11,7 @@ import '../../widgets/empty_state.dart';
 import 'artwork_chain_section.dart';
 import 'copyright_field.dart';
 import 'edit_widgets.dart';
+import 'editor_save_button.dart';
 import 'editor_save_state.dart';
 import 'lyrics_section.dart';
 import 'picture_section.dart' show AliasSection;
@@ -139,13 +140,7 @@ class TrackEditorChrome extends ConsumerWidget {
             ),
           ],
           const SizedBox(width: 12),
-          FilledButton.icon(
-            onPressed: saveState.saving || !saveState.dirty
-                ? null
-                : saveState.onSave,
-            icon: const Icon(Icons.check, size: 18),
-            label: Text(tr('Save')),
-          ),
+          EditorSaveButton(state: saveState),
         ],
       ),
     );

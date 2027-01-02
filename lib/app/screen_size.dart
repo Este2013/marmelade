@@ -30,6 +30,13 @@ const shortToolbarWidth = 860.0;
 bool isToolbarShort(BuildContext context) =>
     MediaQuery.sizeOf(context).width < shortToolbarWidth;
 
+/// Whether the title bar has room for a page's name only if most buttons go.
+///
+/// A phone gives the whole width to it. A window this small gives a third to
+/// its own buttons.
+bool isTitleBarTight(BuildContext context) =>
+    isDesktop && MediaQuery.sizeOf(context).width < 500;
+
 /// The margin on either side of a page's content.
 double pageMargin(BuildContext context) => isCompact(context) ? 16 : 24;
 

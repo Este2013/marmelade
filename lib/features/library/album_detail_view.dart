@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/screen_size.dart';
 import '../../app/providers.dart';
 import '../../data/db/enums.dart' show QueueSource;
 import '../../data/repositories/tag_repository.dart';
@@ -222,38 +223,42 @@ class AlbumDetailChrome extends ConsumerWidget {
           const SizedBox(width: 4),
         ] else
           const Spacer(),
-        IconButton(
-          tooltip: tr('Add this album to a playlist'),
-          onPressed: album == null
-              ? null
-              : () => showAddAlbumToPlaylist(
-                    context,
-                    ref,
-                    album.id,
-                    albumTitle: album.title,
-                  ),
-          icon: const Icon(Icons.library_add_outlined),
-        ),
-        // Track order is what an album is normally read in, but a long
-        // compilation is easier to search alphabetically and a soundtrack is
-        // sometimes easier by length.
-        PopupMenuButton<LibrarySort>(
-          tooltip: tr('Sort tracks'),
-          initialValue: ref.watch(albumTrackSortProvider),
-          onSelected: (value) =>
-              ref.read(albumTrackSortProvider.notifier).set(value),
-          icon: const Icon(Icons.sort),
-          itemBuilder: (context) => [
-            for (final option in const [
-              LibrarySort.trackNumber,
-              LibrarySort.nameAscending,
-              LibrarySort.duration,
-              LibrarySort.mostPlayed,
-              LibrarySort.random,
-            ])
-              PopupMenuItem(value: option, child: Text(option.label)),
-          ],
-        ),
+        // Out of the way of the name in a small window, until the page is
+        // back at its top.
+        if (!collapsed || !isTitleBarTight(context)) ...[
+          IconButton(
+            tooltip: tr('Add this album to a playlist'),
+            onPressed: album == null
+                ? null
+                : () => showAddAlbumToPlaylist(
+                      context,
+                      ref,
+                      album.id,
+                      albumTitle: album.title,
+                    ),
+            icon: const Icon(Icons.library_add_outlined),
+          ),
+          // Track order is what an album is normally read in, but a long
+          // compilation is easier to search alphabetically and a soundtrack is
+          // sometimes easier by length.
+          PopupMenuButton<LibrarySort>(
+            tooltip: tr('Sort tracks'),
+            initialValue: ref.watch(albumTrackSortProvider),
+            onSelected: (value) =>
+                ref.read(albumTrackSortProvider.notifier).set(value),
+            icon: const Icon(Icons.sort),
+            itemBuilder: (context) => [
+              for (final option in const [
+                LibrarySort.trackNumber,
+                LibrarySort.nameAscending,
+                LibrarySort.duration,
+                LibrarySort.mostPlayed,
+                LibrarySort.random,
+              ])
+                PopupMenuItem(value: option, child: Text(option.label)),
+            ],
+          ),
+        ],
       ],
     );
   }

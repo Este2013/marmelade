@@ -19,18 +19,21 @@ class SectionTitle extends StatelessWidget {
     final theme = Theme.of(context);
     // The bar at the bottom of a phone already shows the icon, lit.
     if (isCompact(context)) {
-      return Padding(
-        padding: const EdgeInsets.only(left: 8),
-        child: Text(label, style: theme.textTheme.titleLarge),
+      // Not a control: pressing on it moves the window.
+      return IgnorePointer(
+        child: Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Text(label, style: theme.textTheme.titleLarge),
+        ),
       );
     }
-    return Row(
+    return IgnorePointer(child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 22, color: theme.colorScheme.onSurfaceVariant),
         const SizedBox(width: 10),
         Text(label, style: theme.textTheme.titleLarge),
       ],
-    );
+    ));
   }
 }

@@ -14,6 +14,7 @@ import '../../widgets/side_by_side.dart';
 import '../../widgets/time_text.dart';
 import 'card_shelf.dart';
 import 'edit_widgets.dart';
+import 'editor_save_button.dart';
 import 'editor_save_state.dart';
 import 'picture_section.dart' show AliasSection;
 import '../../app/screen_size.dart';
@@ -113,7 +114,7 @@ class ArtistEditorChrome extends ConsumerWidget {
             ),
           ],
           const SizedBox(width: 12),
-          FilledButton.icon(onPressed: saveState.saving || !saveState.dirty ? null : saveState.onSave, icon: const Icon(Icons.check, size: 18), label: Text(tr('Save'))),
+          EditorSaveButton(state: saveState),
         ],
       ),
     );

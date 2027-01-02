@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
+import '../app/screen_size.dart';
 import '../data/db/enums.dart' show QueueSource;
 import 'title_with_actions.dart';
 import '../l10n/tr.dart';
@@ -101,7 +102,8 @@ class CollapsedTitle extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            actions: actions,
+            // The page keeps them beside its name, a scroll away.
+            actions: isTitleBarTight(context) ? const [] : actions,
           ),
         ),
       ],
@@ -151,12 +153,14 @@ class CollapsedTransport extends ConsumerWidget {
           onPressed: enabled ? play : null,
           icon: const Icon(Icons.play_arrow),
         ),
-        const SizedBox(width: 4),
-        IconButton(
-          tooltip: tr('Shuffle'),
-          onPressed: enabled ? () => play(shuffled: true) : null,
-          icon: const Icon(Icons.shuffle),
-        ),
+        if (!isTitleBarTight(context)) ...[
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: tr('Shuffle'),
+            onPressed: enabled ? () => play(shuffled: true) : null,
+            icon: const Icon(Icons.shuffle),
+          ),
+        ],
       ],
     );
   }

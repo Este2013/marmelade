@@ -291,6 +291,8 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
   var source = HomeSectionSource.curated;
   var limit = HomeSectionView.defaultLimit;
 
+  // The words alone say it, and break in two beside icons.
+  final narrow = isCompact(context);
   final made = await showDialog<bool>(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -312,9 +314,9 @@ Future<void> newHomeSection(BuildContext context, WidgetRef ref) async {
               SegmentedButton<HomeLayout>(
                 showSelectedIcon: false,
                 segments: [
-                  ButtonSegment(value: HomeLayout.grid, icon: Icon(Icons.grid_view, size: 16), label: Text(tr('Grid'))),
-                  ButtonSegment(value: HomeLayout.columns, icon: Icon(Icons.view_column_outlined, size: 16), label: Text(tr('Columns'))),
-                  ButtonSegment(value: HomeLayout.list, icon: Icon(Icons.view_list, size: 16), label: Text(tr('List'))),
+                  ButtonSegment(value: HomeLayout.grid, icon: narrow ? null : const Icon(Icons.grid_view, size: 16), label: Text(tr('Grid'))),
+                  ButtonSegment(value: HomeLayout.columns, icon: narrow ? null : const Icon(Icons.view_column_outlined, size: 16), label: Text(tr('Columns'))),
+                  ButtonSegment(value: HomeLayout.list, icon: narrow ? null : const Icon(Icons.view_list, size: 16), label: Text(tr('List'))),
                 ],
                 selected: {layout},
                 onSelectionChanged: (set) => setState(() => layout = set.first),

@@ -13,6 +13,7 @@ import 'package:marmelade/features/edit/artist_editor_view.dart';
 import 'package:marmelade/features/edit/artwork_chain_section.dart';
 import 'package:marmelade/features/edit/editor_save_state.dart';
 import 'package:marmelade/features/edit/track_editor_view.dart';
+import 'package:marmelade/l10n/tr.dart';
 import 'package:marmelade/services/art/art_store.dart';
 
 import '../support/phone_screen.dart';
@@ -485,12 +486,38 @@ void main() {
       }
     });
 
+    testWidgets('the name of what is edited fits the smallest title bar', (tester) async {
+      debugTouch = false;
+      appLanguage = AppLanguage.french;
+      addTearDown(() => appLanguage = AppLanguage.english);
+      // Less the window's own buttons and the margins.
+      const strip = Size(238, 56);
+      usePhoneScreen(tester, const Size(392, 395));
+      for (final (child, name) in [
+        (
+          wrap(
+            ArtistEditorChrome(artistId: 1, onBack: _noop, saveState: EditorSaveState()),
+            artist: artistEdit(kind: ArtistKind.group),
+          ),
+          artistEdit(kind: ArtistKind.group).name,
+        ),
+        (wrap(AlbumEditorChrome(albumId: 1, onBack: _noop, saveState: EditorSaveState()), album: albumEdit), albumEdit.title),
+        (wrap(TrackEditorChrome(trackId: 1, onBack: _noop, saveState: EditorSaveState()), track: trackEdit), trackEdit.title),
+      ]) {
+        await open(tester, child, size: strip);
+        expect(tester.takeException(), isNull, reason: name);
+        expect(find.byTooltip('Enregistrer'), findsOneWidget);
+        expect(tester.getSize(find.text(name).first).width, greaterThan(50), reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     // And in a small window on a computer: the smallest there is, and the
     // narrowest that keeps the rail, which takes 80 of it.
     for (final (size, touch, page) in [
       (phoneSize, true, phoneSize),
       (smallPhoneSize, true, smallPhoneSize),
-      (const Size(400, 400), false, const Size(400, 400)),
+      (const Size(392, 395), false, const Size(392, 395)),
       (const Size(720, 400), false, const Size(640, 400)),
     ]) {
       final editors = <String, Widget Function()>{

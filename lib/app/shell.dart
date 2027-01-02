@@ -1426,6 +1426,9 @@ class _Rail extends StatelessWidget {
 /// reaches. There are more than fit, so the row scrolls, and brings the selected
 /// one into view by itself.
 class _SectionBar extends StatelessWidget {
+  /// On the tab of each section, to keep the selected one in sight.
+  static final _tabKeys = {for (final section in LibrarySection.values) section: GlobalKey()};
+
   const _SectionBar({required this.controller, required this.selected, required this.onSelect, this.pendingCredits = 0, this.pendingChanges = 0});
 
   final TabController controller;
@@ -1454,7 +1457,9 @@ class _SectionBar extends StatelessWidget {
       // it runs out of the bar.
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
-        child: MouseScrollsSideways(
+        // The whole width, also where every section fits in less.
+        child: SizedBox(width: double.infinity, child: MouseScrollsSideways(
+          inView: _tabKeys[selected],
           child: TabBar(
             key: const Key('section-tabs'),
             controller: controller,
@@ -1477,6 +1482,7 @@ class _SectionBar extends StatelessWidget {
             tabs: [
               for (final section in sections)
                 Tab(
+                  key: _tabKeys[section],
                   height: 64,
                   iconMargin: const EdgeInsets.only(bottom: 2),
                   icon: Badge(
@@ -1488,7 +1494,7 @@ class _SectionBar extends StatelessWidget {
                 ),
             ],
           ),
-        ),
+        )),
       ),
     );
   }

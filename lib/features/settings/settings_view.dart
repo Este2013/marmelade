@@ -97,6 +97,9 @@ class SettingsView extends ConsumerStatefulWidget {
 class _SettingsViewState extends ConsumerState<SettingsView> with SingleTickerProviderStateMixin {
   late final TabController _controller;
 
+  /// On each tab, to keep the open one in sight as the window narrows.
+  final _tabKeys = [for (final _ in _tabs) GlobalKey()];
+
   @override
   void initState() {
     super.initState();
@@ -127,7 +130,9 @@ class _SettingsViewState extends ConsumerState<SettingsView> with SingleTickerPr
 
     return Column(
       children: [
-        MouseScrollsSideways(
+        ListenableBuilder(
+          listenable: _controller,
+          builder: (context, tabs) => MouseScrollsSideways(inView: _tabKeys[_controller.index], child: tabs!),
           child: TabBar(
             controller: _controller,
             // The names do not fit across a phone or a small window.
@@ -138,7 +143,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> with SingleTickerPr
             // dead space, and one whose target is however wide its own name
             // happens to be is a smaller, less consistent target than its
             // neighbours.
-            tabs: [for (final tab in _tabs) Tab(icon: Icon(tab.icon), text: tab.label)],
+            tabs: [for (final (index, tab) in _tabs.indexed) Tab(key: _tabKeys[index], icon: Icon(tab.icon), text: tab.label)],
           ),
         ),
         const Divider(height: 1),

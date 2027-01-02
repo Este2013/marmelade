@@ -65,6 +65,7 @@ import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
 import 'package:marmelade/services/audio/player_controller.dart';
 import 'package:marmelade/services/control/control_service.dart' show changeEventsProvider, pendingChangeCountProvider;
+import 'package:marmelade/widgets/collapsing_header.dart';
 import 'package:marmelade/widgets/artwork.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:marmelade/widgets/track_list.dart';
@@ -3585,9 +3586,10 @@ void main() {
   group('in a small window on a computer', () {
     setUpAll(loadPhoneFonts);
 
-    /// The smallest main() permits, either side of where the phone's layout
-    /// stops, and a low wide one.
-    const sizes = [Size(400, 400), Size(719, 400), Size(720, 400), Size(859, 400), Size(1320, 400)];
+    /// What Windows leaves inside the smallest window main() permits, either
+    /// side of where the phone's layout stops, and a low wide one.
+    const smallest = Size(392, 395);
+    const sizes = [smallest, Size(719, 400), Size(720, 400), Size(859, 400), Size(1320, 400)];
 
     Future<void> openSmall(WidgetTester tester, Size size, [LibrarySection section = LibrarySection.home]) async {
       usePhoneScreen(tester, size);
@@ -3630,6 +3632,13 @@ void main() {
           expect(find.byType(AlbumDetailView), findsOneWidget);
           expect(tester.takeException(), isNull, reason: 'an album');
           await capture(tester, 'window-$name-${language.name}-album');
+          // Its name moves up into the title bar.
+          await tester.drag(find.byType(AlbumDetailView), const Offset(0, -300));
+          await settle(tester);
+          expect(tester.takeException(), isNull, reason: 'an album, scrolled');
+          final albumName = find.descendant(of: find.byType(CollapsedTitle), matching: find.text('Antenna'));
+          expect(tester.getSize(albumName).width, greaterThan(70));
+          await capture(tester, 'window-$name-${language.name}-album-scrolled');
           await tester.pumpWidget(const SizedBox());
 
           await openSmall(tester, size, LibrarySection.artists);
@@ -3640,6 +3649,13 @@ void main() {
           expect(find.byType(ArtistDetailView), findsOneWidget);
           expect(tester.takeException(), isNull, reason: 'an artist');
           await capture(tester, 'window-$name-${language.name}-artist');
+          // Its name moves up into the title bar.
+          await tester.drag(find.byType(ArtistDetailView), const Offset(0, -300));
+          await settle(tester);
+          expect(tester.takeException(), isNull, reason: 'an artist, scrolled');
+          final artistName = find.descendant(of: find.byType(CollapsedTitle), matching: find.text('PinocchioP'));
+          expect(tester.getSize(artistName).width, greaterThan(70));
+          await capture(tester, 'window-$name-${language.name}-artist-scrolled');
           await tester.pumpWidget(const SizedBox());
 
           await openSmall(tester, size);
@@ -3669,8 +3685,39 @@ void main() {
       });
     }
 
+    testWidgets('the selected section stays in sight as the window narrows', (tester) async {
+      await openSmall(tester, const Size(1000, 600), LibrarySection.settings);
+      for (var width = 980.0; width >= smallest.width; width -= 21) {
+        tester.view.physicalSize = Size(width, 600);
+        await tester.binding.setSurfaceSize(Size(width, 600));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull, reason: '$width');
+      }
+      await settle(tester);
+      final bar = find.byKey(const Key('section-tabs'));
+      final label = find.descendant(of: bar, matching: find.text(LibrarySection.settings.label));
+      expect(tester.getRect(label).right, lessThan(400));
+    });
+
+    testWidgets('the bar of sections is as wide as the window', (tester) async {
+      await openSmall(tester, const Size(719, 400));
+      final bar = find.ancestor(of: find.byKey(const Key('section-tabs')), matching: find.byType(Material)).first;
+      expect(tester.getSize(bar).width, 719);
+    });
+
+    testWidgets('pressing on a page\'s name moves the window', (tester) async {
+      for (final section in [LibrarySection.songs, LibrarySection.settings, LibrarySection.home]) {
+        await openSmall(tester, smallest, section);
+        final name = find.descendant(of: find.byType(WindowChrome), matching: find.text(section.label));
+        final hit = tester.hitTestOnBinding(tester.getCenter(name));
+        final drag = tester.renderObject(find.byType(DragToMoveArea));
+        expect(hit.path.any((entry) => entry.target == drag), isTrue, reason: section.label);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('the wheel reaches the last section', (tester) async {
-      await openSmall(tester, const Size(400, 400));
+      await openSmall(tester, smallest);
       final bar = find.byKey(const Key('section-tabs'));
       final last = find.descendant(of: bar, matching: find.text(LibrarySection.tabDestinations.last.label));
       expect(tester.getCenter(last).dx, greaterThan(400));
