@@ -2253,12 +2253,10 @@ const shutdownStepTimeout = Duration(seconds: 4);
 /// The database gets longer, because it is the only step whose abandonment
 /// costs anything.
 ///
-/// One session in four has taken more than four seconds over this, and the
-/// one that did was also the one whose memory had grown to 1.98 GB -- so the
-/// likeliest reading is a machine under pressure being slow, not a deadlock,
-/// and giving up on a slow close is the wrong answer to that. The log is
-/// already folded back by the step before, so even the worst case leaves a
-/// whole file behind.
+/// Giving up on a machine that is only slow is the wrong answer. The closes
+/// that used to take all of this were not slow but stuck, on a paused live
+/// query; see [MarmeladeDatabase.close]. The log is already folded back by the
+/// step before, so even the worst case leaves a whole file behind.
 const databaseCloseTimeout = Duration(seconds: 20);
 
 /// Runs one shutdown step, and gives up rather than hanging the app.
@@ -2290,9 +2288,7 @@ Future<void> closeQuietly(
       tag: 'shutdown',
       fields: {
         'rss': AppLog.formatBytes(AppLog.residentBytes()),
-        // Recorded because it is the leading suspect and the cheapest thing
-        // to check: every occurrence so far has been a debug build, where
-        // the debugger is known to mishandle the database's second isolate.
+        // The debugger is known to mishandle the database's second isolate.
         'debug': kDebugMode,
       },
     );
