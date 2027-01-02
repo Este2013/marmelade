@@ -26,6 +26,10 @@ abstract final class OneAtATime {
 
   /// Kept for as long as the app runs: closing the file ends the lock, and so
   /// would losing the last reference to it.
+  ///
+  /// Nothing reads it, and a release build leaves out what nothing reads: the
+  /// lock then ended by itself a moment later. The pragma is what keeps it.
+  @pragma('vm:entry-point')
   // ignore: unused_field
   static RandomAccessFile? _held;
 
