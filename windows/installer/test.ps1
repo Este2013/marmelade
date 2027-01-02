@@ -87,6 +87,11 @@ try {
     $env:MARMELADE_SECTION = 'albums'
     $open = Start-Process $exe -WorkingDirectory $app -PassThru
     Start-Sleep 15
+    $second = Start-Process $exe -WorkingDirectory $app -PassThru
+    [void]$second.Handle
+    Wait-For 'starting it again ends by itself' 30 { $second.HasExited }
+    Check 'without an error' ($second.ExitCode -eq 0)
+    Check 'and leaves the first one open, alone' ((@(Get-Process marmelade).Id -join ',') -eq "$($open.Id)")
     Check 'installing stops' ((Invoke-Setup) -ne 0)
     Check 'and leaves it open' (-not $open.HasExited)
     [void]$open.CloseMainWindow()

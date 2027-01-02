@@ -19,6 +19,7 @@ import 'core/debug/screenshotter.dart';
 import 'core/logging/app_log.dart';
 import 'core/logging/error_handlers.dart';
 import 'core/os/accessibility_watch.dart';
+import 'core/os/one_at_a_time.dart';
 import 'core/os/platform_support.dart';
 import 'core/os/sleep_watch.dart';
 import 'data/repositories/settings_repository.dart';
@@ -69,6 +70,13 @@ Future<void> main(List<String> args) async {
   await runGuardedWithLogging(() async {
     WidgetsFlutterBinding.ensureInitialized();
 
+    // Before the log, which belongs to the copy that has the library open.
+    final notes = <String>[];
+    if (Platform.isWindows && !await OneAtATime.claim(await StoragePaths.appSupport(), note: notes.add)) {
+      stderr.writeln('This library is open in another window, which was brought up instead.');
+      exit(0);
+    }
+
     // Logging comes up before anything that can fail, so a crash during
     // startup still leaves a trace on disk.
     final logDirectory = await StoragePaths.logsDirectory();
@@ -77,6 +85,9 @@ Future<void> main(List<String> args) async {
       mode: kDebugMode ? 'debug' : (kProfileMode ? 'profile' : 'release'),
     );
     installErrorHandlers();
+    for (final note in notes) {
+      log.warn(note, tag: 'start');
+    }
 
     final imageCache = PaintingBinding.instance.imageCache;
     imageCache.maximumSizeBytes = _imageCacheBytes;
