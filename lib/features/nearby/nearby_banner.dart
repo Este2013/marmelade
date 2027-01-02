@@ -160,7 +160,7 @@ class _Strip extends StatelessWidget {
                               TextSpan(text: ' · $text', style: TextStyle(color: front.withValues(alpha: 0.85))),
                           ],
                         ),
-                        maxLines: 2,
+                        maxLines: compact ? 3 : 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(color: front),
                       ),
