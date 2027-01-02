@@ -30,8 +30,13 @@ class _MouseScrollsSidewaysState extends State<MouseScrollsSideways> {
     _width = width;
     if (!changed || widget.inView == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = widget.inView?.currentContext;
-      if (target != null && target.mounted) Scrollable.ensureVisible(target, alignment: 0.5);
+      // Only the row itself: Scrollable.ensureVisible would also move what the
+      // row is in, and on a section that is out of sight that has no place for
+      // it yet.
+      if (!mounted) return;
+      final target = widget.inView?.currentContext?.findRenderObject();
+      if (target == null || !target.attached) return;
+      _positionUnder(context)?.ensureVisible(target, alignment: 0.5);
     });
   }
 

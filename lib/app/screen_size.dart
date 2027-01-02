@@ -35,7 +35,7 @@ bool isToolbarShort(BuildContext context) =>
 /// A phone gives the whole width to it. A window this small gives a third to
 /// its own buttons.
 bool isTitleBarTight(BuildContext context) =>
-    isDesktop && MediaQuery.sizeOf(context).width < 500;
+    isDesktop && MediaQuery.sizeOf(context).width < 580;
 
 /// The margin on either side of a page's content.
 double pageMargin(BuildContext context) => isCompact(context) ? 16 : 24;

@@ -3699,6 +3699,49 @@ void main() {
       expect(tester.getRect(label).right, lessThan(400));
     });
 
+    testWidgets('crossing into the narrow layout on any section breaks nothing', (tester) async {
+      await openSmall(tester, const Size(760, 600));
+      // Settings first: its own tabs stay built, out of sight, after that.
+      for (final section in [LibrarySection.settings, ...LibrarySection.values]) {
+        final destination = section == LibrarySection.settings
+            ? settingsRailItem()
+            : section == LibrarySection.home
+                ? find.byTooltip('Home').first
+                : railItem(section.label);
+        await tester.ensureVisible(destination);
+        await tester.pump();
+        await tester.tap(destination, warnIfMissed: false);
+        await settle(tester);
+        for (final width in [735.0, 721.0, 719.0, 712.0, 705.0, 698.0, 712.0, 735.0, 760.0]) {
+          tester.view.physicalSize = Size(width, 600);
+          await tester.binding.setSurfaceSize(Size(width, 600));
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.takeException(), isNull, reason: '${section.name} at $width');
+        }
+        await settle(tester);
+        expect(tester.takeException(), isNull, reason: section.name);
+      }
+    });
+
+    testWidgets('narrowing leaves the tabs of a section out of sight alone', (tester) async {
+      await openSmall(tester, const Size(700, 600), LibrarySection.settings);
+      final bar = find.byKey(const Key('section-tabs'));
+      final songs = find.descendant(of: bar, matching: find.text(LibrarySection.songs.label));
+      await tester.ensureVisible(songs);
+      await settle(tester);
+      await tester.tap(songs);
+      await settle(tester);
+      for (var width = 693.0; width > 600; width -= 7) {
+        tester.view.physicalSize = Size(width, 600);
+        await tester.binding.setSurfaceSize(Size(width, 600));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull, reason: '$width');
+      }
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<TabBar>(bar).controller!.index, LibrarySection.tabDestinations.indexOf(LibrarySection.songs));
+    });
+
     testWidgets('the bar of sections is as wide as the window', (tester) async {
       await openSmall(tester, const Size(719, 400));
       final bar = find.ancestor(of: find.byKey(const Key('section-tabs')), matching: find.byType(Material)).first;
