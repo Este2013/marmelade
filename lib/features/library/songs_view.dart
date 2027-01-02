@@ -326,9 +326,7 @@ class SongsToolbar extends ConsumerWidget {
 /// Queues the whole library in a random order and starts playing.
 Future<void> _shuffleEverything(WidgetRef ref, List<TrackRow> tracks) async {
   final player = ref.read(playerProvider.notifier);
-  await player.playAll(tracks.map((t) => t.id).toList());
-  await player.shuffleQueue();
-  await player.playAt(0);
+  await player.playAll(tracks.map((t) => t.id).toList(), shuffled: true);
 }
 
 /// The bulk actions for a selection of songs.

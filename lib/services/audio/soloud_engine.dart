@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter_soloud/flutter_soloud.dart' as sl;
 
 import '../../core/logging/app_log.dart';
+import '../../domain/models/library_views.dart';
 import 'end_watch.dart';
 import 'playback_engine.dart';
 import 'system_decoder.dart';
@@ -42,9 +43,20 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
   /// gigabyte.
   static const _longestDecoded = Duration(minutes: 12);
 
-  /// The song after this one, opened before it is needed. Only its compressed
-  /// bytes are held, and only one is.
-  ({String path, Future<sl.AudioSource> source})? _ahead;
+  /// The songs after this one by their path, opened before they are needed.
+  ///
+  /// A phone holds their compressed bytes, and up to two of them, so that
+  /// skipping twice does not wait either. A computer holds one, decoded.
+  final _ahead = <String, Future<sl.AudioSource>>{};
+
+  /// Counts what [_ahead] was asked to hold, so that an older request stops.
+  var _aheadRound = 0;
+
+  /// The most a computer decodes ahead: ten minutes of a CD.
+  static const _mostDecodedAhead = 200 << 20;
+
+  /// The largest file a phone opens as the second one ahead.
+  static const _largestSecond = 20 << 20;
 
   /// The whole of the playing MP3, for [seek] to change over to.
   sl.AudioSource? _whole;
@@ -177,12 +189,11 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
     _lastKnownPosition = Duration.zero;
 
     try {
-      final ahead = _ahead;
+      final ahead = mode == null ? _ahead.remove(filePath) : null;
       final sl.AudioSource source;
-      if (mode == null && ahead != null && ahead.path == filePath) {
-        _ahead = null;
+      if (ahead != null) {
         _step('engine: opened ahead');
-        source = await ahead.source;
+        source = await ahead;
       } else {
         _dropAhead();
         source = await _open(filePath, mode ?? defaultLoadMode);
@@ -301,28 +312,56 @@ class SoLoudEngine implements PlaybackEngine, PreparesAhead {
   }
 
   @override
-  Future<void> prepare(String filePath) async {
-    if (!_streams) return _decoder.prepare(filePath);
-    if (_ahead?.path == filePath) return;
-    _dropAhead();
-    try {
-      final source = _open(filePath, defaultLoadMode);
-      _ahead = (path: filePath, source: source);
-      await source;
-    } catch (error) {
-      // Left to be said when the song is its turn, if it still fails then.
-      if (_ahead?.path == filePath) _ahead = null;
-      AppLog.instance.debug('could not open ahead',
-          tag: 'audio', fields: {'path': filePath, 'error': '$error'});
+  Future<void> prepare(List<PlayableTrack> songs) async {
+    final round = ++_aheadRound;
+    final wanted = <String>{
+      for (final song in _streams ? songs : songs.take(1))
+        // The decoder keeps the playing song and one more.
+        if (song == songs.first || !SystemDecoder.needs(song.filePath))
+          song.filePath,
+      // Being opened already, to be played.
+    }..remove(_loadedPath);
+    for (final path in [..._ahead.keys]) {
+      if (!wanted.contains(path)) _drop(path);
+    }
+    _decoder.keepOnly({?_loadedPath, ...wanted});
+
+    for (final path in wanted) {
+      if (!_streams && _decodedBytes(songs.first) > _mostDecodedAhead) {
+        return _decoder.prepare(path);
+      }
+      Future<sl.AudioSource>? opening;
+      try {
+        if (path != wanted.first && await File(path).length() > _largestSecond) {
+          return;
+        }
+        if (round != _aheadRound) return;
+        opening = _ahead[path] ??= _open(path, defaultLoadMode);
+        await opening;
+      } catch (error) {
+        // Left to be said when the song is its turn, if it still fails then.
+        if (identical(_ahead[path], opening)) _ahead.remove(path);
+        AppLog.instance.debug('could not open ahead',
+            tag: 'audio', fields: {'path': path, 'error': '$error'});
+      }
+      if (round != _aheadRound) return;
     }
   }
 
-  void _dropAhead() {
-    final ahead = _ahead;
-    _ahead = null;
-    if (ahead == null) return;
+  /// What [song] takes up decoded, in stereo.
+  static int _decodedBytes(PlayableTrack song) =>
+      song.durationMs * (song.sampleRate ?? 44100) ~/ 1000 * 2 * 4;
+
+  void _drop(String path) {
     // It may still be opening.
-    ahead.source.then(_dispose, onError: (Object _) {}).ignore();
+    _ahead.remove(path)?.then(_dispose, onError: (Object _) {}).ignore();
+  }
+
+  void _dropAhead() {
+    _aheadRound++;
+    for (final path in [..._ahead.keys]) {
+      _drop(path);
+    }
   }
 
   Future<void> _dispose(sl.AudioSource source) async {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart' show seekTickProvider;
@@ -88,6 +89,18 @@ class PlayerSnapshot {
     return index == null ? null : queue[index];
   }
 
+  /// What follows the current song, at most [count] of them.
+  List<QueueEntry> upcoming(int count) {
+    if (currentIndex < 0 || queue.isEmpty) return const [];
+    final found = <QueueEntry>[];
+    final steps = repeat == QueueRepeat.all ? queue.length : queue.length - currentIndex;
+    for (var step = 1; step < steps && found.length < count; step++) {
+      final entry = queue[(currentIndex + step) % queue.length];
+      if (!entry.isAway) found.add(entry);
+    }
+    return found;
+  }
+
   /// The place of [next]. Songs that are on another device are passed over.
   int? get nextIndex {
     final after = queue.indexWhere((e) => !e.isAway, currentIndex + 1);
@@ -173,6 +186,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
   /// Listens for changes to what the queue's tracks look like.
   StreamSubscription<void>? _descriptionSubscription;
   Timer? _refreshTimer;
+  Timer? _prepareTimer;
 
   /// Whether a refresh is in the middle of its reads, and whether something
   /// changed while it was, so it has to go round again.
@@ -221,6 +235,50 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     return next;
   }
 
+  /// Changes to the queue, one at a time and in the order they were asked for.
+  Future<void> _editing = Future<void>.value();
+
+  /// Whether the order on screen is newer than the one in the database, which
+  /// is how it is for a moment after a shuffle.
+  var _orderUnsaved = false;
+
+  /// Runs [action], which changes the queue in the database, after the changes
+  /// before it and after the order it is to change is there.
+  Future<void> _edit(Future<void> Function() action) {
+    final next = _editing.then((_) async {
+      await _saveOrder();
+      await action();
+    });
+    _editing = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _saveOrder() async {
+    if (!_orderUnsaved || !ref.mounted) return;
+    _orderUnsaved = false;
+    try {
+      await queueRepository.saveOrder(state.queue);
+    } catch (error, stack) {
+      // The order still holds until the app closes.
+      AppLog.instance.error(
+        'could not save the order of the queue',
+        tag: 'player',
+        error: error,
+        stack: stack,
+        fields: describeDatabaseError(error),
+      );
+    }
+  }
+
+  /// The queue entry that is being opened, which is not the current one yet.
+  int? _openingItemId;
+
+  /// What is known about the songs that come next, so that going on to one does
+  /// not wait for the database. Forgotten when anything a song is drawn from or
+  /// played from changes.
+  final _ahead = <int, PlayableTrack>{};
+  var _descriptionsSeen = 0;
+
   /// Completes once the persisted queue has been read back.
   Future<void>? _restored;
 
@@ -240,17 +298,24 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     // a title corrected in the editor stayed what it was in the queue, and on
     // the Now Playing page until the track next started.
     _descriptionSubscription =
-        queueRepository.watchDescriptions().listen((_) => _scheduleRefresh());
+        queueRepository.watchDescriptions().listen((_) {
+      _ahead.clear();
+      _descriptionsSeen++;
+      _scheduleRefresh();
+    });
     ref.onDispose(() {
       _completionSubscription?.cancel();
       _descriptionSubscription?.cancel();
       _refreshTimer?.cancel();
+      _prepareTimer?.cancel();
     });
     // The song that comes next changes with the queue, shuffle and repeat, and
     // the one made ready has to be the one that will play.
+    // Not for every one of a few quick taps on shuffle, though.
     listenSelf((before, now) {
-      if (now.isPlaying && now.next?.trackId != before?.next?.trackId) {
-        unawaited(_prepareNext());
+      if (now.isPlaying && !_sameAhead(before, now)) {
+        _prepareTimer?.cancel();
+        _prepareTimer = Timer(refreshDelay, _prepareNext);
       }
     });
     // Restore the persisted queue without starting playback. The future is
@@ -268,7 +333,8 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     // Three awaits deep, this provider can outlive its own container -- a
     // test tearing down right after, or the app closing before the read-back
     // finishes. Writing to a disposed ref throws.
-    if (!ref.mounted) return;
+    // Something may have been played by now, and then the queue is that.
+    if (!ref.mounted || state.hasQueue) return;
     final index = queue.indexWhere((entry) => entry.itemId == lastItemId);
     _resumeIndex = index >= 0 ? index : 0;
     state = state.copyWith(queue: queue, isShuffled: shuffled);
@@ -276,12 +342,14 @@ class PlayerController extends Notifier<PlayerSnapshot> {
 
   // --------------------------------------------------------------- playback
 
-  /// Replaces the queue with [trackIds] and starts at [startIndex].
+  /// Replaces the queue with [trackIds] and starts at [startIndex], or with any
+  /// one of them when [shuffled].
   Future<void> playAll(
     List<int> trackIds, {
     int startIndex = 0,
     QueueSource source = QueueSource.user,
     int? sourceRefId,
+    bool shuffled = false,
   }) =>
       _queued(() {
         return _playAll(
@@ -289,6 +357,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
           startIndex: startIndex,
           source: source,
           sourceRefId: sourceRefId,
+          shuffled: shuffled,
         );
       });
 
@@ -297,6 +366,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     int startIndex = 0,
     QueueSource source = QueueSource.user,
     int? sourceRefId,
+    bool shuffled = false,
   }) async {
     AppLog.instance.info(
       'play requested',
@@ -304,19 +374,34 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       fields: {
         'trackCount': trackIds.length,
         'startIndex': startIndex,
+        'shuffled': shuffled,
         'source': source.name,
         'sourceRefId': sourceRefId,
       },
     );
     if (trackIds.isEmpty) return;
-    await queueRepository.replaceWith(
-      trackIds,
-      source: source,
-      sourceRefId: sourceRefId,
-    );
-    final queue = await queueRepository.load();
-    state = state.copyWith(queue: queue, isShuffled: false, clearError: true);
-    final start = startIndex.clamp(0, queue.length - 1);
+    var start = -1;
+    await _edit(() async {
+      await queueRepository.replaceWith(
+        trackIds,
+        source: source,
+        sourceRefId: sourceRefId,
+        shuffled: shuffled,
+      );
+      final loaded = await queueRepository.load();
+      if (loaded.isEmpty || !ref.mounted) return;
+      final first = loaded[shuffled ? 0 : startIndex.clamp(0, loaded.length - 1)];
+      // Shuffle pressed while this was on its way is about these songs.
+      final queue = _orderUnsaved ? _ordered(loaded, first.itemId) : loaded;
+      start = queue.indexWhere((e) => e.itemId == first.itemId);
+      state = state.copyWith(
+        queue: queue,
+        isShuffled: _orderUnsaved ? null : shuffled,
+        clearError: true,
+      );
+    });
+    if (start < 0) return;
+    final queue = state.queue;
     // An album whose first song is on another device starts at the second.
     final here = queue.indexWhere((e) => !e.isAway, start);
     await _playAt(here >= 0 ? here : start);
@@ -339,7 +424,25 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       tag: 'player',
       fields: {'trackId': entry.trackId, 'title': entry.title, 'index': index},
     );
-    final playable = await libraryRepository.playable(entry.trackId);
+    _openingItemId = entry.itemId;
+    try {
+      await _open(entry, index);
+    } finally {
+      if (_openingItemId == entry.itemId) _openingItemId = null;
+    }
+  }
+
+  /// Where [entry] is now: the queue can be shuffled while it opens.
+  int _indexOf(QueueEntry entry, int index) {
+    final queue = state.queue;
+    if (index < queue.length && queue[index].itemId == entry.itemId) return index;
+    final now = queue.indexWhere((e) => e.itemId == entry.itemId);
+    return now >= 0 ? now : index.clamp(-1, queue.length - 1);
+  }
+
+  Future<void> _open(QueueEntry entry, int index) async {
+    final playable = _ahead[entry.trackId] ??
+        await libraryRepository.playable(entry.trackId);
     if (playable == null) {
       // Every file for this track is missing. Say so and move on rather than
       // failing silently or stalling the queue.
@@ -349,7 +452,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
         fields: {'trackId': entry.trackId, 'title': entry.title},
       );
       state = state.copyWith(
-        currentIndex: index,
+        currentIndex: _indexOf(entry, index),
         status: PlaybackStatus.error,
         errorMessage: entry.isAway
             ? tr('"{0}" is not on this device. Get it back from Nearby devices.', [entry.title])
@@ -358,7 +461,8 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       return;
     }
 
-    await _recordFinishedPlay();
+    // Not waited for: the song is what was asked for.
+    unawaited(_recordFinishedPlay());
 
     // The song before is silent by now. A file that takes a while to open says
     // which one is coming; one that does not would only flicker.
@@ -367,7 +471,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       if (!ref.mounted || token != _playToken) return;
       state = state.copyWith(
         status: PlaybackStatus.loading,
-        currentIndex: index,
+        currentIndex: _indexOf(entry, index),
         current: playable,
         duration: playable.duration,
         clearError: true,
@@ -397,13 +501,13 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       _startedAt = DateTime.now().toUtc();
       state = state.copyWith(
         status: PlaybackStatus.playing,
-        currentIndex: index,
+        currentIndex: _indexOf(entry, index),
         current: playable,
         duration: duration == Duration.zero ? playable.duration : duration,
         clearError: true,
       );
-      await _settings.set(SettingKeys.lastQueueItemId, entry.itemId);
       unawaited(_prepareNext());
+      unawaited(_rememberEntry(entry.itemId));
       AppLog.instance.info(
         'playing',
         tag: 'player',
@@ -423,7 +527,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       );
       state = state.copyWith(
         status: PlaybackStatus.error,
-        currentIndex: index,
+        currentIndex: _indexOf(entry, index),
         errorMessage: tr('Could not play "{0}": {1}', [entry.title, e]),
       );
     } finally {
@@ -431,18 +535,63 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     }
   }
 
-  /// Has the engine get the next song ready, so that there is no wait between
-  /// the two.
+  Future<void> _rememberEntry(int itemId) async {
+    try {
+      await _settings.set(SettingKeys.lastQueueItemId, itemId);
+    } catch (error, stack) {
+      AppLog.instance.warn(
+        'could not save which song is playing',
+        tag: 'player',
+        error: error,
+        stack: stack,
+        fields: describeDatabaseError(error),
+      );
+    }
+  }
+
+  /// How many songs are made ready: the next one, and the one after it for
+  /// whoever skips twice.
+  static const _songsAhead = 2;
+
+  static bool _sameAhead(PlayerSnapshot? before, PlayerSnapshot now) =>
+      before != null &&
+      (identical(before, now) ||
+          listEquals(
+            [for (final e in before.upcoming(_songsAhead)) e.trackId],
+            [for (final e in now.upcoming(_songsAhead)) e.trackId],
+          ));
+
+  /// Has the engine get the next songs ready, so that there is no wait between
+  /// one and the next.
   Future<void> _prepareNext() async {
     final engine = this.engine;
     if (engine is! PreparesAhead || !ref.mounted) return;
-    final entry = state.next;
-    // One song on its own, going round: it is already open.
-    if (entry == null || entry.trackId == state.currentEntry?.trackId) return;
-    final next = await libraryRepository.playable(entry.trackId);
-    // Another one may have come up while this was looked for.
-    if (next == null || !ref.mounted || state.next?.trackId != entry.trackId) return;
-    await (engine as PreparesAhead).prepare(next.filePath);
+    final seen = _descriptionsSeen;
+    final wanted = state;
+    final ids = {
+      for (final entry in wanted.upcoming(_songsAhead)) entry.trackId,
+      // One song on its own, going round: it is already open.
+    }..remove(wanted.currentEntry?.trackId);
+    final songs = <PlayableTrack>[];
+    try {
+      for (final id in ids) {
+        final song = _ahead[id] ?? await libraryRepository.playable(id);
+        if (song != null) songs.add(song);
+      }
+    } catch (error) {
+      // They are looked up again when it is their turn.
+      AppLog.instance.debug('could not look up the next songs',
+          tag: 'player', fields: {'error': '$error'});
+      return;
+    }
+    // Others may have come up while these were looked for.
+    if (!ref.mounted || !_sameAhead(wanted, state)) return;
+    if (seen == _descriptionsSeen) {
+      _ahead
+        ..clear()
+        ..addAll({for (final song in songs) song.trackId: song});
+    }
+    await (engine as PreparesAhead).prepare(songs);
   }
 
   /// Plays one track, replacing the queue.
@@ -605,7 +754,14 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     List<int> trackIds, {
     QueueSource source = QueueSource.user,
     int? sourceRefId,
-  }) async {
+  }) =>
+      _edit(() => _addToQueue(trackIds, source, sourceRefId));
+
+  Future<void> _addToQueue(
+    List<int> trackIds,
+    QueueSource source,
+    int? sourceRefId,
+  ) async {
     await queueRepository.append(
       trackIds,
       source: source,
@@ -619,72 +775,94 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     List<int> trackIds, {
     QueueSource source = QueueSource.user,
     int? sourceRefId,
-  }) async {
-    final entry = state.currentEntry;
-    if (entry == null) {
-      await addToQueue(trackIds, source: source, sourceRefId: sourceRefId);
-      return;
-    }
-    await queueRepository.insertNext(
-      trackIds,
-      afterPosition: entry.position,
-      source: source,
-      sourceRefId: sourceRefId,
-    );
-    await _reloadQueue();
-  }
+  }) =>
+      _edit(() async {
+        final entry = state.currentEntry;
+        if (entry == null) return _addToQueue(trackIds, source, sourceRefId);
+        await queueRepository.insertNext(
+          trackIds,
+          afterPosition: entry.position,
+          source: source,
+          sourceRefId: sourceRefId,
+        );
+        await _reloadQueue();
+      });
 
-  Future<void> removeFromQueue(int itemId) async {
-    final removedIndex =
-        state.queue.indexWhere((entry) => entry.itemId == itemId);
-    await queueRepository.remove(itemId);
-    await _reloadQueue(
-      // Keep the playhead on the same track when something above it is removed.
-      indexShift: removedIndex >= 0 && removedIndex < state.currentIndex ? -1 : 0,
-    );
-  }
+  Future<void> removeFromQueue(int itemId) => _edit(() async {
+        await queueRepository.remove(itemId);
+        await _reloadQueue();
+      });
 
-  Future<void> clearQueue() async {
-    await queueRepository.clear();
-    await stop();
-    state = state.copyWith(queue: const [], currentIndex: -1);
-  }
+  Future<void> clearQueue() => _edit(() async {
+        await queueRepository.clear();
+        await stop();
+        state = state.copyWith(queue: const [], currentIndex: -1);
+      });
+
+  /// Shuffles the queue, or puts it back in order.
+  ///
+  /// Asks what is so now rather than being told, for two taps on a button that
+  /// was not drawn again in between.
+  Future<void> toggleShuffle() =>
+      state.isShuffled ? unshuffleQueue() : shuffleQueue();
 
   /// Shuffles the queue once, leaving the current track in place.
-  Future<void> shuffleQueue() async {
-    await queueRepository.shuffleOnce(keepItemId: state.currentEntry?.itemId);
-    await _reloadQueue(findCurrentByItemId: true);
-    state = state.copyWith(isShuffled: true);
-  }
+  Future<void> shuffleQueue() => _reorder(shuffled: true);
 
   /// Restores the order from before the last shuffle.
-  Future<void> unshuffleQueue() async {
-    await queueRepository.unshuffle();
-    await _reloadQueue(findCurrentByItemId: true);
-    state = state.copyWith(isShuffled: false);
+  Future<void> unshuffleQueue() => _reorder(shuffled: false);
+
+  /// Changes the order on screen at once, and in the database after it.
+  Future<void> _reorder({required bool shuffled}) {
+    final playing = state.currentEntry?.itemId;
+    _orderUnsaved = true;
+    _show(
+      _ordered(state.queue, _openingItemId ?? playing, shuffled: shuffled),
+      playing,
+      isShuffled: shuffled,
+    );
+    return _edit(() async {});
   }
 
-  Future<void> moveInQueue(int itemId, {int? beforeItemId}) async {
-    await queueRepository.move(itemId, beforeItemId: beforeItemId);
-    await _reloadQueue(findCurrentByItemId: true);
-  }
+  /// [queue] shuffled, with [keepItemId] in its place, or put back in order.
+  /// Which of the two is up to the button, unless [shuffled] says.
+  List<QueueEntry> _ordered(
+    List<QueueEntry> queue,
+    int? keepItemId, {
+    bool? shuffled,
+  }) =>
+      shuffled ?? state.isShuffled
+          ? QueueRepository.shuffled(queue, keepItemId: keepItemId)
+          : QueueRepository.unshuffled(queue);
+
+  Future<void> moveInQueue(int itemId, {int? beforeItemId}) => _edit(() async {
+        await queueRepository.move(itemId, beforeItemId: beforeItemId);
+        await _reloadQueue();
+      });
 
   /// Reloads the cached queue, keeping the playhead pointing at the same track.
-  Future<void> _reloadQueue({
-    int indexShift = 0,
-    bool findCurrentByItemId = false,
-  }) async {
-    final previousItemId = state.currentEntry?.itemId;
-    final queue = await queueRepository.load();
+  Future<void> _reloadQueue() async {
+    final loaded = await queueRepository.load();
+    if (!ref.mounted) return;
+    final playing = state.currentEntry?.itemId;
+    _show(
+      // Shuffled while this was being read, which the database does not know.
+      _orderUnsaved ? _ordered(loaded, _openingItemId ?? playing) : loaded,
+      playing,
+    );
+  }
 
-    var index = state.currentIndex + indexShift;
-    if (findCurrentByItemId && previousItemId != null) {
-      final found = queue.indexWhere((e) => e.itemId == previousItemId);
-      if (found >= 0) index = found;
-    }
+  /// Puts [queue] on screen, with the playhead on [playing].
+  ///
+  /// An entry that was just removed leaves the playhead where it was.
+  void _show(List<QueueEntry> queue, int? playing, {bool? isShuffled}) {
+    final found =
+        playing == null ? -1 : queue.indexWhere((e) => e.itemId == playing);
+    final index = found >= 0 ? found : state.currentIndex;
     state = state.copyWith(
       queue: queue,
       currentIndex: index.clamp(-1, queue.length - 1),
+      isShuffled: isShuffled,
     );
   }
 
@@ -766,8 +944,11 @@ class PlayerController extends Notifier<PlayerSnapshot> {
       // Nothing the person can see changed, so nothing is told: an edit to a
       // track that is not queued, or a scan that rewrote a file's size, would
       // otherwise rebuild the player on every commit.
-      if (!changed && identical(described, current)) return;
-      state = state.copyWith(queue: changed ? queue : null, current: described);
+      if (changed || !identical(described, current)) {
+        state = state.copyWith(queue: changed ? queue : null, current: described);
+      }
+      // What was known about the next songs went with the change.
+      if (state.isPlaying && _ahead.isEmpty) unawaited(_prepareNext());
     } catch (error, stack) {
       // A missed refresh costs a stale title until the next one, and the usual
       // cause is the database closing underneath it. A line is enough.
@@ -789,7 +970,7 @@ class PlayerController extends Notifier<PlayerSnapshot> {
     final token = _playToken;
     return _queued(() async {
       if (token != _playToken) return;
-      await _recordFinishedPlay(completed: true);
+      unawaited(_recordFinishedPlay(completed: true));
       await _next(userInitiated: false);
     });
   }
@@ -799,10 +980,8 @@ class PlayerController extends Notifier<PlayerSnapshot> {
   /// A play only counts once enough of the track was heard; anything shorter is
   /// a skip. Otherwise flicking through a library would inflate every count.
   ///
-  /// Every caller here awaits this inline as part of skipping to the next
-  /// track, going back, or stopping -- so an exception thrown out of it does
-  /// not just fail to record a play, it stops that transport action from
-  /// finishing too. Play history is not worth breaking playback over, corrupt
+  /// What was heard is taken down before the first wait, so a caller that goes
+  /// on to the next song need not wait for the writing. Nor may it fail: play history is not worth breaking playback over, corrupt
   /// database or not, so failures are logged and swallowed rather than left
   /// to propagate.
   Future<void> _recordFinishedPlay({bool completed = false}) async {

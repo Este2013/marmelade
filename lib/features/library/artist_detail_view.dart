@@ -369,9 +369,7 @@ class _ArtistHeader extends ConsumerWidget {
                         onPressed: trackIds.isEmpty
                             ? null
                             : () async {
-                                await player.playAll(trackIds, source: QueueSource.artist, sourceRefId: artist?.id);
-                                await player.shuffleQueue();
-                                await player.playAt(0);
+                                await player.playAll(trackIds, source: QueueSource.artist, sourceRefId: artist?.id, shuffled: true);
                               },
                         icon: const Icon(Icons.shuffle),
                         label: Text(tr('Shuffle')),

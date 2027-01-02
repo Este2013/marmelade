@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
@@ -18,6 +19,7 @@ class QueueEntry {
     this.albumTitle,
     this.imagePath,
     this.sourceRefId,
+    this.unshuffledPosition,
     this.isMissing = false,
     this.isAway = false,
     this.isFavorite = false,
@@ -29,6 +31,10 @@ class QueueEntry {
 
   final int trackId;
   final int position;
+
+  /// Where it was before the queue was shuffled, or null when it was not.
+  final int? unshuffledPosition;
+
   final String title;
   final String artistLine;
   final int durationMs;
@@ -59,6 +65,7 @@ class QueueEntry {
         itemId: itemId,
         trackId: trackId,
         position: position,
+        unshuffledPosition: unshuffledPosition,
         source: source,
         sourceRefId: sourceRefId,
         title: fresh.title,
@@ -69,6 +76,24 @@ class QueueEntry {
         isMissing: fresh.isMissing,
         isAway: fresh.isAway,
         isFavorite: fresh.isFavorite,
+      );
+
+  /// This entry, at another place in the order.
+  QueueEntry _at(int position, {required int? unshuffledPosition}) => QueueEntry(
+        itemId: itemId,
+        trackId: trackId,
+        position: position,
+        unshuffledPosition: unshuffledPosition,
+        source: source,
+        sourceRefId: sourceRefId,
+        title: title,
+        artistLine: artistLine,
+        durationMs: durationMs,
+        albumTitle: albumTitle,
+        imagePath: imagePath,
+        isMissing: isMissing,
+        isAway: isAway,
+        isFavorite: isFavorite,
       );
 
   /// Whether [other] draws the same thing from its track as this one does.
@@ -100,6 +125,7 @@ class QueueRepository {
       '''
       SELECT
         q.id AS item_id, q.track_id AS track_id, q.position AS position,
+        q.unshuffled_position AS unshuffled_position,
         q.source AS source, q.source_ref_id AS source_ref_id,
         t.title AS title, t.is_favorite AS is_favorite, COALESCE(t.duration_ms, 0) AS duration_ms,
         alb.title AS album_title,
@@ -126,6 +152,7 @@ class QueueRepository {
           itemId: row.read<int>('item_id'),
           trackId: row.read<int>('track_id'),
           position: row.read<int>('position'),
+          unshuffledPosition: row.read<int?>('unshuffled_position'),
           title: row.read<String>('title'),
           artistLine: row.read<String?>('artist_line') ?? tr('Unknown artist'),
           durationMs: row.read<int>('duration_ms'),
@@ -167,15 +194,18 @@ class QueueRepository {
       ]))
       .map<void>((_) {});
 
-  /// Replaces the whole queue.
+  /// Replaces the whole queue, in a random order when [shuffled].
+  ///
+  /// [unshuffled] then gives the order of [trackIds].
   Future<void> replaceWith(
     List<int> trackIds, {
     QueueSource source = QueueSource.user,
     int? sourceRefId,
+    bool shuffled = false,
   }) async {
     await db.transaction(() async {
       await db.delete(db.queueItems).go();
-      await _appendInternal(trackIds, source, sourceRefId, startAt: 0);
+      await _appendInternal(trackIds, source, sourceRefId, startAt: 0, shuffled: shuffled);
     });
   }
 
@@ -253,18 +283,35 @@ class QueueRepository {
     QueueSource source,
     int? sourceRefId, {
     required int startAt,
+    bool shuffled = false,
   }) async {
-    await db.batch((batch) {
-      batch.insertAll(db.queueItems, [
-        for (var i = 0; i < trackIds.length; i++)
-          QueueItemsCompanion.insert(
-            trackId: trackIds[i],
-            position: startAt + i * _positionStride,
-            source: Value(source),
-            sourceRefId: Value(sourceRefId),
-          ),
-      ]);
-    });
+    final places = [for (var i = 0; i < trackIds.length; i++) i];
+    if (shuffled) places.shuffle(Random());
+    // One statement for all of them: a library of ten thousand songs is
+    // otherwise as many rows to put together where the screen is drawn.
+    await db.customInsert(
+      '''
+      INSERT INTO queue_items
+        (track_id, position, unshuffled_position, source, source_ref_id, added_at)
+      SELECT json_extract(value, '\$[0]'), json_extract(value, '\$[1]'),
+             json_extract(value, '\$[2]'), ?2, ?3, ?4
+      FROM json_each(?1)
+      ''',
+      variables: [
+        Variable(jsonEncode([
+          for (var slot = 0; slot < places.length; slot++)
+            [
+              trackIds[places[slot]],
+              startAt + slot * _positionStride,
+              shuffled ? startAt + places[slot] * _positionStride : null,
+            ],
+        ])),
+        Variable(source.name),
+        Variable<int>(sourceRefId),
+        Variable(DateTime.now().toUtc()),
+      ],
+      updates: {db.queueItems},
+    );
   }
 
   /// Removes one entry.
@@ -313,52 +360,68 @@ class QueueRepository {
     });
   }
 
-  /// Shuffles the queue once, remembering the previous order.
+  /// [queue] shuffled once, with each entry remembering its previous place.
   ///
   /// "Shuffle once" rather than a shuffle mode: the queue is genuinely
   /// reordered, so what plays next is visible in the queue view instead of
-  /// being decided invisibly at each track change. [unshuffle] puts it back.
+  /// being decided invisibly at each track change. [unshuffled] puts it back.
   ///
   /// [keepItemId] stays where it is, so shuffling does not interrupt the track
   /// currently playing.
-  Future<void> shuffleOnce({int? keepItemId, int? seed}) async {
-    await db.transaction(() async {
-      final items = await (db.select(db.queueItems)
-            ..orderBy([(t) => OrderingTerm(expression: t.position)]))
-          .get();
-      if (items.length < 2) return;
-
-      final random = Random(seed);
-      final movable = items.where((i) => i.id != keepItemId).toList()
-        ..shuffle(random);
-
+  ///
+  /// Only works out the order. [saveOrder] writes it down, which takes longer
+  /// than a tap should have to wait for.
+  static List<QueueEntry> shuffled(List<QueueEntry> queue, {int? keepItemId}) {
+    final movable = [for (final e in queue) if (e.itemId != keepItemId) e]
+      ..shuffle(Random());
+    var cursor = 0;
+    return [
       // The kept entry holds its slot; everything else fills the rest in the
       // shuffled order.
-      final slots = [
-        for (var i = 0; i < items.length; i++) i * _positionStride,
-      ];
-      var keptIndex = items.indexWhere((i) => i.id == keepItemId);
-      if (keptIndex < 0) keptIndex = -1;
-
-      var cursor = 0;
-      for (var slot = 0; slot < slots.length; slot++) {
-        final QueueItem item;
-        if (slot == keptIndex) {
-          item = items[keptIndex];
-        } else {
-          item = movable[cursor++];
-        }
-        await (db.update(db.queueItems)..where((t) => t.id.equals(item.id)))
-            .write(QueueItemsCompanion(
-          position: Value(slots[slot]),
-          // Recorded once, so a second shuffle does not lose the original.
-          unshuffledPosition: item.unshuffledPosition == null
-              ? Value(item.position)
-              : const Value.absent(),
-        ));
-      }
-    });
+      for (var slot = 0; slot < queue.length; slot++)
+        () {
+          final entry =
+              queue[slot].itemId == keepItemId ? queue[slot] : movable[cursor++];
+          return entry._at(
+            slot * _positionStride,
+            // Recorded once, so a second shuffle does not lose the original.
+            unshuffledPosition: entry.unshuffledPosition ?? entry.position,
+          );
+        }(),
+    ];
   }
+
+  /// [queue] in the order from before it was shuffled.
+  static List<QueueEntry> unshuffled(List<QueueEntry> queue) => [
+        for (final e in queue)
+          e._at(e.unshuffledPosition ?? e.position, unshuffledPosition: null),
+      ]..sort((a, b) {
+          final byPosition = a.position.compareTo(b.position);
+          return byPosition != 0 ? byPosition : a.itemId.compareTo(b.itemId);
+        });
+
+  /// Writes down the places the entries of [queue] have.
+  ///
+  /// In one statement. One for each entry took seconds with a large library.
+  Future<void> saveOrder(List<QueueEntry> queue) => db.customUpdate(
+        '''
+        UPDATE queue_items
+        SET position = o.position, unshuffled_position = o.unshuffled
+        FROM (
+          SELECT json_extract(value, '\$[0]') AS id,
+                 json_extract(value, '\$[1]') AS position,
+                 json_extract(value, '\$[2]') AS unshuffled
+          FROM json_each(?1)
+        ) AS o
+        WHERE queue_items.id = o.id
+        ''',
+        variables: [
+          Variable(jsonEncode([
+            for (final e in queue) [e.itemId, e.position, e.unshuffledPosition],
+          ])),
+        ],
+        updates: {db.queueItems},
+      );
 
   /// Whether the queue is currently shuffled.
   Future<bool> isShuffled() async {
@@ -367,22 +430,6 @@ class QueueRepository {
       'WHERE unshuffled_position IS NOT NULL',
     ).getSingle();
     return row.read<int>('c') > 0;
-  }
-
-  /// Restores the order from before the last shuffle.
-  Future<void> unshuffle() async {
-    await db.transaction(() async {
-      final items = await (db.select(db.queueItems)
-            ..where((t) => t.unshuffledPosition.isNotNull()))
-          .get();
-      for (final item in items) {
-        await (db.update(db.queueItems)..where((t) => t.id.equals(item.id)))
-            .write(QueueItemsCompanion(
-          position: Value(item.unshuffledPosition!),
-          unshuffledPosition: const Value(null),
-        ));
-      }
-    });
   }
 
   /// Rewrites every position to restore even spacing.

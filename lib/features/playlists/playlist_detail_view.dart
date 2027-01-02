@@ -366,8 +366,8 @@ class _Header extends ConsumerWidget {
                                   trackIds,
                                   source: QueueSource.playlist,
                                   sourceRefId: playlist.id,
+                                  shuffled: true,
                                 );
-                                await player.shuffleQueue();
                               },
                         icon: const Icon(Icons.shuffle, size: 18),
                         label: Text(tr('Shuffle')),

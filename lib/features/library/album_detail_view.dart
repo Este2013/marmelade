@@ -429,9 +429,8 @@ class _AlbumHeader extends ConsumerWidget {
                                   trackIds,
                                   source: QueueSource.album,
                                   sourceRefId: album.id,
+                                  shuffled: true,
                                 );
-                                await player.shuffleQueue();
-                                await player.playAt(0);
                               },
                         icon: const Icon(Icons.shuffle),
                         label: Text(tr('Shuffle')),

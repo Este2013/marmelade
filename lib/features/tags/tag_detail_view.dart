@@ -272,8 +272,8 @@ class _Header extends ConsumerWidget {
                   trackIds,
                   source: QueueSource.tag,
                   sourceRefId: tag.id,
+                  shuffled: true,
                 );
-                await player.shuffleQueue();
               },
         icon: const Icon(Icons.shuffle, size: 18),
         label: Text(tr('Shuffle')),

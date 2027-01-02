@@ -1,3 +1,4 @@
+import '../../domain/models/library_views.dart';
 import '../../l10n/tr.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -75,8 +76,10 @@ class SpectrumFrame {
 
 /// An engine that can do some of the work for a song before it is played.
 abstract interface class PreparesAhead {
-  /// Gets [filePath] ready, when that takes any time. Never throws.
-  Future<void> prepare(String filePath);
+  /// Gets [songs] ready, the next one first, as far as there is room for them.
+  ///
+  /// They take the place of the songs of the call before. Never throws.
+  Future<void> prepare(List<PlayableTrack> songs);
 }
 
 /// Equalizer configuration, in decibels.

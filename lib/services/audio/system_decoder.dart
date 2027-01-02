@@ -118,15 +118,28 @@ class SystemDecoder {
     return target;
   }
 
+  /// Removes the files of all songs but [paths].
+  ///
+  /// For when another song comes next than the one made ready: the playing one
+  /// is then the oldest, and would be the one to go.
+  void keepOnly(Set<String> paths) {
+    for (final path in [..._files.keys]) {
+      if (!paths.contains(path)) _forget(path);
+    }
+  }
+
   /// Removes all but the latest files. The one playing is always among them.
   void _tidy() {
     while (_files.length > _kept) {
-      final oldest = _files.keys.first;
-      final file = _files.remove(oldest)!;
-      // Not waited for: it can still be in the making. One that is open or was
-      // never made is left to the next start of the app.
-      unawaited(file.then((made) => made.delete()).then((_) {}, onError: (_) {}));
+      _forget(_files.keys.first);
     }
+  }
+
+  void _forget(String path) {
+    final file = _files.remove(path)!;
+    // Not waited for: it can still be in the making. One that is open or was
+    // never made is left to the next start of the app.
+    unawaited(file.then((made) => made.delete()).then((_) {}, onError: (_) {}));
   }
 
   /// Removes what an earlier run of the app left behind.

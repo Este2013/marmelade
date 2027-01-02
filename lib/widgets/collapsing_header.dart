@@ -138,8 +138,8 @@ class CollapsedTransport extends ConsumerWidget {
         trackIds,
         source: source,
         sourceRefId: sourceRefId,
+        shuffled: shuffled,
       );
-      if (shuffled) await player.shuffleQueue();
     }
 
     final enabled = trackIds.isNotEmpty;

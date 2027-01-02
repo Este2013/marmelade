@@ -796,9 +796,7 @@ class _QueuePaneState extends ConsumerState<_QueuePane> {
                 tooltip:
                     player.isShuffled ? tr('Restore order') : tr('Shuffle the queue'),
                 onPressed: player.hasQueue
-                    ? () => player.isShuffled
-                        ? controller.unshuffleQueue()
-                        : controller.shuffleQueue()
+                    ? controller.toggleShuffle
                     : null,
                 icon: Icons.shuffle,
               ),
