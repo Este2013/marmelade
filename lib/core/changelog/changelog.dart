@@ -98,6 +98,18 @@ class ReleaseNotes {
 /// Newest first.
 const changelog = <ReleaseNotes>[
   ReleaseNotes(
+    version: '0.6.0-beta.8',
+    date: '2027-01-02',
+    headline: 'Quick to close, easy on memory',
+    changes: [
+      Change.changed('Windows: starting Marmelade while it is open brings up its window, instead of opening a second one on the same library.'),
+      Change.fixed('Windows: closing Marmelade no longer leaves it running unseen for up to 20 seconds.'),
+      Change.fixed('Windows: on a scaled display, the window opens at a sensible size and can be made smaller.'),
+      Change.fixed('Album, artist, copyright and Now Playing pages take far less graphics memory, and give it back when you leave them.'),
+      Change.fixed('Windows: closing Marmelade while it is still starting works.'),
+    ],
+  ),
+  ReleaseNotes(
     version: '0.6.0-beta.7',
     date: '2027-01-02',
     headline: 'Syncing goes on in the background',
