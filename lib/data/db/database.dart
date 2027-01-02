@@ -188,6 +188,20 @@ class MarmeladeDatabase extends _$MarmeladeDatabase {
     );
   }
 
+  /// How long live queries get to end before the file is closed without them.
+  static const _liveQueriesGrace = Duration(milliseconds: 250);
+
+  /// Closes the file, whether or not every live query has ended.
+  ///
+  /// drift first waits until every listener of a live query has heard that it
+  /// is over, and only then closes the file. A paused listener never hears it,
+  /// and Riverpod pauses those of pages that are out of sight, so the file was
+  /// never closed and the app stayed around, unseen, until the shutdown gave up
+  /// on it.
+  @override
+  Future<void> close() =>
+      super.close().timeout(_liveQueriesGrace, onTimeout: executor.close);
+
   /// An in-memory database, for tests.
   static MarmeladeDatabase memory({bool logStatements = false}) =>
       MarmeladeDatabase(NativeDatabase.memory(

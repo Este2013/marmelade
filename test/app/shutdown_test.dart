@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marmelade/app/providers.dart';
 import 'package:marmelade/data/db/database.dart';
@@ -86,6 +87,63 @@ void main() {
       });
 
       expect(reachedTheNextStep, isTrue);
+    });
+  });
+
+  group('closing the database', () {
+    late Directory directory;
+    late String path;
+    late MarmeladeDatabase db;
+
+    setUp(() async {
+      directory = Directory.systemTemp.createTempSync('marmelade_close_');
+      path = p.join(directory.path, 'library.db');
+      db = await MarmeladeDatabase.open(path);
+      await db.customSelect('SELECT 1').get();
+    });
+    tearDown(() {
+      try {
+        directory.deleteSync(recursive: true);
+      } on FileSystemException {
+        // See below.
+      }
+    });
+
+    Future<void> closesSoon() async {
+      await db.close().timeout(const Duration(seconds: 5));
+      // SQLite takes the log away when the last connection closes.
+      expect(File('$path-wal').existsSync(), isFalse, reason: 'the file was really closed');
+    }
+
+    test('does not wait for a live query that is paused', () async {
+      // The bug: closing the app took twenty seconds, out of sight, whenever a
+      // page that was open behind another one had a live query.
+      final paused = db.select(db.artists).watch().listen((_) {});
+      addTearDown(() => unawaited(paused.cancel()));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      paused.pause();
+
+      await closesSoon();
+    });
+
+    test('nor for a provider nobody looks at', () async {
+      final artists = StreamProvider((ref) => db.select(db.artists).watch());
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final watching = container.listen(artists, (_, _) {});
+      await container.read(artists.future);
+      watching.pause();
+
+      await closesSoon();
+    });
+
+    test('and a live query that is running hears that it is over', () async {
+      final over = Completer<void>();
+      db.select(db.artists).watch().listen((_) {}, onDone: over.complete);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      await closesSoon();
+      expect(over.isCompleted, isTrue);
     });
   });
 
