@@ -47,6 +47,7 @@ import '../core/logging/app_log.dart';
 import '../data/db/database.dart' show SearchEntity;
 import '../data/db/enums.dart' show ScanTrigger;
 import '../services/audio/playback_engine.dart' show PlaybackStatus;
+import '../widgets/mouse_scrolls_sideways.dart';
 import '../widgets/section_title.dart';
 import '../widgets/time_text.dart';
 import 'providers.dart';
@@ -1453,38 +1454,40 @@ class _SectionBar extends StatelessWidget {
       // it runs out of the bar.
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
-        child: TabBar(
-          key: const Key('section-tabs'),
-          controller: controller,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-          dividerHeight: 0,
-          // A filled shape rather than an underline: under a row at the foot of
-          // the screen, a line reads as belonging to the edge.
-          indicator: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(16)),
-          indicatorSize: TabBarIndicatorSize.tab,
-          indicatorPadding: const EdgeInsets.symmetric(vertical: 5),
-          splashBorderRadius: BorderRadius.circular(16),
-          labelColor: scheme.onSecondaryContainer,
-          unselectedLabelColor: scheme.onSurfaceVariant,
-          labelStyle: theme.textTheme.labelMedium,
-          unselectedLabelStyle: theme.textTheme.labelMedium,
-          onTap: (index) => onSelect(sections[index]),
-          tabs: [
-            for (final section in sections)
-              Tab(
-                height: 64,
-                iconMargin: const EdgeInsets.only(bottom: 2),
-                icon: Badge(
-                  isLabelVisible: _pendingIn(section) > 0,
-                  label: Text('${_pendingIn(section)}'),
-                  child: Icon(section == selected ? section.selectedIcon : section.icon),
+        child: MouseScrollsSideways(
+          child: TabBar(
+            key: const Key('section-tabs'),
+            controller: controller,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+            dividerHeight: 0,
+            // A filled shape rather than an underline: under a row at the foot of
+            // the screen, a line reads as belonging to the edge.
+            indicator: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(16)),
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicatorPadding: const EdgeInsets.symmetric(vertical: 5),
+            splashBorderRadius: BorderRadius.circular(16),
+            labelColor: scheme.onSecondaryContainer,
+            unselectedLabelColor: scheme.onSurfaceVariant,
+            labelStyle: theme.textTheme.labelMedium,
+            unselectedLabelStyle: theme.textTheme.labelMedium,
+            onTap: (index) => onSelect(sections[index]),
+            tabs: [
+              for (final section in sections)
+                Tab(
+                  height: 64,
+                  iconMargin: const EdgeInsets.only(bottom: 2),
+                  icon: Badge(
+                    isLabelVisible: _pendingIn(section) > 0,
+                    label: Text('${_pendingIn(section)}'),
+                    child: Icon(section == selected ? section.selectedIcon : section.icon),
+                  ),
+                  text: section.label,
                 ),
-                text: section.label,
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

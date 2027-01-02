@@ -11,6 +11,7 @@ import 'package:marmelade/features/home/home_drag.dart' show HomeAdd;
 import 'package:marmelade/features/library/copyrights_view.dart';
 
 import '../support/silent_player.dart';
+import '../support/phone_screen.dart';
 
 /// The franchises, as a grid: what is on each tile, how it is narrowed, what the
 /// right-click menu offers, and making a new one.
@@ -53,6 +54,9 @@ void main() {
     edited.clear();
     created.clear();
     fake = _FakeCopyrights(db);
+    // Only the strip is drawn. The window it is in has the rail and its own
+    // buttons beside it.
+    usePhoneScreen(tester, Size(width + 220, 800));
     await tester.binding.setSurfaceSize(Size(width, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 

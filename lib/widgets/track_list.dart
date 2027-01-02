@@ -886,9 +886,11 @@ class _TrackTileState extends ConsumerState<TrackTile> {
     final narrow = isCompact(context);
     // Row actions appear on hover, so a long list stays quiet. Nothing hovers
     // under a finger: the row's menu holds the same actions there, behind the
-    // button at its end.
+    // button at its end. So it does in a small window, where the room kept for
+    // them would leave none for the title.
+    final inMenu = menu != null && (isTouch || narrow);
     final rowActions =
-        !widget.compact && (!isTouch || menu == null && !narrow);
+        !widget.compact && !inMenu && (!isTouch || !narrow);
 
     void tap() {
       // Ctrl and Shift select; a plain click plays, as it always has.
@@ -978,7 +980,7 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                             _Chip(label: 'FLAC', scheme: scheme),
                           ],
                           // With a mouse the heart is one of the row actions.
-                          if (isTouch && !rowActions && track.isFavorite) ...[
+                          if ((isTouch || narrow) && !rowActions && track.isFavorite) ...[
                             const SizedBox(width: 8),
                             Icon(
                               Icons.favorite,
@@ -1058,7 +1060,7 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                if (isTouch && menu != null && !widget.compact)
+                if (inMenu && !widget.compact)
                   Builder(
                     builder: (context) => IconButton(
                       tooltip: tr('More'),

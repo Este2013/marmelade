@@ -171,7 +171,7 @@ class CopyrightsToolbar extends ConsumerWidget {
       ],
     );
 
-    if (isCompact(context)) {
+    if (isToolbarShort(context)) {
       return CompactToolbar(
         label: tr('Copyrights'),
         count: !narrowed

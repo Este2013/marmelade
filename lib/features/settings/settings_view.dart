@@ -14,6 +14,7 @@ import '../../services/feedback/issue_report.dart';
 import '../library/add_music_folder.dart';
 import '../library/music_access.dart';
 import '../library/scan_dialog.dart' show scanPhaseLabel;
+import '../../widgets/mouse_scrolls_sideways.dart';
 import '../../widgets/time_text.dart';
 import 'appearance_section.dart';
 import 'connections_section.dart';
@@ -126,17 +127,19 @@ class _SettingsViewState extends ConsumerState<SettingsView> with SingleTickerPr
 
     return Column(
       children: [
-        TabBar(
-          controller: _controller,
-          // Five names do not fit across a phone.
-          isScrollable: isCompact(context),
-          tabAlignment: isCompact(context) ? TabAlignment.start : null,
-          // Filling the width rather than shrinking to each label -- five
-          // tabs sized to their own text left a lot of the bar looking like
-          // dead space, and one whose target is however wide its own name
-          // happens to be is a smaller, less consistent target than its
-          // neighbours.
-          tabs: [for (final tab in _tabs) Tab(icon: Icon(tab.icon), text: tab.label)],
+        MouseScrollsSideways(
+          child: TabBar(
+            controller: _controller,
+            // The names do not fit across a phone or a small window.
+            isScrollable: isToolbarShort(context),
+            tabAlignment: isToolbarShort(context) ? TabAlignment.start : null,
+            // Filling the width rather than shrinking to each label -- five
+            // tabs sized to their own text left a lot of the bar looking like
+            // dead space, and one whose target is however wide its own name
+            // happens to be is a smaller, less consistent target than its
+            // neighbours.
+            tabs: [for (final tab in _tabs) Tab(icon: Icon(tab.icon), text: tab.label)],
+          ),
         ),
         const Divider(height: 1),
         Expanded(

@@ -172,7 +172,8 @@ class PlayerBar extends ConsumerWidget {
   static const _flick = 200.0;
 }
 
-/// Plays or pauses, and skips: what fits beside a name on a phone.
+/// Plays or pauses, and skips: what fits beside a name on a phone, or in a
+/// window as narrow as one.
 class _MiniTransport extends ConsumerWidget {
   const _MiniTransport();
 
@@ -183,6 +184,9 @@ class _MiniTransport extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // A phone has keys for this, a small window does not.
+        if (isDesktop)
+          _VolumeControl(value: player.volume, onChanged: controller.setVolume),
         _PlayPauseButton(
           isPlaying: player.isPlaying,
           isLoading: player.status == PlaybackStatus.loading,
@@ -463,20 +467,36 @@ class _RightControls extends ConsumerWidget {
   final VoidCallback onToggleExpanded;
   final VoidCallback onOpenQueue;
 
+  /// What an icon button takes.
+  static const _button = 48.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final player = ref.watch(playerProvider);
     final controller = ref.read(playerProvider.notifier);
 
+    return LayoutBuilder(
+      builder: (context, constraints) => _row(player, controller, constraints.maxWidth),
+    );
+  }
+
+  /// The position gives way first, here when there is no room for it and
+  /// while the volume slider is out. Then the button that opens now playing,
+  /// which the name of the song does as well.
+  Widget _row(PlayerSnapshot player, PlayerController controller, double width) {
+    final showExpand = !isDesktop || width >= 3 * _button + _VolumeControl.sliderWidth;
+    final sliderRoom = width - (showExpand ? 3 : 2) * _button;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        const _PositionLabel(),
-        const SizedBox(width: 12),
+        const Expanded(child: _PositionLabel()),
         // Volume keys do this where there are any, and the slider needs a
         // pointer to come out at all.
         if (isDesktop)
-          _VolumeControl(value: player.volume, onChanged: controller.setVolume),
+          _VolumeControl(
+            value: player.volume,
+            onChanged: controller.setVolume,
+            room: sliderRoom,
+          ),
         IconButton(
           // The count lives in the tooltip rather than a badge. A red dot on a
           // control that is not a notification reads as an alert about
@@ -485,7 +505,7 @@ class _RightControls extends ConsumerWidget {
           onPressed: onOpenQueue,
           icon: const Icon(Icons.queue_music),
         ),
-        IconButton(
+        if (showExpand) IconButton(
           // Distinct from the shade's own close button, which does the same
           // thing from the other corner. Two controls with one label is
           // ambiguous to read out, and there is a real difference in feel:
@@ -515,6 +535,9 @@ class _RightControls extends ConsumerWidget {
 class _PositionLabel extends ConsumerWidget {
   const _PositionLabel();
 
+  /// Between the time and the buttons after it.
+  static const _gap = 12.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final duration = ref.watch(playerProvider.select((s) => s.duration));
@@ -525,13 +548,30 @@ class _PositionLabel extends ConsumerWidget {
     // bar beside it already announces the position -- coarsely, on purpose.
     // Two nodes racing to say the same thing is what the accessibility bridge
     // cannot keep up with.
+    final text = TextSpan(
+      text: '${formatDuration(position)} / ${formatDuration(duration)}',
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
     return ExcludeSemantics(
-      child: Text(
-        '${formatDuration(position)} / ${formatDuration(duration)}',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final painter = TextPainter(
+            text: text,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          final needed = painter.width + _gap;
+          painter.dispose();
+          // All of it or none: half a time says something else.
+          if (constraints.maxWidth < needed) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(right: _gap),
+            child: Text.rich(text, textAlign: TextAlign.end, maxLines: 1),
+          );
+        },
       ),
     );
   }
@@ -539,10 +579,19 @@ class _PositionLabel extends ConsumerWidget {
 
 /// A speaker icon that expands into a slider on hover.
 class _VolumeControl extends StatefulWidget {
-  const _VolumeControl({required this.value, required this.onChanged});
+  const _VolumeControl({
+    required this.value,
+    required this.onChanged,
+    this.room = sliderWidth,
+  });
+
+  static const sliderWidth = 96.0;
 
   final double value;
   final ValueChanged<double> onChanged;
+
+  /// How wide the slider may get.
+  final double room;
 
   @override
   State<_VolumeControl> createState() => _VolumeControlState();
@@ -584,7 +633,7 @@ class _VolumeControlState extends State<_VolumeControl> {
             curve: Curves.easeOutCubic,
             child: _hovering
                 ? SizedBox(
-                    width: 96,
+                    width: widget.room.clamp(0, _VolumeControl.sliderWidth),
                     child: SliderTheme(
                       data: SliderThemeData(
                         trackHeight: 3,

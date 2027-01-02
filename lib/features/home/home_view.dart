@@ -270,7 +270,7 @@ class HomeToolbar extends ConsumerWidget {
         // nothing left for the mode to reveal.
         if (isTouch)
           IconButton(tooltip: tr('Arrange Home'), onPressed: () => showArrangeHome(context), icon: const Icon(Icons.swap_vert)),
-        if (isCompact(context))
+        if (isToolbarShort(context))
           IconButton(tooltip: tr('New section'), onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add))
         else
           OutlinedButton.icon(onPressed: () => newHomeSection(context, ref), icon: const Icon(Icons.add, size: 18), label: Text(tr('New section'))),

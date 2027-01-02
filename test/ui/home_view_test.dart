@@ -3861,6 +3861,24 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('a low window gives adding all of itself', (tester) async {
+      usePhoneScreen(tester, const Size(1000, 400));
+      await open(tester, [
+        sectionOf([album('One')]),
+      ], size: const Size(1000, 400));
+      await tester.tap(find.byTooltip('Add items to "Mine"'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      for (final kind in ['Album', 'Search', 'Collection']) {
+        final chip = find.widgetWithText(ChoiceChip, kind);
+        await tester.ensureVisible(chip);
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: kind);
+      }
+      await unmount(tester);
+    });
+
     testWidgets('the seven kinds are compact chips, so another line of them '
         'costs the form little', (tester) async {
       await open(tester, [

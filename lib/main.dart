@@ -47,8 +47,10 @@ const _windowSize = Size(1320, 860);
 
 /// The smallest the window may be dragged, in logical pixels.
 ///
-/// The layouts are built and tested down to this and no further.
-const _minimumWindowSize = Size(860, 620);
+/// The layouts are built and tested down to this and no further. Below 720 wide
+/// the window gets the phone's layout; what stops it here is the title bar,
+/// where a page's buttons share the row with the window's own.
+const _minimumWindowSize = Size(400, 400);
 
 Future<void> main(List<String> args) async {
   // Asked of a new version by the one that downloaded it, before it replaces

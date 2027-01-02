@@ -33,8 +33,8 @@ Future<void> loadPhoneFonts() async {
   }
 }
 
-/// Makes the screen itself the size of a phone's, not only the surface drawn
-/// on: which layout to use is read from the screen.
+/// Makes the screen itself the size of a phone's, or of a window, not only the
+/// surface drawn on: which layout to use is read from the screen.
 void usePhoneScreen(WidgetTester tester, [Size size = phoneSize]) {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;

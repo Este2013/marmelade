@@ -485,7 +485,14 @@ void main() {
       }
     });
 
-    for (final size in [phoneSize, smallPhoneSize]) {
+    // And in a small window on a computer: the smallest there is, and the
+    // narrowest that keeps the rail, which takes 80 of it.
+    for (final (size, touch, page) in [
+      (phoneSize, true, phoneSize),
+      (smallPhoneSize, true, smallPhoneSize),
+      (const Size(400, 400), false, const Size(400, 400)),
+      (const Size(720, 400), false, const Size(640, 400)),
+    ]) {
       final editors = <String, Widget Function()>{
         'artist': () => wrap(
               ArtistEditorView(
@@ -506,8 +513,9 @@ void main() {
       for (final MapEntry(key: name, value: build) in editors.entries) {
         testWidgets('the $name editor fits ${size.width.round()} across',
             (tester) async {
+          debugTouch = touch;
           usePhoneScreen(tester, size);
-          await open(tester, build(), size: size);
+          await open(tester, build(), size: page);
           expect(tester.takeException(), isNull);
           // To the bottom: what is off the screen is not laid out yet.
           for (var i = 0; i < 8; i++) {

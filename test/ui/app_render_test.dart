@@ -60,6 +60,7 @@ import 'package:marmelade/data/repositories/tag_repository.dart';
 import 'package:marmelade/domain/models/home_views.dart';
 import 'package:marmelade/domain/models/copyright_parts.dart';
 import 'package:marmelade/domain/models/library_views.dart';
+import 'package:marmelade/l10n/tr.dart';
 import 'package:marmelade/services/art/art_store.dart';
 import 'package:marmelade/services/audio/playback_engine.dart';
 import 'package:marmelade/services/audio/player_controller.dart';
@@ -880,6 +881,8 @@ void main() {
     Size size = const Size(1400, 900),
     LibrarySection section = LibrarySection.albums,
   }) async {
+    // The screen too: which layout to use is read from it.
+    usePhoneScreen(tester, size);
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(app ?? buildApp());
@@ -1386,7 +1389,7 @@ void main() {
   });
 
   testWidgets('a narrow shade shows one pane at a time', (tester) async {
-    // Artwork and queue together in the app's minimum window leaves neither
+    // Artwork and queue together in a small window leaves neither
     // usable, so below the breakpoint the queue toggle swaps between them
     // rather than adding a second column.
     await open(
@@ -2536,7 +2539,7 @@ void main() {
       expect(find.text('New copyright'), findsWidgets);
     });
 
-    testWidgets('fit the narrowest allowed window, toolbar and all',
+    testWidgets('fit a small window with the rail, toolbar and all',
         (tester) async {
       // A title, a count, a filter, a sort menu and a button, in the least room
       // the window permits and beside the caption buttons.
@@ -2702,7 +2705,7 @@ void main() {
     });
   });
 
-  testWidgets('search fits the narrowest allowed window', (tester) async {
+  testWidgets('search fits a small window with the rail', (tester) async {
     // Result rows carry art, a name, a context line and a chevron. That is a
     // lot of fixed width to fit beside a rail in 860 pixels.
     await open(
@@ -3569,13 +3572,123 @@ void main() {
     });
   });
 
-  testWidgets('the narrowest allowed window does not overflow', (tester) async {
-    // The minimum size main() permits. An overflow surfaces as an exception,
-    // which takeException catches.
+  testWidgets('a small window with the rail does not overflow', (tester) async {
+    // An overflow surfaces as an exception, which takeException catches.
     await open(tester, size: const Size(860, 620));
     expect(tester.takeException(), isNull);
 
     await capture(tester, '07-narrow');
+  });
+
+  // Near the end of the file, like the phone's: it loads a real font, and a
+  // font once loaded stays for every test that comes after.
+  group('in a small window on a computer', () {
+    setUpAll(loadPhoneFonts);
+
+    /// The smallest main() permits, either side of where the phone's layout
+    /// stops, and a low wide one.
+    const sizes = [Size(400, 400), Size(719, 400), Size(720, 400), Size(859, 400), Size(1320, 400)];
+
+    Future<void> openSmall(WidgetTester tester, Size size, [LibrarySection section = LibrarySection.home]) async {
+      usePhoneScreen(tester, size);
+      await open(
+        tester,
+        app: buildApp(playing: true, home: _homeSections, pending: _pending),
+        size: size,
+        section: LibrarySection.home,
+      );
+      if (section == LibrarySection.home) return;
+      final sections = find.byKey(const Key('section-tabs'));
+      final label = sections.evaluate().isEmpty
+          ? (section == LibrarySection.settings ? settingsRailItem() : railItem(section.label))
+          : find.descendant(of: sections, matching: find.text(section.label));
+      await tester.ensureVisible(label.first);
+      await settle(tester);
+      await tester.tap(label.first);
+      await settle(tester);
+    }
+
+    for (final size in sizes) {
+      final name = '${size.width.toInt()}x${size.height.toInt()}';
+      for (final language in const [AppLanguage.english, AppLanguage.french]) {
+        testWidgets('everything fits $name in ${language.name}', (tester) async {
+          appLanguage = language;
+          addTearDown(() => appLanguage = AppLanguage.english);
+          for (final section in LibrarySection.values) {
+            await openSmall(tester, size, section);
+            expect(tester.takeException(), isNull, reason: section.name);
+            expect(find.byType(WindowCaptionButton), findsNWidgets(3));
+            await capture(tester, 'window-$name-${language.name}-${section.name}');
+            await tester.pumpWidget(const SizedBox());
+          }
+
+          await openSmall(tester, size, LibrarySection.albums);
+          await tester.ensureVisible(find.text('Antenna').first);
+          await settle(tester);
+          await tester.tap(find.text('Antenna').first);
+          await settle(tester);
+          expect(find.byType(AlbumDetailView), findsOneWidget);
+          expect(tester.takeException(), isNull, reason: 'an album');
+          await capture(tester, 'window-$name-${language.name}-album');
+          await tester.pumpWidget(const SizedBox());
+
+          await openSmall(tester, size, LibrarySection.artists);
+          await tester.ensureVisible(find.text('PinocchioP').last);
+          await settle(tester);
+          await tester.tap(find.text('PinocchioP').last);
+          await settle(tester);
+          expect(find.byType(ArtistDetailView), findsOneWidget);
+          expect(tester.takeException(), isNull, reason: 'an artist');
+          await capture(tester, 'window-$name-${language.name}-artist');
+          await tester.pumpWidget(const SizedBox());
+
+          await openSmall(tester, size);
+          await tester.tap(find.descendant(of: find.byType(PlayerBar), matching: find.text('Cross Separator')));
+          await settle(tester);
+          expect(find.byType(NowPlayingView), findsOneWidget);
+          expect(tester.takeException(), isNull, reason: 'now playing');
+          await capture(tester, 'window-$name-${language.name}-playing');
+          await tester.tap(find.byIcon(Icons.queue_music).first);
+          await settle(tester);
+          expect(tester.takeException(), isNull, reason: 'the queue');
+          await capture(tester, 'window-$name-${language.name}-queue');
+        });
+      }
+
+      testWidgets('the volume slider has room $name', (tester) async {
+        await openSmall(tester, size);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(find.byTooltip(tr('Mute'))));
+        await settle(tester);
+        final slider = find.byType(Slider).last;
+        expect(tester.getSize(slider).width, greaterThan(60));
+        expect(tester.takeException(), isNull);
+        await capture(tester, 'window-$name-volume');
+      });
+    }
+
+    testWidgets('the wheel reaches the last section', (tester) async {
+      await openSmall(tester, const Size(400, 400));
+      final bar = find.byKey(const Key('section-tabs'));
+      final last = find.descendant(of: bar, matching: find.text(LibrarySection.tabDestinations.last.label));
+      expect(tester.getCenter(last).dx, greaterThan(400));
+      final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(tester.getCenter(bar));
+      for (var i = 0; i < 12; i++) {
+        await tester.sendEventToBinding(mouse.scroll(const Offset(0, 100)));
+        await tester.pump();
+      }
+      expect(tester.getCenter(last).dx, lessThan(400));
+      await tester.tap(last);
+      await settle(tester);
+      expect(find.byType(TabBar).evaluate().length, greaterThan(1), reason: 'settings has tabs of its own');
+
+      // Back again by dragging, as a finger would.
+      await tester.dragFrom(tester.getCenter(bar), const Offset(900, 0), kind: PointerDeviceKind.mouse);
+      await settle(tester);
+      expect(tester.getCenter(last).dx, greaterThan(400));
+    });
   });
 
   // Last in the file: it loads a real font, and a font once loaded stays for

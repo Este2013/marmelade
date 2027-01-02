@@ -35,8 +35,9 @@ Two questions decide what is drawn, and they are kept apart:
 
 - `isCompact(context)` (`lib/app/screen_size.dart`): the window is narrower than
   600. Sections move to a scrolling row of tabs along the bottom, toolbars shrink
-  to icons, page headers stack, and menus open as sheets. The Windows window
-  cannot be made this narrow.
+  to icons, page headers stack, and menus open as sheets. A Windows window this
+  narrow gets the same, from 720 down to 400 by 400, with a mouse and the window's own
+  buttons in the title bar.
 - `isTouch` (`lib/core/os/platform_support.dart`): there is no pointer to hover
   or right-click with. Holding a finger opens an item's menu, and the buttons
   that appear on hover are always there, or left out where they would cover a

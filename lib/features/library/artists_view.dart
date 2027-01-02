@@ -298,7 +298,7 @@ class ArtistsToolbar extends ConsumerWidget {
       ],
     );
 
-    if (isCompact(context)) {
+    if (isToolbarShort(context)) {
       return CompactToolbar(
         label: tr('Artists'),
         count: !narrowed

@@ -8,6 +8,7 @@ import '../../data/db/enums.dart';
 import '../../domain/models/home_views.dart';
 import '../../domain/models/library_views.dart';
 import '../../app/screen_size.dart';
+import '../../widgets/mouse_scrolls_sideways.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/time_text.dart' show pluralize;
 import 'query_fields.dart';
@@ -67,7 +68,9 @@ Future<void> addHomeItems(
         queryAsTile: chosen.queryAsTile,
       );
 
-  if (isCompact(context)) {
+  // A low window as well: the title, the kinds and the buttons of the dialog
+  // leave no room there for what is being looked for.
+  if (isCompact(context) || MediaQuery.sizeOf(context).height < 500) {
     final page = ref.read(homeProvider).value ?? const [];
     final there = parentId == null
         ? page.where((section) => section.id == sectionId).firstOrNull?.items
@@ -314,10 +317,12 @@ class _AddHomeItemDialogState extends State<_AddHomeItemDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(spacing: 8, children: chips),
+              MouseScrollsSideways(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(spacing: 8, children: chips),
+                ),
               ),
               const SizedBox(height: 8),
               Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _body(theme))),

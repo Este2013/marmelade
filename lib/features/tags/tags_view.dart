@@ -73,7 +73,7 @@ class TagsToolbar extends ConsumerWidget {
     final tags = ref.watch(taggedProvider);
     final theme = Theme.of(context);
 
-    if (isCompact(context)) {
+    if (isToolbarShort(context)) {
       return CompactToolbar(
         label: tr('Tags'),
         count: pluralize(tags.value?.length ?? 0, 'tag'),

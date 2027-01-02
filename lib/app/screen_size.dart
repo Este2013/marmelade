@@ -1,16 +1,34 @@
 import 'package:flutter/material.dart';
 
+import '../core/os/platform_support.dart';
+
 /// Narrower than this, the app is laid out for a phone held upright: a bar of
 /// sections along the bottom instead of the rail, one column instead of a
 /// picture beside its text, and icons where a wide window has room for words.
 ///
-/// About width alone, not about the platform. The app's window on a computer
-/// cannot be made this narrow, so nothing there ever sees it.
+/// About room, not about what the app runs on: a window on a computer can be made
+/// this narrow too, and still has a mouse. What depends on fingers asks
+/// `isTouch` instead.
 const compactWidth = 600.0;
+
+/// [compactWidth] on a computer. Later than on a phone held sideways, which is
+/// short of height and wants its sections beside the page: a window that is
+/// both narrow and has a rail leaves the page too little for two columns.
+const compactWindowWidth = 720.0;
 
 /// Whether the screen is as narrow as a phone's.
 bool isCompact(BuildContext context) =>
-    MediaQuery.sizeOf(context).width < compactWidth;
+    MediaQuery.sizeOf(context).width <
+    (isDesktop ? compactWindowWidth : compactWidth);
+
+/// Narrower than this, a row of buttons beside the rail keeps its icons and
+/// leaves out their words: the rail takes some of the width, and on a computer
+/// so do the window's own buttons.
+const shortToolbarWidth = 860.0;
+
+/// Whether toolbars are down to their icons. Always so where [isCompact] is.
+bool isToolbarShort(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < shortToolbarWidth;
 
 /// The margin on either side of a page's content.
 double pageMargin(BuildContext context) => isCompact(context) ? 16 : 24;
